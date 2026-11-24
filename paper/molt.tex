@@ -849,8 +849,9 @@ earlier one
 \subsubsection*{Mode 1: rotate when you want}
 
 A validator rotates whenever it chooses, by signing under a higher
-version. Mode~1's version in force is read from the whole chain (the
-monotone rule, \code{validSignedChainK}). At a certificate
+version. Along a chain, a validator's version never goes down: that
+monotone rule (\code{keyMonoOk}) is mode~1's whole key rule, checked by
+its full-chain validator (\code{validSignedChainK}). At a certificate
 boundary the verifier has no history, so the certificate must supply
 each validator's floor. The fold certificate does: each step checks the
 block's version against its producer's floor, raises it, and exposes all
@@ -858,7 +859,10 @@ $n$ floors. The deployed Rust client decodes them from the
 certificate's public inputs and checks the tail against them, and both
 full chains then satisfy the monotone rule
 (\code{rust\_deployed\_k\_agreement}), so a certificate client does
-enforce that a retired key is dead.
+enforce that a retired key is dead. A rotation raises its validator's
+floor at the rotation block itself, and once that block is $n$ blocks
+deep every accepted recent chain contains it, so every client enforces
+the new floor.
 
 A validator that loses its key signs its next block under a higher
 version, whose key the deployment must already have delegated from the
