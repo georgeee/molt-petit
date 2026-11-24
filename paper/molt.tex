@@ -1267,7 +1267,10 @@ too (\code{rust\_produce\_block\_deployed\_k\_live},
 \code{rust\_produce\_block\_deployed\_lock\_live}). It needs size
 bounds: slots, the roster, and the decoded boundary buffer plus the suffix below
 $2^{62}$, the tip height below $2^{64}-1$, and a decoded buffer no newer than its tip. Each excludes a
-64-bit overflow, which the checked arithmetic turns into a rejection.
+64-bit overflow. In the Lean translation an overflow is a failure, never
+an acceptance, and the theorems are about runs that accept; the Rust
+builds have overflow checks on, so an overflow aborts there too instead
+of wrapping.
 \code{FoldCrypto} (\code{rust-keyrot/src/fold\_crypto.rs}) instantiates
 the client's cryptography with the fold certificate and XMSS, and a
 test runs the client end to end on a folded chain.
@@ -1467,7 +1470,8 @@ good (at $n = 7$, three missed slots in one window). Safety reads a clock
 
 \paragraph{What is trusted.} The Lean kernel; the pinned translators
 (Charon + Aeneas, Thales with its hand corrections) and the circuit
-gadgets, with the Rust crate built with overflow checks on; the node's
+gadgets, with both Rust crates (\code{rust/} and \code{rust-keyrot/})
+built with overflow checks on in every profile; the node's
 signing loop (the once-per-slot record, the clock); and that the named
 assumptions, the only way cryptography enters, match the deployed
 primitives (the prototype's simplified signatures do not; see above). Every other unchecked fact is a named assumption: the
