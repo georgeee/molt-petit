@@ -1720,6 +1720,102 @@ def thm_rust_deployed_lock_agreement : Prop :=
     (hDeep' : h + 2 * n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
+/-- Paper: cited in sec:rotation. Mode 2 deployed client under key loss only
+(no theft): two clients that accept with `validate_deployed_sched` agree on
+every block `n` deep in their full chains. -/
+def thm_rust_deployed_sched_loss_agreement : Prop :=
+  ∀ {σ ℓ φ δ : Nat} {n q era Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' d : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn (DSigned I crypto n G) exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn (DSigned I crypto n G) σ exposed log)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL : n.val ≤ ℓ + 1)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ max R R', B ∈ log r)
+    (hφ : Δ.val + δ + d ≤ φ)
+    {now now' : U64} (hNow : R ≤ now.val + δ) (hNow' : R' ≤ now'.val + δ)
+    (hRR : R ≤ R' + d ∧ R' ≤ R + d)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_sched I n era now  Δ crypto cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ crypto cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    {stO stO' : CertStateG U64}
+    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
+    (hA  : AttestsSched I crypto n q era G sG bs  stO  ts)
+    (hA' : AttestsSched I crypto n q era G sG bs' stO' ts')
+    {h : Nat}
+    (hDeep  : h + n.val < (fullChain G bs  tl ).length)
+    (hDeep' : h + n.val < (fullChain G bs' tl').length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+/-- Paper: cited in sec:rotation. Mode 3 deployed client under key loss only
+(no theft): two clients that accept with `validate_deployed_lock` agree on
+every block `n` deep in their full chains. -/
+def thm_rust_deployed_lock_loss_agreement : Prop :=
+  ∀ {σ ℓ φ δ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' d : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn (DSigned I crypto n G) exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn (DSigned I crypto n G) σ exposed log)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL : n.val ≤ ℓ + 1)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ max R R', B ∈ log r)
+    (hφ : Δ.val + δ + d ≤ φ)
+    {now now' : U64} (hNow : R ≤ now.val + δ) (hNow' : R' ≤ now'.val + δ)
+    (hRR : R ≤ R' + d ∧ R' ≤ R + d)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_lock I n now  Δ crypto cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ crypto cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    {stO stO' : CertStateG U64} {gO gO' : U64}
+    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
+    (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto cert' = ok gO')
+    (hA  : AttestsLock I crypto n q G sG bs  stO  gO  ts)
+    (hA' : AttestsLock I crypto n q G sG bs' stO' gO' ts')
+    {h : Nat}
+    (hDeep  : h + n.val < (fullChain G bs  tl ).length)
+    (hDeep' : h + n.val < (fullChain G bs' tl').length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+/-- Paper: cited in thm:forge (sec:timed). No admissible block on a chain
+accepted by `validate_deployed` is signed more than `ℓ` slots ahead of real time. -/
+def thm_rust_deployed_no_early_signing : Prop :=
+  ∀ {σ ℓ φ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn (DSigned I crypto n G) exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn (DSigned I crypto n G) σ exposed log)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL : n.val ≤ ℓ + 1)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ R, B ∈ log r)
+    {now : U64} {cert : Hash} {suffix : SignedChain}
+    (hval : validate_deployed I n now Δ crypto cert suffix = ok true)
+    {tl : Chain} (hstr : strip_sigs suffix = ok tl)
+    {bs : List (Block × Hash)} {ts : Hash}
+    (hts : I.cert_tip_sig crypto cert = ok ts)
+    {stO : CertStateG U64}
+    (hst : I.cert_state crypto cert = ok stO)
+    (hA : AttestsCore I crypto n q G sG bs stO ts)
+    {B : MoltPetit.Model.Block} (hB : B ∈ fullChain G bs tl) (hBG : B ≠ toModelBlock G)
+    {r : Nat} (hr : B ∈ log r),
+    B.slot ≤ r + ℓ
+
 /-- Paper: sec:impl. Knowledge soundness supplies an attested history: given
 the circuit's knowledge soundness (`hFold`: a verifying certificate's public
 state, and tip signature, are the output of a fold of some signed history

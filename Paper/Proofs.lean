@@ -181,6 +181,12 @@ theorem rust_deployed_sched_agreement : thm_rust_deployed_sched_agreement :=
   @Rust.rust_deployed_sched_agreement
 theorem rust_deployed_lock_agreement : thm_rust_deployed_lock_agreement :=
   @Rust.rust_deployed_lock_agreement
+theorem rust_deployed_sched_loss_agreement : thm_rust_deployed_sched_loss_agreement :=
+  @Rust.rust_deployed_sched_loss_agreement
+theorem rust_deployed_lock_loss_agreement : thm_rust_deployed_lock_loss_agreement :=
+  @Rust.rust_deployed_lock_loss_agreement
+theorem rust_deployed_no_early_signing : thm_rust_deployed_no_early_signing :=
+  @Rust.rust_deployed_no_early_signing
 theorem rust_deployed_ks : thm_rust_deployed_ks :=
   @Rust.rust_deployed_ks
 theorem rust_deployed_sched_ks : thm_rust_deployed_sched_ks :=
