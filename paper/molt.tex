@@ -538,9 +538,11 @@ extension is a liveness question, and it is not proved.
 
 Each assumption below appears as a hypothesis of the theorems that use
 it; Lean's axiom check confirms that nothing else is assumed.
-Theorem~\ref{thm:lc} is stated at the real time $R$ at which the
-verifier checks; the rotation theorems use the verifier's clock reading
-$\mathit{now}$; Assumption~\ref{ass:clock} links the two. Mode 2 keeps
+Theorem~\ref{thm:lc} and the timed rotation theorems of modes 1 and 2
+are stated at the real time $R$ at which the verifier checks. Mode 3 and
+the untimed mode-2 theorems are stated at the verifier's clock reading
+$\mathit{now}$ and assume nothing about clocks. The deployed clients'
+theorems take both, linked by Assumption~\ref{ass:clock}. Mode 2 keeps
 these assumptions, reading key exposure at the scheduled key versions.
 Mode 3 uses adjusted forms (Section~\ref{sec:rotation}).
 
@@ -1016,9 +1018,10 @@ the untimed mode-2 results carry over. But theft is not time-stamped and
 the counter starts at its genesis value, so window~$0$ already counts
 every validator that \emph{ever} has a key of a used generation stolen:
 $T$ caps key losses over the deployment's life, two at $n = 7$.
-Rotation does not reset it. The first budget gives the second, if the
-same cap holds for generations below window~$0$'s counter
-(\code{LockstepPackage.toGen\_of\_low}), so the per-generation one is
+Rotation does not reset it. This lifetime budget implies
+Theorem~\ref{thm:lock-gen}'s per-generation one, provided the same cap
+holds for generations below window~$0$'s counter
+(\code{LockstepPackage.toGen\_of\_low}), so the per-generation budget is
 the weaker requirement and the one to plan with.
 
 \paragraph{Operator duties.} Two, and they are this mode's real price.
@@ -1062,8 +1065,10 @@ Theorem~\ref{thm:lock-gen} holds for that client end to end, at depth
 $2n$ in the full chains (\code{rust\_deployed\_lock\_agreement}).
 
 Mode 3's timed form (\code{lockstep\_client\_safety\_timed}) times only
-thefts: it takes Assumption~\ref{ass:rotation-honest} as given, where mode 2
-derives it from the clock and Theorem~\ref{thm:forge}.
+thefts: it takes Assumption~\ref{ass:rotation-honest} as given. Mode 2's
+timed theorem (Theorem~\ref{thm:sched}) needs no custody assumption at
+all: theft is timed in its exposure, and the signing and clock
+assumptions of Theorem~\ref{thm:lc} take its place.
 
 \subsection{Liveness, and the slot time}
 \label{sec:liveness}
@@ -1122,9 +1127,10 @@ certificate's tip signature. And it checks that the newest block is at
 most $\Delta$ slots old at the client's clock reading. Its per-mode forms
 add the mode's key rule on the tail: the floors decoded from the
 certificate (mode~1), the schedule pin (mode~2), or the lockstep rule
-(mode~3). The theorems of Section~\ref{sec:results} hold for it with
+(mode~3). Theorem~\ref{thm:lc} and its per-mode forms hold for it with
 nothing assumed about the claim, the ids, the recency or the tail's key
-rule. The clients read their clocks at real times $R$, $R'$ at most $d$
+rule; the other results of Section~\ref{sec:results} are proved for the
+model only. The clients read their clocks at real times $R$, $R'$ at most $d$
 apart, with $R \le \mathit{now} + \delta$, $R' \le \mathit{now}' + \delta$ and
 $\Delta + \delta + d \le \varphi$ (\code{rust\_deployed\_agreement},
 \code{rust\_deployed\_k\_agreement},
