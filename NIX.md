@@ -137,8 +137,8 @@ order of magnitude is right.)
 
 | Command | What it does | Purity |
 |---|---|---|
-| `nix run .#verify-lean` (= `.#default`) | `elan toolchain install` + `lake exe cache get` + `lake build MoltPetit Rust Thales Molt` — all four libraries, hence all four axiom-guard files | **impure, needs the network** |
-| `nix run .#verify-lean-offline` | `lake build --no-build` on the same four targets: exit 0 means every job is trace-current | impure (touches your `.lake`), but **no network** |
+| `nix run .#verify-lean` (= `.#default`) | `elan toolchain install` + `lake exe cache get` + `lake build Spec MoltPetit Rust Molt Paper` — all five libraries, hence every axiom-guard file | **impure, needs the network** |
+| `nix run .#verify-lean-offline` | `lake build --no-build` on the same five targets: exit 0 means every job is trace-current | impure (touches your `.lake`), but **no network** |
 | `nix run .#update-extracted` | re-vendors the generated Lean sources — see below | impure: writes into your working tree |
 | `nix run .#update-deviations-patch` | regenerates `vendored-deviations.patch` from the current `Spec/TS.lean` | impure: writes into your working tree |
 
