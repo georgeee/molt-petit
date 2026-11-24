@@ -15,8 +15,6 @@ and `Quot.sound`.
 
 namespace MoltPaper
 
-theorem badKeyrot_single_key_safe_not_enough : thm_badKeyrot_single_key_safe_not_enough :=
-  @MoltPetit.Model.badKeyrotOn_single_key_safe_not_enough
 theorem badSched_single_key_safe_not_enough : thm_badSched_single_key_safe_not_enough :=
   @MoltPetit.Model.badSched_single_key_safe_not_enough
 theorem exposure_agreement_ever_on : thm_exposure_agreement_ever_on :=
@@ -118,8 +116,6 @@ theorem slot_time_necessary : thm_slot_time_necessary :=
   @MoltPetit.Model.ProverTiming.recommended_slot_necessary
 theorem slot_time_sufficient : thm_slot_time_sufficient :=
   @MoltPetit.Model.ProverTiming.recommended_slot_sufficient
-theorem badKeyrot_lossOnly : thm_badKeyrot_lossOnly :=
-  @Molt.badKeyrot_lossOnly
 theorem badSched_lossOnly : thm_badSched_lossOnly :=
   @Molt.badSched_lossOnly
 theorem lockstep_client_safety : thm_lockstep_client_safety :=

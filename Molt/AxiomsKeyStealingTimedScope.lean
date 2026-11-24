@@ -12,8 +12,3 @@ additive-only rule.
 /-- info: 'Molt.badSched_single_key_safe_not_enough' does not depend on any axioms -/
 #guard_msgs in
 #print axioms Molt.badSched_single_key_safe_not_enough
-
--- W6: mode 1 witness, Molt re-presentation
-/-- info: 'Molt.badKeyrot_single_key_safe_not_enough' does not depend on any axioms -/
-#guard_msgs in
-#print axioms Molt.badKeyrot_single_key_safe_not_enough

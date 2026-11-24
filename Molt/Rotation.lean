@@ -55,6 +55,50 @@ abbrev KeyStealingSigned := @MoltPetit.Model.KeyStealingSigned
 
 /-! ## Mode 3: free-cadence lockstep -/
 
+/-! ## Mode-1 confirmation-lag definitions (internal) -/
+
+/-- The **confirmed prefix** of `c` seen from slot `s`: blocks at least
+`Δconf` slots in the past. With `n ≤ Δconf` these are finalized, so all
+valid chains of one execution agree on them. -/
+def confirmedPrefix (Δconf : Nat) (c : Chain) (s : Nat) : Chain :=
+  c.filter (fun b => decide (b.slot + Δconf ≤ s))
+
+/-- The version **in force** for seat `i` at slot `s`: its floor over the
+confirmed prefix. A rotation takes force exactly when its announcing block
+is `Δconf` deep. -/
+def inForce (n Δconf : Nat) (c : Chain) (i s : Nat) : Nat :=
+  keyFloor n (confirmedPrefix Δconf c s) i
+
+/-- The **pin**: no block declares a version below the one in force at its
+slot — i.e. no block signs under a rotated-out key. `≤`, not `=`: a
+producer announces a rotation by signing under a *higher* version; once
+the announcement is `Δconf` deep the floor rises and the old version is
+dead. -/
+def inForcePinned (n Δconf : Nat) (c : Chain) : Bool :=
+  c.all (fun b =>
+    decide (inForce n Δconf c (producer n b.slot) b.slot ≤ b.keyIndex))
+
+/-- Mode 1's full unsigned validator: indexed validity plus the pin. -/
+def validChainK' (n Δconf : Nat) (c : Chain) : Bool :=
+  validChainK n c && inForcePinned n Δconf c
+
+/-- Mode 1's signed validator. -/
+def validSignedChainK' {σ sk pk : Type} (n Δconf : Nat)
+    (ops : SigOps σ sk pk) (registry : KeyRegistry pk)
+    (sc : SignedChain σ) : Bool :=
+  sigsOk n ops registry sc && validChainK' n Δconf (stripSigs sc)
+
+/-- The key-stealing corruption predicate, and the **healing** story in
+one definition: slot `s` is bad if it is rented, or if *some* version at
+or above the one in force for its producer is stolen. A stolen current key
+makes its producer's slots bad only until the emergency rotation is
+`Δconf` deep — then the stolen version drops below the floor and the slots
+heal. A stolen rotated-out key never counts. -/
+def badKeyrot (n Δconf : Nat) (rented : ByzantineSlots)
+    (Stolen : Nat → Nat → Prop) (c₀ : Chain) (s : Nat) : Prop :=
+  rented s ∨ ∃ j, inForce n Δconf c₀ (producer n s) s ≤ j ∧
+    Stolen (producer n s) j
+
 /-! ## Bridge to the core development -/
 
 theorem keyMonoOk_eq_core : keyMonoOk = MoltPetit.Model.keyMonoOk := by
@@ -78,6 +122,13 @@ theorem validChainK_eq_core : validChainK = MoltPetit.Model.validChainK := by
   funext n c
   simp only [validChainK, MoltPetit.Model.validChainK, validChain_eq_core,
     keyMonoOk_eq_core]
+
+theorem validSignedChainK_eq_core {σ sk pk : Type} :
+    (validSignedChainK (σ := σ) (sk := sk) (pk := pk))
+      = MoltPetit.Model.validSignedChainK := by
+  funext n ops registry sc
+  simp only [validSignedChainK, MoltPetit.Model.validSignedChainK,
+    sigsOk_eq_core, validChainK_eq_core, stripSigs_eq_core]
 
 theorem validChainK'_eq_core :
     validChainK' = MoltPetit.Model.validChainK' := by

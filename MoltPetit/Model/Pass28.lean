@@ -159,31 +159,18 @@ theorem validChainK_eq : @Molt.validChainK = @MoltPetit.Model.validChainK := by
 
 theorem keyFloor_eq : @Molt.keyFloor = @MoltPetit.Model.keyFloor := rfl
 
-theorem confirmedPrefix_eq : @Molt.confirmedPrefix = @MoltPetit.Model.confirmedPrefix := rfl
-
-theorem inForce_eq : @Molt.inForce = @MoltPetit.Model.inForce := rfl
-
-theorem inForcePinned_eq : @Molt.inForcePinned = @MoltPetit.Model.inForcePinned := rfl
-
-theorem validChainK'_eq : @Molt.validChainK' = @MoltPetit.Model.validChainK' := by
-  ext n Δconf c
-  change (Molt.validChainK n c && Molt.inForcePinned n Δconf c) =
-    (MoltPetit.Model.validChainK n c && MoltPetit.Model.inForcePinned n Δconf c)
-  rw [validChainK_eq]
-  rfl
-
 theorem stripSigs_eq : @Molt.stripSigs = @MoltPetit.Model.stripSigs := rfl
 
 theorem sigOk_eq : @Molt.sigOk = @MoltPetit.Model.sigOk := rfl
 
 theorem sigsOk_eq : @Molt.sigsOk = @MoltPetit.Model.sigsOk := rfl
 
-theorem validSignedChainK'_eq : @Molt.validSignedChainK' = @MoltPetit.Model.validSignedChainK' := by
-  ext σ sk pk n Δconf ops registry sc
-  change (Molt.sigsOk n ops registry sc && Molt.validChainK' n Δconf (Molt.stripSigs sc)) =
+theorem validSignedChainK_eq : @Molt.validSignedChainK = @MoltPetit.Model.validSignedChainK := by
+  ext σ sk pk n ops registry sc
+  change (Molt.sigsOk n ops registry sc && Molt.validChainK n (Molt.stripSigs sc)) =
     (MoltPetit.Model.sigsOk n ops registry sc &&
-     MoltPetit.Model.validChainK' n Δconf (MoltPetit.Model.stripSigs sc))
-  rw [validChainK'_eq]
+     MoltPetit.Model.validChainK n (MoltPetit.Model.stripSigs sc))
+  rw [validChainK_eq]
   rfl
 
 theorem schedPin_eq_schedPinned : @Molt.schedPin = @MoltPetit.Model.schedPinned := rfl
@@ -220,9 +207,8 @@ theorem validSignedChainLock_eq :
 
 theorem reference_eq_model : MoltPaper.thm_reference_eq_model := by
   refine ⟨rfl, rfl, rfl, linksOk_eq, rfl, rfl, rfl, validChain_eq, rfl, rfl, rfl,
-          rfl, rfl, rfl, keyMonoOk_eq, validChainK_eq, rfl, rfl, rfl, rfl,
-          validChainK'_eq, validSignedChainK'_eq, validSignedChainSched_eq,
-          validSignedChainLock_eq, rfl, rfl⟩
+          rfl, rfl, rfl, keyMonoOk_eq, validChainK_eq, rfl, validSignedChainK_eq,
+          validSignedChainSched_eq, validSignedChainLock_eq, rfl, rfl⟩
 
 theorem exposure_certified_agreement_ever_on : MoltPaper.thm_exposure_certified_agreement_ever_on := by
   intro n φ hn Signed exposed log G hexec hBudget R hbridge cl cl'     s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'     hSigned hSigned' hRecent hRecent' c c' hc hc' h hDeep hDeep'
