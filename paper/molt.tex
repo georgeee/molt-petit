@@ -1214,8 +1214,9 @@ delegation certificate signed by the producer's cold root. (2) An XMSS
 key signs many times and must never reuse a leaf; the prototype keeps
 its leaf counter in memory only, so a deployment must also trust the
 node to persist it. (3) Its SPHINCS+ and XMSS omit the standards'
-bitmasks, address tweaks and randomizer: they have the standards' cost
-but are not FIPS~205 or RFC~8391. (4) The fold circuit reads each
+bitmasks, address tweaks and randomizer: over Poseidon they have the
+cost of the standards' parameter sets, but they are not FIPS~205 or
+RFC~8391. (4) The fold circuit reads each
 64-bit limb of the payload hash as a field element, so a block whose
 payload hash has a limb at or above the Goldilocks prime
 $2^{64} - 2^{32} + 1$ cannot be folded, though the validators accept it.
