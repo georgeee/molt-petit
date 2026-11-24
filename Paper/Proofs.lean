@@ -79,17 +79,6 @@ theorem sched_loss_agreement : thm_sched_loss_agreement :=
   @MoltPetit.Model.sched_loss_agreement
 theorem sched_oldkey_fork_stale : thm_sched_oldkey_fork_stale :=
   @MoltPetit.Model.sched_oldkey_fork_stale
-theorem sched_recent_certified_history_agreement_horizon :
-    thm_sched_recent_certified_history_agreement_horizon :=
-  @MoltPetit.Model.sched_recent_certified_history_agreement_horizon
-theorem sched_recent_certified_suffix_agreement_horizon : thm_sched_recent_certified_suffix_agreement_horizon :=
-  @MoltPetit.Model.sched_recent_certified_suffix_agreement_horizon
-theorem sched_recent_genesis_agreement_horizon : thm_sched_recent_genesis_agreement_horizon :=
-  @MoltPetit.Model.sched_recent_genesis_agreement_horizon
-theorem sched_recent_tip_ancestor_agreement_horizon : thm_sched_recent_tip_ancestor_agreement_horizon :=
-  @MoltPetit.Model.sched_recent_tip_ancestor_agreement_horizon
-theorem sched_recent_tip_ancestor_mem_horizon : thm_sched_recent_tip_ancestor_mem_horizon :=
-  @MoltPetit.Model.sched_recent_tip_ancestor_mem_horizon
 theorem ts_timed_certified_agreement : thm_ts_timed_certified_agreement :=
   @MoltPetit.Model.ts_timed_certified_agreement
 theorem ts_validateSuffixK_sound : thm_ts_validateSuffixK_sound :=
@@ -160,9 +149,6 @@ theorem exposure_certified_agreement_ever_on : thm_exposure_certified_agreement_
 theorem lockstepGen_recent_certified_history_agreement_two_readings :
     thm_lockstepGen_recent_certified_history_agreement_two_readings :=
   @MoltPetit.Model.lockstepGen_recent_certified_history_agreement_two_readings
-theorem sched_recent_certified_history_agreement_horizon_two_readings :
-    thm_sched_recent_certified_history_agreement_horizon_two_readings :=
-  @MoltPetit.Model.sched_recent_certified_history_agreement_horizon_two_readings
 
 
 theorem valid_chain_be_complete : thm_valid_chain_be_complete :=

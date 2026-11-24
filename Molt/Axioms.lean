@@ -125,18 +125,10 @@ this file with every new headline theorem.
 #guard_msgs in
 #print axioms Molt.sched_recent_certified_suffix_agreement
 
--- Mode 2, horizon-scoped and membership forms; the chaining lemma.
-/-- info: 'Molt.sched_recent_tip_ancestor_agreement_horizon' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Molt.sched_recent_tip_ancestor_agreement_horizon
-
+-- Mode 2 membership form and chaining lemma.
 /-- info: 'Molt.sched_recent_tip_ancestor_mem' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.sched_recent_tip_ancestor_mem
-
-/-- info: 'Molt.sched_recent_tip_ancestor_mem_horizon' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Molt.sched_recent_tip_ancestor_mem_horizon
 
 /-- info: 'Molt.lockstep_recent_tip_ancestor_mem' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

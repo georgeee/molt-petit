@@ -326,7 +326,7 @@ $\ell$, $\sigma$ & how far back the budget looks; how far honest clocks may run 
 $\mathit{keyFor}(i,j)$, \code{keyIndex} & validator $i$'s public key at
   version $j$; the version a block uses & \S\ref{sec:protocol} \\
 $\rho$, $T$ & rented slots and stolen-key validators per window
-  (mode 3) & \S\ref{sec:results} \\
+  (Theorem~\ref{thm:lock}) & \S\ref{sec:results} \\
 $\mathit{gen}(s)$ & scheduled key version at slot $s$ (mode 2) & \S\ref{sec:results} \\
 \bottomrule
 \end{tabular}
@@ -541,7 +541,7 @@ Each assumption below appears as a hypothesis of the theorems that use
 it; Lean's axiom check confirms that nothing else is assumed.
 Theorem~\ref{thm:lc}, the timed mode-2 theorems and the key-loss
 theorems of all three modes are stated at the real time $R$ at which the
-verifier checks. Mode~3's theft theorems and the untimed mode-2 theorems
+verifier checks. Mode~3's theft theorems
 are stated at the verifier's clock reading $\mathit{now}$ and assume
 nothing about clocks. The deployed client theorems of the timed results
 take both, linked by Assumption~\ref{ass:clock}; mode~3's takes only
@@ -614,10 +614,9 @@ make it silently false.
 \begin{assumption}[Hash collision resistance]\label{ass:hash}
 In the timed theorems, no two different admissible blocks that occur in
 the signing log (or the genesis) share an id
-(\code{SigningExecutionOn.id\_inj} over \code{SignedEver}). In mode~3
-and the untimed mode~2 theorems, no two different blocks on the two
+(\code{SigningExecutionOn.id\_inj} over \code{SignedEver}). In mode~3, no two different blocks on the two
 chains compared share an id (\code{ChainsIdInjective}), or, for the
-three suffix-only certificate theorems whose prefix histories are
+two suffix-only certificate theorems whose prefix histories are
 existential, no two different admissible blocks that occur (or the
 genesis) share an id (\code{SignedHashInjective} over \code{Occurred}
 and \code{SignedFormed}).
@@ -704,8 +703,7 @@ budget. Theorems~\ref{thm:lc} and~\ref{thm:forge} face it, counting a
 slot as exposed if any of its validator's keys is. Mode 2's theft
 theorem faces the same attacker, but reads exposure at the scheduled key
 version. The \emph{key-stealing} attacker of Section~\ref{sec:rotation}
-is counted slot by slot: rented slots plus stolen key versions that are
-still live. Mode 3 and the untimed mode 2 theorems face it.
+rents individual slots and steals specific key versions; mode~3 faces it.
 
 \paragraph{How far each result reaches.} Every result is a Lean theorem
 about the model. Light-client safety (Theorem~\ref{thm:lc} for the
@@ -822,29 +820,29 @@ each mode's validator gives \code{keyrot\_loss\_agreement} (mode 1,
 Theorem~\ref{thm:keyloss}), \code{sched\_loss\_agreement}
 (Rust: \code{rust\_deployed\_sched\_loss\_agreement}), and
 \code{lockstep\_loss\_agreement}
-(Rust: \code{rust\_deployed\_lock\_loss\_agreement}). In the slot-by-slot count of mode 3 and the untimed
-mode 2, with nothing stolen only rented slots count (\code{badSched\_lossOnly}).
+(Rust: \code{rust\_deployed\_lock\_loss\_agreement}). In the slot-by-slot count of mode~3, with nothing stolen only rented slots count (\code{badSched\_lossOnly}).
 
 \paragraph{Stolen keys.} A stolen key of \emph{any} version signs
 anything, for any slot, forever: we assume no forward
 security~\cite{forwardsec}. Mode 2 needs nothing beyond
-Theorem~\ref{thm:lc}'s assumptions, read at the schedule. Mode 3, and an
-older untimed form of mode 2, count per window of $n$ slots at most
-$\rho$ \emph{rented} slots plus at most $T$ validators with a \emph{live}
-key stolen, $\rho + T \le \fmax$. A rented slot is controlled for that
-slot only; a rented device made to sign for other slots counts as
-stolen. A stolen key is live if its version is at least the one in
-force, so it stops counting once its retirement takes force
-(\code{badSched}). Looking back, the count can still charge windows
-before the theft. It also needs \emph{version independence}: stealing
+Theorem~\ref{thm:lc}'s assumptions, read at the schedule. Under Theorem~\ref{thm:lock-gen}, mode~3 decouples rentals from thefts
+into two $\fmax$ bounds: in each recent grid window, at most $\fmax$
+slots are rented or use a stolen key for that window's roster generation
+(\code{badLockAt}), and for each generation separately at most $\fmax$
+validators have their key stolen before retirement. (The cumulative
+Theorem~\ref{thm:lock} instead splits each window into at most $\rho$
+rented slots and $T$ validators with a live key stolen, $\rho + T \le
+\fmax$, \code{badSched}, looking back before the theft.) A rented slot
+is controlled for that slot only; a rented device made to sign for other
+slots counts as stolen. Mode~3 also needs \emph{version independence}: stealing
 version $j$ reveals nothing about a later $j'$, which key-insulated
 signatures~\cite{keyinsulated,keyinsulatedsig} provide.
 
 \begin{assumption}[Honest custody, per key]\label{ass:rotation-honest}
-Used by mode 3 and the untimed mode 2. For a slot $s$ that is not rented
+Used by mode~3. For a slot $s$ that is not rented
 and a never-stolen version $j$ of its validator $i$: every block for $s$
 that verifies under $j$ was signed by $i$'s own device; that device signs
-at most one block per slot, ever; and in mode 3 it states the version the
+at most one block per slot, ever; and it states the version the
 mode assigns to the slot.
 \quad\textit{(Lean: \code{SchedUnforgeable};
 the third item is the \code{declared} field of mode 3's packages.)}
@@ -854,13 +852,12 @@ It is assumed rather than derived because it is stated per key version,
 and one slot can have several eligible versions, only one of which
 verifies; Theorem~\ref{thm:lc}'s exposure model counts producers, not
 versions (\code{badSched\_single\_key\_safe\_not\_enough} is a sanity
-check exhibiting such an instance). The untimed theorems have no clock
-model: they read the recency check at one $\mathit{now}$, shared by both
-clients. Their two-reading forms let each client check at its own
+check exhibiting such an instance). Mode~3's untimed theorems have no
+clock model: they read the recency check at one $\mathit{now}$, shared by
+both clients. Its two-reading form lets each client check at its own
 $\mathit{now}$, with Assumption~\ref{ass:rotation-honest} read at the
 earlier one
-(\code{sched\_recent\_certified\_history\_agreement\_horizon\_two\_readings},
-\code{lockstepGen\_recent\_certified\_history\_agreement\_two\_readings}).
+(\code{lockstepGen\_recent\_certified\_history\_agreement\_two\_readings}).
 
 \subsubsection*{Mode 1: rotate when you want}
 
@@ -968,18 +965,6 @@ $\mathit{Stolen}$. What breaks first: a schedule taken from the network
 generation, which counts until its era ends; a stolen cold root, which
 costs its validator for good.
 
-\paragraph{The untimed form.} Without a real-time model of signing,
-under Assumption~\ref{ass:rotation-honest}, no id collision on the two
-chains compared (\code{ChainsIdInjective}, or \code{SignedHashInjective}
-over \code{Occurred} and \code{SignedFormed} in the suffix-only
-certificate form), and the $\rho + T$ count charged from a horizon $H$ with $H + n \le \mathit{tip.slot} + 1$ on
-both chains, two accepted recent chains with formed ids, longer than $n$
-blocks and of equal tip height, agree on the block $n$ below each tip
-(\code{sched\_recent\_tip\_ancestor\_agreement\_horizon}; at unequal
-heights \code{sched\_recent\_tip\_ancestor\_mem\_horizon}; and
-\code{sched\_recent\_certified\_history\_agreement\_horizon} over a
-certificate). Theorem~\ref{thm:sched} supersedes it.
-
 \paragraph{A mode-2 deployment.} At setup each validator makes its cold
 root offline and the deployment publishes $\mathit{gen}$, with $E$ a
 week of slots, say. Every week each cold root signs one delegation for
@@ -1012,9 +997,11 @@ reads each window's generation off the signatures.
 Assume the lockstep validator; honest signatures state their grid
 window's counter; no id collision on the two chains compared
 (\code{ChainsIdInjective});
-Assumption~\ref{ass:rotation-honest}; at most $\rho$ rented slots per
-window and, for each generation $j$ separately, at most $T$ validators
-whose generation-$j$ key is stolen, $\rho + T \le \fmax$; both tips
+Assumption~\ref{ass:rotation-honest}; in every recent grid window $W$
+($\mathit{now} + 2 \le (W + 2)n + \Delta$), at most $\fmax$ slots are
+rented or of a validator whose key of generation $\mathit{rosterGen}(W)$
+is stolen (\code{badLockAt}), and for each generation $j$ separately at
+most $\fmax$ validators have their generation-$j$ key stolen; both tips
 recent, $\mathit{now} \le \mathit{tip.slot} + \Delta$; and correctly
 formed ids (\code{hFormed}). Then two accepted chains longer than $2n$
 blocks (\code{hLong}) agree on the block $2n$ below each tip at equal
@@ -1035,6 +1022,20 @@ chains, so the quorum count runs at a single generation
 hence depth $2n$, exactly $n + ((t{+}1) \bmod n)$ for lower tip slot $t$
 (\code{lockstepGen\_shared\_prefix\_sharp}).
 
+\paragraph{What the mode-3 budget says.} In every recent grid window
+$[Wn, Wn+n)$ reachable by an accepted chain
+($\mathit{now} + 2 \le (W + 2)n + \Delta$), at most $\fmax$
+validators are \emph{either} rented in that window \emph{or} have
+their key of that window's roster generation stolen, counting a validator
+once if both hold; and in every generation $j$ separately, at most
+$\fmax$ validators have their generation-$j$ key stolen before $j$
+retires (with retired keys erased at each switch). Rentals in early or
+unaligned windows do not constrain later ones, and no global split
+couples rentals to thefts: a wrong generation $j$ combines with a
+window's rented slots to at most $2\fmax < \quorum$ blocks, too few to
+pass the density check, while the live generation leaves at most $\fmax$
+corrupted slots in the window.
+
 \begin{theorem}[Lockstep safety, lifetime budget; Lean
 \code{lockstep\_client\_safety}]\label{thm:lock}
 For chains from $G$, $G$ stating its grid
@@ -1047,7 +1048,7 @@ heights), for chains longer than $n$ blocks.
 
 Here every complete grid window of an accepted recent chain states
 exactly the roster's counter (\code{lockstep\_declares\_rosterGen}), so
-the untimed mode-2 results carry over. But theft is not time-stamped and
+the prefix-sharing argument works at depth~$n$. But theft is not time-stamped and
 the counter starts at its genesis value, so window~$0$ already counts
 every validator that \emph{ever} has a key of a used generation stolen:
 $T$ caps key losses over the deployment's life, two at $n = 7$.
@@ -1067,7 +1068,7 @@ deployment attests while a generation is live into the per-generation
 count (\code{genBound\_of\_preRetirementBound}; end to end,
 \code{lockstep\_client\_safety\_timed}; \code{LockstepPackageTimed.toGen}
 gives every form of Theorem~\ref{thm:lock-gen}). So a deployment budgets
-$T$ validators whose generation-$j$ key is stolen \emph{before $j$
+$\fmax$ validators whose generation-$j$ key is stolen \emph{before $j$
 retires}. Theft times are read on the grid, so ``erased at the switch''
 means before the first grid window at the new generation starts. Keys in a hardware module, or only ever in
 RAM, qualify; flash storage, which does not erase by overwriting, does
@@ -1391,8 +1392,7 @@ gadgets, with the Rust crate built with overflow checks on; the node's
 signing loop (the once-per-slot record, the clock); and that the named
 assumptions, the only way cryptography enters, match the deployed
 primitives (the prototype's simplified signatures do not; see above). Every other unchecked fact is a named assumption: the
-deployment assumptions of Section~\ref{sec:assumptions}; honest custody per key for mode 3 and the untimed
-mode 2; version independence under theft; the roster's commitment to the
+deployment assumptions of Section~\ref{sec:assumptions}; honest custody per key for mode 3; version independence under theft; the roster's commitment to the
 cold roots, the circuit's trust anchor (in the prototype, the registry
 root); that the clock reading handed
 to the client is the node's real clock; the mode-3 duties of moving together and erasure; and that a lost key

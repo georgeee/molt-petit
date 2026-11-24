@@ -142,16 +142,6 @@ theorem signedDeclared_of_mem_lock {σ sk pk : Type} {n : Nat}
 -- (2) The per-generation corruption predicate and the aligned budget
 -- ===========================================================================
 
-/-- The per-generation corruption predicate (`georgeee/mini-consensus-lean: LOCKSTEP_DESIGN.md:127-133`): a
-slot is bad if rented, or its producer's key OF THE GENERATION THE ROSTER IS
-AT IN THAT GRID WINDOW is stolen. Chain-independent, un-lagged, no `∃ j ≥ …`
-cumulative reading. Sound for honest-slot uniqueness exactly on windows
-pinned in both chains — consumed through `HonestSlotsUniqueOn`, never
-`HonestSlotsUnique`. -/
-def badLockAt (n : Nat) (rosterGen : Nat → Nat) (rented : ByzantineSlots)
-    (Stolen : Nat → Nat → Prop) (s : Nat) : Prop :=
-  rented s ∨ Stolen (producerForSlot n s) (rosterGen (s / n))
-
 theorem badLockAt_iff_or {n : Nat} {rosterGen : Nat → Nat} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {s : Nat} :
     badLockAt n rosterGen rented Stolen s ↔
@@ -235,16 +225,16 @@ theorem lockstep_aligned_budget
 -- (3) The per-generation package
 -- ===========================================================================
 
-/-- The package's budget is `AlignedBounded` over `badLockAt`. -/
+/-- The package's per-window budget on recent aligned grid windows. -/
 theorem LockstepPackageGen.alignedBudget {n : Nat} {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
-    {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
-    (hn : 0 < n) :
-    AlignedBounded n (badLockAt n rosterGen rented Stolen) :=
-  lockstep_aligned_budget hn hP.rentBound hP.genBound hP.budget_le
+    {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
+    {W : Nat} (hW : now + 2 ≤ (W + 2) * n + Δ) :
+    (badSlotsIn (badLockAt n rosterGen rented Stolen) (W * n) n).card ≤ maxByzantine n :=
+  hP.windowBound W hW
 
 /-- **Thin ⇒ gen when the counter skips no generation.** A `LockstepPackage`
 (cumulative census at the lagged schedule) delivers a `LockstepPackageGen`
@@ -260,29 +250,30 @@ theorem LockstepPackage.toGen {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : T
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat} (hn : 0 < n)
     (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
     (hSurj : ∀ j, ∃ W, rosterGen W = j) :
-    LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T where
-  unforgeable := hP.unforgeable
-  declared := hP.declared
-  rentBound := hP.rentBound
-  budget_le := hP.budget_le
-  genBound := erasure_freeze_of_exposedBound hP.exposedBound (by
-    intro j
-    obtain ⟨W, hW⟩ := hSurj j
-    refine ⟨(W + 1) * n, ?_⟩
-    intro s hs1 hs2
-    have hsdiv : s / n = W + 1 := by
-      have h1 : W + 1 ≤ s / n := (Nat.le_div_iff_mul_le hn).mpr hs1
-      have h2 : s / n < W + 2 := by
-        refine (Nat.div_lt_iff_lt_mul hn).mpr ?_
-        have : (W + 2) * n = (W + 1) * n + n := Nat.succ_mul (W + 1) n
+    LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G :=
+  let hgenT : ∀ j : Nat, ((Finset.range n).filter (fun i => Stolen i j)).card ≤ T :=
+    erasure_freeze_of_exposedBound hP.exposedBound (by
+      intro j
+      obtain ⟨W, hW⟩ := hSurj j
+      refine ⟨(W + 1) * n, ?_⟩
+      intro s hs1 hs2
+      have hsdiv : s / n = W + 1 := by
+        have h1 : W + 1 ≤ s / n := (Nat.le_div_iff_mul_le hn).mpr hs1
+        have h2 : s / n < W + 2 := by
+          refine (Nat.div_lt_iff_lt_mul hn).mpr ?_
+          have : (W + 2) * n = (W + 1) * n + n := Nat.succ_mul (W + 1) n
+          omega
         omega
-      omega
-    show lagSched n rosterGen s = j
-    unfold lagSched
-    rw [hsdiv]
-    have hcancel : W + 1 - 1 = W := by omega
-    rw [hcancel]
-    exact hW)
+      show lagSched n rosterGen s = j
+      unfold lagSched
+      rw [hsdiv]
+      have hcancel : W + 1 - 1 = W := by omega
+      rw [hcancel]
+      exact hW)
+  { unforgeable := hP.unforgeable
+    declared := hP.declared
+    windowBound := fun W _ => lockstep_aligned_budget hn hP.rentBound hgenT hP.budget_le W
+    genBound := fun j => le_trans (hgenT j) (by have := hP.budget_le; omega) }
 
 /-- **Thin ⇒ gen with bounded low generations.** A `LockstepPackage` delivers a
 `LockstepPackageGen` when generations below `rosterGen 0` satisfy the theft bound `T`.
@@ -295,12 +286,8 @@ theorem LockstepPackage.toGen_of_low {n : Nat} {rosterGen : Nat → Nat} {Sig sk
     (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
     (hLow : ∀ j, j < rosterGen 0 →
       ((Finset.range n).filter (fun i => Stolen i j)).card ≤ T) :
-    LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T where
-  unforgeable := hP.unforgeable
-  declared := hP.declared
-  rentBound := hP.rentBound
-  budget_le := hP.budget_le
-  genBound := by
+    LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G :=
+  let hgenT : ∀ j : Nat, ((Finset.range n).filter (fun i => Stolen i j)).card ≤ T := by
     intro j
     by_cases hj : j < rosterGen 0
     · exact hLow j hj
@@ -326,6 +313,10 @@ theorem LockstepPackage.toGen_of_low {n : Nat} {rosterGen : Nat → Nat} {Sig sk
         · unfold producerForSlot
           exact Nat.mod_eq_of_lt hin
       exact (Finset.card_le_card hsub).trans (hP.exposedBound 0)
+  { unforgeable := hP.unforgeable
+    declared := hP.declared
+    windowBound := fun W _ => lockstep_aligned_budget hn hP.rentBound hgenT hP.budget_le W
+    genBound := fun j => le_trans (hgenT j) (by have := hP.budget_le; omega) }
 
 -- ===========================================================================
 -- (4) The non-inductive per-window pinning theorem
@@ -341,11 +332,12 @@ theorem lockstep_window_declares_rosterGen
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {sc : SignedChain Sig} (hVal : validSignedChainLock n ops registry sc = true)
     (hRecent : ∃ t, (stripSigs sc).getLast? = some t ∧ now ≤ t.slot + Δ)
-    (W : Nat) (hMat : ∃ D ∈ stripSigs sc, W * n + n ≤ D.slot + 1)
+    (W : Nat) (hW : now + 2 ≤ (W + 2) * n + Δ)
+    (hMat : ∃ D ∈ stripSigs sc, W * n + n ≤ D.slot + 1)
     {B : Block} (hB : B ∈ stripSigs sc) (hBW : B.slot / n = W) :
     B.keyIndex = rosterGen W := by
   have hVal2 := hVal
@@ -406,7 +398,7 @@ theorem lockstep_window_declares_rosterGen
     rw [Finset.mem_coe, Finset.mem_filter, Finset.mem_Ico] at hs hs'
     exact aligned_producer_inj hn hs.1 hs'.1 hp
   have hTb : ((Finset.Ico (W * n) (W * n + n)).filter
-      (fun s => Stolen (producerForSlot n s) B.keyIndex)).card ≤ T := by
+      (fun s => Stolen (producerForSlot n s) B.keyIndex)).card ≤ maxByzantine n := by
     have hEB := hP.genBound B.keyIndex
     calc ((Finset.Ico (W * n) (W * n + n)).filter
           (fun s => Stolen (producerForSlot n s) B.keyIndex)).card
@@ -423,8 +415,14 @@ theorem lockstep_window_declares_rosterGen
           refine ⟨?_, hs.2⟩
           unfold producerForSlot
           exact Nat.mod_lt _ hn
-      _ ≤ T := hEB
-  have hRb := hP.rentBound (W * n)
+      _ ≤ maxByzantine n := hEB
+  have hRb : (badSlotsIn rented (W * n) n).card ≤ maxByzantine n := by
+    refine le_trans (Finset.card_le_card ?_) (hP.windowBound W hW)
+    intro s hs
+    unfold badSlotsIn at hs ⊢
+    rw [Finset.mem_filter] at hs ⊢
+    unfold badLockAt
+    exact ⟨hs.1, Or.inl hs.2⟩
   have hcount : quorum n ≤
       (badSlotsIn rented (W * n) n).card +
       ((Finset.Ico (W * n) (W * n + n)).filter
@@ -432,8 +430,7 @@ theorem lockstep_window_declares_rosterGen
     calc quorum n ≤ windowCount (stripSigs sc) (W * n) n := hWdense
       _ = (chainSlotsIn (stripSigs sc) (W * n) n).card := (chainSlotsIn_card hS _ _).symm
       _ ≤ _ := le_trans (Finset.card_le_card hSsub) (Finset.card_union_le _ _)
-  have hmb : maxByzantine n < quorum n := by unfold maxByzantine quorum; omega
-  have := hP.budget_le
+  have hmb : 2 * maxByzantine n < quorum n := by unfold maxByzantine quorum; omega
   omega
 
 -- ===========================================================================
@@ -448,14 +445,15 @@ theorem honestSlotsUniqueOn_lockstep
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hRecent : ∃ t, (stripSigs sc).getLast? = some t ∧ now ≤ t.slot + Δ)
     (hRecent' : ∃ t', (stripSigs sc').getLast? = some t' ∧ now ≤ t'.slot + Δ)
-    (W : Nat) (hMat : ∃ D ∈ stripSigs sc, W * n + n ≤ D.slot + 1)
+    (W : Nat) (hW : now + 2 ≤ (W + 2) * n + Δ)
+    (hMat : ∃ D ∈ stripSigs sc, W * n + n ≤ D.slot + 1)
     (hMat' : ∃ D' ∈ stripSigs sc', W * n + n ≤ D'.slot + 1) :
     HonestSlotsUniqueOn (W * n) n (badLockAt n rosterGen rented Stolen)
       (chainUnionRecord sc sc') := by
@@ -479,7 +477,7 @@ theorem honestSlotsUniqueOn_lockstep
     intro sc0 Z hVal0 hRec0 hMat0 hZmem hZslot
     have hZW : Z.slot / n = W := by rw [hZslot]; exact hsW
     have hZkey : Z.keyIndex = rosterGen W :=
-      lockstep_window_declares_rosterGen hn hP hVal0 hRec0 W hMat0 hZmem hZW
+      lockstep_window_declares_rosterGen hn hP hVal0 hRec0 W hW hMat0 hZmem hZW
     obtain ⟨sb, hsbmem, hsbeq⟩ := List.mem_map.mp hZmem
     have hVal0' := hVal0
     rw [validSignedChainLock, Bool.and_eq_true, Bool.and_eq_true] at hVal0'
@@ -515,8 +513,8 @@ theorem lockstepGen_shared_prefix
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -527,7 +525,7 @@ theorem lockstepGen_shared_prefix
     (hTipS' : (stripSigs sc').getLast? = some sTip')
     (hRecent : now ≤ sTip.slot + Δ) (hRecent' : now ≤ sTip'.slot + Δ)
     (hle : sTip.slot ≤ sTip'.slot)
-    {W : Nat} (hWmat : W * n + n ≤ sTip.slot + 1)
+    {W : Nat} (hW : now + 2 ≤ (W + 2) * n + Δ) (hWmat : W * n + n ≤ sTip.slot + 1)
     {k : Nat} {B : Block} (hB : blockAt? (stripSigs sc) k = some B) (hBu : B.slot < W * n) :
     ∃ P : Block, blockAt? (stripSigs sc) k = some P ∧ blockAt? (stripSigs sc') k = some P := by
   have hVc : ValidChain n (stripSigs sc) := by
@@ -548,9 +546,9 @@ theorem lockstepGen_shared_prefix
     unfold blockAt? at h'
     exact List.mem_of_getElem? h'
   have hUniq := honestSlotsUniqueOn_lockstep hn hP hVal hVal'
-    ⟨sTip, hTipS, hRecent⟩ ⟨sTip', hTipS', hRecent'⟩ W
+    ⟨sTip, hTipS, hRecent⟩ ⟨sTip', hTipS', hRecent'⟩ W hW
     ⟨sTip, hTipSmem, hWmat⟩ ⟨sTip', hTipS'mem, by omega⟩
-  have hBudget := hP.alignedBudget (by omega) W
+  have hBudget := hP.alignedBudget hW
   exact window_shared_prefix hn hUniq hId hVc hVc'
     chainInRecord_left chainInRecord_right hTipS hTipS' hWmat (by omega) hBudget hB hBu
 
@@ -562,8 +560,8 @@ theorem lockstepGen_shared_prefix_deep
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -604,8 +602,11 @@ theorem lockstepGen_shared_prefix_deep
   have hcomm : n * W = W * n := Nat.mul_comm n W
   have hWmat : W * n + n ≤ sTip.slot + 1 := by omega
   have hBu : B.slot < W * n := by omega
+  have hWrec : now + 2 ≤ (W + 2) * n + Δ := by
+    have hmul : (W + 2) * n = W * n + 2 * n := Nat.add_mul W 2 n
+    omega
   exact lockstepGen_shared_prefix hn hP hVal hVal' hFormed hFormed' hIds hTipS hTipS' hRecent hRecent' hle
-    hWmat hB hBu
+    hWrec hWmat hB hBu
 
 /-- **The sharp depth.** `2n` in `lockstepGen_shared_prefix_deep` is the
 clean worst case; the exact requirement is `n + ((sTip.slot + 1) mod n)`
@@ -618,8 +619,8 @@ theorem lockstepGen_shared_prefix_sharp
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -659,8 +660,11 @@ theorem lockstepGen_shared_prefix_sharp
   have hcomm : n * W = W * n := Nat.mul_comm n W
   have hWmat : W * n + n ≤ sTip.slot + 1 := by omega
   have hBu : B.slot < W * n := by omega
+  have hWrec : now + 2 ≤ (W + 2) * n + Δ := by
+    have hmul : (W + 2) * n = W * n + 2 * n := Nat.add_mul W 2 n
+    omega
   exact lockstepGen_shared_prefix hn hP hVal hVal' hFormed hFormed' hIds hTipS hTipS' hRecent hRecent' hle
-    hWmat hB hBu
+    hWrec hWmat hB hBu
 
 -- ===========================================================================
 -- (6) Headlines
@@ -675,8 +679,8 @@ theorem lockstepGen_recent_tip_ancestor_agreement
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -724,8 +728,8 @@ theorem lockstepGen_recent_tip_ancestor_mem
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -777,8 +781,8 @@ theorem lockstepGen_recent_genesis_agreement
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
