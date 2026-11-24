@@ -113,8 +113,8 @@ theorem ts_timed_certified_agreement {σ ℓ φ : Nat}
   obtain ⟨hcv', hsg', hsfx'⟩ := ts_validateCertifiedChain_sound hval'
   rw [hsc] at hsfx
   rw [hsc'] at hsfx'
-  obtain ⟨cl0, hclEq, hG⟩ := hUnf h hcv
-  obtain ⟨cl0', hclEq', hG'⟩ := hUnf' h' hcv'
+  obtain ⟨cl0, hclEq, _⟩ := hUnf h hcv
+  obtain ⟨cl0', hclEq', _⟩ := hUnf' h' hcv'
   have hcl0_eq : cl0 = cl := toTSClaim_injective (hclEq.symm.trans hcl)
   subst hcl0_eq
   have hcl0'_eq : cl0' = cl' := toTSClaim_injective (hclEq'.symm.trans hcl')
@@ -134,7 +134,7 @@ theorem ts_timed_certified_agreement {σ ℓ φ : Nat}
   obtain ⟨hLink, hLinks, hDense⟩ := ts_validateSuffix_sound hTipS hsfx
   obtain ⟨hLink', hLinks', hDense'⟩ := ts_validateSuffix_sound hTipS' hsfx'
   exact exposure_certified_agreement_on hn hexec hClock hBudget hL hL'
-    (fun B ⟨h1, h2⟩ => hbridge h1 h2) hG hG'
+    (fun B ⟨h1, h2⟩ => hbridge h1 h2)
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned'
     hRecent hRecent' hc hc' hDeep hDeep'
 

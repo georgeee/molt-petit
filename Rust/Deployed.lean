@@ -3723,8 +3723,8 @@ private theorem rust_deployed_agreement_one_time :
   rw [htip_rw'] at htip'
   obtain ⟨sTip', hTipS', hts_slot'⟩ :=
     tip_slot_from_eq_getLast tl_sub' s1'.slot (toModelBlock s1') rfl htip'
-  obtain ⟨hcert, hhist, hview⟩ := attestsCore_history hn hq hG hSigG hA
-  obtain ⟨hcert', hhist', hview'⟩ := attestsCore_history hn hq hG hSigG hA'
+  obtain ⟨_, hhist, hview⟩ := attestsCore_history hn hq hG hSigG hA
+  obtain ⟨_, hhist', hview'⟩ := attestsCore_history hn hq hG hSigG hA'
   have hcv : MoltPetit.Model.claimView (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)) =
              MoltPetit.Model.claimView (toModelClaim cl) := by
     rw [← hview, claim_of_state_sound hcl]
@@ -3761,7 +3761,7 @@ private theorem rust_deployed_agreement_one_time :
     omega
   have hagree := MoltPetit.Model.exposure_certified_agreement_on
     hn hexec hClock hBudget hL hL' hbridge
-    hcert hcert' hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
     hSigned hSigned' hRecent hRecent' hhist hhist' hDeep hDeep'
   exact hagree
 
@@ -3981,8 +3981,8 @@ private theorem rust_deployed_sched_agreement_one_time :
   rw [htip_rw'] at htip'
   obtain ⟨sTip', hTipS', hts_slot'⟩ :=
     tip_slot_from_eq_getLast tl_sub' s1'.slot (toModelBlock s1') rfl htip'
-  obtain ⟨hcert, hhist, hview, hPin_hist⟩ := attestsSched_history hn hq hera hG hSigG hA
-  obtain ⟨hcert', hhist', hview', hPin_hist'⟩ := attestsSched_history hn hq hera hG hSigG hA'
+  obtain ⟨_, hhist, hview, hPin_hist⟩ := attestsSched_history hn hq hera hG hSigG hA
+  obtain ⟨_, hhist', hview', hPin_hist'⟩ := attestsSched_history hn hq hera hG hSigG hA'
   have hcv : MoltPetit.Model.claimView (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)) =
              MoltPetit.Model.claimView (toModelClaim cl) := by
     rw [← hview, claim_of_state_sound hcl]
@@ -4052,7 +4052,7 @@ private theorem rust_deployed_sched_agreement_one_time :
     fun B ⟨h1, h2⟩ => hbridge h1 h2
   have hagree := MoltPetit.Model.exposure_certified_agreement_on
     hn hexec hClock hBudget hL hL' hbridge_sched
-    hcert hcert' hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
     hSigned_sched hSigned_sched' hRecent hRecent' hhist hhist' hDeep hDeep'
   exact ⟨hagree, hPin_full, hPin_full'⟩
 

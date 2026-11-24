@@ -62,8 +62,6 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
-    (hcl : GroundedCert n Signed G cl)
-    (hcl' : GroundedCert n Signed G cl')
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)
@@ -88,7 +86,7 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length) :
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h :=
-  exposure_certified_agreement_on hn hexec hClock hBudget hL hL' hbridge hcl hcl' hTipS hTipS'
+  exposure_certified_agreement_on hn hexec hClock hBudget hL hL' hbridge hTipS hTipS'
     hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent' hc hc' hDeep hDeep'
 
 /-- info: 'MoltPetit.Model.exposure_certified_agreement_on' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -148,8 +146,6 @@ example {n σ ℓ φ : Nat} {schedule : Nat → Nat}
     (hbridge : ∀ ⦃B : Block⦄, SchedAdmissible n schedule ops registry B → Formed B →
       ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
-    (hcl : GroundedCertSched n schedule (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl)
-    (hcl' : GroundedCertSched n schedule (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl')
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)
@@ -174,7 +170,7 @@ example {n σ ℓ φ : Nat} {schedule : Nat → Nat}
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length) :
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h :=
-  sched_exposure_certified_agreement hn hexec hClock hBudget hL hL' hbridge hcl hcl' hTipS hTipS'
+  sched_exposure_certified_agreement hn hexec hClock hBudget hL hL' hbridge hTipS hTipS'
     hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent' hc hc' hDeep hDeep'
 
 /-- info: 'MoltPetit.Model.sched_exposure_certified_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/

@@ -727,11 +727,12 @@ $\ell \ge n + \fmax + \sigma + 1 - \quorum$. Assume:
   Assumption~\ref{ass:budget};
 \item \emph{Unforgeability} (\code{hbridge}): Assumption~\ref{ass:sig}(b),
   the verifier checking at real time $R$;
-\item \emph{two accepted chains}, each a certificate (\code{GroundedCert})
-  plus a non-empty tail the verifier accepts (Section~\ref{sec:rules}),
+\item \emph{two accepted chains}, each a certificate whose claim is grounded in
+  a valid history from $G$ (\code{GroundedHistory}) plus a non-empty tail
+  the verifier accepts (Section~\ref{sec:rules}),
   both recent: $R \le \mathit{tip.slot} + \varphi$.
 \end{itemize}
-Then the two full chains (\code{GroundedHistory}) agree on every block at
+Then the two full chains agree on every block at
 least $n$ blocks below the lower tip.
 \end{theorem}
 
@@ -759,8 +760,9 @@ slots after a window counts against it, however long ago it happened.
 Under that cumulative budget (\code{ExposureBoundedEver}) agreement holds
 with no assumption on clocks, for full chains whose non-genesis blocks
 are admissible and exist by time $R$
-(\code{exposure\_agreement\_ever\_on}), and for a certificate plus a
-tail (\code{exposure\_certified\_agreement\_ever\_on}). The lookback lets a
+(\code{exposure\_agreement\_ever\_on}), and for a certificate claim
+grounded in a valid history plus a tail
+(\code{exposure\_certified\_agreement\_ever\_on}). The lookback lets a
 cleaned-up signer stop counting; the honest clock bound is its price.
 
 \subsection{No chain runs ahead of real time}
@@ -920,8 +922,9 @@ Theorem~\ref{thm:lc}, with exposure and
 admissibility read as above, two chains from $G$ that pass the mode-2
 validator, with correctly formed ids and recent tips, agree on every
 block at least $n$ below the lower tip. The same holds for two
-certificate-plus-tail presentations whose certificates check the pin at
-each step (\code{GroundedCertSched}, \code{GroundedHistorySched}).
+certificate-plus-tail presentations whose claims are grounded in valid
+histories from $G$ checking the pin at each step
+(\code{GroundedHistorySched}).
 \end{theorem}
 
 Theorems~\ref{thm:lc} and~\ref{thm:forge} are stated for an arbitrary
@@ -1020,7 +1023,7 @@ hence depth $2n$, exactly $n + ((t{+}1) \bmod n)$ for lower tip slot $t$
 
 \begin{theorem}[Lockstep safety, lifetime budget; Lean
 \code{lockstep\_client\_safety}]\label{thm:lock}
-For chains from $G$, a monotone roster counter and $G$ stating its grid
+For chains from $G$, $G$ stating its grid
 window's counter, with the $\rho + T$ budget read at the counter one grid window back,
 instead of per generation, the conclusions of Theorem~\ref{thm:lock-gen}
 on the block below each tip, at equal and at unequal heights, hold at

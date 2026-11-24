@@ -97,7 +97,7 @@ primitive" discharges the self-check `produceSignedBlock?` performs on
 its own signature.
 -/
 theorem liveness_produce_signed_block {σ sk pk : Type}
-    {n me slot newId : Nat} {contentsHash keyIndex : Nat} (hn : 1 ≤ n)
+    {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
     {bad : ByzantineSlots} {record : SlotRecord}
     {sc : SignedChain σ} {tip : Block}
