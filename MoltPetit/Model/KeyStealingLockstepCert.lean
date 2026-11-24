@@ -630,7 +630,7 @@ theorem lockstep_recent_certified_suffix_agreement
   have hkEq : c'.length + i' = c.length + i := by omega
   rw [hkEq] at hB'full
   exact sched_deep_block_agreement_of_length hn
-    (schedUnforgeable_of_core hP.toPackageA.unforgeable) hP.hashInj
+    hP.toPackageA.unforgeable hP.hashInj
     (packageA_byzantine_bounded hP.toPackageA) hValS hValS' hFormed hFormed' hHead hHead'
     ⟨sTip, hfullTip, hRecent⟩ ⟨sTip', hfullTip', hRecent'⟩
     (k := c.length + i) hBfull hB'full
@@ -686,7 +686,7 @@ theorem lockstep_recent_certified_history_agreement
   obtain ⟨B', hB'⟩ : ∃ B', blockAt? (stripSigs sc') k = some B' :=
     ⟨(stripSigs sc')[k]'hk', List.getElem?_eq_getElem hk'⟩
   have heq : B = B' := sched_deep_block_agreement_of_length hn
-    (schedUnforgeable_of_core hP.toPackageA.unforgeable) hP.hashInj
+    hP.toPackageA.unforgeable hP.hashInj
     (packageA_byzantine_bounded hP.toPackageA) hValS hValS' hFormed hFormed' hHead hHead'
     ⟨sTip, hfullTip, hRecent⟩ ⟨sTip', hfullTip', hRecent'⟩
     (k := k) hB hB'

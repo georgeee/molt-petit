@@ -246,9 +246,7 @@ generation. In particular it covers a fork built entirely from generations
 `≤ J`. The rejection consumes NO corruption budget and no honesty assumption:
 it is the pin (`rotated_key_dead_sched`) plus arithmetic — retired-key theft
 never threatens a recent-tip client. What such theft still charges is only
-the *historical* windows of the budget's retroactive reading (module doc).
-Core-validator form (certificate-path parity): `sched_oldkey_fork_stale_core`
-in `KeyStealingScheduleCert.lean`. -/
+the *historical* windows of the budget's retroactive reading (module doc). -/
 theorem sched_oldkey_fork_stale {σ sk pk : Type} {n : Nat} {schedule : Nat → Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {sc : SignedChain σ}
     {J now Δ : Nat}

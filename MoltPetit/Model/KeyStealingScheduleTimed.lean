@@ -79,7 +79,7 @@ the horizon light-client conclusion end to end
 * `NoPrematureTheft` / `NoPrematureMint` / `ErasureTimed` are named
   operational hypotheses (the formalizations of A3/B3 and B2), justified by
   just-in-time cold-root delegation and honest erasure; they are not further
-  reduced. The EUF-CMA surface (`SchedCoreUnforgeable`) and hash injectivity
+  reduced. The EUF-CMA surface (`SchedUnforgeable`) and hash injectivity
   are unchanged and still assumed.
 -/
 
@@ -315,7 +315,7 @@ structure PackageATimed (n R H : Nat) {Sig sk pk : Type}
     (rented : ByzantineSlots) (stolenAt : Nat → Nat → Nat → Prop)
     (honestSigned : Nat → Nat → Option Block)
     (now Δ : Nat) (G : Block) (Rrent T : Nat) : Prop where
-  unforgeable : SchedCoreUnforgeable n (fun s => s / R) ops registry rented
+  unforgeable : SchedUnforgeable n (fun s => s / R) ops registry rented
       (stolenOf stolenAt) honestSigned now Δ
   hashInj : SignedHashInjective (SignedFormed n ops registry Formed) G
   notBefore : NoPrematureTheft R stolenAt
@@ -372,7 +372,7 @@ theorem packageATimed_recent_tip_ancestor_agreement
     (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - n) = some B') :
     B = B' :=
   sched_recent_tip_ancestor_agreement_horizon hn
-    (schedUnforgeable_of_core hA.unforgeable) hA.hashInj
+    hA.unforgeable hA.hashInj
     (packageATimed_horizon_budget (by omega) hR hA)
     hVal hVal' hFormed hFormed' hTipS hTipS' hRecent hRecent' hLong hLong' hH hH'
     hTipHeight hB hB'

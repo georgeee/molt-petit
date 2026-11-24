@@ -36,52 +36,13 @@ certificate boundary is precisely what forces a floor snapshot — and it is the
 **only** validator component that does. But the monotone rule is *not*
 load-bearing for scheduled safety: in the default model its safety role was to
 imply the in-force pin (`inForcePinned_of_validChainK`); here the pin is
-supplied by the schedule directly. So the certificate path runs over the
-**core** scheduled validator
-
-    validSignedChainSchedCore = sigsOk ∧ validChain ∧ schedPinned
-
-(signatures + structure/density + the scheduled pin, no `keyMonoOk`), and this
-module mirrors the uniqueness/agreement chain at core level — the mirrors are
-verbatim, because none of the scheduled proofs ever used `keyMonoOk`. The
-EUF-CMA surface is restated over core acceptance (`SchedCoreUnforgeable`):
-formally this scopes the same crypto content to a **superset** of accepted
-chains (full validity implies core validity, `schedCore_of_validSignedChainSched`),
-so it is a (mildly) stronger named assumption — recorded, not hidden:
-`schedUnforgeable_of_core` proves it delivers the full-validator surface. Its
-plausibility argument is untouched, because the full→core delta is only
-`keyMonoOk`, which never entered that argument: the surface's obligation is
-per-`(block, sig, j)` — a faithful instantiation (a verifying signature under
-a non-stolen registered version is the honest holder's unique slot block)
-satisfies it for arbitrary chains, monotone or not, since embedding a
-signature in a non-monotone chain manufactures no new verifying pairs. In the
-*consumers*, the **pin** is what discharges `¬ Stolen` at the declared index
-(`rotated_key_dead_schedCore` bounds the declared index below by the
-scheduled generation); the surface's breadth over arbitrary verifying `j` is
-unchanged from the full surface and is covered by the registry
-version-separation obligation (`KeyStealingScheduleResults.lean`, honest
-scope). A deployment that keeps the in-band monotone rule simply also checks
-it on the suffix; the safety statement does not need it. (Note the limit of
-that option: a suffix-side `keyMonoOk` restores *intra-suffix* monotonicity
-only — cross-boundary monotonicity against the certified prefix is exactly
-the floor snapshot being dropped, so a certificate-syncing verifier runs at
-core scope for the prefix permanently. Safety is unaffected: agreement over
-the core superset is strictly stronger, and `badSched` is chain-independent,
-so no accounting shifts.)
+supplied by the schedule directly. Since `validSignedChainSched` itself checks only signatures, structural/density
+validity, and the scheduled pin (`sigsOk ∧ validChain ∧ schedPinned`, no
+`keyMonoOk`), the certificate path runs directly over `validSignedChainSched`
+and `SchedUnforgeable`, using `sched_deep_block_agreement_of_length` from
+`KeyStealingScheduleResults.lean`.
 
 Contents:
-
-* `validSignedChainSchedCore` + `schedCore_of_validSignedChainSched` — the core
-  validator and the full→core implication.
-* `rotated_key_dead_schedCore` / `signedDeclared_of_mem_schedCore` — the pin
-  and coverage lemmas at core level (the proofs only ever used sigs + pin).
-* `sched_oldkey_fork_stale_core` — the tip-staleness corollary (§10.0 claim 2)
-  at core scope, certificate-path parity.
-* `SchedCoreUnforgeable` + `schedUnforgeable_of_core` — the core EUF-CMA
-  surface, and the proof that it implies the full-validator surface.
-* `honestSlotsUnique_schedCore`, `sched_deep_block_agreement_core`
-  (+ `_of_length`) — the scheduled safety chain at core level (verbatim
-  mirrors; the contraction survives: no `Δconf`, no reconciliation induction).
 * `GroundedCertSched` — the scheduled certificate derivation: fold checks are
   link + signed + density + the pin `schedule b.slot ≤ b.keyIndex`. Pure
   per-block, **no threaded floor** — the state is exactly the plain
@@ -97,239 +58,6 @@ Contents:
 -/
 
 namespace MoltPetit.Model
-
--- ===========================================================================
--- The core scheduled validator
--- ===========================================================================
-
-/-- Full scheduled validity implies core validity (the core drops `keyMonoOk`). -/
-theorem schedCore_of_validSignedChainSched {σ sk pk : Type} {n : Nat}
-    {schedule : Nat → Nat} {ops : SigOps σ sk pk} {registry : KeyRegistry pk}
-    {sc : SignedChain σ} (h : validSignedChainSched n schedule ops registry sc = true) :
-    validSignedChainSchedCore n schedule ops registry sc = true :=
-  h
-
-theorem validChain_of_validSignedChainSchedCore {σ sk pk : Type} {n : Nat}
-    {schedule : Nat → Nat} {ops : SigOps σ sk pk} {registry : KeyRegistry pk}
-    {sc : SignedChain σ}
-    (h : validSignedChainSchedCore n schedule ops registry sc = true) :
-    ValidChain n (stripSigs sc) := by
-  rw [validSignedChainSchedCore, Bool.and_eq_true, Bool.and_eq_true] at h
-  exact validChain_sound h.1.2
-
-/-- `rotated_key_dead_sched` at core level — the proof only ever used the
-signature layer and the pin, so nothing changes. -/
-theorem rotated_key_dead_schedCore {σ sk pk : Type} {n : Nat} {schedule : Nat → Nat}
-    {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {sc : SignedChain σ}
-    (h : validSignedChainSchedCore n schedule ops registry sc = true)
-    {sb : SignedBlock σ} (hmem : sb ∈ sc) :
-    ops.verify (registry (producerForSlot n sb.block.slot) sb.block.keyIndex)
-        sb.block sb.sig = true ∧
-    schedule sb.block.slot ≤ sb.block.keyIndex := by
-  rw [validSignedChainSchedCore, Bool.and_eq_true, Bool.and_eq_true] at h
-  obtain ⟨⟨hSig, _hV⟩, hPin⟩ := h
-  have hmemBlock : sb.block ∈ stripSigs sc :=
-    List.mem_map.mpr ⟨sb, hmem, rfl⟩
-  have hsb : sigOk n ops registry sb = true := by
-    rw [sigsOk, List.all_eq_true] at hSig; exact hSig sb hmem
-  rw [sigOk] at hsb
-  rw [schedPinned, List.all_eq_true] at hPin
-  have hp := hPin sb.block hmemBlock
-  rw [decide_eq_true_eq] at hp
-  exact ⟨hsb, hp⟩
-
-/-- `sched_oldkey_fork_stale` at core scope (certificate-path parity): an
-accepted **core**-valid chain whose tip declares a generation whose era ended
-more than `Δ` ago fails the plain recency check — no budget, no honesty
-consumed. Tip-only, so hybrid forks (honest prefix + retired-key extension)
-are covered; see the full-validator twin's docstring. -/
-theorem sched_oldkey_fork_stale_core {σ sk pk : Type} {n : Nat}
-    {schedule : Nat → Nat} {ops : SigOps σ sk pk} {registry : KeyRegistry pk}
-    {sc : SignedChain σ} {J now Δ : Nat}
-    (hVal : validSignedChainSchedCore n schedule ops registry sc = true)
-    (hEraOver : ∀ s, schedule s ≤ J → s + Δ < now)
-    {t : Block} (hTip : (stripSigs sc).getLast? = some t)
-    (hJt : t.keyIndex ≤ J) :
-    ¬ now ≤ t.slot + Δ := by
-  intro hRec
-  have htmem : t ∈ stripSigs sc := by
-    have h := blockAt_getLast hTip
-    unfold blockAt? at h
-    exact List.mem_of_getElem? h
-  obtain ⟨sb, hsbmem, hsbeq⟩ := List.mem_map.mp htmem
-  have hpin := (rotated_key_dead_schedCore hVal hsbmem).2
-  rw [hsbeq] at hpin
-  have hgen : schedule t.slot ≤ J := le_trans hpin hJt
-  have := hEraOver t.slot hgen
-  omega
-
-/-- Declared-signature coverage from the core validator. -/
-theorem signedDeclared_of_mem_schedCore {σ sk pk : Type} {n : Nat}
-    {schedule : Nat → Nat} {ops : SigOps σ sk pk} {registry : KeyRegistry pk}
-    {sc : SignedChain σ}
-    (h : validSignedChainSchedCore n schedule ops registry sc = true)
-    {B : Block} (hB : B ∈ stripSigs sc) :
-    SignedDeclared n ops registry B := by
-  obtain ⟨sb, hsbmem, hsbeq⟩ := List.mem_map.mp hB
-  obtain ⟨hverify, _⟩ := rotated_key_dead_schedCore h hsbmem
-  exact ⟨sb.sig, by rw [hsbeq] at hverify; exact hverify⟩
-
--- ===========================================================================
--- The core EUF-CMA surface
--- ===========================================================================
-
-/-- The core surface delivers the full-validator surface (full validity implies
-core validity, so the core assumption's scope covers every fully-valid chain). -/
-theorem schedUnforgeable_of_core {n : Nat} {schedule : Nat → Nat} {Sig sk pk : Type}
-    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
-    {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block} {now Δ : Nat}
-    (h : SchedCoreUnforgeable n schedule ops registry rented Stolen honestSigned now Δ) :
-    SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ :=
-  ⟨fun hVal hmem hRecent hverify hrent hstolen =>
-    h.unforgeable (schedCore_of_validSignedChainSched hVal) hmem hRecent hverify
-      hrent hstolen⟩
-
--- ===========================================================================
--- The scheduled safety chain at core level (verbatim mirrors)
--- ===========================================================================
-
-/-- `honestSlotsUnique_sched` at core level — the direct contraction proof,
-unchanged: it never consulted `keyMonoOk`. -/
-theorem honestSlotsUnique_schedCore
-    {n : Nat} {schedule : Nat → Nat}
-    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
-    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat}
-    (hUnf : SchedCoreUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    {sc sc' : SignedChain Sig}
-    (hVal  : validSignedChainSchedCore n schedule ops registry sc  = true)
-    (hVal' : validSignedChainSchedCore n schedule ops registry sc' = true)
-    (hRecent  : ∃ t,  (stripSigs sc ).getLast? = some t ∧ now ≤ t.slot + Δ)
-    (hRecent' : ∃ t', (stripSigs sc').getLast? = some t' ∧ now ≤ t'.slot + Δ) :
-    HonestSlotsUnique (badSched n schedule rented Stolen) (chainUnionRecord sc sc') := by
-  have hVc  : ValidChain n (stripSigs sc)  := validChain_of_validSignedChainSchedCore hVal
-  have hVc' : ValidChain n (stripSigs sc') := validChain_of_validSignedChainSchedCore hVal'
-  intro s hbad B B' hB hB'
-  rw [mem_chainUnionRecord] at hB hB'
-  obtain ⟨hBmem, hBs⟩ := hB
-  obtain ⟨hB'mem, hB's⟩ := hB'
-  simp only [badSched, not_or] at hbad
-  obtain ⟨hNotRent, hNotStolen⟩ := hbad
-  push Not at hNotStolen  -- ∀ j, schedule s ≤ j → ¬ Stolen (producerForSlot n s) j
-  -- cross-chain: X ∈ sc at s, Y ∈ sc' at s ⊢ X = Y — no agreement step needed
-  have cross : ∀ (X Y : Block), X ∈ stripSigs sc → Y ∈ stripSigs sc' →
-      X.slot = s → Y.slot = s → X = Y := by
-    intro X Y hXc hYc' hXs hYs
-    obtain ⟨sbx, hsbxmem, hsbxeq⟩ := List.mem_map.mp hXc
-    obtain ⟨sby, hsbymem, hsbyeq⟩ := List.mem_map.mp hYc'
-    have hDx := rotated_key_dead_schedCore hVal  hsbxmem
-    have hDy := rotated_key_dead_schedCore hVal' hsbymem
-    have hsbxslot : sbx.block.slot = s := by rw [hsbxeq]; exact hXs
-    have hsbyslot : sby.block.slot = s := by rw [hsbyeq]; exact hYs
-    have h1 : honestSigned (producerForSlot n s) s = some X := by
-      have := hUnf.unforgeable hVal hsbxmem hRecent hDx.1
-        (by rw [hsbxslot]; exact hNotRent)
-        (by
-          rw [hsbxslot]
-          exact hNotStolen sbx.block.keyIndex (by rw [← hsbxslot]; exact hDx.2))
-      rwa [hsbxslot, hsbxeq] at this
-    have h2 : honestSigned (producerForSlot n s) s = some Y := by
-      have := hUnf.unforgeable hVal' hsbymem hRecent' hDy.1
-        (by rw [hsbyslot]; exact hNotRent)
-        (by
-          rw [hsbyslot]
-          exact hNotStolen sby.block.keyIndex (by rw [← hsbyslot]; exact hDy.2))
-      rwa [hsbyslot, hsbyeq] at this
-    rw [h1] at h2; exact Option.some.inj h2
-  rcases hBmem with hBc | hBc' <;> rcases hB'mem with hB'c | hB'c'
-  · exact strictSlots_unique hVc.2.1 hBc hB'c (hBs.trans hB's.symm)
-  · exact cross B B' hBc hB'c' hBs hB's
-  · exact (cross B' B hB'c hBc' hB's hBs).symm
-  · exact strictSlots_unique hVc'.2.1 hBc' hB'c' (hBs.trans hB's.symm)
-
-/-- `sched_deep_block_agreement` at core level: two **core**-accepted chains
-sharing genesis, with recent tips, agree on any block `n`-deep in both — the
-chain-independent budget, no `Δconf`, no anchor beyond genesis, and now no
-`keyMonoOk` either. This is the form the certificate path consumes. -/
-theorem sched_deep_block_agreement_core
-    {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
-    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
-    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
-    {Formed : Block → Prop}
-    {sc sc' : SignedChain Sig}
-    (hUnf : SchedCoreUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
-    (hBudget : ByzantineBounded n (badSched n schedule rented Stolen))
-    (hVal  : validSignedChainSchedCore n schedule ops registry sc  = true)
-    (hVal' : validSignedChainSchedCore n schedule ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
-    (hHead  : blockAt? (stripSigs sc ) 0 = some G)
-    (hHead' : blockAt? (stripSigs sc') 0 = some G)
-    (hRecent  : ∃ t,  (stripSigs sc ).getLast? = some t ∧ now ≤ t.slot + Δ)
-    (hRecent' : ∃ t', (stripSigs sc').getLast? = some t' ∧ now ≤ t'.slot + Δ)
-    {k m m' : Nat} {B B' D D' : Block}
-    (hB  : blockAt? (stripSigs sc ) k  = some B)  (hB' : blockAt? (stripSigs sc') k  = some B')
-    (hD  : blockAt? (stripSigs sc ) m  = some D)  (hD' : blockAt? (stripSigs sc') m' = some D')
-    (hDeep  : k + n ≤ m) (hDeep' : k + n ≤ m') :
-    B = B' := by
-  have hVc  : ValidChain n (stripSigs sc)  := validChain_of_validSignedChainSchedCore hVal
-  have hVc' : ValidChain n (stripSigs sc') := validChain_of_validSignedChainSchedCore hVal'
-  have hSig  : ∀ b ∈ stripSigs sc,  b = G ∨ SignedFormed n ops registry Formed b :=
-    fun b hb => by
-      by_cases h : b = G
-      · exact Or.inl h
-      · exact Or.inr ⟨signedDeclared_of_mem_schedCore hVal hb, hFormed b hb h⟩
-  have hSig' : ∀ b ∈ stripSigs sc', b = G ∨ SignedFormed n ops registry Formed b :=
-    fun b hb => by
-      by_cases h : b = G
-      · exact Or.inl h
-      · exact Or.inr ⟨signedDeclared_of_mem_schedCore hVal' hb, hFormed' b hb h⟩
-  have hId : IdInjective (chainUnionRecord sc sc') := idInjective_keyrot hHash hSig hSig'
-  have hUniq : HonestSlotsUnique (badSched n schedule rented Stolen) (chainUnionRecord sc sc') :=
-    honestSlotsUnique_schedCore hUnf hVal hVal' hRecent hRecent'
-  have hGenesis : CommonPrefixUpTo (stripSigs sc) (stripSigs sc') 0 := by
-    intro i hi
-    have hi0 : i = 0 := Nat.le_zero.mp hi
-    subst hi0
-    exact ⟨G, hHead, hHead'⟩
-  exact deep_block_agreement_of_height_depth hn hBudget hUniq hId hVc hVc'
-    chainInRecord_left chainInRecord_right hGenesis hB hB' hD hD' hDeep hDeep'
-
-/-- Depth-from-length form of `sched_deep_block_agreement_core`. -/
-theorem sched_deep_block_agreement_core_of_length
-    {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
-    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
-    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
-    {Formed : Block → Prop}
-    {sc sc' : SignedChain Sig}
-    (hUnf : SchedCoreUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
-    (hBudget : ByzantineBounded n (badSched n schedule rented Stolen))
-    (hVal  : validSignedChainSchedCore n schedule ops registry sc  = true)
-    (hVal' : validSignedChainSchedCore n schedule ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
-    (hHead  : blockAt? (stripSigs sc ) 0 = some G)
-    (hHead' : blockAt? (stripSigs sc') 0 = some G)
-    (hRecent  : ∃ t,  (stripSigs sc ).getLast? = some t ∧ now ≤ t.slot + Δ)
-    (hRecent' : ∃ t', (stripSigs sc').getLast? = some t' ∧ now ≤ t'.slot + Δ)
-    {k : Nat} {B B' : Block}
-    (hB  : blockAt? (stripSigs sc ) k = some B)
-    (hB' : blockAt? (stripSigs sc') k = some B')
-    (hLen  : k + n < (stripSigs sc ).length)
-    (hLen' : k + n < (stripSigs sc').length) :
-    B = B' := by
-  obtain ⟨D, hD⟩ : ∃ D, blockAt? (stripSigs sc) (k + n) = some D := by
-    unfold blockAt?
-    exact ⟨(stripSigs sc)[k + n]'hLen, List.getElem?_eq_getElem hLen⟩
-  obtain ⟨D', hD'⟩ : ∃ D', blockAt? (stripSigs sc') (k + n) = some D' := by
-    unfold blockAt?
-    exact ⟨(stripSigs sc')[k + n]'hLen', List.getElem?_eq_getElem hLen'⟩
-  exact sched_deep_block_agreement_core hn hUnf hHash hBudget hVal hVal' hFormed hFormed' hHead hHead'
-    hRecent hRecent' hB hB' hD hD' (Nat.le_refl _) (Nat.le_refl _)
 
 -- ===========================================================================
 -- The scheduled certificate derivation — no threaded floor
@@ -557,9 +285,8 @@ Budget read retroactively — see the honest-scope note in
 `KeyStealingScheduleResults.lean` (early windows accumulate later-generation
 thefts; the anchor *hypothesis* is what is removed).
 
-Crypto surface: `SchedCoreUnforgeable` (registry EUF-CMA over the **core**
-scheduled validator — see the module doc for the honest accounting of core vs
-full) + collision resistance over the `SignedDeclared` domain. The corruption
+Crypto surface: `SchedUnforgeable` (registry EUF-CMA over
+`validSignedChainSched`) + collision resistance over the `SignedDeclared` domain. The corruption
 predicate is `badSched` — a pure function of the slot; the two certificates'
 histories and both suffixes are judged by the *same* predicate, which is the
 anchor-removal device in certificate form. -/
@@ -569,7 +296,7 @@ theorem sched_recent_certified_suffix_agreement
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
     {Formed : Block → Prop}
-    (hUnf : SchedCoreUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
+    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
     (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
     (hBudget : ByzantineBounded n (badSched n schedule rented Stolen))
     {cl cl' : CertClaim}
@@ -601,7 +328,7 @@ theorem sched_recent_certified_suffix_agreement
     (hDeep  : i  + n < (s₁  :: srest ).length)
     (hDeep' : i' + n < (s₁' :: srest').length) :
     B = B' := by
-  -- reconstruct the two full core-accepted chains
+  -- reconstruct the two full scheduled-accepted chains
   obtain ⟨c, hV, hPin, hHead, hLen, hCov⟩ :=
     groundedCertSched_suffix_history hn hcl hTipS hLink hLinks hDense hPinS hSigned
   obtain ⟨c', hV', hPin', hHead', hLen', hCov'⟩ :=
@@ -611,11 +338,11 @@ theorem sched_recent_certified_suffix_agreement
     exists_signedChain_of_covered (Sig := Sig) fun B hB => (hCov B hB).1
   obtain ⟨sc', hstrip', hsigs'⟩ :=
     exists_signedChain_of_covered (Sig := Sig) fun B hB => (hCov' B hB).1
-  have hVal : validSignedChainSchedCore n schedule ops registry sc = true := by
-    rw [validSignedChainSchedCore, Bool.and_eq_true, Bool.and_eq_true]
+  have hVal : validSignedChainSched n schedule ops registry sc = true := by
+    rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true]
     exact ⟨⟨hsigs, by rw [hstrip]; exact hV⟩, by rw [hstrip]; exact hPin⟩
-  have hVal' : validSignedChainSchedCore n schedule ops registry sc' = true := by
-    rw [validSignedChainSchedCore, Bool.and_eq_true, Bool.and_eq_true]
+  have hVal' : validSignedChainSched n schedule ops registry sc' = true := by
+    rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true]
     exact ⟨⟨hsigs', by rw [hstrip']; exact hV'⟩, by rw [hstrip']; exact hPin'⟩
   -- recent tips of the full chains
   have hfullTip : (c ++ s₁ :: srest).getLast? = some sTip := by
@@ -635,8 +362,8 @@ theorem sched_recent_certified_suffix_agreement
     simpa using hB'
   have hkEq : c'.length + i' = c.length + i := by omega
   rw [hkEq] at hB'full
-  -- assemble via the core deep-block agreement, at the common global index
-  refine sched_deep_block_agreement_core_of_length hn hUnf hHash hBudget hVal hVal'
+  -- assemble via scheduled deep-block agreement, at the common global index
+  refine sched_deep_block_agreement_of_length hn hUnf hHash hBudget hVal hVal'
     (fun b hb _ => by rw [hstrip] at hb; exact (hCov b hb).2)
     (fun b hb _ => by rw [hstrip'] at hb; exact (hCov' b hb).2)
     (by rw [hstrip]; exact hHead) (by rw [hstrip']; exact hHead')

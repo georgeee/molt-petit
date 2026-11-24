@@ -745,36 +745,6 @@ end MoltPetit.Model
 
 namespace MoltPetit.Model
 
-/-- The **core** scheduled signed validator: versioned-registry signatures +
-structural/density validity + the scheduled pin — without the in-band
-monotone-index bookkeeping (`keyMonoOk`), which is the one component whose
-certificate-boundary reconstruction would need a floor snapshot, and which is
-not load-bearing for scheduled safety (module doc). -/
-def validSignedChainSchedCore {σ sk pk : Type} (n : Nat) (schedule : Nat → Nat)
-    (ops : SigOps σ sk pk) (registry : KeyRegistry pk) (sc : SignedChain σ) : Bool :=
-  sigsOk n ops registry sc && validChain n (stripSigs sc)
-    && schedPinned schedule (stripSigs sc)
-
-/-- **Registry-level EUF-CMA over the core scheduled validator** — the same
-transparent surface as `SchedUnforgeable`, scoped to core acceptance. Because
-core validity accepts a superset of the fully-valid chains, this is a (mildly)
-stronger named assumption than `SchedUnforgeable` — see the module doc for why
-its plausibility argument is unchanged (the pin, which carries the argument, is
-in the core) — and `schedUnforgeable_of_core` for the formal relation. -/
-structure SchedCoreUnforgeable (n : Nat) (schedule : Nat → Nat) {Sig sk pk : Type}
-    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk) (rented : ByzantineSlots)
-    (Stolen : Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
-    (now Δ : Nat) : Prop where
-  unforgeable :
-    ∀ {sc : SignedChain Sig} {sb : SignedBlock Sig} {j : Nat},
-      validSignedChainSchedCore n schedule ops registry sc = true →
-      sb ∈ sc →
-      (∃ t, (stripSigs sc).getLast? = some t ∧ now ≤ t.slot + Δ) →
-      ops.verify (registry (producerForSlot n sb.block.slot) j) sb.block sb.sig = true →
-      ¬ rented sb.block.slot →
-      ¬ Stolen (producerForSlot n sb.block.slot) j →
-      honestSigned (producerForSlot n sb.block.slot) sb.block.slot = some sb.block
-
 /-- A certificate claim is **grounded-sched in genesis `G`** when it arose from
 the genesis claim by folding in one signed block at a time, each fold checking
 link + signature + density + **the scheduled pin** `schedule b.slot ≤
@@ -895,7 +865,7 @@ def lagSched (n : Nat) (rosterGen : Nat → Nat) (s : Nat) : Nat :=
   signature (and genesis) declares. Discovered, not fixed: no verifier is
   given it and no validator checks against it.
 * `unforgeable` — the registry EUF-CMA surface at the **weakest** (constant-0)
-  core validator, so its scope covers lockstep-accepted chains.
+  scheduled validator, so its scope covers lockstep-accepted chains.
 * `hashInj`, `rentBound`, `exposedBound` (at the lagged schedule — the
   cumulative census, `PackageA`'s shape), `budget_le` — as in `PackageA`.
 
@@ -908,7 +878,7 @@ structure LockstepPackage (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
     (Stolen : Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
     (now Δ : Nat) (G : Block) (R T : Nat) : Prop where
   unforgeable :
-    SchedCoreUnforgeable n (fun _ => 0) ops registry rented Stolen honestSigned now Δ
+    SchedUnforgeable n (fun _ => 0) ops registry rented Stolen honestSigned now Δ
   declared : ∀ ⦃i s : Nat⦄ ⦃B : Block⦄, honestSigned i s = some B →
     B.keyIndex = rosterGen (s / n)
   hashInj : SignedHashInjective (SignedFormed n ops registry Formed) G
@@ -951,7 +921,7 @@ namespace MoltPetit.Model
 open Classical
 
 /-- **The D1′-full lockstep package.** `B1`-as-behaviour (`declared`), the
-constant-0 core EUF-CMA surface (unchanged), hash injectivity, and the
+constant-0 scheduled EUF-CMA surface (unchanged), hash injectivity, and the
 budget in PER-GENERATION form — `genBound` is syntactically `PackageB.
 erasure_freeze`'s expression, so a `PackageB` field can be passed verbatim.
 NO `exposedBound` (no cumulative census, no `lagSched`), and NO `mono`/
@@ -966,7 +936,7 @@ structure LockstepPackageGen (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Ty
     (Stolen : Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
     (now Δ : Nat) (G : Block) (R T : Nat) : Prop where
   unforgeable :
-    SchedCoreUnforgeable n (fun _ => 0) ops registry rented Stolen honestSigned now Δ
+    SchedUnforgeable n (fun _ => 0) ops registry rented Stolen honestSigned now Δ
   declared : ∀ ⦃i s : Nat⦄ ⦃B : Block⦄, honestSigned i s = some B →
     B.keyIndex = rosterGen (s / n)
   hashInj : SignedHashInjective (SignedFormed n ops registry Formed) G
@@ -1041,7 +1011,7 @@ structure LockstepPackageTimed (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : 
     (stolenAt : Nat → Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
     (now Δ : Nat) (G : Block) (R T : Nat) : Prop where
   unforgeable :
-    SchedCoreUnforgeable n (fun _ => 0) ops registry rented (stolenOf stolenAt)
+    SchedUnforgeable n (fun _ => 0) ops registry rented (stolenOf stolenAt)
       honestSigned now Δ
   declared : ∀ ⦃i s : Nat⦄ ⦃B : Block⦄, honestSigned i s = some B →
     B.keyIndex = rosterGen (s / n)

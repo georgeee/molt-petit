@@ -533,7 +533,7 @@ def thm_sched_recent_certified_suffix_agreement_horizon : Prop :=
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hUnf : SchedCoreUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
+    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
     (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
     {H : Nat}
     (hBudget : ByzantineBoundedFrom H n (badSched n schedule rented Stolen))
@@ -791,7 +791,7 @@ def thm_sched_recent_certified_history_agreement_horizon : Prop :=
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hUnf : SchedCoreUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
+    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
     (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
     {H : Nat}
     (hBudget : ByzantineBoundedFrom H n (badSched n schedule rented Stolen))
@@ -2110,7 +2110,7 @@ def thm_sched_recent_certified_history_agreement_horizon_two_readings : Prop :=
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now now' Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hUnf : SchedCoreUnforgeable n schedule ops registry rented Stolen honestSigned (min now now') Δ)
+    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned (min now now') Δ)
     (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
     {H : Nat}
     (hBudget : ByzantineBoundedFrom H n (badSched n schedule rented Stolen))
