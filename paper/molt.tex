@@ -364,7 +364,9 @@ rotated a key.
 A \emph{chain} is a sequence of blocks starting at a genesis block
 (height zero, no parent). Heights go up by one, slots strictly increase,
 and each block points to its parent's id (\code{linksOk},
-\code{genesisOk}).
+\code{genesisOk}). The deployment fixes the genesis. The certificates
+place it at slot~$0$, so its producer is validator~$0$; the full-chain
+validators require only height zero and no parent.
 
 \subsection{The density rule}
 
@@ -648,11 +650,13 @@ The assumption does not posit a valid chain behind the certificate: a
 proved lemma rebuilds it from the steps (\code{groundedCert\_history}
 and its mode-2 and mode-3 twins), and the certificate theorems conclude
 about that history followed by the tail. Theorem~\ref{thm:lc}'s
-certificate needs no signed genesis, though its deployed Rust form
-assumes one (\code{hSigG}); the full-chain validators of every
-mode, and the certificate derivations and fold steps of modes 1--3,
-check the genesis like any other block, signed by validator~0. Every
-certificate model places the genesis at slot $0$.
+certificate needs no signed genesis. The deployed and fold theorems
+take the genesis as a setup input, assumed well formed at slot~$0$
+(\code{hG}) and signed (\code{hSigG}): the fold steps run only on the
+blocks after it, and the prover takes it as a circuit constant without
+checking it. The full-chain validators of every mode check the
+genesis's signature like any other block's, under its slot's
+producer.
 
 \begin{assumption}[Clock]\label{ass:clock}
 The verifier's clock reads $\mathit{now}$, and real time is at most
