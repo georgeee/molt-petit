@@ -175,7 +175,6 @@ scheduled main theorems beyond the structural ones:
 * `unforgeable` — the registry EUF-CMA surface over the schedule-pinned
   validator (`SchedUnforgeable`). This is A1's formal licensing: the public
   schedule *is* the in-force generation, enforced by the pin.
-* `hashInj` — collision resistance on the declared-signed domain.
 * `rentBound` / `exposedBound` / `budget_le` — the operational rates: `R`
   rented slots and `T` exposed producers per window, `R + T ≤ ⌊(n-1)/3⌋`.
 
@@ -192,7 +191,6 @@ structure PackageA (n : Nat) (schedule : Nat → Nat) {Sig sk pk : Type}
     Prop where
   unforgeable :
     SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ
-  hashInj : SignedHashInjective (SignedFormed n ops registry Formed) G
   rentBound : ∀ u, (badSlotsIn rented u n).card ≤ R
   exposedBound : ∀ u, (exposedProducersSched n schedule Stolen u).card ≤ T
   budget_le : R + T ≤ maxByzantine n
@@ -223,6 +221,7 @@ theorem packageA_recent_tip_ancestor_agreement
     (hVal' : validSignedChainSched n schedule ops registry sc' = true)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
     (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     {sTip sTip' : Block}
@@ -238,7 +237,7 @@ theorem packageA_recent_tip_ancestor_agreement
     (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - n) = some B') :
     B = B' :=
   sched_recent_tip_ancestor_agreement hn hA.unforgeable
-    hA.hashInj (packageA_byzantine_bounded hA) hVal hVal' hFormed hFormed' hHead hHead'
+    (packageA_byzantine_bounded hA) hVal hVal' hFormed hFormed' hIds hHead hHead'
     hTipS hTipS' hRecent hRecent' hLong hLong' hTipHeight hB hB'
 
 /-- **Package A ⊢ anchor-free light-client safety (certificate form).** Under
@@ -252,9 +251,11 @@ theorem packageA_recent_certified_suffix_agreement
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
     {Formed : Block → Prop} {R T : Nat}
     (hA : PackageA n schedule ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {Occurred : Block → Prop}
+    (hHash : SignedHashInjective (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G)
     {cl cl' : CertClaim}
-    (hcl  : GroundedCertSched n schedule (SignedFormed n ops registry Formed) G cl)
-    (hcl' : GroundedCertSched n schedule (SignedFormed n ops registry Formed) G cl')
+    (hcl  : GroundedCertSched n schedule (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl)
+    (hcl' : GroundedCertSched n schedule (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl')
     {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
     (hTipS  : (s₁  :: srest ).getLast? = some sTip)
     (hTipS' : (s₁' :: srest').getLast? = some sTip')
@@ -264,14 +265,14 @@ theorem packageA_recent_certified_suffix_agreement
     (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) →
         u + n ≤ sTip.slot + 1 → quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
     (hPinS : schedPinned schedule (s₁ :: srest) = true)
-    (hSigned : ∀ B ∈ s₁ :: srest, SignedFormed n ops registry Formed B)
+    (hSigned : ∀ B ∈ s₁ :: srest, Occurred B ∧ SignedFormed n ops registry Formed B)
     (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
         s₁'.prev = some cl'.tipId)
     (hLinks' : linksOk (s₁' :: srest') = true)
     (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) →
         u + n ≤ sTip'.slot + 1 → quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
     (hPinS' : schedPinned schedule (s₁' :: srest') = true)
-    (hSigned' : ∀ B ∈ s₁' :: srest', SignedFormed n ops registry Formed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', Occurred B ∧ SignedFormed n ops registry Formed B)
     (hRecent  : now ≤ sTip.slot  + Δ)
     (hRecent' : now ≤ sTip'.slot + Δ)
     {i i' : Nat} {B B' : Block}
@@ -281,7 +282,7 @@ theorem packageA_recent_certified_suffix_agreement
     (hDeep  : i  + n < (s₁  :: srest ).length)
     (hDeep' : i' + n < (s₁' :: srest').length) :
     B = B' :=
-  sched_recent_certified_suffix_agreement hn hA.unforgeable hA.hashInj
+  sched_recent_certified_suffix_agreement hn hA.unforgeable hHash
     (packageA_byzantine_bounded hA) hcl hcl' hTipS hTipS' hLink hLinks hDense
     hPinS hSigned hLink' hLinks' hDense' hPinS' hSigned' hRecent hRecent'
     hB hB' hHeight hDeep hDeep'
@@ -406,6 +407,7 @@ theorem packageB_recent_tip_ancestor_agreement
     (hVal' : validSignedChainSched n schedule ops registry sc' = true)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
     (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     {sTip sTip' : Block}
@@ -420,7 +422,7 @@ theorem packageB_recent_tip_ancestor_agreement
     (hB  : blockAt? (stripSigs sc ) ((stripSigs sc ).length - 1 - n) = some B)
     (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - n) = some B') :
     B = B' :=
-  packageA_recent_tip_ancestor_agreement hn hPB.toPackageA hVal hVal' hFormed hFormed' hHead hHead'
+  packageA_recent_tip_ancestor_agreement hn hPB.toPackageA hVal hVal' hFormed hFormed' hIds hHead hHead'
     hTipS hTipS' hRecent hRecent' hLong hLong' hTipHeight hB hB'
 
 /-- **Package B ⊢ anchor-free light-client safety (certificate form)** —
@@ -432,9 +434,11 @@ theorem packageB_recent_certified_suffix_agreement
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
     {Formed : Block → Prop} {R T : Nat}
     (hPB : PackageB n schedule ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {Occurred : Block → Prop}
+    (hHash : SignedHashInjective (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G)
     {cl cl' : CertClaim}
-    (hcl  : GroundedCertSched n schedule (SignedFormed n ops registry Formed) G cl)
-    (hcl' : GroundedCertSched n schedule (SignedFormed n ops registry Formed) G cl')
+    (hcl  : GroundedCertSched n schedule (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl)
+    (hcl' : GroundedCertSched n schedule (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl')
     {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
     (hTipS  : (s₁  :: srest ).getLast? = some sTip)
     (hTipS' : (s₁' :: srest').getLast? = some sTip')
@@ -444,14 +448,14 @@ theorem packageB_recent_certified_suffix_agreement
     (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) →
         u + n ≤ sTip.slot + 1 → quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
     (hPinS : schedPinned schedule (s₁ :: srest) = true)
-    (hSigned : ∀ B ∈ s₁ :: srest, SignedFormed n ops registry Formed B)
+    (hSigned : ∀ B ∈ s₁ :: srest, Occurred B ∧ SignedFormed n ops registry Formed B)
     (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
         s₁'.prev = some cl'.tipId)
     (hLinks' : linksOk (s₁' :: srest') = true)
     (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) →
         u + n ≤ sTip'.slot + 1 → quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
     (hPinS' : schedPinned schedule (s₁' :: srest') = true)
-    (hSigned' : ∀ B ∈ s₁' :: srest', SignedFormed n ops registry Formed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', Occurred B ∧ SignedFormed n ops registry Formed B)
     (hRecent  : now ≤ sTip.slot  + Δ)
     (hRecent' : now ≤ sTip'.slot + Δ)
     {i i' : Nat} {B B' : Block}
@@ -461,7 +465,7 @@ theorem packageB_recent_certified_suffix_agreement
     (hDeep  : i  + n < (s₁  :: srest ).length)
     (hDeep' : i' + n < (s₁' :: srest').length) :
     B = B' :=
-  packageA_recent_certified_suffix_agreement hn hPB.toPackageA hcl hcl'
+  packageA_recent_certified_suffix_agreement hn hPB.toPackageA hHash hcl hcl'
     hTipS hTipS' hLink hLinks hDense hPinS hSigned hLink' hLinks' hDense'
     hPinS' hSigned' hRecent hRecent' hB hB' hHeight hDeep hDeep'
 

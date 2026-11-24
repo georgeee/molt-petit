@@ -218,7 +218,6 @@ theorem LockstepPackage.toPackageA
     PackageA n (lagSched n rosterGen) ops registry Formed rented Stolen honestSigned
       now Δ G R T where
   unforgeable := schedUnforgeable_mono (fun _ => Nat.zero_le _) hP.unforgeable
-  hashInj := hP.hashInj
   rentBound := hP.rentBound
   exposedBound := hP.exposedBound
   budget_le := hP.budget_le
@@ -507,6 +506,7 @@ theorem lockstep_recent_tip_ancestor_agreement
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
     (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     {sTip sTip' : Block}
@@ -524,7 +524,7 @@ theorem lockstep_recent_tip_ancestor_agreement
   packageA_recent_tip_ancestor_agreement hn hP.toPackageA
     (lockstep_validSignedChainSched hn hP hVal  hHead  ⟨sTip,  hTipS,  hRecent⟩)
     (lockstep_validSignedChainSched hn hP hVal' hHead' ⟨sTip', hTipS', hRecent'⟩)
-    hFormed hFormed'
+    hFormed hFormed' hIds
     hHead hHead' hTipS hTipS' hRecent hRecent' hLong hLong' hTipHeight hB hB'
 
 /-- **Free-cadence lockstep, membership form.** The `n`-deep ancestor of the
@@ -541,6 +541,7 @@ theorem lockstep_recent_tip_ancestor_mem
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
     (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     {sTip sTip' : Block}
@@ -555,10 +556,10 @@ theorem lockstep_recent_tip_ancestor_mem
     ∃ i', i' + n < (stripSigs sc').length ∧ blockAt? (stripSigs sc') i' = some B :=
   sched_recent_tip_ancestor_mem hn
     hP.toPackageA.unforgeable
-    hP.hashInj (packageA_byzantine_bounded hP.toPackageA)
+    (packageA_byzantine_bounded hP.toPackageA)
     (lockstep_validSignedChainSched hn hP hVal  hHead  ⟨sTip,  hTipS,  hRecent⟩)
     (lockstep_validSignedChainSched hn hP hVal' hHead' ⟨sTip', hTipS', hRecent'⟩)
-    hFormed hFormed'
+    hFormed hFormed' hIds
     hHead hHead' hTipS hTipS' hRecent hRecent' hLong hLe hB
 
 end MoltPetit.Model

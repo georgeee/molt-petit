@@ -317,7 +317,6 @@ structure PackageATimed (n R H : Nat) {Sig sk pk : Type}
     (now Δ : Nat) (G : Block) (Rrent T : Nat) : Prop where
   unforgeable : SchedUnforgeable n (fun s => s / R) ops registry rented
       (stolenOf stolenAt) honestSigned now Δ
-  hashInj : SignedHashInjective (SignedFormed n ops registry Formed) G
   notBefore : NoPrematureTheft R stolenAt
   rentBound : ∀ u, H ≤ u → (badSlotsIn rented u n).card ≤ Rrent
   recentTheftBound : ∀ u, H ≤ u → (recentTheftProducers n R stolenAt u).card ≤ T
@@ -357,6 +356,7 @@ theorem packageATimed_recent_tip_ancestor_agreement
     (hVal' : validSignedChainSched n (fun s => s / R) ops registry sc' = true)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
     (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     {sTip sTip' : Block}
     (hTipS  : (stripSigs sc ).getLast? = some sTip)
     (hTipS' : (stripSigs sc').getLast? = some sTip')
@@ -372,9 +372,9 @@ theorem packageATimed_recent_tip_ancestor_agreement
     (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - n) = some B') :
     B = B' :=
   sched_recent_tip_ancestor_agreement_horizon hn
-    hA.unforgeable hA.hashInj
+    hA.unforgeable
     (packageATimed_horizon_budget (by omega) hR hA)
-    hVal hVal' hFormed hFormed' hTipS hTipS' hRecent hRecent' hLong hLong' hH hH'
+    hVal hVal' hFormed hFormed' hIds hTipS hTipS' hRecent hRecent' hLong hLong' hH hH'
     hTipHeight hB hB'
 
 /-- **Package B, timed** (§10.2 with its temporal content formalized):
@@ -410,6 +410,7 @@ theorem packageBTimed_recent_tip_ancestor_agreement
     (hVal' : validSignedChainSched n (fun s => s / R) ops registry sc' = true)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
     (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     {sTip sTip' : Block}
     (hTipS  : (stripSigs sc ).getLast? = some sTip)
     (hTipS' : (stripSigs sc').getLast? = some sTip')
@@ -425,7 +426,7 @@ theorem packageBTimed_recent_tip_ancestor_agreement
     (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - n) = some B') :
     B = B' :=
   packageATimed_recent_tip_ancestor_agreement hn hR hPB.toPackageATimed
-    hVal hVal' hFormed hFormed' hTipS hTipS' hRecent hRecent' hLong hLong' hH hH'
+    hVal hVal' hFormed hFormed' hIds hTipS hTipS' hRecent hRecent' hLong hLong' hH hH'
     hTipHeight hB hB'
 
 end MoltPetit.Model

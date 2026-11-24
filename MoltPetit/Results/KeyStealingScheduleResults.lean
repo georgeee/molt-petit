@@ -88,12 +88,12 @@ theorem sched_deep_block_agreement_of_length
     {Formed : Block → Prop}
     {sc sc' : SignedChain Sig}
     (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
     (hBudget : ByzantineBounded n (badSched n schedule rented Stolen))
     (hVal  : validSignedChainSched n schedule ops registry sc  = true)
     (hVal' : validSignedChainSched n schedule ops registry sc' = true)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
     (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     (hRecent  : ∃ t,  (stripSigs sc ).getLast? = some t ∧ now ≤ t.slot + Δ)
@@ -110,7 +110,7 @@ theorem sched_deep_block_agreement_of_length
   obtain ⟨D', hD'⟩ : ∃ D', blockAt? (stripSigs sc') (k + n) = some D' := by
     unfold blockAt?
     exact ⟨(stripSigs sc')[k + n]'hLen', List.getElem?_eq_getElem hLen'⟩
-  exact sched_deep_block_agreement hn hUnf hHash hBudget hVal hVal' hFormed hFormed' hHead hHead'
+  exact sched_deep_block_agreement hn hUnf hBudget hVal hVal' hFormed hFormed' hIds hHead hHead'
     hRecent hRecent' hB hB' hD hD' (Nat.le_refl _) (Nat.le_refl _)
 
 -- ===========================================================================
@@ -145,12 +145,12 @@ theorem sched_recent_tip_ancestor_agreement
     {Formed : Block → Prop}
     {sc sc' : SignedChain Sig}
     (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
     (hBudget : ByzantineBounded n (badSched n schedule rented Stolen))
     (hVal  : validSignedChainSched n schedule ops registry sc  = true)
     (hVal' : validSignedChainSched n schedule ops registry sc' = true)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
     (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     {sTip sTip' : Block}
@@ -173,7 +173,7 @@ theorem sched_recent_tip_ancestor_agreement
   have hLenEq : (stripSigs sc).length - 1 - n = (stripSigs sc').length - 1 - n := by omega
   -- realign the second ancestor to the common global index
   rw [← hLenEq] at hB'
-  exact sched_deep_block_agreement_of_length hn hUnf hHash hBudget hVal hVal' hFormed hFormed'
+  exact sched_deep_block_agreement_of_length hn hUnf hBudget hVal hVal' hFormed hFormed' hIds
     hHead hHead' ⟨sTip, hTipS, hRecent⟩ ⟨sTip', hTipS', hRecent'⟩ hB hB'
     (by omega) (by omega)
 
@@ -190,12 +190,12 @@ theorem sched_recent_tip_ancestor_mem
     {Formed : Block → Prop}
     {sc sc' : SignedChain Sig}
     (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
     (hBudget : ByzantineBounded n (badSched n schedule rented Stolen))
     (hVal  : validSignedChainSched n schedule ops registry sc  = true)
     (hVal' : validSignedChainSched n schedule ops registry sc' = true)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
     (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     {sTip sTip' : Block}
@@ -219,7 +219,7 @@ theorem sched_recent_tip_ancestor_mem
     unfold blockAt?
     exact ⟨(stripSigs sc')[k]'(by omega), List.getElem?_eq_getElem (by omega)⟩
   have hBX : B = X :=
-    sched_deep_block_agreement_of_length hn hUnf hHash hBudget hVal hVal' hFormed hFormed'
+    sched_deep_block_agreement_of_length hn hUnf hBudget hVal hVal' hFormed hFormed' hIds
       hHead hHead' ⟨sTip, hTipS, hRecent⟩ ⟨sTip', hTipS', hRecent'⟩ hB hX
       (by omega) hkn'
   exact ⟨k, hkn', by rw [hBX]; exact hX⟩

@@ -581,9 +581,11 @@ theorem lockstep_recent_certified_suffix_agreement
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
     (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {Occurred : Block → Prop}
+    (hHash : SignedHashInjective (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G)
     {cl cl' : CertClaim} {g g' : Nat}
-    (hcl : GroundedCertLock n (SignedFormed n ops registry Formed) G cl g)
-    (hcl' : GroundedCertLock n (SignedFormed n ops registry Formed) G cl' g')
+    (hcl : GroundedCertLock n (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl g)
+    (hcl' : GroundedCertLock n (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl' g')
     {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)
     (hTipS' : (s₁' :: srest').getLast? = some sTip')
@@ -592,14 +594,14 @@ theorem lockstep_recent_certified_suffix_agreement
     (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) →
       u + n ≤ sTip.slot + 1 → quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
     (hLockS : lockstepFrom n cl.tipSlot g (s₁ :: srest) = true)
-    (hSigned : ∀ B ∈ s₁ :: srest, SignedFormed n ops registry Formed B)
+    (hSigned : ∀ B ∈ s₁ :: srest, Occurred B ∧ SignedFormed n ops registry Formed B)
     (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
         s₁'.prev = some cl'.tipId)
     (hLinks' : linksOk (s₁' :: srest') = true)
     (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) →
       u + n ≤ sTip'.slot + 1 → quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
     (hLockS' : lockstepFrom n cl'.tipSlot g' (s₁' :: srest') = true)
-    (hSigned' : ∀ B ∈ s₁' :: srest', SignedFormed n ops registry Formed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', Occurred B ∧ SignedFormed n ops registry Formed B)
     (hRecent : now ≤ sTip.slot + Δ)
     (hRecent' : now ≤ sTip'.slot + Δ)
     {i i' : Nat} {B B' : Block}
@@ -609,14 +611,44 @@ theorem lockstep_recent_certified_suffix_agreement
     (hDeep : i + n < (s₁ :: srest).length)
     (hDeep' : i' + n < (s₁' :: srest').length) :
     B = B' := by
-  obtain ⟨c, sc, hstrip, hValL, hHead, hfullTip, hLen, _, _, hFormed⟩ :=
-    groundedCertLock_signedChain hn hcl hTipS hLink hLinks hDense hLockS hSigned
-  obtain ⟨c', sc', hstrip', hValL', hHead', hfullTip', hLen', _, _, hFormed'⟩ :=
-    groundedCertLock_signedChain hn hcl' hTipS' hLink' hLinks' hDense' hLockS' hSigned'
+  obtain ⟨c, hV, hLock, hHead, hLen, hCov, _, _⟩ :=
+    groundedCertLock_suffix_history hn hcl hTipS hLink hLinks hDense hLockS hSigned
+  obtain ⟨c', hV', hLock', hHead', hLen', hCov', _, _⟩ :=
+    groundedCertLock_suffix_history hn hcl' hTipS' hLink' hLinks' hDense' hLockS' hSigned'
+  obtain ⟨sc, hstrip, hsigs⟩ :=
+    exists_signedChain_of_covered (Sig := Sig) fun B hB => (hCov B hB).2.1
+  obtain ⟨sc', hstrip', hsigs'⟩ :=
+    exists_signedChain_of_covered (Sig := Sig) fun B hB => (hCov' B hB).2.1
+  have hValL : validSignedChainLock n ops registry sc = true := by
+    rw [validSignedChainLock, Bool.and_eq_true, Bool.and_eq_true]
+    refine ⟨⟨hsigs, ?_⟩, ?_⟩
+    · rw [validChainK, Bool.and_eq_true]
+      exact ⟨by rw [hstrip]; exact hV, keyMonoOk_of_lockstepOk (by rw [hstrip]; exact hLock)⟩
+    · rw [hstrip]; exact hLock
+  have hValL' : validSignedChainLock n ops registry sc' = true := by
+    rw [validSignedChainLock, Bool.and_eq_true, Bool.and_eq_true]
+    refine ⟨⟨hsigs', ?_⟩, ?_⟩
+    · rw [validChainK, Bool.and_eq_true]
+      exact ⟨by rw [hstrip']; exact hV', keyMonoOk_of_lockstepOk (by rw [hstrip']; exact hLock')⟩
+    · rw [hstrip']; exact hLock'
+  have hHeadS : blockAt? (stripSigs sc) 0 = some G := by rw [hstrip]; exact hHead
+  have hHeadS' : blockAt? (stripSigs sc') 0 = some G := by rw [hstrip']; exact hHead'
+  have hfullTip : (stripSigs sc).getLast? = some sTip := by
+    rw [hstrip, List.getLast?_append, hTipS]; rfl
+  have hfullTip' : (stripSigs sc').getLast? = some sTip' := by
+    rw [hstrip', List.getLast?_append, hTipS']; rfl
+  have hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B := fun B hB _ =>
+    (hCov B (by rw [← hstrip]; exact hB)).2.2
+  have hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B := fun B hB _ =>
+    (hCov' B (by rw [← hstrip']; exact hB)).2.2
+  have hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc') :=
+    chainsIdInjective_of_signedHashInjective hHash
+      (fun b hb => Or.inr (hCov b (by rw [← hstrip]; exact hb)))
+      (fun b hb => Or.inr (hCov' b (by rw [← hstrip']; exact hb)))
   have hValS : validSignedChainSched n (lagSched n rosterGen) ops registry sc = true :=
-    lockstep_validSignedChainSched hn hP hValL hHead ⟨sTip, hfullTip, hRecent⟩
+    lockstep_validSignedChainSched hn hP hValL hHeadS ⟨sTip, hfullTip, hRecent⟩
   have hValS' : validSignedChainSched n (lagSched n rosterGen) ops registry sc' = true :=
-    lockstep_validSignedChainSched hn hP hValL' hHead' ⟨sTip', hfullTip', hRecent'⟩
+    lockstep_validSignedChainSched hn hP hValL' hHeadS' ⟨sTip', hfullTip', hRecent'⟩
   have hBfull : blockAt? (stripSigs sc) (c.length + i) = some B := by
     rw [hstrip]
     unfold blockAt? at hB ⊢
@@ -630,8 +662,8 @@ theorem lockstep_recent_certified_suffix_agreement
   have hkEq : c'.length + i' = c.length + i := by omega
   rw [hkEq] at hB'full
   exact sched_deep_block_agreement_of_length hn
-    hP.toPackageA.unforgeable hP.hashInj
-    (packageA_byzantine_bounded hP.toPackageA) hValS hValS' hFormed hFormed' hHead hHead'
+    hP.toPackageA.unforgeable
+    (packageA_byzantine_bounded hP.toPackageA) hValS hValS' hFormed hFormed' hIds hHeadS hHeadS'
     ⟨sTip, hfullTip, hRecent⟩ ⟨sTip', hfullTip', hRecent'⟩
     (k := c.length + i) hBfull hB'full
     (by rw [hstrip, List.length_append]; omega)
@@ -667,6 +699,7 @@ theorem lockstep_recent_certified_history_agreement
     (hSigned' : ∀ B ∈ s₁' :: srest', SignedFormed n ops registry Formed B)
     (hRecent : now ≤ sTip.slot + Δ)
     (hRecent' : now ≤ sTip'.slot + Δ)
+    (hIds : ChainsIdInjective (c ++ s₁ :: srest) (c' ++ s₁' :: srest'))
     {k : Nat}
     (hDeep : k + n < (c ++ s₁ :: srest).length)
     (hDeep' : k + n < (c' ++ s₁' :: srest').length) :
@@ -679,6 +712,8 @@ theorem lockstep_recent_certified_history_agreement
     lockstep_validSignedChainSched hn hP hValL hHead ⟨sTip, hfullTip, hRecent⟩
   have hValS' : validSignedChainSched n (lagSched n rosterGen) ops registry sc' = true :=
     lockstep_validSignedChainSched hn hP hValL' hHead' ⟨sTip', hfullTip', hRecent'⟩
+  have hIds' : ChainsIdInjective (stripSigs sc) (stripSigs sc') := by
+    rw [hstrip, hstrip']; exact hIds
   have hk : k < (stripSigs sc).length := by rw [hstrip]; omega
   have hk' : k < (stripSigs sc').length := by rw [hstrip']; omega
   obtain ⟨B, hB⟩ : ∃ B, blockAt? (stripSigs sc) k = some B :=
@@ -686,8 +721,8 @@ theorem lockstep_recent_certified_history_agreement
   obtain ⟨B', hB'⟩ : ∃ B', blockAt? (stripSigs sc') k = some B' :=
     ⟨(stripSigs sc')[k]'hk', List.getElem?_eq_getElem hk'⟩
   have heq : B = B' := sched_deep_block_agreement_of_length hn
-    hP.toPackageA.unforgeable hP.hashInj
-    (packageA_byzantine_bounded hP.toPackageA) hValS hValS' hFormed hFormed' hHead hHead'
+    hP.toPackageA.unforgeable
+    (packageA_byzantine_bounded hP.toPackageA) hValS hValS' hFormed hFormed' hIds' hHead hHead'
     ⟨sTip, hfullTip, hRecent⟩ ⟨sTip', hfullTip', hRecent'⟩
     (k := k) hB hB'
     (by rw [hstrip]; exact hDeep)

@@ -20,12 +20,13 @@ theorem sched_recent_certified_suffix_agreement_horizon
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
     (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
+    {Occurred : Block → Prop}
+    (hHash : SignedHashInjective (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G)
     {H : Nat}
     (hBudget : ByzantineBoundedFrom H n (badSched n schedule rented Stolen))
     {cl cl' : CertClaim}
-    (hcl  : GroundedCertSched n schedule (SignedFormed n ops registry Formed) G cl)
-    (hcl' : GroundedCertSched n schedule (SignedFormed n ops registry Formed) G cl')
+    (hcl  : GroundedCertSched n schedule (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl)
+    (hcl' : GroundedCertSched n schedule (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl')
     {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
     (hTipS  : (s₁  :: srest ).getLast? = some sTip)
     (hTipS' : (s₁' :: srest').getLast? = some sTip')
@@ -35,14 +36,14 @@ theorem sched_recent_certified_suffix_agreement_horizon
     (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) →
         u + n ≤ sTip.slot + 1 → quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
     (hPinS : schedPinned schedule (s₁ :: srest) = true)
-    (hSigned : ∀ B ∈ s₁ :: srest, SignedFormed n ops registry Formed B)
+    (hSigned : ∀ B ∈ s₁ :: srest, Occurred B ∧ SignedFormed n ops registry Formed B)
     (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
         s₁'.prev = some cl'.tipId)
     (hLinks' : linksOk (s₁' :: srest') = true)
     (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) →
         u + n ≤ sTip'.slot + 1 → quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
     (hPinS' : schedPinned schedule (s₁' :: srest') = true)
-    (hSigned' : ∀ B ∈ s₁' :: srest', SignedFormed n ops registry Formed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', Occurred B ∧ SignedFormed n ops registry Formed B)
     (hRecent  : now ≤ sTip.slot  + Δ)
     (hRecent' : now ≤ sTip'.slot + Δ)
     (hH  : H + n ≤ sTip.slot  + 1)
@@ -61,9 +62,9 @@ theorem sched_recent_certified_suffix_agreement_horizon
     groundedCertSched_suffix_history hn hcl' hTipS' hLink' hLinks' hDense' hPinS' hSigned'
   -- materialize the signed chains
   obtain ⟨sc, hstrip, hsigs⟩ :=
-    exists_signedChain_of_covered (Sig := Sig) fun B hB => (hCov B hB).1
+    exists_signedChain_of_covered (Sig := Sig) fun B hB => (hCov B hB).2.1
   obtain ⟨sc', hstrip', hsigs'⟩ :=
-    exists_signedChain_of_covered (Sig := Sig) fun B hB => (hCov' B hB).1
+    exists_signedChain_of_covered (Sig := Sig) fun B hB => (hCov' B hB).2.1
   have hVal : validSignedChainSched n schedule ops registry sc = true := by
     rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true]
     exact ⟨⟨hsigs, by rw [hstrip]; exact hV⟩, by rw [hstrip]; exact hPin⟩
@@ -92,12 +93,12 @@ theorem sched_recent_certified_suffix_agreement_horizon
   rw [hkEq] at hB'full
   have hVc  : ValidChain n (stripSigs sc)  := validChain_of_validSignedChainSched hVal
   have hVc' : ValidChain n (stripSigs sc') := validChain_of_validSignedChainSched hVal'
-  have hSig  : ∀ b ∈ stripSigs sc,  b = G ∨ SignedFormed n ops registry Formed b := by
-    rw [hstrip]; exact fun b hb => Or.inr (hCov b hb)
-  have hSig' : ∀ b ∈ stripSigs sc', b = G ∨ SignedFormed n ops registry Formed b := by
-    rw [hstrip']; exact fun b hb => Or.inr (hCov' b hb)
+  have hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc') :=
+    chainsIdInjective_of_signedHashInjective hHash
+      (fun b hb => Or.inr (hCov b (by rw [← hstrip]; exact hb)))
+      (fun b hb => Or.inr (hCov' b (by rw [← hstrip']; exact hb)))
   rcases Nat.le_total sTip.slot sTip'.slot with hle | hle
-  · have hId : IdInjective (chainUnionRecord sc sc') := idInjective_keyrot hHash hSig hSig'
+  · have hId : IdInjective (chainUnionRecord sc sc') := idInjective_of_chainsIdInjective hIds
     have hUniq := honestSlotsUnique_sched hUnf hVal hVal'
       ⟨sTip, hfullTip, hRecent⟩ ⟨sTip', hfullTip', hRecent'⟩
     obtain ⟨P, hPc, hPc'⟩ := horizon_shared_prefix hn hUniq hId hVc hVc'
@@ -107,7 +108,7 @@ theorem sched_recent_certified_suffix_agreement_horizon
     rw [hBfull] at hPc
     rw [hB'full] at hPc'
     rw [Option.some.inj hPc, Option.some.inj hPc']
-  · have hId : IdInjective (chainUnionRecord sc' sc) := idInjective_keyrot hHash hSig' hSig
+  · have hId : IdInjective (chainUnionRecord sc' sc) := idInjective_of_chainsIdInjective hIds.symm
     have hUniq := honestSlotsUnique_sched hUnf hVal' hVal
       ⟨sTip', hfullTip', hRecent'⟩ ⟨sTip, hfullTip, hRecent⟩
     obtain ⟨P, hPc', hPc⟩ := horizon_shared_prefix hn hUniq hId hVc' hVc
@@ -127,7 +128,6 @@ theorem sched_recent_certified_history_agreement_horizon
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
     (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
     {H : Nat}
     (hBudget : ByzantineBoundedFrom H n (badSched n schedule rented Stolen))
     {cl cl' : CertClaim}
@@ -156,6 +156,7 @@ theorem sched_recent_certified_history_agreement_horizon
     (hRecent' : now ≤ sTip'.slot + Δ)
     (hH : H + n ≤ sTip.slot + 1)
     (hH' : H + n ≤ sTip'.slot + 1)
+    (hIds : ChainsIdInjective (c ++ s₁ :: srest) (c' ++ s₁' :: srest'))
     {k : Nat}
     (hDeep : k + n < (c ++ s₁ :: srest).length)
     (hDeep' : k + n < (c' ++ s₁' :: srest').length) :
@@ -188,13 +189,11 @@ theorem sched_recent_certified_history_agreement_horizon
     ⟨(stripSigs sc')[k]'hk', List.getElem?_eq_getElem hk'⟩
   have hVc : ValidChain n (stripSigs sc) := validChain_of_validSignedChainSched hVal
   have hVc' : ValidChain n (stripSigs sc') := validChain_of_validSignedChainSched hVal'
-  have hSig : ∀ b ∈ stripSigs sc, b = G ∨ SignedFormed n ops registry Formed b := by
-    rw [hstrip]; exact fun b hb => Or.inr (hCov b hb)
-  have hSig' : ∀ b ∈ stripSigs sc', b = G ∨ SignedFormed n ops registry Formed b := by
-    rw [hstrip']; exact fun b hb => Or.inr (hCov' b hb)
+  have hIds' : ChainsIdInjective (stripSigs sc) (stripSigs sc') := by
+    rw [hstrip, hstrip']; exact hIds
   have heq : B = B' := by
     rcases Nat.le_total sTip.slot sTip'.slot with hle | hle
-    · have hId : IdInjective (chainUnionRecord sc sc') := idInjective_keyrot hHash hSig hSig'
+    · have hId : IdInjective (chainUnionRecord sc sc') := idInjective_of_chainsIdInjective hIds'
       have hUniq := honestSlotsUnique_sched hUnf hVal hVal'
         ⟨sTip, hfullTip, hRecent⟩ ⟨sTip', hfullTip', hRecent'⟩
       obtain ⟨P, hPc, hPc'⟩ := horizon_shared_prefix hn hUniq hId hVc hVc'
@@ -206,7 +205,7 @@ theorem sched_recent_certified_history_agreement_horizon
       obtain rfl := Option.some.inj hPc
       obtain rfl := Option.some.inj hPc'
       rfl
-    · have hId : IdInjective (chainUnionRecord sc' sc) := idInjective_keyrot hHash hSig' hSig
+    · have hId : IdInjective (chainUnionRecord sc' sc) := idInjective_of_chainsIdInjective hIds'.symm
       have hUniq := honestSlotsUnique_sched hUnf hVal' hVal
         ⟨sTip', hfullTip', hRecent'⟩ ⟨sTip, hfullTip, hRecent⟩
       obtain ⟨P, hPc', hPc⟩ := horizon_shared_prefix hn hUniq hId hVc' hVc

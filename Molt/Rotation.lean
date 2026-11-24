@@ -347,12 +347,12 @@ theorem scheduled_client_safety
     {sc sc' : SignedChain Sig}
     (hUnf : SchedUnforgeable n schedule ops registry rented Stolen
       honestSigned now Δ)
-    (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
     (hBudget : FaultBounded n (badSched n schedule rented Stolen))
     (hVal  : validSignedChainSched n schedule ops registry sc  = true)
     (hVal' : validSignedChainSched n schedule ops registry sc' = true)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
     (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     {sTip sTip' : Block}
@@ -370,8 +370,8 @@ theorem scheduled_client_safety
       ((stripSigs sc').length - 1 - n) = some B') :
     B = B' := by
   rw [validSignedChainSched_eq_core] at hVal hVal'
-  exact MoltPetit.Model.sched_recent_tip_ancestor_agreement hn hUnf hHash
-    hBudget hVal hVal' hFormed hFormed' hHead hHead' hTipS hTipS' hRecent hRecent'
+  exact MoltPetit.Model.sched_recent_tip_ancestor_agreement hn hUnf
+    hBudget hVal hVal' hFormed hFormed' hIds hHead hHead' hTipS hTipS' hRecent hRecent'
     hLong hLong' hTipHeight hB hB'
 
 /-- **Lockstep safety** (mode 3, paper Theorem 5). Under the schedule-free
@@ -390,6 +390,7 @@ theorem lockstep_client_safety
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
     (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     {sTip sTip' : Block}
@@ -408,7 +409,7 @@ theorem lockstep_client_safety
     B = B' := by
   rw [validSignedChainLock_eq_core] at hVal hVal'
   exact MoltPetit.Model.lockstep_recent_tip_ancestor_agreement hn hP
-    hVal hVal' hFormed hFormed' hHead hHead' hTipS hTipS' hRecent hRecent'
+    hVal hVal' hFormed hFormed' hIds hHead hHead' hTipS hTipS' hRecent hRecent'
     hLong hLong' hTipHeight hB hB'
 
 /-- Not-before: a generation's key cannot be stolen before it is derived

@@ -80,6 +80,32 @@ theorem idInjective_keyrot {σ : Type} {sc sc' : SignedChain σ}
   obtain ⟨hx'm, -⟩ := hx'r
   exact hHash (hxm.elim (hSig x) (hSig' x)) (hx'm.elim (hSig x') (hSig' x')) hid
 
+/-- Symmetry of two-chain id injectivity. -/
+theorem ChainsIdInjective.symm {c c' : Chain} (h : ChainsIdInjective c c') :
+    ChainsIdInjective c' c := by
+  intro _ _ hB hB' hid
+  exact h (Or.symm hB) (Or.symm hB') hid
+
+/-- **Id injectivity over the union record**, directly from two-chain id
+injectivity on the two stripped chains. -/
+theorem idInjective_of_chainsIdInjective {σ : Type} {sc sc' : SignedChain σ}
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc')) :
+    IdInjective (chainUnionRecord sc sc') := by
+  intro s t x x' hxr hx'r hid
+  rw [mem_chainUnionRecord] at hxr hx'r
+  exact hIds hxr.1 hx'r.1 hid
+
+/-- Derive two-chain id injectivity from `SignedHashInjective` when both chains'
+blocks lie in `G ∨ Signed`. -/
+theorem chainsIdInjective_of_signedHashInjective {c c' : Chain}
+    {Signed : Block → Prop} {G : Block}
+    (hHash : SignedHashInjective Signed G)
+    (hSig  : ∀ B ∈ c,  B = G ∨ Signed B)
+    (hSig' : ∀ B ∈ c', B = G ∨ Signed B) :
+    ChainsIdInjective c c' := by
+  intro B B' hB hB' hid
+  exact hHash (hB.elim (hSig B) (hSig' B)) (hB'.elim (hSig B') (hSig' B')) hid
+
 -- ===========================================================================
 -- I2c — the versioned unforgeability surface + honest-slot uniqueness
 -- ===========================================================================

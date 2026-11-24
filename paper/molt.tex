@@ -612,20 +612,25 @@ and takes it as given. An id rule without the parent's signature would
 make it silently false.
 
 \begin{assumption}[Hash collision resistance]\label{ass:hash}
-No two different admissible blocks that actually occur (or the genesis)
-have the same id.
-\quad\textit{(Lean: \code{SigningExecutionOn.id\_inj},
-\code{SignedHashInjective} over \code{SignedFormed}.)}
+In the timed theorems, no two different admissible blocks that occur in
+the signing log (or the genesis) share an id
+(\code{SigningExecutionOn.id\_inj} over \code{SignedEver}). In mode~3
+and the untimed mode~2 theorems, no two different blocks on the two
+chains compared share an id (\code{ChainsIdInjective}), or, for the
+three suffix-only certificate theorems whose prefix histories are
+existential, no two different admissible blocks that occur (or the
+genesis) share an id (\code{SignedHashInjective} over \code{Occurred}
+and \code{SignedFormed}).
 \end{assumption}
 
-Restricting the statement to blocks that actually occur turns ``no one
-finds a collision'' into a fact about ids. Mode 3 and the untimed
-mode 2 theorems use it over blocks that verify under the version they
-state and have correctly formed ids (\code{SignedFormed}). The second
-half is needed: a thief holding one key can sign two blocks with the
-same copied id. \code{IdInjective} over a record of the blocks that
-occur (\code{ChainInRecord}) is the form \code{same\_block\_same\_prefix}
-uses to extend agreement on one block to its whole prefix.
+Scoping injectivity to the signing log or to the finite pair of chains
+compared makes it satisfiable over a finite set of blocks rather than
+over all mathematically signable blocks. On chains whose ids are formed
+(\code{SignedFormed}), a thief holding one key cannot violate it by
+copying an id onto two different blocks. \code{IdInjective} over the
+record of blocks on both chains (\code{ChainInRecord}) is the form
+\code{same\_block\_same\_prefix} uses to extend agreement on one
+block to its whole prefix.
 
 \begin{assumption}[Certificate soundness]\label{ass:cert}
 A certificate that verifies vouches for a claim built from the genesis
@@ -953,8 +958,10 @@ generation, which counts until its era ends; a stolen cold root, which
 costs its validator for good.
 
 \paragraph{The untimed form.} Without a real-time model of signing,
-under Assumption~\ref{ass:rotation-honest}, collision resistance and the $\rho + T$ count
-charged from a horizon $H$ with $H + n \le \mathit{tip.slot} + 1$ on
+under Assumption~\ref{ass:rotation-honest}, no id collision on the two
+chains compared (\code{ChainsIdInjective}, or \code{SignedHashInjective}
+over \code{Occurred} and \code{SignedFormed} in the suffix-only
+certificate form), and the $\rho + T$ count charged from a horizon $H$ with $H + n \le \mathit{tip.slot} + 1$ on
 both chains, two accepted recent chains with formed ids, longer than $n$
 blocks and of equal tip height, agree on the block $n$ below each tip
 (\code{sched\_recent\_tip\_ancestor\_agreement\_horizon}; at unequal
@@ -992,7 +999,8 @@ reads each window's generation off the signatures.
 \code{lockstep\_client\_safety\_gen},\hfil\penalty0
 \code{lockstepGen\_recent\_tip\_ancestor\_mem}]\label{thm:lock-gen}
 Assume the lockstep validator; honest signatures state their grid
-window's counter; hash collision resistance;
+window's counter; no id collision on the two chains compared
+(\code{ChainsIdInjective});
 Assumption~\ref{ass:rotation-honest}; at most $\rho$ rented slots per
 window and, for each generation $j$ separately, at most $T$ validators
 whose generation-$j$ key is stolen, $\rho + T \le \fmax$; both tips
