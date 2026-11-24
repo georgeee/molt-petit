@@ -601,16 +601,16 @@ from the key material and outliving it: a validator that loses its key
 and signs again under a new version must still refuse every slot it
 already signed. A slow clock costs only liveness.
 
-Part (d) is why ids include the parent's signature. A block's id hashes
-its parent's signature, and the producer signs that id; so nobody can
-sign a child before the parent's signature exists, unless they can
-predict a signature they have not seen, which unforgeability rules out.
-The model's logs record who signed what and when, but no computation,
-so the model cannot derive this and takes it as given. An id rule
-without the parent's signature would make it silently false. It
-concerns \emph{formed} blocks: the genesis, and blocks whose id hashes a
+Part (d) is why ids include the parent's signature, and it concerns
+\emph{formed} blocks: the genesis, and blocks whose id hashes a
 verifying signature on a formed parent (\code{FormedFrom},
-\code{TSFormed}).
+\code{TSFormed}). The producer signs the id, and the id hashes the
+parent's signature; so nobody can sign a child before the parent's
+signature exists, unless they can predict a signature they have not
+seen, which unforgeability rules out. The model's logs record what was
+signed and when, but no computation, so the model cannot derive this
+and takes it as given. An id rule without the parent's signature would
+make it silently false.
 
 \begin{assumption}[Hash collision resistance]\label{ass:hash}
 No two different admissible blocks that actually occur (or the genesis)
