@@ -687,7 +687,9 @@ price of a longer stretch in which exposure counts against each window.
 \begin{assumption}[Honest delivery, for liveness only]\label{ass:delivery}
 The honest validators of each newly completing window were online, and
 their blocks reached the next producer in time to be built on.
-\quad\textit{(Lean: \code{HonestBlocksCover}.)} The Lean form also
+\quad\textit{(Lean: the local liveness theorems' hypothesis that every
+honest slot of a newly completing window is the new slot or holds a block
+on the chain.)} The Lean form also
 assumes that every honest block is on the one chain the theorem is
 about: a fork-choice property, which we do not model
 (Section~\ref{sec:liveness}).
@@ -1109,7 +1111,8 @@ Theorem~\ref{thm:lc} take its place.
 Locally, take an accepted chain and an honest validator's slot after
 the tip. Assume every window that newly completes at the new slot has
 at most $\fmax$ failing slots, and every honest slot in such a window
-is either the new slot or already holds a block on the chain. Then the
+is either the new slot or already holds a block on the chain (honest
+delivery, Assumption~\ref{ass:delivery}). Then the
 validator produces a block in its slot, and the extended chain passes
 the same validator everyone runs. Globally, from a well-formed genesis,
 a chain with one block in each slot of an increasing list of slots
