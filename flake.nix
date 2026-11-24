@@ -9,7 +9,7 @@
   #    says NOTHING about the proofs.  A semantics-altering edit to
   #    rust/src/lib.rs or moltPetit.ts followed by `nix run .#update-extracted`
   #    passes every check here.  Pair it with `nix run .#verify-lean`, which
-  #    re-elaborates the four Lean libraries and their axiom guards but needs
+  #    re-elaborates the five Lean libraries and their axiom guards but needs
   #    the network and therefore cannot be a check.
   #
   # 2. WHAT IT COSTS.  Not a smoke test.  `checks.rust-extraction` alone builds
@@ -381,10 +381,10 @@
             app = drv: { type = "app"; program = lib.getExe drv; inherit (drv) meta; };
           in
           {
-            # Build the repo's own Lean development, all four libraries.
+            # Build the repo's own Lean development, all five libraries.
             # Needs the network (elan + mathlib olean cache).
             verify-lean = app mk.verify-lean;
-            # Trace-only check of the same four libraries; no network.
+            # Trace-only check of the same five libraries; no network.
             verify-lean-offline = app mk.verify-lean-offline;
             # The soundness half of the pairing; see the note at the top.
             default = app mk.verify-lean;
