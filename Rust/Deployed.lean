@@ -4252,6 +4252,97 @@ theorem rust_deployed_lock_agreement : MoltPaper.thm_rust_deployed_lock_agreemen
 
 #print axioms Rust.rust_deployed_lock_agreement
 
+/-- **Theorem (deployed schedule key-loss agreement)**: mode 2 deployed agreement
+under key loss only (no theft). -/
+theorem rust_deployed_sched_loss_agreement : MoltPaper.thm_rust_deployed_sched_loss_agreement := by
+  intro σ ℓ φ δ n q era Δ hn hq C I crypto exposed log G R R' d hG sG hSigG hexec hClock hBudget hL hL'
+        hbridge hφ now now' hNow hNow' hRR cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+        bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
+  obtain ⟨hval_dep, _⟩ := validate_deployed_sched_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_sched_sound hval'
+  exact rust_deployed_agreement hn hq I crypto
+    hG hSigG hexec hClock hBudget hL hL' hbridge hφ
+    hNow hNow' hRR hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldSchedOut_to_coreOut hA.2⟩ ⟨hA'.1, foldSchedOut_to_coreOut hA'.2⟩
+    hDeep hDeep'
+
+#print axioms Rust.rust_deployed_sched_loss_agreement
+
+/-- **Theorem (deployed lockstep key-loss agreement)**: mode 3 deployed agreement
+under key loss only (no theft). -/
+theorem rust_deployed_lock_loss_agreement : MoltPaper.thm_rust_deployed_lock_loss_agreement := by
+  intro σ ℓ φ δ n q Δ hn hq C I crypto exposed log G R R' d hG sG hSigG hexec hClock hBudget hL hL'
+        hbridge hφ now now' hNow hNow' hRR cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+        bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' h hDeep hDeep'
+  obtain ⟨hval_dep, _⟩ := validate_deployed_lock_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_lock_sound hval'
+  exact rust_deployed_agreement hn hq I crypto
+    hG hSigG hexec hClock hBudget hL hL' hbridge hφ
+    hNow hNow' hRR hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldLockOut_to_coreOut hA.2⟩ ⟨hA'.1, foldLockOut_to_coreOut hA'.2⟩
+    hDeep hDeep'
+
+#print axioms Rust.rust_deployed_lock_loss_agreement
+
+/-- **Theorem 2 (deployed no early signing)**: no admissible block on a chain
+accepted by `validate_deployed` is signed more than `ℓ` slots ahead of real time. -/
+theorem rust_deployed_no_early_signing : MoltPaper.thm_rust_deployed_no_early_signing := by
+  intro σ ℓ φ n q Δ hn hq C I crypto exposed log G R hG sG hSigG hexec hClock hBudget hL hL'
+        hbridge now cert suffix hval tl hstr bs ts hts stO hst hA B hB hBG r hr
+  obtain ⟨st, cl, stripped, tip, s1, tl_sub, ts0,
+          hst_val, hcl, hstrip, hcons, htip, _, hsig, hts_sig, hids, hsuf, _⟩ :=
+    validate_deployed_sound hval
+  rw [hstr] at hstrip; injection hstrip with hstrip; subst hstrip; subst hcons
+  rw [hst] at hst_val; injection hst_val with hst_val; subst hst_val
+  rw [hts] at hts_sig; injection hts_sig with hts_sig; subst hts_sig
+  have htip_rw : molt_petit.tip_slot_from cl.tip_slot (molt_petit.Chain.Cons s1 tl_sub) =
+                 molt_petit.tip_slot_from s1.slot tl_sub := by
+    rw [molt_petit.tip_slot_from]
+  rw [htip_rw] at htip
+  obtain ⟨sTip, hTipS, _⟩ :=
+    tip_slot_from_eq_getLast tl_sub s1.slot (toModelBlock s1) rfl htip
+  obtain ⟨_, hhist, hview⟩ := attestsCore_history hn hq hG hSigG hA
+  have hcv : MoltPetit.Model.claimView (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)) =
+             MoltPetit.Model.claimView (toModelClaim cl) := by
+    rw [← hview, claim_of_state_sound hcl]
+  obtain ⟨hLink, hLinks, hDense⟩ := validate_suffix_sound_view hTipS hsuf hcv
+  have ⟨_hh, _hs, hp⟩ := hLink
+  have ⟨_, T, hT, hSigT, hstO_id, _, _⟩ := foldCoreOut_history_formed hSigG hA.1 (foldCoreOut_to_loose hA.2)
+  have h_tipId : (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)).tipId = hashToNat T.id := by
+    have h1 : (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)).tipId = hashGToNat stO.tip_id :=
+      congrArg (fun v => v.1) hview.symm
+    rw [h1, hstO_id, hashGToNat_toHashG]
+  have hprev_T : (toModelBlock s1).prev = some (hashToNat T.id) := by
+    rw [hp, h_tipId]
+  have hlinks : ChainLinks T.id (.Cons s1 tl_sub) :=
+    chainLinks_of_toModel_linksOk tl_sub hprev_T hLinks
+  have hSigned := dsigned_of_sigs_ok_ids_ok hT hSigT hsig hstr hids hlinks
+  have hc_valid : MoltPetit.Model.ValidChain n.val (fullChain G bs (.Cons s1 tl_sub)) :=
+    MoltPetit.Model.validChain_sound (MoltPetit.Model.grounded_suffix_history_of hhist hTipS hLink hLinks hDense)
+  have hHead : MoltPetit.Model.blockAt? (fullChain G bs (.Cons s1 tl_sub)) 0 = some (toModelBlock G) := by
+    unfold fullChain MoltPetit.Model.blockAt?
+    rw [List.getElem?_append_left (by simp)]
+    exact hhist.head
+  have hAdm : ∀ X ∈ fullChain G bs (.Cons s1 tl_sub), X ≠ toModelBlock G → DSigned I crypto n G X := by
+    intro X hX hXG
+    unfold fullChain at hX
+    rcases List.mem_append.mp hX with hXc | hXtl
+    · rcases hhist.signed X hXc with rfl | hds
+      · exact absurd rfl hXG
+      · exact hds
+    · exact hSigned X hXtl
+  have hAvail : ∀ X ∈ fullChain G bs (.Cons s1 tl_sub),
+      MoltPetit.Model.AvailableAt log (toModelBlock G) X R := by
+    intro X hX
+    by_cases hXG : X = toModelBlock G
+    · exact Or.inl hXG
+    · obtain ⟨r', hr'R, hr'log⟩ := hbridge (hAdm X hX hXG)
+      exact Or.inr ⟨r', hr'R, hr'log⟩
+  exact MoltPetit.Model.exposure_no_early_signing_on hn hexec hClock hBudget hL hL'
+    hc_valid hHead hAdm hAvail hB hBG hr
+
+#print axioms Rust.rust_deployed_no_early_signing
+
 /-! ## Step 18: rust_deployed_ks -/
 
 /-- **Theorem (deployed knowledge soundness)**: knowledge soundness supplies an attested history. -/

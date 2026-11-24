@@ -705,11 +705,13 @@ still live. Mode 3 and the untimed mode 2 theorems face it.
 
 \paragraph{How far each result reaches.} Every result is a Lean theorem
 about the model. Light-client safety (Theorem~\ref{thm:lc} for the
-mode-free client and mode~1, Theorem~\ref{thm:sched} for mode~2,
-Theorem~\ref{thm:lock-gen} for mode~3) and local production liveness
-also hold for the deployed clients, from the certificate they verify to
-the blocks they accept (Section~\ref{sec:impl}); the other results are
-proved for the model only.
+mode-free client, mode~1, and key-loss modes~2 and~3;
+Theorem~\ref{thm:sched} for mode~2; Theorem~\ref{thm:lock-gen} for
+mode~3), no early signing (Theorem~\ref{thm:forge}), and local
+production liveness also hold for the deployed clients, from the
+certificate they verify to the blocks they accept
+(Section~\ref{sec:impl}); the other results are proved for the model
+only.
 
 \subsection{Light-client safety}
 \label{sec:lc}
@@ -779,7 +781,8 @@ Assumption~\ref{ass:sig}(d) (\code{chain\_order}): a block can be
 signed only after its parent exists.
 
 \begin{theorem}[No valid chain runs ahead of real time; Lean
-\code{no\_early\_signing}]\label{thm:forge}
+\code{no\_early\_signing}; Rust:
+\code{rust\_deployed\_no\_early\_signing}]\label{thm:forge}
 Assume the signing, clock and budget assumptions of
 Theorem~\ref{thm:lc}, including the lookback condition. Take a valid
 chain from $G$ whose blocks are admissible and all exist by some real
@@ -812,8 +815,10 @@ the signing record survives (Assumption~\ref{ass:sig}(c)). This is how a
 deployment reads Assumption~\ref{ass:budget}, not a separate theorem:
 Theorem~\ref{thm:lc}'s assumptions are unchanged, and restricting it to
 each mode's validator gives \code{keyrot\_loss\_agreement} (mode 1,
-Theorem~\ref{thm:keyloss}), \code{sched\_loss\_agreement} and
-\code{lockstep\_loss\_agreement}. In the slot-by-slot count of mode 3 and the untimed
+Theorem~\ref{thm:keyloss}), \code{sched\_loss\_agreement}
+(Rust: \code{rust\_deployed\_sched\_loss\_agreement}), and
+\code{lockstep\_loss\_agreement}
+(Rust: \code{rust\_deployed\_lock\_loss\_agreement}). In the slot-by-slot count of mode 3 and the untimed
 mode 2, with nothing stolen only rented slots count (\code{badSched\_lossOnly}).
 
 \paragraph{Stolen keys.} A stolen key of \emph{any} version signs
