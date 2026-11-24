@@ -9,3 +9,4 @@
 *.toc
 # page renders for header review — not repo content:
 page-*.png
+buildinfo.tex
