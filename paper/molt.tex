@@ -586,6 +586,10 @@ would accept: the signature verifies and the id is correctly formed
   holds the leaked key (\code{hbridge}).
 \item[(c)] \emph{Honest signing.} An honest validator signs at most one
   block per slot, ever, and its clock runs at most $\sigma$ slots ahead.
+\item[(d)] \emph{Parent first.} A block is signed no earlier than its
+  parent: when an admissible block names an occurring admissible block
+  (or the genesis) as its parent, that parent already existed when the
+  child was signed (\code{chain\_order}).
 \end{enumerate}
 \quad\textit{(Lean: \code{SigningExecutionOn}, \code{HonestClockOn},
 \code{hbridge}.)}
@@ -597,12 +601,16 @@ from the key material and outliving it: a validator that loses its key
 and signs again under a new version must still refuse every slot it
 already signed. A slow clock costs only liveness.
 
-One more property is assumed, and it is why ids include the parent's
-signature: a block can be signed only after its parent exists
-(\code{chain\_order}, a field of \code{SigningExecutionOn}), which an id
-rule without that signature would make silently false. It concerns
-\emph{formed} blocks: the genesis, and blocks whose id hashes a verifying
-signature on a formed parent (\code{FormedFrom}, \code{TSFormed}).
+Part (d) is why ids include the parent's signature. A block's id hashes
+its parent's signature, and the producer signs that id; so nobody can
+sign a child before the parent's signature exists, unless they can
+predict a signature they have not seen, which unforgeability rules out.
+The model's logs record who signed what and when, but no computation,
+so the model cannot derive this and takes it as given. An id rule
+without the parent's signature would make it silently false. It
+concerns \emph{formed} blocks: the genesis, and blocks whose id hashes a
+verifying signature on a formed parent (\code{FormedFrom},
+\code{TSFormed}).
 
 \begin{assumption}[Hash collision resistance]\label{ass:hash}
 No two different admissible blocks that actually occur (or the genesis)
@@ -707,7 +715,7 @@ lead $\sigma$, and a lookback $\ell$ with $\ell \ge n - 1$ and
 $\ell \ge n + \fmax + \sigma + 1 - \quorum$. Assume:
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \emph{Signing} (\code{SigningExecutionOn}): Assumption~\ref{ass:sig}
-  (a) and (c) and Assumption~\ref{ass:hash}, for admissible blocks:
+  (a), (c) and (d) and Assumption~\ref{ass:hash}, for admissible blocks:
   while a key is unexposed it signs at most one admissible block per slot
   (\code{honest\_once}); a block is signed only after its parent exists
   (\code{chain\_order}); admissible blocks have distinct ids
@@ -759,9 +767,8 @@ cleaned-up signer stop counting; the honest clock bound is its price.
 
 The recency check needs one more fact: an attacker must not be able to
 build a chain early whose tip will look recent later. It rests on
-\code{chain\_order}. A block's id includes its parent's signature, so a
-block can be signed only after its parent exists; predicting someone
-else's signature without their key would be a forgery.
+Assumption~\ref{ass:sig}(d) (\code{chain\_order}): a block can be
+signed only after its parent exists.
 
 \begin{theorem}[No valid chain runs ahead of real time; Lean
 \code{no\_early\_signing}]\label{thm:forge}
