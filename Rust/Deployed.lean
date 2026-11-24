@@ -4345,6 +4345,38 @@ theorem rust_deployed_no_early_signing : MoltPaper.thm_rust_deployed_no_early_si
 
 /-! ## Step 18: rust_deployed_ks -/
 
+/-- Mode 1's fold attestation implies the mode-free core attestation. -/
+theorem attestsK_core : MoltPaper.thm_attestsK_core := by
+  intro n q C I crypto G sG bs stO out ts hA
+  exact ⟨hA.1, foldKOut_to_coreOut hA.2⟩
+
+#print axioms Rust.attestsK_core
+
+/-- Mode 2's fold attestation implies the mode-free core attestation. -/
+theorem attestsSched_core : MoltPaper.thm_attestsSched_core := by
+  intro n q era C I crypto G sG bs stO ts hA
+  exact ⟨hA.1, foldSchedOut_to_coreOut hA.2⟩
+
+#print axioms Rust.attestsSched_core
+
+/-- Mode 3's fold attestation implies the mode-free core attestation. -/
+theorem attestsLock_core : MoltPaper.thm_attestsLock_core := by
+  intro n q C I crypto G sG bs stO gO ts hA
+  exact ⟨hA.1, foldLockOut_to_coreOut hA.2⟩
+
+#print axioms Rust.attestsLock_core
+
+/-- **Theorem (deployed mode-free knowledge soundness)**:
+knowledge soundness supplies an `AttestsCore` history for `validate_deployed`. -/
+theorem rust_deployed_core_ks : MoltPaper.thm_rust_deployed_core_ks := by
+  intro n q C I crypto G sG hFold now Δ cert suffix hval
+  obtain ⟨st, cl, stripped, tip, s1, tl, ts,
+          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent⟩ :=
+    validate_deployed_sound hval
+  exact hFold cert hverify
+
+#print axioms Rust.rust_deployed_core_ks
+
 /-- **Theorem (deployed knowledge soundness)**: knowledge soundness supplies an attested history. -/
 theorem rust_deployed_ks : MoltPaper.thm_rust_deployed_ks := by
   intro n q C I crypto G sG hFold now Δ cert suffix hval
