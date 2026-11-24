@@ -623,11 +623,13 @@ genesis) share an id (\code{SignedHashInjective} over \code{Occurred}
 and \code{SignedFormed}).
 \end{assumption}
 
-Scoping injectivity to the signing log or to the finite pair of chains
-compared makes it satisfiable over a finite set of blocks rather than
-over all mathematically signable blocks. On chains whose ids are formed
-(\code{SignedFormed}), a thief holding one key cannot violate it by
-copying an id onto two different blocks. \code{IdInjective} over the
+Each form speaks about a finite set of blocks that actually exist: the
+signing log, or the two chains compared. A statement about all blocks
+that could be signed would be false for any fixed-length hash, since
+there are more such blocks than ids. Formed ids (\code{SignedFormed})
+are what make the assumption plausible: an id hashes the block's
+fields, so a thief holding a key cannot give two different blocks the
+same id by copying it; it would have to find a collision. \code{IdInjective} over the
 record of blocks on both chains (\code{ChainInRecord}) is the form
 \code{same\_block\_same\_prefix} uses to extend agreement on one
 block to its whole prefix.
