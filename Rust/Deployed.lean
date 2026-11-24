@@ -3654,7 +3654,7 @@ lemma attestsLock_history {C} {I : CryptoD C} {crypto : C} {n q : U64} {G : Bloc
   exact ⟨hcertLock, hhistLock, hhist, hview⟩
 
 private theorem rust_deployed_agreement_one_time :
-  ∀ {σ ℓ φ δ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
     {G : Block} {R : Nat}
@@ -3666,8 +3666,8 @@ private theorem rust_deployed_agreement_one_time :
     (hL : n.val ≤ ℓ + 1)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ R, B ∈ log r)
-    (hφ : Δ.val + δ ≤ φ)
-    {now now' : U64} (hNow : R ≤ now.val + δ) (hNow' : R ≤ now'.val + δ)
+    {now now' : U64}
+    (hClk : R + Δ.val ≤ now.val + φ) (hClk' : R + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
     (hval  : validate_deployed I n now  Δ crypto cert  suffix  = ok true)
     (hval' : validate_deployed I n now' Δ crypto cert' suffix' = ok true)
@@ -3682,8 +3682,8 @@ private theorem rust_deployed_agreement_one_time :
     (hDeep  : h + n.val < (fullChain G bs  tl ).length)
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h := by
-  intro σ ℓ φ δ n q Δ hn hq C I crypto exposed log G R hG sG hSigG hexec hClock hBudget hL hL'
-        hbridge hφ now now' hNow hNow' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+  intro σ ℓ φ n q Δ hn hq C I crypto exposed log G R hG sG hSigG hexec hClock hBudget hL hL'
+        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
   obtain ⟨st, cl, stripped, tip, s1, tl_sub, ts0,
           hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent⟩ :=
@@ -3768,12 +3768,12 @@ private theorem rust_deployed_agreement_one_time :
 /-- **Theorem 1 (deployed agreement)**: two clients that accept with `validate_deployed`
 at clock readings `now`, `now'` agree on every block `n` deep in their full chains. -/
 theorem rust_deployed_agreement : MoltPaper.thm_rust_deployed_agreement := by
-  intro σ ℓ φ δ n q Δ hn hq C I crypto exposed log G R R' d hG sG hSigG hexec hClock hBudget hL hL'
-        hbridge hφ now now' hNow hNow' hRR cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+  intro σ ℓ φ n q Δ hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL hL'
+        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
-  exact @rust_deployed_agreement_one_time σ ℓ φ (δ + d) n q Δ hn hq C I crypto exposed log G (max R R')
+  exact @rust_deployed_agreement_one_time σ ℓ φ n q Δ hn hq C I crypto exposed log G (max R R')
     hG sG hSigG hexec hClock hBudget hL hL'
-    hbridge (by omega) now now' (by omega) (by omega)
+    hbridge now now' hClk hClk'
     cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
     bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
 
@@ -3879,14 +3879,14 @@ lemma rust_deployed_k_mono {C} (I : CryptoD C) (crypto : C) {n q Δ : U64}
 
 /-- **Theorem (deployed K agreement)**: mode 1 deployed agreement with monotone key indices. -/
 theorem rust_deployed_k_agreement : MoltPaper.thm_rust_deployed_k_agreement := by
-  intro σ ℓ φ δ n q Δ hn hq C I crypto exposed log G R R' d hG sG hSigG hexec hClock hBudget hL hL'
-        hbridge hφ now now' hNow hNow' hRR cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+  intro σ ℓ φ n q Δ hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL hL'
+        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' out out' hst hst' hfl hfl' hA hA' h hDeep hDeep'
   obtain ⟨hval_dep, _⟩ := validate_deployed_k_sound hval
   obtain ⟨hval'_dep, _⟩ := validate_deployed_k_sound hval'
   have hagree := rust_deployed_agreement hn hq I crypto
-    hG hSigG hexec hClock hBudget hL hL' hbridge hφ
-    hNow hNow' hRR hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    hG hSigG hexec hClock hBudget hL hL' hbridge
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
     ⟨hA.1, foldKOut_to_coreOut hA.2⟩ ⟨hA'.1, foldKOut_to_coreOut hA'.2⟩
     hDeep hDeep'
   have hmono := rust_deployed_k_mono I crypto hn hq hG hSigG hval hstr hfl hA
@@ -3895,7 +3895,7 @@ theorem rust_deployed_k_agreement : MoltPaper.thm_rust_deployed_k_agreement := b
 
 
 private theorem rust_deployed_sched_agreement_one_time :
-  ∀ {σ ℓ φ δ : Nat} {n q era Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q era Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     (hera : 0 < era.val)
     {C} (I : CryptoD C) (crypto : C)
     {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
@@ -3914,8 +3914,8 @@ private theorem rust_deployed_sched_agreement_one_time :
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → B.slot / era.val ≤ B.keyIndex →
       ∃ r ≤ R, B ∈ log r)
-    (hφ : Δ.val + δ ≤ φ)
-    {now now' : U64} (hNow : R ≤ now.val + δ) (hNow' : R ≤ now'.val + δ)
+    {now now' : U64}
+    (hClk : R + Δ.val ≤ now.val + φ) (hClk' : R + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
     (hval  : validate_deployed_sched I n era now  Δ crypto cert  suffix  = ok true)
     (hval' : validate_deployed_sched I n era now' Δ crypto cert' suffix' = ok true)
@@ -3932,8 +3932,8 @@ private theorem rust_deployed_sched_agreement_one_time :
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h ∧
     (∀ B ∈ fullChain G bs tl, B.slot / era.val ≤ B.keyIndex) ∧
     (∀ B ∈ fullChain G bs' tl', B.slot / era.val ≤ B.keyIndex) := by
-  intro σ ℓ φ δ n q era Δ hn hq hera C I crypto Controlled Stolen log G R hG sG hSigG hexec hClock hBudget hL hL'
-        hbridge hφ now now' hNow hNow' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+  intro σ ℓ φ n q era Δ hn hq hera C I crypto Controlled Stolen log G R hG sG hSigG hexec hClock hBudget hL hL'
+        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
   obtain ⟨hval_dep, stripped, hstrip_sched, hpin⟩ := validate_deployed_sched_sound hval
   obtain ⟨hval'_dep, stripped', hstrip_sched', hpin'⟩ := validate_deployed_sched_sound hval'
@@ -4058,12 +4058,12 @@ private theorem rust_deployed_sched_agreement_one_time :
 
 /-- **Theorem (deployed schedule agreement)**: mode 2 deployed agreement with schedule pin. -/
 theorem rust_deployed_sched_agreement : MoltPaper.thm_rust_deployed_sched_agreement := by
-  intro σ ℓ φ δ n q era Δ hn hq hera C I crypto Controlled Stolen log G R R' d hG sG hSigG hexec hClock hBudget hL hL'
-        hbridge hφ now now' hNow hNow' hRR cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+  intro σ ℓ φ n q era Δ hn hq hera C I crypto Controlled Stolen log G R R' hG sG hSigG hexec hClock hBudget hL hL'
+        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
-  exact @rust_deployed_sched_agreement_one_time σ ℓ φ (δ + d) n q era Δ hn hq hera C I crypto
+  exact @rust_deployed_sched_agreement_one_time σ ℓ φ n q era Δ hn hq hera C I crypto
     Controlled Stolen log G (max R R') hG sG hSigG hexec hClock hBudget hL hL'
-    hbridge (by omega) now now' (by omega) (by omega)
+    hbridge now now' hClk hClk'
     cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
     bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
 
@@ -4255,14 +4255,14 @@ theorem rust_deployed_lock_agreement : MoltPaper.thm_rust_deployed_lock_agreemen
 /-- **Theorem (deployed schedule key-loss agreement)**: mode 2 deployed agreement
 under key loss only (no theft). -/
 theorem rust_deployed_sched_loss_agreement : MoltPaper.thm_rust_deployed_sched_loss_agreement := by
-  intro σ ℓ φ δ n q era Δ hn hq C I crypto exposed log G R R' d hG sG hSigG hexec hClock hBudget hL hL'
-        hbridge hφ now now' hNow hNow' hRR cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+  intro σ ℓ φ n q era Δ hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL hL'
+        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
   obtain ⟨hval_dep, _⟩ := validate_deployed_sched_sound hval
   obtain ⟨hval'_dep, _⟩ := validate_deployed_sched_sound hval'
   exact rust_deployed_agreement hn hq I crypto
-    hG hSigG hexec hClock hBudget hL hL' hbridge hφ
-    hNow hNow' hRR hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    hG hSigG hexec hClock hBudget hL hL' hbridge
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
     ⟨hA.1, foldSchedOut_to_coreOut hA.2⟩ ⟨hA'.1, foldSchedOut_to_coreOut hA'.2⟩
     hDeep hDeep'
 
@@ -4271,14 +4271,14 @@ theorem rust_deployed_sched_loss_agreement : MoltPaper.thm_rust_deployed_sched_l
 /-- **Theorem (deployed lockstep key-loss agreement)**: mode 3 deployed agreement
 under key loss only (no theft). -/
 theorem rust_deployed_lock_loss_agreement : MoltPaper.thm_rust_deployed_lock_loss_agreement := by
-  intro σ ℓ φ δ n q Δ hn hq C I crypto exposed log G R R' d hG sG hSigG hexec hClock hBudget hL hL'
-        hbridge hφ now now' hNow hNow' hRR cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+  intro σ ℓ φ n q Δ hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL hL'
+        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' h hDeep hDeep'
   obtain ⟨hval_dep, _⟩ := validate_deployed_lock_sound hval
   obtain ⟨hval'_dep, _⟩ := validate_deployed_lock_sound hval'
   exact rust_deployed_agreement hn hq I crypto
-    hG hSigG hexec hClock hBudget hL hL' hbridge hφ
-    hNow hNow' hRR hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    hG hSigG hexec hClock hBudget hL hL' hbridge
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
     ⟨hA.1, foldLockOut_to_coreOut hA.2⟩ ⟨hA'.1, foldLockOut_to_coreOut hA'.2⟩
     hDeep hDeep'
 

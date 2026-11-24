@@ -1164,10 +1164,12 @@ certificate (mode~1), the schedule pin (mode~2), or the lockstep rule
 (mode~3). The safety theorems with a deployed form (Theorem~\ref{thm:lc}
 for the mode-free client and mode~1, Theorem~\ref{thm:sched} for mode~2,
 Theorem~\ref{thm:lock-gen} for mode~3) hold for it with nothing assumed
-about the claim, the ids, the recency or the tail's key rule. The clients read their clocks at real times $R$, $R'$ at most $d$
-apart, with $R \le \mathit{now} + \delta$, $R' \le \mathit{now}' + \delta$ and
-$\Delta + \delta + d \le \varphi$ (\code{rust\_deployed\_agreement},
-\code{rust\_deployed\_k\_agreement},
+about the claim, the ids, the recency or the tail's key rule. Each client reads its clock at real time $R$ or $R'$ so that its clock
+reading plus its recency window $\Delta$ is within $\varphi$ of the
+latest real time either client reads at,
+$\max(R, R') + \Delta \le \mathit{now} + \varphi$ and
+$\max(R, R') + \Delta \le \mathit{now}' + \varphi$
+(\code{rust\_deployed\_agreement}, \code{rust\_deployed\_k\_agreement},
 \code{rust\_deployed\_sched\_agreement}); mode~3's form
 (\code{rust\_deployed\_lock\_agreement}) is untimed, with
 Assumption~\ref{ass:rotation-honest} read at the earlier of the two
