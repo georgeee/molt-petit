@@ -52,15 +52,16 @@ let
     fi
   '';
 
-  # The four Lean libraries.  Named explicitly and NOT left to lake's
-  # `defaultTargets`: the axiom guards in Rust/Axioms.lean, Thales and
-  # Molt/Axioms.lean only elaborate when their library is built, and
-  # `defaultTargets` is exactly the field most likely to drift.
-  leanTargets = "MoltPetit Rust Thales Molt";
+  # The five Lean libraries (lakefile.toml's lean_lib entries).  Named
+  # explicitly and NOT left to lake's `defaultTargets`: the axiom guards in
+  # Rust/Axioms.lean and Molt/Axioms*.lean only elaborate when their library
+  # is built, and `defaultTargets` is exactly the field most likely to drift.
+  # (There is no `Thales` library: the Thales output lives in Spec/TS.lean.)
+  leanTargets = "Spec MoltPetit Rust Molt Paper";
 in
 {
   ##########################################################################
-  # verify-lean — build the repo's own Lean development (all 4 libs, hence
+  # verify-lean — build the repo's own Lean development (all 5 libs, hence
   # all the axiom guards).
   #
   # This is the SOUNDNESS half of the pairing described at the top of
@@ -80,7 +81,7 @@ in
   ##########################################################################
   verify-lean = writeShellApplication {
     name = "verify-lean";
-    meta.description = "Build the four Lean libraries of this repo — the soundness half of `nix flake check` (needs network: elan + mathlib olean cache)";
+    meta.description = "Build the five Lean libraries of this repo — the soundness half of `nix flake check` (needs network: elan + mathlib olean cache)";
     runtimeInputs = [ elan git curl cacert coreutils gnused gnugrep ];
     text = ''
       ${atRepoRoot}
@@ -98,7 +99,7 @@ in
       echo "==> lake build ${leanTargets}"
       lake build ${leanTargets}
 
-      echo "OK: all four Lean libraries built (axiom guards elaborated)"
+      echo "OK: all five Lean libraries built (axiom guards elaborated)"
     '';
   };
 
@@ -112,7 +113,7 @@ in
   ##########################################################################
   verify-lean-offline = writeShellApplication {
     name = "verify-lean-offline";
-    meta.description = "Trace-only check that the four Lean libraries are up to date (no network)";
+    meta.description = "Trace-only check that the five Lean libraries are up to date (no network)";
     runtimeInputs = [ elan git coreutils ];
     text = ''
       ${atRepoRoot}
