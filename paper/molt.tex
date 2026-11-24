@@ -1340,7 +1340,7 @@ rotation does not.
 \paragraph{Artifact.} \code{tools/check.sh} builds every Lean library,
 rejects any \texttt{sorry} or axiom declaration, and checks that every
 theorem cited here is proved from Lean's standard axioms only.
-\code{nix flake check} checks that the vendored Lean translations are
+\code{nix flake check} verifies that the vendored Lean translations are
 what the pinned translators emit from the current sources, and builds
 and tests \code{rust-keyrot/}; it does not re-check the proofs.
 

@@ -53,8 +53,8 @@ let
   '';
 
   # The five Lean libraries (lakefile.toml's lean_lib entries).  Named
-  # explicitly and NOT left to lake's `defaultTargets`: the axiom guards in
-  # Rust/Axioms.lean and Molt/Axioms*.lean only elaborate when their library
+  # explicitly and NOT left to lake's `defaultTargets`: the per-library axiom guards
+  # (Rust/Axioms*.lean, Molt/*Axioms*.lean, MoltPetit/Results/*Axioms*.lean) only elaborate when their library
   # is built, and `defaultTargets` is exactly the field most likely to drift.
   # (There is no `Thales` library: the Thales output lives in Spec/TS.lean.)
   leanTargets = "Spec MoltPetit Rust Molt Paper";
