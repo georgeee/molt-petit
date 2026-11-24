@@ -15,6 +15,8 @@
 \usepackage{booktabs}
 \usepackage{microtype}
 \usepackage[hidelinks]{hyperref}
+\IfFileExists{buildinfo.tex}{\input{buildinfo.tex}}{\newcommand{\moltbuild}{unknown}}
+\hypersetup{pdfsubject={Molt Petit, built from commit \moltbuild}}
 \usepackage{xcolor}
 \usepackage{graphicx}
 
@@ -1458,5 +1460,8 @@ FRI}. \url{github.com/0xPolygonZero/plonky2}.
 
 \end{thebibliography}
 }
+
+\vfill
+\noindent{\footnotesize\color{gray}Built from commit \texttt{\moltbuild}.\par}
 
 \end{document}
