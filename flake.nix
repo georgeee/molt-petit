@@ -192,6 +192,7 @@
         fileset = fs.unions [
           ./rust/Cargo.toml ./rust/src
           ./rust-keyrot/Cargo.toml ./rust-keyrot/Cargo.lock ./rust-keyrot/src
+          ./rust-keyrot/tests
         ];
       };
 
