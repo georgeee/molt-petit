@@ -110,12 +110,12 @@ $n$ blocks below that newest block. Two clients that follow this rule at
 the same time never act on conflicting blocks; Section~\ref{sec:lc}
 says when clients checking at different times are covered.
 
-This guarantee is a machine-checked theorem about the validator code that
-actually ships (\code{rust\_deployed\_agreement}; for the TypeScript
-version, which runs no key rule and takes the certificate's claim as
-given, \code{ts\_deployed\_agreement}), under the
+This guarantee is a machine-checked theorem about the Rust validator
+code that actually ships (\code{rust\_deployed\_agreement}), under the
 assumptions of Section~\ref{sec:assumptions}. That code checks the
-certificate, the block ids and the recency itself.
+certificate, the block ids and the recency itself. A TypeScript client
+has a weaker theorem, with two more assumptions
+(Section~\ref{sec:impl}).
 
 \paragraph{The design.} A fixed roster of $n$ validators takes turns
 producing blocks, one per time slot, in a public order, with no votes and
@@ -151,7 +151,8 @@ density and the mode's key rule, and is proved to build exactly the
 claims the theorems assume; the circuit around it recomputes the block's
 id and verifies its signature. We trust the proof system and the
 circuit's gadgets to run it faithfully. A TypeScript client, proved
-against the same model, keeps it independent of one implementation. No theorem assumes anything
+against the same model under two more assumptions, keeps it independent
+of one implementation. No theorem assumes anything
 beyond classical logic.
 
 Measured with post-quantum signatures on ordinary hardware, the verified
@@ -1238,7 +1239,12 @@ the end-to-end client test runs the fold circuit with XMSS.
 independent compiler, Thales, with its own soundness bridge
 (\code{ts\_timed\_certified\_agreement}). Its deployed form
 \code{validateDeployed} recomputes ids and checks recency like the Rust
-client, but checks no key rule (\code{ts\_deployed\_agreement}). The vendored output corrects
+client, but checks no key rule. Its theorem
+(\code{ts\_deployed\_agreement}) is weaker than the Rust one in two
+ways. It assumes that every certificate the TypeScript verifier accepts
+carries a grounded claim (\code{GroundedCert}), which the Rust theorem
+derives from the fold circuit's output (\code{AttestsCore}). And with no
+key rule, only the mode-free result has a TypeScript form. The vendored output corrects
 recorded compiler bugs by hand (\code{tools/thales-reemission/}); those
 corrections are part of the trusted base. One, a match binder that
 shadowed the producer's \code{contentsHash} parameter, was found only by
