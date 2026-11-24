@@ -212,8 +212,8 @@ def thm_lockstepGen_recent_certified_suffix_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {Occurred : Block → Prop}
     (hHash : SignedHashInjective (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G)
     {cl cl' : CertClaim} {g g' : Nat}
@@ -532,134 +532,6 @@ def thm_sched_oldkey_fork_stale : Prop :=
     (hJt : t.keyIndex ≤ J),
     ¬ now ≤ t.slot + Δ
 
-/-- Paper: cited in sec:rotation. -/
-def thm_sched_recent_certified_suffix_agreement_horizon : Prop :=
-  ∀ {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
-    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
-    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    {Occurred : Block → Prop}
-    (hHash : SignedHashInjective (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G)
-    {H : Nat}
-    (hBudget : ByzantineBoundedFrom H n (badSched n schedule rented Stolen))
-    {cl cl' : CertClaim}
-    (hcl  : GroundedCertSched n schedule (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl)
-    (hcl' : GroundedCertSched n schedule (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl')
-    {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
-    (hTipS  : (s₁  :: srest ).getLast? = some sTip)
-    (hTipS' : (s₁' :: srest').getLast? = some sTip')
-    (hLink  : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧
-    s₁.prev = some cl.tipId)
-    (hLinks : linksOk (s₁ :: srest) = true)
-    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) →
-    u + n ≤ sTip.slot + 1 → quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
-    (hPinS : schedPinned schedule (s₁ :: srest) = true)
-    (hSigned : ∀ B ∈ s₁ :: srest, Occurred B ∧ SignedFormed n ops registry Formed B)
-    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
-    s₁'.prev = some cl'.tipId)
-    (hLinks' : linksOk (s₁' :: srest') = true)
-    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) →
-    u + n ≤ sTip'.slot + 1 → quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
-    (hPinS' : schedPinned schedule (s₁' :: srest') = true)
-    (hSigned' : ∀ B ∈ s₁' :: srest', Occurred B ∧ SignedFormed n ops registry Formed B)
-    (hRecent  : now ≤ sTip.slot  + Δ)
-    (hRecent' : now ≤ sTip'.slot + Δ)
-    (hH  : H + n ≤ sTip.slot  + 1)
-    (hH' : H + n ≤ sTip'.slot + 1)
-    {i i' : Nat} {B B' : Block}
-    (hB  : blockAt? (s₁  :: srest ) i  = some B)
-    (hB' : blockAt? (s₁' :: srest') i' = some B')
-    (hHeight : cl.tipHeight + 1 + i = cl'.tipHeight + 1 + i')
-    (hDeep  : i  + n < (s₁  :: srest ).length)
-    (hDeep' : i' + n < (s₁' :: srest').length),
-    B = B'
-
-/-- Paper: cited in sec:rotation. -/
-def thm_sched_recent_genesis_agreement_horizon : Prop :=
-  ∀ {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
-    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
-    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    {sc sc' : SignedChain Sig}
-    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    {H : Nat}
-    (hBudget : ByzantineBoundedFrom H n (badSched n schedule rented Stolen))
-    (hVal  : validSignedChainSched n schedule ops registry sc  = true)
-    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
-    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
-    {sTip sTip' : Block}
-    (hTipS  : (stripSigs sc ).getLast? = some sTip)
-    (hTipS' : (stripSigs sc').getLast? = some sTip')
-    (hRecent  : now ≤ sTip.slot  + Δ)
-    (hRecent' : now ≤ sTip'.slot + Δ)
-    (hLong  : n < (stripSigs sc ).length)
-    (hLong' : n < (stripSigs sc').length)
-    (hH  : H + n ≤ sTip.slot  + 1)
-    (hH' : H + n ≤ sTip'.slot + 1),
-    ∃ P : Block, blockAt? (stripSigs sc ) 0 = some P ∧
-    blockAt? (stripSigs sc') 0 = some P
-
-/-- Paper: cited in sec:rotation. -/
-def thm_sched_recent_tip_ancestor_agreement_horizon : Prop :=
-  ∀ {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
-    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
-    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    {sc sc' : SignedChain Sig}
-    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    {H : Nat}
-    (hBudget : ByzantineBoundedFrom H n (badSched n schedule rented Stolen))
-    (hVal  : validSignedChainSched n schedule ops registry sc  = true)
-    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
-    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
-    {sTip sTip' : Block}
-    (hTipS  : (stripSigs sc ).getLast? = some sTip)
-    (hTipS' : (stripSigs sc').getLast? = some sTip')
-    (hRecent  : now ≤ sTip.slot  + Δ)
-    (hRecent' : now ≤ sTip'.slot + Δ)
-    (hLong  : n < (stripSigs sc ).length)
-    (hLong' : n < (stripSigs sc').length)
-    (hH  : H + n ≤ sTip.slot  + 1)
-    (hH' : H + n ≤ sTip'.slot + 1)
-    (hTipHeight : sTip.height = sTip'.height)
-    {B B' : Block}
-    (hB  : blockAt? (stripSigs sc ) ((stripSigs sc ).length - 1 - n) = some B)
-    (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - n) = some B'),
-    B = B'
-
-/-- Paper: cited in sec:rotation. -/
-def thm_sched_recent_tip_ancestor_mem_horizon : Prop :=
-  ∀ {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
-    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
-    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    {sc sc' : SignedChain Sig}
-    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    {H : Nat}
-    (hBudget : ByzantineBoundedFrom H n (badSched n schedule rented Stolen))
-    (hVal  : validSignedChainSched n schedule ops registry sc  = true)
-    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
-    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
-    {sTip sTip' : Block}
-    (hTipS  : (stripSigs sc ).getLast? = some sTip)
-    (hTipS' : (stripSigs sc').getLast? = some sTip')
-    (hRecent  : now ≤ sTip.slot  + Δ)
-    (hRecent' : now ≤ sTip'.slot + Δ)
-    (hLong  : n < (stripSigs sc ).length)
-    (hH  : H + n ≤ sTip.slot  + 1)
-    (hH' : H + n ≤ sTip'.slot + 1)
-    (hLe : sTip.height ≤ sTip'.height)
-    {B : Block}
-    (hB : blockAt? (stripSigs sc) ((stripSigs sc).length - 1 - n) = some B),
-    ∃ i', i' + n < (stripSigs sc').length ∧ blockAt? (stripSigs sc') i' = some B
-
 /-- Paper: cited in sec:intro, sec:results, sec:impl. -/
 def thm_ts_timed_certified_agreement : Prop :=
   ∀ {σ ℓ φ : Nat}
@@ -762,8 +634,8 @@ def thm_lockstepGen_recent_certified_history_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {cl cl' : CertClaim} {g g' : Nat}
     {c : Chain} (hc : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl g c)
     {c' : Chain} (hc' : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl' g' c')
@@ -789,47 +661,6 @@ def thm_lockstepGen_recent_certified_history_agreement : Prop :=
     {k : Nat}
     (hDeep : k + 2 * n < (c ++ s₁ :: srest).length)
     (hDeep' : k + 2 * n < (c' ++ s₁' :: srest').length),
-    blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k
-
-/-- Paper: cited in sec:rotation. Like `sched_recent_certified_suffix_agreement_horizon`, but for any histories
-behind the two certificates: every block at least n below the tip of the
-full chain, certified prefix included. -/
-def thm_sched_recent_certified_history_agreement_horizon : Prop :=
-  ∀ {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
-    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
-    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    {H : Nat}
-    (hBudget : ByzantineBoundedFrom H n (badSched n schedule rented Stolen))
-    {cl cl' : CertClaim}
-    {c : Chain} (hc  : GroundedHistorySched n schedule (SignedFormed n ops registry Formed) G cl c)
-    {c' : Chain} (hc' : GroundedHistorySched n schedule (SignedFormed n ops registry Formed) G cl' c')
-    {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
-    (hTipS  : (s₁  :: srest ).getLast? = some sTip)
-    (hTipS' : (s₁' :: srest').getLast? = some sTip')
-    (hLink  : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧
-    s₁.prev = some cl.tipId)
-    (hLinks : linksOk (s₁ :: srest) = true)
-    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) →
-    u + n ≤ sTip.slot + 1 → quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
-    (hPinS : schedPinned schedule (s₁ :: srest) = true)
-    (hSigned : ∀ B ∈ s₁ :: srest, SignedFormed n ops registry Formed B)
-    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
-    s₁'.prev = some cl'.tipId)
-    (hLinks' : linksOk (s₁' :: srest') = true)
-    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) →
-    u + n ≤ sTip'.slot + 1 → quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
-    (hPinS' : schedPinned schedule (s₁' :: srest') = true)
-    (hSigned' : ∀ B ∈ s₁' :: srest', SignedFormed n ops registry Formed B)
-    (hRecent  : now ≤ sTip.slot  + Δ)
-    (hRecent' : now ≤ sTip'.slot + Δ)
-    (hH  : H + n ≤ sTip.slot  + 1)
-    (hH' : H + n ≤ sTip'.slot + 1)
-    (hIds : ChainsIdInjective (c ++ s₁ :: srest) (c' ++ s₁' :: srest'))
-    {k : Nat}
-    (hDeep : k + n < (c ++ s₁ :: srest).length)
-    (hDeep' : k + n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k
 
 /-- Paper: cited in sec:assumptions (Assumption ass:cert). A grounded
@@ -882,7 +713,7 @@ def LockstepPackage.thm_toGen : Prop :=
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat} (hn : 0 < n)
     (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
     (hSurj : ∀ j, ∃ W, rosterGen W = j),
-    LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T
+    LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G
 
 /-- Paper: cited in sec:rotation. -/
 def thm_genBound_of_preRetirementBound : Prop :=
@@ -897,8 +728,8 @@ def thm_lockstepGen_recent_genesis_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -916,8 +747,8 @@ def thm_lockstepGen_recent_tip_ancestor_mem : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -937,8 +768,8 @@ def thm_lockstepGen_shared_prefix_sharp : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -958,11 +789,12 @@ def thm_lockstep_window_declares_rosterGen : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
     {sc : SignedChain Sig} (hVal : validSignedChainLock n ops registry sc = true)
     (hRecent : ∃ t, (stripSigs sc).getLast? = some t ∧ now ≤ t.slot + Δ)
-    (W : Nat) (hMat : ∃ D ∈ stripSigs sc, W * n + n ≤ D.slot + 1)
+    (W : Nat) (hW : now + 2 ≤ (W + 2) * n + Δ)
+    (hMat : ∃ D ∈ stripSigs sc, W * n + n ≤ D.slot + 1)
     {B : Block} (hB : B ∈ stripSigs sc) (hBW : B.slot / n = W),
     B.keyIndex = rosterGen W
 
@@ -1037,9 +869,9 @@ def thm_lockstep_client_safety_gen : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
+    {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
     (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen
-    honestSigned now Δ G R T)
+    honestSigned now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -1066,9 +898,9 @@ def thm_lockstep_client_safety_timed : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {stolenAt : Nat → Nat → Nat → Prop}
-    {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
+    {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
     (hP : LockstepPackageTimed n rosterGen ops registry Formed rented stolenAt
-    honestSigned now Δ G R T)
+    honestSigned now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -1396,11 +1228,11 @@ def LockstepPackageTimed.thm_toGen : Prop :=
   ∀ {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {Formed : Block → Prop}
     {rented : ByzantineSlots} {stolenAt : Nat → Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
     (hP : LockstepPackageTimed n rosterGen ops registry Formed rented stolenAt
-      honestSigned now Δ G R T),
+      honestSigned now Δ G),
     LockstepPackageGen n rosterGen ops registry Formed rented (stolenOf stolenAt)
-      honestSigned now Δ G R T
+      honestSigned now Δ G
 
 /-- Paper: cited in sec:rotation. The thin package gives the per-generation
 one with no surjectivity: window 0 already bounds every generation from the
@@ -1416,7 +1248,7 @@ def LockstepPackage.thm_toGen_of_low : Prop :=
     (hLow : ∀ j, j < rosterGen 0 →
       ((Finset.range n).filter (fun i => Stolen i j)).card ≤ T),
     LockstepPackageGen n rosterGen ops registry Formed rented Stolen
-      honestSigned now Δ G R T
+      honestSigned now Δ G
 
 end
 
@@ -1698,10 +1530,10 @@ def thm_rust_deployed_lock_agreement : Prop :=
     {C} (I : CryptoD C) (crypto : C)
     {rosterGen : Nat → Nat} {rented : MoltPetit.Model.ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
-    {G : Block} {R T : Nat} {now now' : U64}
+    {G : Block} {now now' : U64}
     (hP : MoltPetit.Model.LockstepPackageGen n.val rosterGen
       (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto) (RustFormed I crypto n G)
-      rented Stolen honestSigned (min now.val now'.val) Δ.val (toModelBlock G) R T)
+      rented Stolen honestSigned (min now.val now'.val) Δ.val (toModelBlock G))
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
@@ -2229,8 +2061,8 @@ def thm_lockstepGen_recent_certified_history_agreement_two_readings : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now now' Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned (min now now') Δ G R T)
+    {now now' Δ : Nat} {G : Block} {Formed : Block → Prop}
+    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned (min now now') Δ G)
     {cl cl' : CertClaim} {g g' : Nat}
     {c : Chain} (hc : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl g c)
     {c' : Chain} (hc' : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl' g' c')
@@ -2256,45 +2088,6 @@ def thm_lockstepGen_recent_certified_history_agreement_two_readings : Prop :=
     {k : Nat}
     (hDeep : k + 2 * n < (c ++ s₁ :: srest).length)
     (hDeep' : k + 2 * n < (c' ++ s₁' :: srest').length),
-    blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k
-
-/-- Paper: sec:rotation (untimed mode 2, two clock readings). -/
-def thm_sched_recent_certified_history_agreement_horizon_two_readings : Prop :=
-  ∀ {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
-    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
-    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now now' Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned (min now now') Δ)
-    {H : Nat}
-    (hBudget : ByzantineBoundedFrom H n (badSched n schedule rented Stolen))
-    {cl cl' : CertClaim}
-    {c : Chain} (hc  : GroundedHistorySched n schedule (SignedFormed n ops registry Formed) G cl c)
-    {c' : Chain} (hc' : GroundedHistorySched n schedule (SignedFormed n ops registry Formed) G cl' c')
-    {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
-    (hTipS  : (s₁  :: srest ).getLast? = some sTip)
-    (hTipS' : (s₁' :: srest').getLast? = some sTip')
-    (hLink  : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧
-    s₁.prev = some cl.tipId)
-    (hLinks : linksOk (s₁ :: srest) = true)
-    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) →
-    u + n ≤ sTip.slot + 1 → quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
-    (hPinS : schedPinned schedule (s₁ :: srest) = true)
-    (hSigned : ∀ B ∈ s₁ :: srest, SignedFormed n ops registry Formed B)
-    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
-    s₁'.prev = some cl'.tipId)
-    (hLinks' : linksOk (s₁' :: srest') = true)
-    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) →
-    u + n ≤ sTip'.slot + 1 → quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
-    (hPinS' : schedPinned schedule (s₁' :: srest') = true)
-    (hSigned' : ∀ B ∈ s₁' :: srest', SignedFormed n ops registry Formed B)
-    (hRecent  : now ≤ sTip.slot  + Δ)
-    (hRecent' : now' ≤ sTip'.slot + Δ)
-    (hH  : H + n ≤ sTip.slot  + 1)
-    (hH' : H + n ≤ sTip'.slot + 1)
-    (hIds : ChainsIdInjective (c ++ s₁ :: srest) (c' ++ s₁' :: srest'))
-    {k : Nat}
-    (hDeep : k + n < (c ++ s₁ :: srest).length)
-    (hDeep' : k + n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k
 
 /-- Paper: sec:lc. The certificate form of `exposure_agreement_ever_on`:

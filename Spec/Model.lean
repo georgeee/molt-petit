@@ -923,28 +923,32 @@ end MoltPetit.Model
 namespace MoltPetit.Model
 open Classical
 
+/-- The per-generation corruption predicate: a slot is bad if rented, or its
+producer's key of the generation the roster is at in that grid window is
+stolen. Chain-independent, un-lagged, no `∃ j ≥ …` cumulative reading. -/
+def badLockAt (n : Nat) (rosterGen : Nat → Nat) (rented : ByzantineSlots)
+    (Stolen : Nat → Nat → Prop) (s : Nat) : Prop :=
+  rented s ∨ Stolen (producerForSlot n s) (rosterGen (s / n))
+
 /-- **The D1′-full lockstep package.** `B1`-as-behaviour (`declared`), the
-constant-0 scheduled EUF-CMA surface (unchanged), hash injectivity, and the
-budget in PER-GENERATION form — `genBound` is syntactically `PackageB.
-erasure_freeze`'s expression, so a `PackageB` field can be passed verbatim.
-NO `exposedBound` (no cumulative census, no `lagSched`), and NO `mono`/
-`genesis_gen`: neither is consumed by the new route — the pinning theorem
-below is non-inductive and genesis-free, so carrying them would be an
-unconsumed field. Incomparable with `LockstepPackage` in general;
-`LockstepPackage.toGen` gives thin ⇒ gen when `rosterGen` is surjective
-(skips no generation). -/
+constant-0 scheduled EUF-CMA surface, and decoupled per-grid-window union
+and per-generation theft budgets (`windowBound` on recent aligned grid
+windows, `genBound` per generation, each `≤ maxByzantine n` with no
+`R`/`T` split). NO `exposedBound` (no cumulative census, no `lagSched`),
+and NO `mono`/`genesis_gen`. `LockstepPackage.toGen` gives thin ⇒ gen
+when `rosterGen` is surjective (skips no generation). -/
 structure LockstepPackageGen (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
     (ops : SigOps Sig sk pk) (registry : KeyRegistry pk) (Formed : Block → Prop)
     (rented : ByzantineSlots)
     (Stolen : Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
-    (now Δ : Nat) (G : Block) (R T : Nat) : Prop where
+    (now Δ : Nat) (G : Block) : Prop where
   unforgeable :
     SchedUnforgeable n (fun _ => 0) ops registry rented Stolen honestSigned now Δ
   declared : ∀ ⦃i s : Nat⦄ ⦃B : Block⦄, honestSigned i s = some B →
     B.keyIndex = rosterGen (s / n)
-  rentBound : ∀ u, (badSlotsIn rented u n).card ≤ R
-  genBound : ∀ j : Nat, ((Finset.range n).filter (fun i => Stolen i j)).card ≤ T
-  budget_le : R + T ≤ maxByzantine n
+  windowBound : ∀ W, now + 2 ≤ (W + 2) * n + Δ →
+    (badSlotsIn (badLockAt n rosterGen rented Stolen) (W * n) n).card ≤ maxByzantine n
+  genBound : ∀ j : Nat, ((Finset.range n).filter (fun i => Stolen i j)).card ≤ maxByzantine n
 end MoltPetit.Model
 
 /-! ### From `MoltPetit.Model.SchedExposure` -/
@@ -1002,25 +1006,29 @@ noncomputable def preRetirementTheftProducers (n : Nat) (rosterGen : Nat → Nat
 
 /-- **Mode 3 with its temporal content formalized** (the twin of
 `PackageBTimed`): theft is time-stamped, B2 (`notAfter`, erasure at
-retirement) is a field, and the rate is the while-live per-generation
-census. `notAfter` is consumed (`toGen` via `genBound_of_preRetirementBound`).
-No-premature-theft (`NoPrematureTheftLock`) is not a field: no safety proof
-uses it (only `theft_in_era_lock`, which takes it as its own argument), so
-the package does not ask for it. -/
+retirement) is a field, and the budgets are the recent aligned-window
+rented-or-while-live-stolen union (`windowBound`) and the while-live
+per-generation census (`preRetirementTheftBound`), each `≤ maxByzantine n`
+with no `R`/`T` split. `notAfter` is consumed (`toGen` via
+`genBound_of_preRetirementBound`). No-premature-theft
+(`NoPrematureTheftLock`) is not a field: no safety proof uses it (only
+`theft_in_era_lock`, which takes it as its own argument). -/
 structure LockstepPackageTimed (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
     (ops : SigOps Sig sk pk) (registry : KeyRegistry pk) (Formed : Block → Prop)
     (rented : ByzantineSlots)
     (stolenAt : Nat → Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
-    (now Δ : Nat) (G : Block) (R T : Nat) : Prop where
+    (now Δ : Nat) (G : Block) : Prop where
   unforgeable :
     SchedUnforgeable n (fun _ => 0) ops registry rented (stolenOf stolenAt)
       honestSigned now Δ
   declared : ∀ ⦃i s : Nat⦄ ⦃B : Block⦄, honestSigned i s = some B →
     B.keyIndex = rosterGen (s / n)
   notAfter : ErasureTimedLock n rosterGen stolenAt
-  rentBound : ∀ u, (badSlotsIn rented u n).card ≤ R
-  preRetirementTheftBound : ∀ j, (preRetirementTheftProducers n rosterGen stolenAt j).card ≤ T
-  budget_le : R + T ≤ maxByzantine n
+  windowBound : ∀ W, now + 2 ≤ (W + 2) * n + Δ →
+    (badSlotsIn (fun s => rented s ∨
+      ∃ r, stolenAt (producerForSlot n s) (rosterGen W) r ∧
+        rosterGen (r / n) ≤ rosterGen W) (W * n) n).card ≤ maxByzantine n
+  preRetirementTheftBound : ∀ j, (preRetirementTheftProducers n rosterGen stolenAt j).card ≤ maxByzantine n
 end MoltPetit.Model
 
 /-! ### From `MoltPetit.Model.KeyStealingLockstepCert` -/

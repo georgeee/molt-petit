@@ -117,15 +117,39 @@ theorem genBound_of_preRetirementBound {n : Nat} {rosterGen : Nat → Nat}
 theorem LockstepPackageTimed.toGen {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
     (hP : LockstepPackageTimed n rosterGen ops registry Formed rented stolenAt honestSigned
-      now Δ G R T) :
+      now Δ G) :
     LockstepPackageGen n rosterGen ops registry Formed rented (stolenOf stolenAt) honestSigned
-      now Δ G R T where
+      now Δ G where
   unforgeable := hP.unforgeable
   declared := hP.declared
-  rentBound := hP.rentBound
-  budget_le := hP.budget_le
+  windowBound := by
+    intro W hW
+    by_cases hn : 0 < n
+    · refine le_trans (Finset.card_le_card ?_) (hP.windowBound W hW)
+      intro s hs
+      unfold badSlotsIn at hs ⊢
+      rw [Finset.mem_filter, Finset.mem_Ico] at hs ⊢
+      have h1lo := hs.1.1
+      have h1hi := hs.1.2
+      refine ⟨hs.1, ?_⟩
+      have hsW : s / n = W := by
+        have h1 : W ≤ s / n := (Nat.le_div_iff_mul_le hn).mpr h1lo
+        have h2 : s / n < W + 1 := by
+          refine (Nat.div_lt_iff_lt_mul hn).mpr ?_
+          have : (W + 1) * n = W * n + n := Nat.succ_mul W n
+          omega
+        omega
+      have hbad := hs.2
+      unfold badLockAt stolenOf at hbad
+      rw [hsW] at hbad
+      rcases hbad with hr | ⟨r, hr⟩
+      · exact Or.inl hr
+      · exact Or.inr ⟨r, hr, hP.notAfter _ _ _ hr⟩
+    · have hn0 : n = 0 := by omega
+      subst hn0
+      simp [badSlotsIn]
   genBound := genBound_of_preRetirementBound hP.notAfter hP.preRetirementTheftBound
 
 /-- Variant with pinned binder order (`Formed` before `rented`). -/
@@ -133,11 +157,11 @@ theorem LockstepPackageTimed.toGen'
     {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {Formed : Block → Prop}
     {rented : ByzantineSlots} {stolenAt : Nat → Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
     (hP : LockstepPackageTimed n rosterGen ops registry Formed rented stolenAt honestSigned
-      now Δ G R T) :
+      now Δ G) :
     LockstepPackageGen n rosterGen ops registry Formed rented (stolenOf stolenAt) honestSigned
-      now Δ G R T :=
+      now Δ G :=
   LockstepPackageTimed.toGen hP
 
 /-- **Timed package ⊢ safety, end to end (equal-tip form).** The `PackageBTimed`
@@ -146,9 +170,9 @@ theorem lockstepTimed_recent_tip_ancestor_agreement
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
     (hP : LockstepPackageTimed n rosterGen ops registry Formed rented stolenAt honestSigned
-      now Δ G R T)
+      now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -172,9 +196,9 @@ theorem lockstepTimed_recent_tip_ancestor_mem
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
     (hP : LockstepPackageTimed n rosterGen ops registry Formed rented stolenAt honestSigned
-      now Δ G R T)
+      now Δ G)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)

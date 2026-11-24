@@ -276,16 +276,9 @@ theorem exposure_certified_agreement_ever_on : MoltPaper.thm_exposure_certified_
 
 theorem lockstepGen_recent_certified_history_agreement_two_readings :
     MoltPaper.thm_lockstepGen_recent_certified_history_agreement_two_readings := by
-  intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now now' Δ G Formed R T hP cl cl' g g' c hc c' hc' s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense hLockS hSigned hLink' hLinks' hDense' hLockS' hSigned' hRecent hRecent' hIds k hDeep hDeep'
+  intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now now' Δ G Formed hP cl cl' g g' c hc c' hc' s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense hLockS hSigned hLink' hLinks' hDense' hLockS' hSigned' hRecent hRecent' hIds k hDeep hDeep'
   have hRec : min now now' ≤ sTip.slot + Δ := le_trans (Nat.min_le_left now now') hRecent
   have hRec' : min now now' ≤ sTip'.slot + Δ := le_trans (Nat.min_le_right now now') hRecent'
   exact lockstepGen_recent_certified_history_agreement hn hP hc hc' hTipS hTipS' hLink hLinks hDense hLockS hSigned hLink' hLinks' hDense' hLockS' hSigned' hRec hRec' hIds hDeep hDeep'
-
-theorem sched_recent_certified_history_agreement_horizon_two_readings :
-    MoltPaper.thm_sched_recent_certified_history_agreement_horizon_two_readings := by
-  intro n hn schedule Sig sk pk ops registry rented Stolen honestSigned now now' Δ G Formed hUnf H hBudget cl cl' c hc c' hc' s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense hPinS hSigned hLink' hLinks' hDense' hPinS' hSigned' hRecent hRecent' hH hH' hIds k hDeep hDeep'
-  have hRec : min now now' ≤ sTip.slot + Δ := le_trans (Nat.min_le_left now now') hRecent
-  have hRec' : min now now' ≤ sTip'.slot + Δ := le_trans (Nat.min_le_right now now') hRecent'
-  exact sched_recent_certified_history_agreement_horizon hn hUnf hBudget hc hc' hTipS hTipS' hLink hLinks hDense hPinS hSigned hLink' hLinks' hDense' hPinS' hSigned' hRec hRec' hH hH' hIds hDeep hDeep'
 
 end MoltPetit.Model
