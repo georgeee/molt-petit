@@ -192,16 +192,16 @@ def thm_keyrot_loss_agreement : Prop :=
 /-- Paper: cited in sec:opmodel, sec:rotation. -/
 def thm_liveness_produce_blockK : Prop :=
   ∀ {n me slot newId : Nat} {contentsHash keyIndex : Nat}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {c : Chain} {tip : Block}
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+    (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hValidK   : validChainK n c = true)
     (hTipEq    : c.getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-    HonestBlocksCover bad record (c ++ [nextBlock slot newId contentsHash keyIndex tip]) u n)
+    ∀ s, ¬ bad s → u ≤ s → s < u + n → s = slot ∨ ∃ B ∈ c, B.slot = s)
     (hFloor    : keyFloor n c me ≤ keyIndex),
     produceBlock? n me slot newId contentsHash keyIndex c
     = some (nextBlock slot newId contentsHash keyIndex tip) ∧
@@ -391,16 +391,16 @@ def thm_no_early_signing : Prop :=
 /-- Paper: thm:live. -/
 def thm_production_liveness : Prop :=
   ∀ {n me slot newId : Nat} {contentsHash keyIndex : Nat}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {c : Chain} {tip : Block}
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+    (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hValid    : validChain n c = true)
     (hTipEq    : c.getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-    HonestBlocksCover bad record (c ++ [nextBlock slot newId contentsHash keyIndex tip]) u n),
+    ∀ s, ¬ bad s → u ≤ s → s < u + n → s = slot ∨ ∃ B ∈ c, B.slot = s),
     produceBlock? n me slot newId contentsHash keyIndex c
     = some (nextBlock slot newId contentsHash keyIndex tip)
 
@@ -1240,17 +1240,17 @@ signed chain to an accepted signed chain. -/
 def thm_sched_liveness_produce_block : Prop :=
   ∀ {n me slot newId : Nat} {contentsHash keyIndex : Nat} {schedule : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {sig : Sig}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {sc : SignedChain Sig} {tip : Block}
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hVal      : validSignedChainSched n schedule ops registry sc = true)
     (hTipEq    : (stripSigs sc).getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-      HonestBlocksCover bad record
-        (stripSigs sc ++ [nextBlock slot newId contentsHash keyIndex tip]) u n)
+        ∀ s, ¬ bad s → u ≤ s → s < u + n →
+          s = slot ∨ ∃ B ∈ stripSigs sc, B.slot = s)
     (hSched    : schedule slot ≤ keyIndex)
     (hSig      : ops.verify (registry me keyIndex)
       (nextBlock slot newId contentsHash keyIndex tip) sig = true),
@@ -1267,17 +1267,17 @@ generation makes it false, and the honest producer must build around it. -/
 def thm_lockstep_liveness_produce_block : Prop :=
   ∀ {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {sig : Sig}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {sc : SignedChain Sig} {tip : Block}
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hVal      : validSignedChainLock n ops registry sc = true)
     (hTipEq    : (stripSigs sc).getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-      HonestBlocksCover bad record
-        (stripSigs sc ++ [nextBlock slot newId contentsHash keyIndex tip]) u n)
+        ∀ s, ¬ bad s → u ≤ s → s < u + n →
+          s = slot ∨ ∃ B ∈ stripSigs sc, B.slot = s)
     (hGen      : ∀ b ∈ stripSigs sc, b.keyIndex ≤ keyIndex ∧
       (b.slot / n = slot / n → b.keyIndex = keyIndex))
     (hSig      : ops.verify (registry me keyIndex)
@@ -1292,18 +1292,18 @@ correct signature scheme, the honest producer's signed block is produced. -/
 def thm_liveness_produce_signed_block : Prop :=
   ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {sc : SignedChain σ} {tip : Block}
     (hSig      : SigCorrect n ops registry keyPair)
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hValid    : validSignedChain n ops registry sc = true)
     (hTipEq    : (stripSigs sc).getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-        HonestBlocksCover bad record
-          (stripSigs sc ++ [nextBlock slot newId contentsHash keyIndex tip]) u n),
+        ∀ s, ¬ bad s → u ≤ s → s < u + n →
+          s = slot ∨ ∃ B ∈ stripSigs sc, B.slot = s),
     produceSignedBlock? n me slot newId contentsHash keyIndex ops registry (keyPair me keyIndex) sc =
       some ⟨nextBlock slot newId contentsHash keyIndex tip,
             ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩
@@ -1314,18 +1314,18 @@ signed extension passes mode 1's signed validator. -/
 def thm_liveness_produce_signed_blockK : Prop :=
   ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {sc : SignedChain σ} {tip : Block}
     (hSig      : SigCorrect n ops registry keyPair)
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hValidK   : validSignedChainK n ops registry sc = true)
     (hTipEq    : (stripSigs sc).getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-        HonestBlocksCover bad record
-          (stripSigs sc ++ [nextBlock slot newId contentsHash keyIndex tip]) u n)
+        ∀ s, ¬ bad s → u ≤ s → s < u + n →
+          s = slot ∨ ∃ B ∈ stripSigs sc, B.slot = s)
     (hFloor    : keyFloor n (stripSigs sc) me ≤ keyIndex),
     produceSignedBlock? n me slot newId contentsHash keyIndex ops registry (keyPair me keyIndex) sc =
       some ⟨nextBlock slot newId contentsHash keyIndex tip,
@@ -1341,18 +1341,18 @@ def thm_sched_liveness_produce_signed_block : Prop :=
   ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {schedule : Nat → Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {sc : SignedChain σ} {tip : Block}
     (hSig      : SigCorrect n ops registry keyPair)
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hVal      : validSignedChainSched n schedule ops registry sc = true)
     (hTipEq    : (stripSigs sc).getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-        HonestBlocksCover bad record
-          (stripSigs sc ++ [nextBlock slot newId contentsHash keyIndex tip]) u n)
+        ∀ s, ¬ bad s → u ≤ s → s < u + n →
+          s = slot ∨ ∃ B ∈ stripSigs sc, B.slot = s)
     (hSched    : schedule slot ≤ keyIndex),
     produceSignedBlock? n me slot newId contentsHash keyIndex ops registry (keyPair me keyIndex) sc =
       some ⟨nextBlock slot newId contentsHash keyIndex tip,
@@ -1368,18 +1368,18 @@ extension passes mode 3's signed validator. -/
 def thm_lockstep_liveness_produce_signed_block : Prop :=
   ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {sc : SignedChain σ} {tip : Block}
     (hSig      : SigCorrect n ops registry keyPair)
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hVal      : validSignedChainLock n ops registry sc = true)
     (hTipEq    : (stripSigs sc).getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-        HonestBlocksCover bad record
-          (stripSigs sc ++ [nextBlock slot newId contentsHash keyIndex tip]) u n)
+        ∀ s, ¬ bad s → u ≤ s → s < u + n →
+          s = slot ∨ ∃ B ∈ stripSigs sc, B.slot = s)
     (hGen      : ∀ b ∈ stripSigs sc, b.keyIndex ≤ keyIndex ∧
       (b.slot / n = slot / n → b.keyIndex = keyIndex)),
     produceSignedBlock? n me slot newId contentsHash keyIndex ops registry (keyPair me keyIndex) sc =

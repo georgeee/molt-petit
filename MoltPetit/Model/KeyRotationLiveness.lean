@@ -73,22 +73,22 @@ block whose declared version clears its producer's floor is accepted by the
 liveness lemma, the monotone rule via the floor gate, and the `≤`-pin implied
 on the full chain. -/
 theorem liveness_extension_validChainK'
-    {n Δconf : Nat} {bad : ByzantineSlots} {record : SlotRecord}
+    {n Δconf : Nat} {bad : ByzantineSlots}
     {c : Chain} {slot newId : Nat} {contentsHash keyIndex : Nat} {tip : Block}
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hValidK   : validChainK n c = true)
     (hTipEq    : c.getLast? = some tip)
     (hTipLt    : tip.slot < slot)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-        HonestBlocksCover bad record (c ++ [nextBlock slot newId contentsHash keyIndex tip]) u n)
+        ∀ s, ¬ bad s → u ≤ s → s < u + n → s = slot ∨ ∃ B ∈ c, B.slot = s)
     (hFloor    : keyFloor n c (producerForSlot n slot) ≤ keyIndex) :
     validChainK' n Δconf (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true := by
   rw [validChainK, Bool.and_eq_true] at hValidK
   obtain ⟨hValid, hMono⟩ := hValidK
   apply validChainK'_of_validChainK
   rw [validChainK, Bool.and_eq_true]
-  refine ⟨liveness_valid_extension hBudget hValid hTipEq hTipLt hSCorrect hCover, ?_⟩
+  refine ⟨liveness_valid_extension hBudget hValid hTipEq hTipLt hCover, ?_⟩
   refine keyMonoOk_append_of_from hMono ?_
   rw [keyMonoFrom, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨hFloor, rfl⟩
@@ -130,16 +130,16 @@ production succeeds and the produced extension is accepted by the
 indexed validator `validChainK`. -/
 theorem liveness_produce_blockK
     {n me slot newId : Nat} {contentsHash keyIndex : Nat}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {c : Chain} {tip : Block}
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hValidK   : validChainK n c = true)
     (hTipEq    : c.getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-        HonestBlocksCover bad record (c ++ [nextBlock slot newId contentsHash keyIndex tip]) u n)
+        ∀ s, ¬ bad s → u ≤ s → s < u + n → s = slot ∨ ∃ B ∈ c, B.slot = s)
     (hFloor    : keyFloor n c me ≤ keyIndex) :
     produceBlock? n me slot newId contentsHash keyIndex c
       = some (nextBlock slot newId contentsHash keyIndex tip) ∧
@@ -147,9 +147,9 @@ theorem liveness_produce_blockK
   have hValid : validChain n c = true := by
     rw [validChainK, Bool.and_eq_true] at hValidK
     exact hValidK.1
-  refine ⟨liveness_produce_block hBudget hValid hTipEq hTipLt hMine hSCorrect hCover, ?_⟩
+  refine ⟨liveness_produce_block hBudget hValid hTipEq hTipLt hMine hCover, ?_⟩
   have hK' : validChainK' n 0 (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true :=
-    liveness_extension_validChainK' hBudget hValidK hTipEq hTipLt hSCorrect hCover
+    liveness_extension_validChainK' hBudget hValidK hTipEq hTipLt hCover
       (by rw [hMine]; exact hFloor)
   rw [validChainK', Bool.and_eq_true] at hK'
   exact hK'.1
@@ -164,18 +164,18 @@ hypothesis is exactly the index-inflation condition
 theorem liveness_produce_signed_blockK {σ sk pk : Type}
     {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {sc : SignedChain σ} {tip : Block}
     (hSig      : SigCorrect n ops registry keyPair)
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hValidK   : validSignedChainK n ops registry sc = true)
     (hTipEq    : (stripSigs sc).getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-        HonestBlocksCover bad record
-          (stripSigs sc ++ [nextBlock slot newId contentsHash keyIndex tip]) u n)
+        ∀ s, ¬ bad s → u ≤ s → s < u + n →
+          s = slot ∨ ∃ B ∈ stripSigs sc, B.slot = s)
     (hFloor    : keyFloor n (stripSigs sc) me ≤ keyIndex) :
     produceSignedBlock? n me slot newId contentsHash keyIndex ops registry (keyPair me keyIndex) sc =
       some ⟨nextBlock slot newId contentsHash keyIndex tip,
@@ -193,7 +193,7 @@ theorem liveness_produce_signed_blockK {σ sk pk : Type}
   -- the plain signed liveness gives production success
   have hProd := liveness_produce_signed_block (n := n) hSig hBudget (by
       rw [validSignedChain, Bool.and_eq_true]
-      exact ⟨hSigs, hChain⟩) hTipEq hTipLt hMine hSCorrect hCover
+      exact ⟨hSigs, hChain⟩) hTipEq hTipLt hMine hCover
   refine ⟨hProd, ?_⟩
   -- signed extension passes the pinned signed validator
   have hStrip : stripSigs (sc ++ [sb]) = stripSigs sc ++ [b] := by
@@ -215,7 +215,7 @@ theorem liveness_produce_signed_blockK {σ sk pk : Type}
   refine ⟨hSigsExt, ?_⟩
   rw [hStrip]
   have hK' : validChainK' n 0 (stripSigs sc ++ [b]) = true :=
-    liveness_extension_validChainK' hBudget hChainK hTipEq hTipLt hSCorrect hCover
+    liveness_extension_validChainK' hBudget hChainK hTipEq hTipLt hCover
       (by rw [hMine]; exact hFloor)
   rw [validChainK', Bool.and_eq_true] at hK'
   exact hK'.1
@@ -224,17 +224,17 @@ theorem liveness_produce_signed_blockK {σ sk pk : Type}
 theorem sched_liveness_produce_block
     {n me slot newId : Nat} {contentsHash keyIndex : Nat} {schedule : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {sig : Sig}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {sc : SignedChain Sig} {tip : Block}
-    (hBudget : ByzantineBounded n bad)
+    (hBudget : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hVal : validSignedChainSched n schedule ops registry sc = true)
     (hTipEq : (stripSigs sc).getLast? = some tip)
     (hTipLt : tip.slot < slot)
     (hMine : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-      HonestBlocksCover bad record
-        (stripSigs sc ++ [nextBlock slot newId contentsHash keyIndex tip]) u n)
+        ∀ s, ¬ bad s → u ≤ s → s < u + n →
+          s = slot ∨ ∃ B ∈ stripSigs sc, B.slot = s)
     (hSched : schedule slot ≤ keyIndex)
     (hSig : ops.verify (registry me keyIndex)
       (nextBlock slot newId contentsHash keyIndex tip) sig = true) :
@@ -246,8 +246,8 @@ theorem sched_liveness_produce_block
   set sb : SignedBlock Sig := ⟨b, sig⟩
   rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true] at hVal
   obtain ⟨⟨hSigs, hChain⟩, hSchedPin⟩ := hVal
-  have hProd := liveness_produce_block hBudget hChain hTipEq hTipLt hMine hSCorrect hCover
-  have hExt := liveness_valid_extension hBudget hChain hTipEq hTipLt hSCorrect hCover
+  have hProd := liveness_produce_block hBudget hChain hTipEq hTipLt hMine hCover
+  have hExt := liveness_valid_extension hBudget hChain hTipEq hTipLt hCover
   refine ⟨hProd, ?_⟩
   have hStrip : stripSigs (sc ++ [sb]) = stripSigs sc ++ [b] := by
     simp only [stripSigs, List.map_append, List.map_cons, List.map_nil]
@@ -283,18 +283,18 @@ theorem sched_liveness_produce_signed_block
     {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {schedule : Nat → Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {sc : SignedChain σ} {tip : Block}
     (hSig      : SigCorrect n ops registry keyPair)
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hVal      : validSignedChainSched n schedule ops registry sc = true)
     (hTipEq    : (stripSigs sc).getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-        HonestBlocksCover bad record
-          (stripSigs sc ++ [nextBlock slot newId contentsHash keyIndex tip]) u n)
+        ∀ s, ¬ bad s → u ≤ s → s < u + n →
+          s = slot ∨ ∃ B ∈ stripSigs sc, B.slot = s)
     (hSched    : schedule slot ≤ keyIndex) :
     produceSignedBlock? n me slot newId contentsHash keyIndex ops registry (keyPair me keyIndex) sc =
       some ⟨nextBlock slot newId contentsHash keyIndex tip,
@@ -308,29 +308,29 @@ theorem sched_liveness_produce_signed_block
     rw [validSignedChain, Bool.and_eq_true]
     exact hVal.1
   have hProd := liveness_produce_signed_block (n := n) hSig hBudget hValid
-    hTipEq hTipLt hMine hSCorrect hCover
+    hTipEq hTipLt hMine hCover
   have hSigVerify : ops.verify (registry me keyIndex) b (ops.sign (keyPair me keyIndex) b) = true := by
     have hbProducer : producerForSlot n b.slot = me := hMine
     have hbIndex : b.keyIndex = keyIndex := rfl
     exact hSig.verify_sign me keyIndex b hbProducer hbIndex
-  obtain ⟨_, hExt⟩ := sched_liveness_produce_block hBudget hVal hTipEq hTipLt hMine hSCorrect hCover hSched hSigVerify
+  obtain ⟨_, hExt⟩ := sched_liveness_produce_block hBudget hVal hTipEq hTipLt hMine hCover hSched hSigVerify
   exact ⟨hProd, hExt⟩
 
 
 theorem lockstep_liveness_produce_block
     {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {sig : Sig}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {sc : SignedChain Sig} {tip : Block}
-    (hBudget : ByzantineBounded n bad)
+    (hBudget : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hVal : validSignedChainLock n ops registry sc = true)
     (hTipEq : (stripSigs sc).getLast? = some tip)
     (hTipLt : tip.slot < slot)
     (hMine : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-      HonestBlocksCover bad record
-        (stripSigs sc ++ [nextBlock slot newId contentsHash keyIndex tip]) u n)
+        ∀ s, ¬ bad s → u ≤ s → s < u + n →
+          s = slot ∨ ∃ B ∈ stripSigs sc, B.slot = s)
     (hGen : ∀ b ∈ stripSigs sc, b.keyIndex ≤ keyIndex ∧
       (b.slot / n = slot / n → b.keyIndex = keyIndex))
     (hSig : ops.verify (registry me keyIndex)
@@ -350,7 +350,7 @@ theorem lockstep_liveness_produce_block
       omega
     · omega
   obtain ⟨hProd, hExtK⟩ := liveness_produce_blockK
-    hBudget hChainK hTipEq hTipLt hMine hSCorrect hCover hFloor
+    hBudget hChainK hTipEq hTipLt hMine hCover hFloor
   refine ⟨hProd, ?_⟩
   have hStrip : stripSigs (sc ++ [sb]) = stripSigs sc ++ [b] := by
     simp only [stripSigs, List.map_append, List.map_cons, List.map_nil]
@@ -388,18 +388,18 @@ theorem lockstep_liveness_produce_block
 theorem lockstep_liveness_produce_signed_block
     {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {sc : SignedChain σ} {tip : Block}
     (hSig      : SigCorrect n ops registry keyPair)
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hVal      : validSignedChainLock n ops registry sc = true)
     (hTipEq    : (stripSigs sc).getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-        HonestBlocksCover bad record
-          (stripSigs sc ++ [nextBlock slot newId contentsHash keyIndex tip]) u n)
+        ∀ s, ¬ bad s → u ≤ s → s < u + n →
+          s = slot ∨ ∃ B ∈ stripSigs sc, B.slot = s)
     (hGen      : ∀ b ∈ stripSigs sc, b.keyIndex ≤ keyIndex ∧
       (b.slot / n = slot / n → b.keyIndex = keyIndex)) :
     produceSignedBlock? n me slot newId contentsHash keyIndex ops registry (keyPair me keyIndex) sc =
@@ -416,12 +416,12 @@ theorem lockstep_liveness_produce_signed_block
     rw [validSignedChain, Bool.and_eq_true]
     exact ⟨hSigs, hChainK.1⟩
   have hProd := liveness_produce_signed_block (n := n) hSig hBudget hValid
-    hTipEq hTipLt hMine hSCorrect hCover
+    hTipEq hTipLt hMine hCover
   have hSigVerify : ops.verify (registry me keyIndex) b (ops.sign (keyPair me keyIndex) b) = true := by
     have hbProducer : producerForSlot n b.slot = me := hMine
     have hbIndex : b.keyIndex = keyIndex := rfl
     exact hSig.verify_sign me keyIndex b hbProducer hbIndex
-  obtain ⟨_, hExt⟩ := lockstep_liveness_produce_block hBudget hVal hTipEq hTipLt hMine hSCorrect hCover hGen hSigVerify
+  obtain ⟨_, hExt⟩ := lockstep_liveness_produce_block hBudget hVal hTipEq hTipLt hMine hCover hGen hSigVerify
   exact ⟨hProd, hExt⟩
 
 end MoltPetit.Model

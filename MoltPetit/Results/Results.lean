@@ -72,20 +72,19 @@ block — the honest producer never skips its slot.
 -/
 theorem liveness_produce_block
     {n me slot newId : Nat} {contentsHash keyIndex : Nat}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {c : Chain} {tip : Block}
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hValid    : validChain n c = true)
     (hTipEq    : c.getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-        HonestBlocksCover bad record (c ++ [nextBlock slot newId contentsHash keyIndex tip]) u n) :
+        ∀ s, ¬ bad s → u ≤ s → s < u + n → s = slot ∨ ∃ B ∈ c, B.slot = s) :
     produceBlock? n me slot newId contentsHash keyIndex c
       = some (nextBlock slot newId contentsHash keyIndex tip) := by
-  have hExt := liveness_valid_extension hBudget hValid hTipEq hTipLt
-    hSCorrect hCover
+  have hExt := liveness_valid_extension hBudget hValid hTipEq hTipLt hCover
   simp [produceBlock?, hMine, hTipEq, hExt]
 
 /--
@@ -99,18 +98,18 @@ its own signature.
 theorem liveness_produce_signed_block {σ sk pk : Type}
     {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
-    {bad : ByzantineSlots} {record : SlotRecord}
+    {bad : ByzantineSlots}
     {sc : SignedChain σ} {tip : Block}
     (hSig      : SigCorrect n ops registry keyPair)
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hValid    : validSignedChain n ops registry sc = true)
     (hTipEq    : (stripSigs sc).getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-        HonestBlocksCover bad record
-          (stripSigs sc ++ [nextBlock slot newId contentsHash keyIndex tip]) u n) :
+        ∀ s, ¬ bad s → u ≤ s → s < u + n →
+          s = slot ∨ ∃ B ∈ stripSigs sc, B.slot = s) :
     produceSignedBlock? n me slot newId contentsHash keyIndex ops registry (keyPair me keyIndex) sc =
       some ⟨nextBlock slot newId contentsHash keyIndex tip,
             ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩ := by
@@ -139,8 +138,7 @@ theorem liveness_produce_signed_block {σ sk pk : Type}
     rfl
   have hExt : validChain n (stripSigs (sc ++ [sb])) = true := by
     rw [hStrip]
-    exact liveness_valid_extension hBudget hChain hTipEq hTipLt
-      hSCorrect hCover
+    exact liveness_valid_extension hBudget hChain hTipEq hTipLt hCover
   have hValidExt : validSignedChain n ops registry (sc ++ [sb]) = true := by
     rw [validSignedChain, Bool.and_eq_true]
     exact ⟨hSigsExt, hExt⟩

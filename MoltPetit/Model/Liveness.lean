@@ -159,13 +159,12 @@ theorem validChain_append_one {n : Nat} {c : Chain} {b tip : Block}
 are bad, the window is quorum-dense in `c`: the budget leaves at least
 `quorum n` honest slots, and each contributes a distinct chain slot.
 -/
-theorem window_dense_of_honest_cover_at
-    {n : Nat} {bad : ByzantineSlots} {record : SlotRecord} {c : Chain}
-    (hS        : StrictSlots c)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
+theorem window_dense_of_slot_cover_at
+    {n : Nat} {bad : ByzantineSlots} {c : Chain}
+    (hS       : StrictSlots c)
     {u : Nat}
-    (hBudgetU  : (badSlotsIn bad u n).card ≤ maxByzantine n)
-    (hCover    : HonestBlocksCover bad record c u n) :
+    (hBudgetU : (badSlotsIn bad u n).card ≤ maxByzantine n)
+    (hCover   : ∀ s, ¬ bad s → u ≤ s → s < u + n → ∃ B ∈ c, B.slot = s) :
     quorum n ≤ windowCount c u n := by
   classical
   rw [← chainSlotsIn_card hS]
@@ -181,8 +180,7 @@ theorem window_dense_of_honest_cover_at
       apply hNotBad
       unfold badSlotsIn
       exact Finset.mem_filter.mpr ⟨Finset.mem_Ico.mpr hIco, hbad⟩
-    obtain ⟨B, hBrec, hBc⟩ := hCover s hHonest hIco.1 hIco.2
-    have hBslot : B.slot = s := hSCorrect s B hBrec
+    obtain ⟨B, hBc, hBslot⟩ := hCover s hHonest hIco.1 hIco.2
     rw [mem_chainSlotsIn]
     exact ⟨B, hBc, ⟨by omega, by omega⟩, hBslot⟩
   -- cardinality bookkeeping
@@ -200,6 +198,18 @@ theorem window_dense_of_honest_cover_at
   have hBad := hBudgetU
   have hArith := quorum_plus_byzantine_le n
   omega
+
+theorem window_dense_of_honest_cover_at
+    {n : Nat} {bad : ByzantineSlots} {record : SlotRecord} {c : Chain}
+    (hS        : StrictSlots c)
+    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
+    {u : Nat}
+    (hBudgetU  : (badSlotsIn bad u n).card ≤ maxByzantine n)
+    (hCover    : HonestBlocksCover bad record c u n) :
+    quorum n ≤ windowCount c u n :=
+  window_dense_of_slot_cover_at hS hBudgetU fun s hs hu1 hu2 =>
+    let ⟨B, hBrec, hBc⟩ := hCover s hs hu1 hu2
+    ⟨B, hBc, hSCorrect s B hBrec⟩
 
 /--
 **Key density lemma.** If every honest slot of the window `[u, u + n)` has
@@ -231,15 +241,15 @@ itself accepted, given:
   dense by monotonicity).
 -/
 theorem liveness_valid_extension
-    {n : Nat} {bad : ByzantineSlots} {record : SlotRecord}
+    {n : Nat} {bad : ByzantineSlots}
     {c : Chain} {slot newId : Nat} {contentsHash keyIndex : Nat} {tip : Block}
-    (hBudget   : ByzantineBounded n bad)
+    (hBudget   : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
+        (badSlotsIn bad u n).card ≤ maxByzantine n)
     (hValid    : validChain n c = true)
     (hTipEq    : c.getLast? = some tip)
     (hTipLt    : tip.slot < slot)
-    (hSCorrect : ∀ s (B : Block), B ∈ record s → B.slot = s)
     (hCover    : ∀ u, tip.slot + 1 < u + n → u + n ≤ slot + 1 →
-        HonestBlocksCover bad record (c ++ [nextBlock slot newId contentsHash keyIndex tip]) u n) :
+        ∀ s, ¬ bad s → u ≤ s → s < u + n → s = slot ∨ ∃ B ∈ c, B.slot = s) :
     validChain n (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true := by
   set b := nextBlock slot newId contentsHash keyIndex tip with hb
   have hbSlot : b.slot = slot := rfl
@@ -261,8 +271,11 @@ theorem liveness_valid_extension
       _ ≤ windowCount (c ++ [b]) u n :=
           windowCount_mono (List.sublist_append_left c [b])
   · -- newly matured: quorum-dense by honest coverage
-    exact window_dense_of_honest_cover hBudget hSExt hSCorrect
-      (hCover u (by omega) (by omega))
+    refine window_dense_of_slot_cover_at hSExt (hBudget u (by omega) (by omega)) ?_
+    intro s hs hu1 hu2
+    rcases hCover u (by omega) (by omega) s hs hu1 hu2 with rfl | ⟨B, hBc, hBslot⟩
+    · exact ⟨b, List.mem_append_right _ (List.mem_singleton.mpr rfl), hbSlot⟩
+    · exact ⟨B, List.mem_append_left _ hBc, hBslot⟩
 
 -- ---------------------------------------------------------------------------
 -- Global liveness: a synchronous honest run grows without bound
