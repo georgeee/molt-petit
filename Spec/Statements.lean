@@ -1573,14 +1573,15 @@ section
 open Aeneas Std Result Rust molt_petit
 
 /-- Paper: Theorem thm:lc, end to end. Two clients that accept with
-`validate_deployed` at clock readings `now`, `now'` (at most `δ` behind real
-times `R`, `R'` at most `d` apart, recency bound `Δ`, `Δ + δ + d ≤ φ`) agree on every block `n` deep
-in the full chains: the attested history, then the tail. -/
+`validate_deployed` at clock readings `now`, `now'` (with each client's clock
+reading plus `Δ` within `φ` of the latest real time `max R R'` either reads at)
+agree on every block `n` deep in the full chains: the attested history, then the
+tail. -/
 def thm_rust_deployed_agreement : Prop :=
-  ∀ {σ ℓ φ δ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
-    {G : Block} {R R' d : Nat}
+    {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     (hexec : MoltPetit.Model.SigningExecutionOn (DSigned I crypto n G) exposed log (toModelBlock G))
@@ -1589,9 +1590,9 @@ def thm_rust_deployed_agreement : Prop :=
     (hL : n.val ≤ ℓ + 1)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ max R R', B ∈ log r)
-    (hφ : Δ.val + δ + d ≤ φ)
-    {now now' : U64} (hNow : R ≤ now.val + δ) (hNow' : R' ≤ now'.val + δ)
-    (hRR : R ≤ R' + d ∧ R' ≤ R + d)
+    {now now' : U64}
+    (hClk : max R R' + Δ.val ≤ now.val + φ)
+    (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
     (hval  : validate_deployed I n now  Δ crypto cert  suffix  = ok true)
     (hval' : validate_deployed I n now' Δ crypto cert' suffix' = ok true)
@@ -1611,10 +1612,10 @@ def thm_rust_deployed_agreement : Prop :=
 validator, whose floors come from the certificate; in addition each full
 chain satisfies the monotone key rule. -/
 def thm_rust_deployed_k_agreement : Prop :=
-  ∀ {σ ℓ φ δ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
-    {G : Block} {R R' d : Nat}
+    {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     (hexec : MoltPetit.Model.SigningExecutionOn (DSigned I crypto n G) exposed log (toModelBlock G))
@@ -1623,9 +1624,9 @@ def thm_rust_deployed_k_agreement : Prop :=
     (hL : n.val ≤ ℓ + 1)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ max R R', B ∈ log r)
-    (hφ : Δ.val + δ + d ≤ φ)
-    {now now' : U64} (hNow : R ≤ now.val + δ) (hNow' : R' ≤ now'.val + δ)
-    (hRR : R ≤ R' + d ∧ R' ≤ R + d)
+    {now now' : U64}
+    (hClk : max R R' + Δ.val ≤ now.val + φ)
+    (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
     (hval  : validate_deployed_k I n now  Δ crypto cert  suffix  = ok true)
     (hval' : validate_deployed_k I n now' Δ crypto cert' suffix' = ok true)
@@ -1649,11 +1650,11 @@ def thm_rust_deployed_k_agreement : Prop :=
 Exposure is read at the schedule `slot / era`; the per-block test is `DSigned`
 plus the pin. Each full chain is pinned. -/
 def thm_rust_deployed_sched_agreement : Prop :=
-  ∀ {σ ℓ φ δ : Nat} {n q era Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q era Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     (hera : 0 < era.val)
     {C} (I : CryptoD C) (crypto : C)
     {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
-    {log : MoltPetit.Model.TimedLog} {G : Block} {R R' d : Nat}
+    {log : MoltPetit.Model.TimedLog} {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     (hexec : MoltPetit.Model.SigningExecutionOn
@@ -1668,9 +1669,9 @@ def thm_rust_deployed_sched_agreement : Prop :=
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → B.slot / era.val ≤ B.keyIndex →
       ∃ r ≤ max R R', B ∈ log r)
-    (hφ : Δ.val + δ + d ≤ φ)
-    {now now' : U64} (hNow : R ≤ now.val + δ) (hNow' : R' ≤ now'.val + δ)
-    (hRR : R ≤ R' + d ∧ R' ≤ R + d)
+    {now now' : U64}
+    (hClk : max R R' + Δ.val ≤ now.val + φ)
+    (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
     (hval  : validate_deployed_sched I n era now  Δ crypto cert  suffix  = ok true)
     (hval' : validate_deployed_sched I n era now' Δ crypto cert' suffix' = ok true)
@@ -1724,10 +1725,10 @@ def thm_rust_deployed_lock_agreement : Prop :=
 (no theft): two clients that accept with `validate_deployed_sched` agree on
 every block `n` deep in their full chains. -/
 def thm_rust_deployed_sched_loss_agreement : Prop :=
-  ∀ {σ ℓ φ δ : Nat} {n q era Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q era Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
-    {G : Block} {R R' d : Nat}
+    {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     (hexec : MoltPetit.Model.SigningExecutionOn (DSigned I crypto n G) exposed log (toModelBlock G))
@@ -1736,9 +1737,9 @@ def thm_rust_deployed_sched_loss_agreement : Prop :=
     (hL : n.val ≤ ℓ + 1)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ max R R', B ∈ log r)
-    (hφ : Δ.val + δ + d ≤ φ)
-    {now now' : U64} (hNow : R ≤ now.val + δ) (hNow' : R' ≤ now'.val + δ)
-    (hRR : R ≤ R' + d ∧ R' ≤ R + d)
+    {now now' : U64}
+    (hClk : max R R' + Δ.val ≤ now.val + φ)
+    (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
     (hval  : validate_deployed_sched I n era now  Δ crypto cert  suffix  = ok true)
     (hval' : validate_deployed_sched I n era now' Δ crypto cert' suffix' = ok true)
@@ -1758,10 +1759,10 @@ def thm_rust_deployed_sched_loss_agreement : Prop :=
 (no theft): two clients that accept with `validate_deployed_lock` agree on
 every block `n` deep in their full chains. -/
 def thm_rust_deployed_lock_loss_agreement : Prop :=
-  ∀ {σ ℓ φ δ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
-    {G : Block} {R R' d : Nat}
+    {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     (hexec : MoltPetit.Model.SigningExecutionOn (DSigned I crypto n G) exposed log (toModelBlock G))
@@ -1770,9 +1771,9 @@ def thm_rust_deployed_lock_loss_agreement : Prop :=
     (hL : n.val ≤ ℓ + 1)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ max R R', B ∈ log r)
-    (hφ : Δ.val + δ + d ≤ φ)
-    {now now' : U64} (hNow : R ≤ now.val + δ) (hNow' : R' ≤ now'.val + δ)
-    (hRR : R ≤ R' + d ∧ R' ≤ R + d)
+    {now now' : U64}
+    (hClk : max R R' + Δ.val ≤ now.val + φ)
+    (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
     (hval  : validate_deployed_lock I n now  Δ crypto cert  suffix  = ok true)
     (hval' : validate_deployed_lock I n now' Δ crypto cert' suffix' = ok true)
@@ -2161,13 +2162,13 @@ open MoltPetit.Model
 /-- Paper: Theorem thm:lc for the TypeScript deployed client. As
 `ts_timed_certified_agreement`, with `validateDeployed`, which recomputes the
 tail's ids (threading parent signatures from the certificate's tip signature)
-and checks recency at the client's reading `now`; the clients read their clocks
-at real times `R`, `R'` at most `d` apart, with `Δ + δ + d ≤ φ`. Neither the tail's id
-formation nor its recency is a hypothesis. -/
+and checks recency at the client's reading `now`; each client's clock reading
+plus `Δ` is within `φ` of the latest real time `max R R'` either reads at.
+Neither the tail's id formation nor its recency is a hypothesis. -/
 def thm_ts_deployed_agreement : Prop :=
-  ∀ {σ ℓ φ δ : Nat}
+  ∀ {σ ℓ φ : Nat}
     {n : Nat} (hn : 1 ≤ n)
-    {exposed : Exposure} {log : TimedLog} {G : Block} {R R' d : Nat}
+    {exposed : Exposure} {log : TimedLog} {G : Block} {R R' : Nat}
     {sigOps : MoltPetit.SigOps}
     (hexec : SigningExecutionOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) exposed log G)
     (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) σ exposed log)
@@ -2175,9 +2176,9 @@ def thm_ts_deployed_agreement : Prop :=
     (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     (hbridge : ∀ ⦃B : Block⦄, TSSigned n sigOps B → TSFormed n sigOps G B →
       ∃ r ≤ max R R', B ∈ log r)
-    {Δ now now' : Int} (hφ : Δ + δ + d ≤ φ)
-    (hNow : (R : Int) ≤ now + δ) (hNow' : (R' : Int) ≤ now' + δ)
-    (hRR : R ≤ R' + d ∧ R' ≤ R + d)
+    {Δ now now' : Int}
+    (hClk : (max R R' : Int) + Δ ≤ now + φ)
+    (hClk' : (max R R' : Int) + Δ ≤ now' + φ)
     {certOps certOps' : MoltPetit.CertOps}
     (hUnf : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
     ∃ cl : CertClaim, certOps.claim hc = toTSClaim cl ∧

@@ -224,7 +224,7 @@ private theorem getD_getLast_cons {g tip : Block} {rest : Chain}
     simp [hTip]
 
 private theorem ts_deployed_agreement_one_time :
-  ∀ {σ ℓ φ δ : Nat}
+  ∀ {σ ℓ φ : Nat}
     {n : Nat} (hn : 1 ≤ n)
     {exposed : Exposure} {log : TimedLog} {G : Block} {R : Nat}
     {sigOps : MoltPetit.SigOps}
@@ -233,8 +233,8 @@ private theorem ts_deployed_agreement_one_time :
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     (hbridge : ∀ ⦃B : Block⦄, TSSigned n sigOps B → TSFormed n sigOps G B → ∃ r ≤ R, B ∈ log r)
-    {Δ now now' : Int} (hφ : Δ + δ ≤ φ)
-    (hNow : (R : Int) ≤ now + δ) (hNow' : (R : Int) ≤ now' + δ)
+    {Δ now now' : Int}
+    (hClk : (R : Int) + Δ ≤ now + φ) (hClk' : (R : Int) + Δ ≤ now' + φ)
     {certOps certOps' : MoltPetit.CertOps}
     (hUnf : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
     ∃ cl : CertClaim, certOps.claim hc = toTSClaim cl ∧
@@ -259,8 +259,8 @@ private theorem ts_deployed_agreement_one_time :
     (hDeep : k + n < (c ++ stripSigs sc).length)
     (hDeep' : k + n < (c' ++ stripSigs sc').length),
     blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k := by
-  intro σ ℓ φ δ n hn exposed log G R sigOps hexec hClock hBudget hL hL' hbridge
-        Δ now now' hφ hNow hNow' certOps certOps' hUnf hUnf' h h' sc sc'
+  intro σ ℓ φ n hn exposed log G R sigOps hexec hClock hBudget hL hL' hbridge
+        Δ now now' hClk hClk' certOps certOps' hUnf hUnf' h h' sc sc'
         hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
   dsimp [MoltPetit.validateDeployed] at hval hval'
   simp only [Bool.and_eq_true] at hval hval'
@@ -368,14 +368,12 @@ private theorem ts_deployed_agreement_one_time :
 
 /-- **Deployed certified light-client safety, TypeScript validator.** -/
 theorem ts_deployed_agreement : MoltPaper.thm_ts_deployed_agreement := by
-  intro σ ℓ φ δ n hn exposed log G R R' d sigOps hexec hClock hBudget hL hL' hbridge
-        Δ now now' hφ hNow hNow' hRR certOps certOps' hUnf hUnf' h h' sc sc'
+  intro σ ℓ φ n hn exposed log G R R' sigOps hexec hClock hBudget hL hL' hbridge
+        Δ now now' hClk hClk' certOps certOps' hUnf hUnf' h h' sc sc'
         hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
-  exact @ts_deployed_agreement_one_time σ ℓ φ (δ + d) n hn exposed log G (max R R')
+  exact @ts_deployed_agreement_one_time σ ℓ φ n hn exposed log G (max R R')
     sigOps hexec hClock hBudget hL hL'
-    hbridge Δ now now' (by omega)
-    (by push_cast; omega)
-    (by push_cast; omega)
+    hbridge Δ now now' hClk hClk'
     certOps certOps' hUnf hUnf' h h' sc sc'
     hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
 
