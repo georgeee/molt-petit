@@ -1106,13 +1106,13 @@ theorem models no network, delivery or adversary.
 \paragraph{The slot time.} The slot length $\tau$ is set by prover cost,
 not network latency. A slot must be long enough for the proving pipeline
 to keep its uncovered tail at most $n$ blocks forever. Lean models a
-certificate over $k$ new blocks as costing a fixed part $b$ (the
+certificate over $k$ new blocks as costing a fixed part $F$ (the
 baseline) plus $k$ times a per-block cost $p$ (\code{certTime}), and
 proves that the threshold is
-$\tau \ge p + 2b/n$ (\code{recommendedSlot}): it is sufficient, for
+$\tau \ge p + 2F/n$ (\code{recommendedSlot}): it is sufficient, for
 non-negative costs and from a backlog of at most $n/2$ blocks, and
-necessary over the pipeline's steady states when proving one block takes
-less than a slot (\code{slot\_time\_sufficient},
+necessary over the pipeline's steady states when the per-block cost is
+below a slot, $p < \tau$ (\code{slot\_time\_sufficient},
 \code{slot\_time\_necessary}).
 
 \section{Implementation and measurements}
@@ -1257,8 +1257,8 @@ $0.4$--$0.8$\,s on the reference machine plus the $0.36$\,s subproof
 So consensus is nearly free next to the signatures. With recursive
 signatures, take as the per-block cost one subproof plus its check
 ($p = 0.36 + 0.19 = 0.55$\,s) and, conservatively, the whole
-certificate as the fixed part ($b = 3.0$\,s). At $n = 7$ the threshold
-$p + 2b/n$ is $1.41$\,s, rounded up. We did not measure an inline
+certificate as the fixed part ($F = 3.0$\,s). At $n = 7$ the threshold
+$p + 2F/n$ is $1.41$\,s, rounded up. We did not measure an inline
 certificate's per-block cost, so we give no inline threshold. We use
 $\tau = 4$\,s. Where stateful signatures
 are acceptable, XMSS~\cite{xmssrfc} over the same gadgets shrinks the
