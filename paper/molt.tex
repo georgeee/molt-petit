@@ -651,10 +651,12 @@ claims (\code{cert\_fold\_k\_sound}, \code{cert\_fold\_sched\_sound},
 are composed (Section~\ref{sec:impl}): its theorems assume a history
 that folds to the certificate's public state, with signatures threaded
 from the genesis's to the tip's, and knowledge soundness supplies one
-(\code{rust\_deployed\_ks}, \code{rust\_deployed\_sched\_ks},
+(\code{rust\_deployed\_core\_ks} for the mode-free client;
+\code{rust\_deployed\_ks}, \code{rust\_deployed\_sched\_ks},
 \code{rust\_deployed\_lock\_ks}). The mode-free client's theorem assumes
 only the fold's mode-free core (\code{AttestsCore}), which each mode's fold
-implies. For that client the
+implies (\code{attestsK\_core}, \code{attestsSched\_core},
+\code{attestsLock\_core}). For that client the
 assumption becomes the circuit's knowledge soundness, that its gadgets
 compute what the verified code computes, and that it routes each
 witness as the fold relation says. The model theorems and the

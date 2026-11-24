@@ -187,6 +187,14 @@ theorem rust_deployed_lock_loss_agreement : thm_rust_deployed_lock_loss_agreemen
   @Rust.rust_deployed_lock_loss_agreement
 theorem rust_deployed_no_early_signing : thm_rust_deployed_no_early_signing :=
   @Rust.rust_deployed_no_early_signing
+theorem attestsK_core : thm_attestsK_core :=
+  @Rust.attestsK_core
+theorem attestsSched_core : thm_attestsSched_core :=
+  @Rust.attestsSched_core
+theorem attestsLock_core : thm_attestsLock_core :=
+  @Rust.attestsLock_core
+theorem rust_deployed_core_ks : thm_rust_deployed_core_ks :=
+  @Rust.rust_deployed_core_ks
 theorem rust_deployed_ks : thm_rust_deployed_ks :=
   @Rust.rust_deployed_ks
 theorem rust_deployed_sched_ks : thm_rust_deployed_sched_ks :=

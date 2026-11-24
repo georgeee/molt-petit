@@ -1816,6 +1816,47 @@ def thm_rust_deployed_no_early_signing : Prop :=
     {r : Nat} (hr : B ∈ log r),
     B.slot ≤ r + ℓ
 
+/-- Paper: cited in sec:impl. Mode 1's fold attestation implies the mode-free
+core attestation (`AttestsCore`). -/
+def thm_attestsK_core : Prop :=
+  ∀ {n q : U64} {C} {I : CryptoD C} {crypto : C} {G : Block} {sG : Hash}
+    {bs : List (Block × Hash)} {stO : CertStateG U64} {out : FloorsG U64} {ts : Hash},
+    AttestsK I crypto n q G sG bs stO out ts →
+    AttestsCore I crypto n q G sG bs stO ts
+
+/-- Paper: cited in sec:impl. Mode 2's fold attestation implies the mode-free
+core attestation (`AttestsCore`). -/
+def thm_attestsSched_core : Prop :=
+  ∀ {n q era : U64} {C} {I : CryptoD C} {crypto : C} {G : Block} {sG : Hash}
+    {bs : List (Block × Hash)} {stO : CertStateG U64} {ts : Hash},
+    AttestsSched I crypto n q era G sG bs stO ts →
+    AttestsCore I crypto n q G sG bs stO ts
+
+/-- Paper: cited in sec:impl. Mode 3's fold attestation implies the mode-free
+core attestation (`AttestsCore`). -/
+def thm_attestsLock_core : Prop :=
+  ∀ {n q : U64} {C} {I : CryptoD C} {crypto : C} {G : Block} {sG : Hash}
+    {bs : List (Block × Hash)} {stO : CertStateG U64} {gO : U64} {ts : Hash},
+    AttestsLock I crypto n q G sG bs stO gO ts →
+    AttestsCore I crypto n q G sG bs stO ts
+
+/-- Paper: cited in sec:impl. Knowledge soundness supplies an attested
+mode-free history (`AttestsCore`) for `validate_deployed`: if every
+verifying certificate has a fold history satisfying `AttestsCore`,
+`cert_state` and `cert_tip_sig`, a certificate that `validate_deployed`
+accepts has one. -/
+def thm_rust_deployed_core_ks : Prop :=
+  ∀ {n q : U64} {C} (I : CryptoD C) (crypto : C) {G : Block} {sG : Hash}
+    (hFold : ∀ cert : Hash, I.CryptoInst.cert_verify crypto cert = ok true →
+      ∃ (bs : List (Block × Hash)) (stO : CertStateG U64) (ts : Hash),
+        AttestsCore I crypto n q G sG bs stO ts ∧ I.cert_state crypto cert = ok stO ∧
+        I.cert_tip_sig crypto cert = ok ts)
+    {now Δ : U64} {cert : Hash} {suffix : SignedChain}
+    (hval : validate_deployed I n now Δ crypto cert suffix = ok true),
+    ∃ (bs : List (Block × Hash)) (stO : CertStateG U64) (ts : Hash),
+      AttestsCore I crypto n q G sG bs stO ts ∧ I.cert_state crypto cert = ok stO ∧
+      I.cert_tip_sig crypto cert = ok ts
+
 /-- Paper: sec:impl. Knowledge soundness supplies an attested history: given
 the circuit's knowledge soundness (`hFold`: a verifying certificate's public
 state, and tip signature, are the output of a fold of some signed history
