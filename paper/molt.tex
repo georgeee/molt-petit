@@ -1106,15 +1106,15 @@ Theorem~\ref{thm:lc} take its place.
 
 \begin{theorem}[Liveness; Lean \code{production\_liveness},
 \code{global\_liveness}]\label{thm:live}
-Assume at most $\fmax$ slots in any $n$ belong to failing validators
-(\code{ByzantineBounded}), and honest delivery
-(Assumption~\ref{ass:delivery}). Locally, an honest validator holding an
-accepted chain produces a block in its slot after the tip's (honest
-records holding blocks of their own slot), and the extended chain
-passes the same validator everyone runs. Globally, from a well-formed
-genesis, a chain with one block in each slot of an increasing list of
-slots after the genesis's passes the validator if at most $\fmax$ slots of every window are missing
-from the list.
+Locally, take an accepted chain and an honest validator's slot after
+the tip. Assume every window that newly completes at the new slot has
+at most $\fmax$ failing slots, and every honest slot in such a window
+is either the new slot or already holds a block on the chain. Then the
+validator produces a block in its slot, and the extended chain passes
+the same validator everyone runs. Globally, from a well-formed genesis,
+a chain with one block in each slot of an increasing list of slots
+after the genesis's passes the validator if at most $\fmax$ slots of
+every window are missing from the list.
 \end{theorem}
 
 Under a correct signature scheme, each mode's signed validator also lets
