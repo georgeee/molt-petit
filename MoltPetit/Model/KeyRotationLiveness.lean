@@ -127,9 +127,9 @@ theorem extension_rejected_below_floor
 /-- **Liveness under the pinned validator, abstract chain.** Under the plain
 liveness hypotheses plus the floor clearance `keyFloor n c me ≤ keyIndex`,
 production succeeds and the produced extension is accepted by the
-index-pinned validator `validChainK'`. -/
+indexed validator `validChainK`. -/
 theorem liveness_produce_blockK
-    {n Δconf me slot newId : Nat} {contentsHash keyIndex : Nat}
+    {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {bad : ByzantineSlots} {record : SlotRecord}
     {c : Chain} {tip : Block}
     (hBudget   : ByzantineBounded n bad)
@@ -143,29 +143,32 @@ theorem liveness_produce_blockK
     (hFloor    : keyFloor n c me ≤ keyIndex) :
     produceBlock? n me slot newId contentsHash keyIndex c
       = some (nextBlock slot newId contentsHash keyIndex tip) ∧
-    validChainK' n Δconf (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true := by
+    validChainK n (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true := by
   have hValid : validChain n c = true := by
     rw [validChainK, Bool.and_eq_true] at hValidK
     exact hValidK.1
   refine ⟨liveness_produce_block hBudget hValid hTipEq hTipLt hMine hSCorrect hCover, ?_⟩
-  exact liveness_extension_validChainK' hBudget hValidK hTipEq hTipLt hSCorrect hCover
-    (by rw [hMine]; exact hFloor)
+  have hK' : validChainK' n 0 (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true :=
+    liveness_extension_validChainK' hBudget hValidK hTipEq hTipLt hSCorrect hCover
+      (by rw [hMine]; exact hFloor)
+  rw [validChainK', Bool.and_eq_true] at hK'
+  exact hK'.1
 
 /-- **Liveness under the pinned validator, wire level.** The signed variant:
 under signature-scheme correctness and the floor clearance, signed production
 succeeds and the signed extension is accepted by the index-pinned **signed**
-validator `validSignedChainK'`. This is the honest form of "liveness
+validator `validSignedChainK`. This is the honest form of "liveness
 transports": it does *not* hold unconditionally — the floor-clearance
 hypothesis is exactly the index-inflation condition
 (`extension_rejected_below_floor` is the converse). -/
 theorem liveness_produce_signed_blockK {σ sk pk : Type}
-    {n Δconf me slot newId : Nat} {contentsHash keyIndex : Nat}
+    {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
     {bad : ByzantineSlots} {record : SlotRecord}
     {sc : SignedChain σ} {tip : Block}
     (hSig      : SigCorrect n ops registry keyPair)
     (hBudget   : ByzantineBounded n bad)
-    (hValidK'  : validSignedChainK' n Δconf ops registry sc = true)
+    (hValidK   : validSignedChainK n ops registry sc = true)
     (hTipEq    : (stripSigs sc).getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
@@ -177,16 +180,13 @@ theorem liveness_produce_signed_blockK {σ sk pk : Type}
     produceSignedBlock? n me slot newId contentsHash keyIndex ops registry (keyPair me keyIndex) sc =
       some ⟨nextBlock slot newId contentsHash keyIndex tip,
             ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩ ∧
-    validSignedChainK' n Δconf ops registry
+    validSignedChainK n ops registry
       (sc ++ [⟨nextBlock slot newId contentsHash keyIndex tip,
               ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩]) = true := by
   set b := nextBlock slot newId contentsHash keyIndex tip with hb
   set sb : SignedBlock σ := ⟨b, ops.sign (keyPair me keyIndex) b⟩ with hsb
-  rw [validSignedChainK', Bool.and_eq_true] at hValidK'
-  obtain ⟨hSigs, hChainK'⟩ := hValidK'
-  have hChainK : validChainK n (stripSigs sc) = true := by
-    rw [validChainK', Bool.and_eq_true] at hChainK'
-    exact hChainK'.1
+  rw [validSignedChainK, Bool.and_eq_true] at hValidK
+  obtain ⟨hSigs, hChainK⟩ := hValidK
   have hChain : validChain n (stripSigs sc) = true := by
     rw [validChainK, Bool.and_eq_true] at hChainK
     exact hChainK.1
@@ -211,11 +211,14 @@ theorem liveness_produce_signed_blockK {σ sk pk : Type}
     rw [sigsOk, List.all_append]
     rw [sigsOk] at hSigs
     simp [hSigs, hSigOk]
-  rw [validSignedChainK', Bool.and_eq_true]
+  rw [validSignedChainK, Bool.and_eq_true]
   refine ⟨hSigsExt, ?_⟩
   rw [hStrip]
-  exact liveness_extension_validChainK' hBudget hChainK hTipEq hTipLt hSCorrect hCover
-    (by rw [hMine]; exact hFloor)
+  have hK' : validChainK' n 0 (stripSigs sc ++ [b]) = true :=
+    liveness_extension_validChainK' hBudget hChainK hTipEq hTipLt hSCorrect hCover
+      (by rw [hMine]; exact hFloor)
+  rw [validChainK', Bool.and_eq_true] at hK'
+  exact hK'.1
 
 
 theorem sched_liveness_produce_block
@@ -346,8 +349,8 @@ theorem lockstep_liveness_produce_block
       have := (hGen B hBmem).1
       omega
     · omega
-  obtain ⟨hProd, hExtK'⟩ := liveness_produce_blockK
-    (Δconf := 0) hBudget hChainK hTipEq hTipLt hMine hSCorrect hCover hFloor
+  obtain ⟨hProd, hExtK⟩ := liveness_produce_blockK
+    hBudget hChainK hTipEq hTipLt hMine hSCorrect hCover hFloor
   refine ⟨hProd, ?_⟩
   have hStrip : stripSigs (sc ++ [sb]) = stripSigs sc ++ [b] := by
     simp only [stripSigs, List.map_append, List.map_cons, List.map_nil]
@@ -365,8 +368,7 @@ theorem lockstep_liveness_produce_block
     simp [hSigs, hSigOk]
   have hChainKExt : validChainK n (stripSigs (sc ++ [sb])) = true := by
     rw [hStrip]
-    rw [validChainK', Bool.and_eq_true] at hExtK'
-    exact hExtK'.1
+    exact hExtK
   have hLockExt : lockstepOk n (stripSigs (sc ++ [sb])) = true := by
     rw [hStrip]
     rw [lockstepOk_append_iff]

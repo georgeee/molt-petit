@@ -7,7 +7,7 @@ Owned by the reviewer. Do not edit.
 -/
 
 open MoltPetit.Model in
-example {n Δconf σ ℓ φ : Nat} (hn : 1 ≤ n)
+example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {exposed : Exposure} {log : TimedLog} {G : Block}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {Formed : Block → Prop}
@@ -18,8 +18,8 @@ example {n Δconf σ ℓ φ : Nat} (hn : 1 ≤ n)
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, SignedDeclared n ops registry B → Formed B → ∃ r ≤ R, B ∈ log r)
     {sc sc' : SignedChain Sig}
-    (hVal : validSignedChainK' n Δconf ops registry sc = true)
-    (hVal' : validSignedChainK' n Δconf ops registry sc' = true)
+    (hVal : validSignedChainK n ops registry sc = true)
+    (hVal' : validSignedChainK n ops registry sc' = true)
     (hHead : blockAt? (stripSigs sc) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)

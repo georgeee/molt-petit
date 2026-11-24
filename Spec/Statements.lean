@@ -24,13 +24,6 @@ namespace MoltPaper
 section
 open MoltPetit.Model
 
-/-- Paper: cited in sec:rotation. -/
-def thm_badKeyrot_single_key_safe_not_enough : Prop :=
-  ∃ (n Δconf : Nat) (rented : ByzantineSlots) (Stolen : Nat → Nat → Prop)
-    (s j : Nat),
-    ¬ rented s ∧ ¬ Stolen (producerForSlot n s) j ∧
-    badKeyrotOn n Δconf rented Stolen ([] : Chain) s
-
 /-- Paper: ass:rotation-honest. -/
 def thm_badSched_single_key_safe_not_enough : Prop :=
   ∃ (n : Nat) (schedule : Nat → Nat) (rented : ByzantineSlots)
@@ -168,7 +161,7 @@ def thm_groundedCertLock_gen_unique : Prop :=
 
 /-- Paper: thm:keyloss. -/
 def thm_keyrot_loss_agreement : Prop :=
-  ∀ {n Δconf σ ℓ φ : Nat} (hn : 1 ≤ n)
+  ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {exposed : Exposure} {log : TimedLog} {G : Block}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {Formed : Block → Prop}
@@ -180,8 +173,8 @@ def thm_keyrot_loss_agreement : Prop :=
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, SignedDeclared n ops registry B → Formed B → ∃ r ≤ R, B ∈ log r)
     {sc sc' : SignedChain Sig}
-    (hVal : validSignedChainK' n Δconf ops registry sc = true)
-    (hVal' : validSignedChainK' n Δconf ops registry sc' = true)
+    (hVal : validSignedChainK n ops registry sc = true)
+    (hVal' : validSignedChainK n ops registry sc' = true)
     (hHead : blockAt? (stripSigs sc) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
@@ -198,7 +191,7 @@ def thm_keyrot_loss_agreement : Prop :=
 
 /-- Paper: cited in sec:opmodel, sec:rotation. -/
 def thm_liveness_produce_blockK : Prop :=
-  ∀ {n Δconf me slot newId : Nat} {contentsHash keyIndex : Nat}
+  ∀ {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {bad : ByzantineSlots} {record : SlotRecord}
     {c : Chain} {tip : Block}
     (hBudget   : ByzantineBounded n bad)
@@ -212,7 +205,7 @@ def thm_liveness_produce_blockK : Prop :=
     (hFloor    : keyFloor n c me ≤ keyIndex),
     produceBlock? n me slot newId contentsHash keyIndex c
     = some (nextBlock slot newId contentsHash keyIndex tip) ∧
-    validChainK' n Δconf (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true
+    validChainK n (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true
 
 /-- Paper: cited in sec:opmodel, sec:rules, sec:rotation. -/
 def thm_lockstepGen_recent_certified_suffix_agreement : Prop :=
@@ -992,12 +985,6 @@ section
 open Molt
 
 /-- Paper: cited in sec:rotation. -/
-def thm_badKeyrot_lossOnly : Prop :=
-  ∀ (n Δconf : Nat) (rented : ByzantineSlots)
-    (c₀ : Chain),
-    badKeyrot n Δconf rented (fun _ _ => False) c₀ = rented
-
-/-- Paper: cited in sec:rotation. -/
 def thm_badSched_lossOnly : Prop :=
   ∀ (n : Nat) (schedule : Nat → Nat)
     (rented : ByzantineSlots),
@@ -1311,13 +1298,13 @@ def thm_liveness_produce_signed_block : Prop :=
 a version at least the producer's floor, the signed block is produced and the
 signed extension passes mode 1's signed validator. -/
 def thm_liveness_produce_signed_blockK : Prop :=
-  ∀ {σ sk pk : Type} {n Δconf me slot newId : Nat} {contentsHash keyIndex : Nat}
+  ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
     {bad : ByzantineSlots} {record : SlotRecord}
     {sc : SignedChain σ} {tip : Block}
     (hSig      : SigCorrect n ops registry keyPair)
     (hBudget   : ByzantineBounded n bad)
-    (hValidK'  : validSignedChainK' n Δconf ops registry sc = true)
+    (hValidK   : validSignedChainK n ops registry sc = true)
     (hTipEq    : (stripSigs sc).getLast? = some tip)
     (hTipLt    : tip.slot < slot)
     (hMine     : producerForSlot n slot = me)
@@ -1329,7 +1316,7 @@ def thm_liveness_produce_signed_blockK : Prop :=
     produceSignedBlock? n me slot newId contentsHash keyIndex ops registry (keyPair me keyIndex) sc =
       some ⟨nextBlock slot newId contentsHash keyIndex tip,
             ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩ ∧
-    validSignedChainK' n Δconf ops registry
+    validSignedChainK n ops registry
       (sc ++ [⟨nextBlock slot newId contentsHash keyIndex tip,
               ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩]) = true
 
@@ -2213,11 +2200,7 @@ def thm_reference_eq_model : Prop :=
   @Molt.keyMonoOk = @MoltPetit.Model.keyMonoOk ∧
   @Molt.validChainK = @MoltPetit.Model.validChainK ∧
   @Molt.keyFloor = @MoltPetit.Model.keyFloor ∧
-  @Molt.confirmedPrefix = @MoltPetit.Model.confirmedPrefix ∧
-  @Molt.inForce = @MoltPetit.Model.inForce ∧
-  @Molt.inForcePinned = @MoltPetit.Model.inForcePinned ∧
-  @Molt.validChainK' = @MoltPetit.Model.validChainK' ∧
-  @Molt.validSignedChainK' = @MoltPetit.Model.validSignedChainK' ∧
+  @Molt.validSignedChainK = @MoltPetit.Model.validSignedChainK ∧
   @Molt.validSignedChainSched = @MoltPetit.Model.validSignedChainSched ∧
   @Molt.validSignedChainLock = @MoltPetit.Model.validSignedChainLock ∧
   Molt.faultBudget = MoltPetit.Model.maxByzantine ∧

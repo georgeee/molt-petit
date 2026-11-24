@@ -41,11 +41,6 @@ this file with every new headline theorem.
 #print axioms Molt.ts_timed_certified_agreement
 
 
--- Loss-only collapse, mode-1 census (paper mode 0).
-/-- info: 'Molt.badKeyrot_lossOnly' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
-#print axioms Molt.badKeyrot_lossOnly
-
 -- Loss-only collapse, mode-2/3 census (paper mode 0).
 /-- info: 'Molt.badSched_lossOnly' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
@@ -210,6 +205,3 @@ this file with every new headline theorem.
 #guard_msgs in
 #print axioms Molt.badSched_single_key_safe_not_enough
 
-/-- info: 'Molt.badKeyrot_single_key_safe_not_enough' does not depend on any axioms -/
-#guard_msgs in
-#print axioms Molt.badKeyrot_single_key_safe_not_enough

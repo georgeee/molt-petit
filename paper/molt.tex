@@ -321,7 +321,6 @@ $\quorum = \lceil 2n/3 \rceil$ & blocks needed per window & \S\ref{sec:protocol}
 $\fmax = \lfloor (n{-}1)/3 \rfloor$ & fault budget per window & Asm.~\ref{ass:budget} \\
 $\tau$ & slot length (seconds) & \S\ref{sec:impl} \\
 $b$, $\Delta$ & recency bound: accept a tip at most $b$ slots old ($\Delta$ in Lean) & \S\ref{sec:verifier-rule} \\
-$\Delta_{\mathrm{conf}}$ & mode 1's confirmation lag (a different parameter) & \S\ref{sec:rotation} \\
 $\delta$, $\varphi = b + \delta$ & verifier clock error; tip age bound in real time & \S\ref{sec:verifier-rule} \\
 $\ell$, $\sigma$ & how far back the budget looks; how far honest clocks may run ahead & Asm.~\ref{ass:budget}--\ref{ass:clock} \\
 $\mathit{keyFor}(i,j)$, \code{keyIndex} & validator $i$'s public key at
@@ -491,13 +490,12 @@ chain only if:
 \item every window that completes inside the tail is dense, counting the
   certificate's boundary blocks plus the tail (\code{validSuffix});
 \item key versions follow the mode's rule: in mode 1 a validator's
-  version never goes down (\code{keyMonoOk}) and every block meets the
-  pin read from the chain; mode 2 checks the schedule pin instead, and
+  version never goes down (\code{keyMonoOk}); mode 2 checks the schedule pin instead, and
   mode 3 the lockstep rule. This is the only check that depends on the
   mode, and Theorem~\ref{thm:lc} uses none of it.
 \end{enumerate}
 Check~5 is not part of \code{validCertifiedChain} (checks 1--4); it is
-part of the full-chain validators (\code{validSignedChainK$'$} and
+part of the full-chain validators (\code{validSignedChainK} and
 twins) and a tail hypothesis in the certificate theorems
 (Section~\ref{sec:rotation}).
 
@@ -851,11 +849,8 @@ earlier one
 \subsubsection*{Mode 1: rotate when you want}
 
 A validator rotates whenever it chooses, by signing under a higher
-version. Its version \emph{in force} (\code{inForce}) is the highest it
-has used in the chain's \emph{confirmed} part, blocks at least
-$\Delta_{\mathrm{conf}}$ slots old, and no block may state less
-(\code{validSignedChainK$'$}). On a full chain this adds nothing to the
-monotone rule, for any $\Delta_{\mathrm{conf}}$. At a certificate
+version. Mode~1's version in force is read from the whole chain (the
+monotone rule, \code{validSignedChainK}). At a certificate
 boundary the verifier has no history, so the certificate must supply
 each validator's floor. The fold certificate does: each step checks the
 block's version against its producer's floor, raises it, and exposes all
@@ -863,11 +858,7 @@ $n$ floors. The deployed Rust client decodes them from the
 certificate's public inputs and checks the tail against them, and both
 full chains then satisfy the monotone rule
 (\code{rust\_deployed\_k\_agreement}), so a certificate client does
-enforce that a retired key is dead. The fold and the deployed client
-use no lag: a rotation raises its validator's floor at the rotation
-block itself, and once that block is $n$ blocks deep every accepted
-recent chain contains it, so every client enforces the new floor.
-$\Delta_{\mathrm{conf}}$ matters only to the model's own certificate claim.
+enforce that a retired key is dead.
 
 A validator that loses its key signs its next block under a higher
 version, whose key the deployment must already have delegated from the
@@ -879,7 +870,7 @@ Under the signing, clock, budget and unforgeability assumptions of
 Theorem~\ref{thm:lc}, with a block admissible
 when it verifies under the version it states (\code{SignedDeclared}) and
 its id is correctly formed: two chains from $G$ that pass the mode-1
-validator (\code{validSignedChainK$'$}, any confirmation depth), with
+validator (\code{validSignedChainK}), with
 correctly formed ids (\code{hFormed}) and recent tips, agree on every
 block at least $n$ below the lower tip.
 \end{theorem}
