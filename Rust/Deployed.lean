@@ -4142,7 +4142,7 @@ agree on every block `2n` deep in their full chains. -/
 theorem rust_deployed_lock_agreement : MoltPaper.thm_rust_deployed_lock_agreement := by
   intro n q Δ hn hq C I crypto rosterGen rented Stolen honestSigned G R T now now'
         hP hG sG hSigG cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
-        bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' h hDeep hDeep'
+        bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' hIds h hDeep hDeep'
   obtain ⟨hval_dep, st1, g1, str1, hst1, hg1, hstr1, hlock1⟩ :=
     validate_deployed_lock_sound hval
   obtain ⟨hval'_dep, st1', g1', str1', hst1', hg1', hstr1', hlock1'⟩ :=
@@ -4247,7 +4247,7 @@ theorem rust_deployed_lock_agreement : MoltPaper.thm_rust_deployed_lock_agreemen
     hn hP hhist_sf hhist_sf' hTipS hTipS'
     hLink hLinks hDense hLockS hSigned
     hLink' hLinks' hDense' hLockS' hSigned'
-    hRecent hRecent' hDeep hDeep'
+    hRecent hRecent' hIds hDeep hDeep'
   exact hagree
 
 #print axioms Rust.rust_deployed_lock_agreement

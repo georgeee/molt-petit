@@ -309,6 +309,10 @@ def IdInjective (record : SlotRecord) : Prop :=
   ∀ s t, ∀ ⦃B B' : Block⦄,
     B ∈ record s → B' ∈ record t → B.id = B'.id → B = B'
 
+/-- No two different blocks on the two chains being compared share a block id. -/
+def ChainsIdInjective (c c' : Chain) : Prop :=
+  ∀ ⦃B B' : Block⦄, (B ∈ c ∨ B ∈ c') → (B' ∈ c ∨ B' ∈ c') → B.id = B'.id → B = B'
+
 open Classical in
 /-- The Byzantine slots inside the window `[u, u + n)`. -/
 noncomputable def badSlotsIn (bad : ByzantineSlots) (u n : Nat) : Finset Nat :=
@@ -866,7 +870,7 @@ def lagSched (n : Nat) (rosterGen : Nat → Nat) (s : Nat) : Nat :=
   given it and no validator checks against it.
 * `unforgeable` — the registry EUF-CMA surface at the **weakest** (constant-0)
   scheduled validator, so its scope covers lockstep-accepted chains.
-* `hashInj`, `rentBound`, `exposedBound` (at the lagged schedule — the
+* `rentBound`, `exposedBound` (at the lagged schedule — the
   cumulative census, `PackageA`'s shape), `budget_le` — as in `PackageA`.
 
 Honest accounting: assumption-wise this is `PackageA` at `lagSched` plus the
@@ -881,7 +885,6 @@ structure LockstepPackage (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
     SchedUnforgeable n (fun _ => 0) ops registry rented Stolen honestSigned now Δ
   declared : ∀ ⦃i s : Nat⦄ ⦃B : Block⦄, honestSigned i s = some B →
     B.keyIndex = rosterGen (s / n)
-  hashInj : SignedHashInjective (SignedFormed n ops registry Formed) G
   genesis_gen : G.keyIndex = rosterGen (G.slot / n)
   rentBound : ∀ u, (badSlotsIn rented u n).card ≤ R
   exposedBound : ∀ u, (exposedProducersSched n (lagSched n rosterGen) Stolen u).card ≤ T
@@ -939,7 +942,6 @@ structure LockstepPackageGen (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Ty
     SchedUnforgeable n (fun _ => 0) ops registry rented Stolen honestSigned now Δ
   declared : ∀ ⦃i s : Nat⦄ ⦃B : Block⦄, honestSigned i s = some B →
     B.keyIndex = rosterGen (s / n)
-  hashInj : SignedHashInjective (SignedFormed n ops registry Formed) G
   rentBound : ∀ u, (badSlotsIn rented u n).card ≤ R
   genBound : ∀ j : Nat, ((Finset.range n).filter (fun i => Stolen i j)).card ≤ T
   budget_le : R + T ≤ maxByzantine n
@@ -1015,7 +1017,6 @@ structure LockstepPackageTimed (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : 
       honestSigned now Δ
   declared : ∀ ⦃i s : Nat⦄ ⦃B : Block⦄, honestSigned i s = some B →
     B.keyIndex = rosterGen (s / n)
-  hashInj : SignedHashInjective (SignedFormed n ops registry Formed) G
   notAfter : ErasureTimedLock n rosterGen stolenAt
   rentBound : ∀ u, (badSlotsIn rented u n).card ≤ R
   preRetirementTheftBound : ∀ j, (preRetirementTheftProducers n rosterGen stolenAt j).card ≤ T

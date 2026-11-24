@@ -297,11 +297,12 @@ theorem sched_recent_certified_suffix_agreement
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
     {Formed : Block → Prop}
     (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
+    {Occurred : Block → Prop}
+    (hHash : SignedHashInjective (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G)
     (hBudget : ByzantineBounded n (badSched n schedule rented Stolen))
     {cl cl' : CertClaim}
-    (hcl  : GroundedCertSched n schedule (SignedFormed n ops registry Formed) G cl)
-    (hcl' : GroundedCertSched n schedule (SignedFormed n ops registry Formed) G cl')
+    (hcl  : GroundedCertSched n schedule (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl)
+    (hcl' : GroundedCertSched n schedule (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl')
     {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
     (hTipS  : (s₁  :: srest ).getLast? = some sTip)
     (hTipS' : (s₁' :: srest').getLast? = some sTip')
@@ -311,14 +312,14 @@ theorem sched_recent_certified_suffix_agreement
     (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) →
         u + n ≤ sTip.slot + 1 → quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
     (hPinS : schedPinned schedule (s₁ :: srest) = true)
-    (hSigned : ∀ B ∈ s₁ :: srest, SignedFormed n ops registry Formed B)
+    (hSigned : ∀ B ∈ s₁ :: srest, Occurred B ∧ SignedFormed n ops registry Formed B)
     (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
         s₁'.prev = some cl'.tipId)
     (hLinks' : linksOk (s₁' :: srest') = true)
     (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) →
         u + n ≤ sTip'.slot + 1 → quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
     (hPinS' : schedPinned schedule (s₁' :: srest') = true)
-    (hSigned' : ∀ B ∈ s₁' :: srest', SignedFormed n ops registry Formed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', Occurred B ∧ SignedFormed n ops registry Formed B)
     (hRecent  : now ≤ sTip.slot  + Δ)
     (hRecent' : now ≤ sTip'.slot + Δ)
     {i i' : Nat} {B B' : Block}
@@ -335,9 +336,9 @@ theorem sched_recent_certified_suffix_agreement
     groundedCertSched_suffix_history hn hcl' hTipS' hLink' hLinks' hDense' hPinS' hSigned'
   -- materialize the signed chains
   obtain ⟨sc, hstrip, hsigs⟩ :=
-    exists_signedChain_of_covered (Sig := Sig) fun B hB => (hCov B hB).1
+    exists_signedChain_of_covered (Sig := Sig) fun B hB => (hCov B hB).2.1
   obtain ⟨sc', hstrip', hsigs'⟩ :=
-    exists_signedChain_of_covered (Sig := Sig) fun B hB => (hCov' B hB).1
+    exists_signedChain_of_covered (Sig := Sig) fun B hB => (hCov' B hB).2.1
   have hVal : validSignedChainSched n schedule ops registry sc = true := by
     rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true]
     exact ⟨⟨hsigs, by rw [hstrip]; exact hV⟩, by rw [hstrip]; exact hPin⟩
@@ -362,10 +363,15 @@ theorem sched_recent_certified_suffix_agreement
     simpa using hB'
   have hkEq : c'.length + i' = c.length + i := by omega
   rw [hkEq] at hB'full
+  have hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc') :=
+    chainsIdInjective_of_signedHashInjective hHash
+      (fun b hb => Or.inr (hCov b (by rw [← hstrip]; exact hb)))
+      (fun b hb => Or.inr (hCov' b (by rw [← hstrip']; exact hb)))
   -- assemble via scheduled deep-block agreement, at the common global index
-  refine sched_deep_block_agreement_of_length hn hUnf hHash hBudget hVal hVal'
-    (fun b hb _ => by rw [hstrip] at hb; exact (hCov b hb).2)
-    (fun b hb _ => by rw [hstrip'] at hb; exact (hCov' b hb).2)
+  refine sched_deep_block_agreement_of_length hn hUnf hBudget hVal hVal'
+    (fun b hb _ => by rw [hstrip] at hb; exact (hCov b hb).2.2)
+    (fun b hb _ => by rw [hstrip'] at hb; exact (hCov' b hb).2.2)
+    hIds
     (by rw [hstrip]; exact hHead) (by rw [hstrip']; exact hHead')
     ⟨sTip, by rw [hstrip]; exact hfullTip, hRecent⟩
     ⟨sTip', by rw [hstrip']; exact hfullTip', hRecent'⟩

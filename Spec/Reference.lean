@@ -222,6 +222,10 @@ def SignedHashInjective (Signed : Block → Prop) (G : Block) : Prop :=
     (B = G ∨ Signed B) → (B' = G ∨ Signed B') →
     B.id = B'.id → B = B'
 
+/-- **Assumption 3 (two-chain id injectivity).** No two different blocks on the
+two compared chains share a block id. -/
+abbrev ChainsIdInjective := @MoltPetit.Model.ChainsIdInjective
+
 /-- **Assumption 4 (certificate grounding).** A verifying certificate's
 claim was assembled from the genesis claim by fold steps that each check
 the link rules, the density of newly matured windows, and a verifying
