@@ -124,8 +124,8 @@ theorem sched_exposure_agreement {n σ ℓ φ : Nat} {schedule : Nat → Nat} (h
     hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
 
 /-- **Mode 2 against theft: timed certified agreement.** The light client holds
-a scheduled certificate claim (`GroundedCertSched`, every grounded block
-pinned) plus a suffix of admissible blocks. -/
+a scheduled certificate claim whose claim is grounded in a valid history
+(`GroundedHistorySched`, every grounded block pinned) plus a suffix of admissible blocks. -/
 theorem sched_exposure_certified_agreement {n σ ℓ φ : Nat} {schedule : Nat → Nat}
     (hn : 1 ≤ n)
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
@@ -141,9 +141,6 @@ theorem sched_exposure_certified_agreement {n σ ℓ φ : Nat} {schedule : Nat �
     (hbridge : ∀ ⦃B : Block⦄, SchedAdmissible n schedule ops registry B → Formed B →
       ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
-    (hcl : GroundedCertSched n schedule (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl)
-    (hcl' : GroundedCertSched n schedule
-      (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl')
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)
@@ -170,15 +167,13 @@ theorem sched_exposure_certified_agreement {n σ ℓ φ : Nat} {schedule : Nat �
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length) :
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h := by
-  have hcl_adm := groundedCert_of_sched hcl
-  have hcl'_adm := groundedCert_of_sched hcl'
   have hc_adm := groundedHistory_of_sched hc
   have hc'_adm := groundedHistory_of_sched hc'
   have hbridge_adm : ∀ ⦃B : Block⦄,
       (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) B → ∃ r ≤ R, B ∈ log r :=
     fun B ⟨hAdm, hF⟩ => hbridge hAdm hF
   exact exposure_certified_agreement_on hn hexec hClock hBudget hL hL'
-    hbridge_adm hcl_adm hcl'_adm hTipS hTipS' hLink hLinks hDense
+    hbridge_adm hTipS hTipS' hLink hLinks hDense
     hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent'
     hc_adm hc'_adm hDeep hDeep'
 

@@ -85,13 +85,12 @@ theorem rust_timed_certified_agreement {σ ℓ φ : Nat}
   rw [hstr'] at hstrip'; injection hstrip' with hstrip'; subst hstrip'
   rw [hcl] at hcl0; injection hcl0 with hcl0; subst hcl0
   rw [hcl'] at hcl0'; injection hcl0' with hcl0'; subst hcl0'
-  obtain ⟨clm, hclEq, hG⟩ := hUnf cert hcv
-  obtain ⟨clm', hclEq', hG'0⟩ := hUnf' cert' hcv'
+  obtain ⟨clm, hclEq, _⟩ := hUnf cert hcv
+  obtain ⟨clm', hclEq', _⟩ := hUnf' cert' hcv'
   rw [hcl] at hclEq; injection hclEq with hclEq; subst hclEq
   rw [hcl'] at hclEq'; injection hclEq' with hclEq'; subst hclEq'
   have hCryptoSigConj : ∀ b, (RustSigned I crypto' n b ∧ Formed b) → (RustSigned I crypto n b ∧ Formed b) :=
     fun b hb => ⟨hCryptoSig b hb.1, hb.2⟩
-  have hG' := groundedCert_mono hCryptoSigConj hG'0
   have hSigned0 := sigs_ok_signed suffix hsg hstr
   have hSigned0' := sigs_ok_signed suffix' hsg' hstr'
   rw [toModelChain_cons] at hSigned0 hSigned0'
@@ -105,7 +104,7 @@ theorem rust_timed_certified_agreement {σ ℓ φ : Nat}
   obtain ⟨hLink', hLinks', hDense'⟩ := validate_suffix_sound hTipS' hsfx'
   have hc'' := groundedHistory_mono hCryptoSigConj hc'
   exact MoltPetit.Model.exposure_certified_agreement_on hn hexec hClock hBudget hL hL'
-    (fun B ⟨h1, h2⟩ => hbridge h1 h2) hG hG'
+    (fun B ⟨h1, h2⟩ => hbridge h1 h2)
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned'
     hRecent hRecent' hc hc'' hDeep hDeep'
 

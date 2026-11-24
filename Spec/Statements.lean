@@ -87,8 +87,6 @@ def thm_exposure_certified_agreement_on : Prop :=
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
-    (hcl : GroundedCert n Signed G cl)
-    (hcl' : GroundedCert n Signed G cl')
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)
@@ -469,9 +467,6 @@ def thm_sched_exposure_certified_agreement : Prop :=
     (hbridge : ∀ ⦃B : Block⦄, SchedAdmissible n schedule ops registry B → Formed B →
     ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
-    (hcl : GroundedCertSched n schedule (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl)
-    (hcl' : GroundedCertSched n schedule
-    (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl')
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)
@@ -1105,8 +1100,6 @@ def thm_timed_light_client_safety : Prop :=
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
-    (hcl  : GroundedCert n Signed G cl)
-    (hcl' : GroundedCert n Signed G cl')
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
     (hTipS  : (s₁  :: srest).getLast?  = some sTip)
@@ -1296,7 +1289,7 @@ def thm_lockstep_liveness_produce_block : Prop :=
 /-- Paper: sec:liveness. Signed liveness under the mode-free validator: with a
 correct signature scheme, the honest producer's signed block is produced. -/
 def thm_liveness_produce_signed_block : Prop :=
-  ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat} (hn : 1 ≤ n)
+  ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
     {bad : ByzantineSlots} {record : SlotRecord}
     {sc : SignedChain σ} {tip : Block}
@@ -1318,7 +1311,7 @@ def thm_liveness_produce_signed_block : Prop :=
 a version at least the producer's floor, the signed block is produced and the
 signed extension passes mode 1's signed validator. -/
 def thm_liveness_produce_signed_blockK : Prop :=
-  ∀ {σ sk pk : Type} {n Δconf me slot newId : Nat} {contentsHash keyIndex : Nat} (hn : 1 ≤ n)
+  ∀ {σ sk pk : Type} {n Δconf me slot newId : Nat} {contentsHash keyIndex : Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
     {bad : ByzantineSlots} {record : SlotRecord}
     {sc : SignedChain σ} {tip : Block}
@@ -1344,7 +1337,7 @@ def thm_liveness_produce_signed_blockK : Prop :=
 version that meets the schedule, the signed block is produced and the signed
 extension passes mode 2's signed validator. -/
 def thm_sched_liveness_produce_signed_block : Prop :=
-  ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat} (hn : 1 ≤ n)
+  ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {schedule : Nat → Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
     {bad : ByzantineSlots} {record : SlotRecord}
@@ -1372,7 +1365,7 @@ version at least every version on the chain and equal to every version already
 stated in its own grid window, the signed block is produced and the signed
 extension passes mode 3's signed validator. -/
 def thm_lockstep_liveness_produce_signed_block : Prop :=
-  ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat} (hn : 1 ≤ n)
+  ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
     {bad : ByzantineSlots} {record : SlotRecord}
     {sc : SignedChain σ} {tip : Block}
@@ -2173,8 +2166,6 @@ def thm_exposure_certified_agreement_ever_on : Prop :=
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
-    (hcl : GroundedCert n Signed G cl)
-    (hcl' : GroundedCert n Signed G cl')
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)

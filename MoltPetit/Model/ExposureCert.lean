@@ -116,8 +116,6 @@ theorem exposure_certified_agreement_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
-    (hcl : GroundedCert n Signed G cl)
-    (hcl' : GroundedCert n Signed G cl')
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)

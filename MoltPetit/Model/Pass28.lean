@@ -225,7 +225,7 @@ theorem reference_eq_model : MoltPaper.thm_reference_eq_model := by
           validSignedChainLock_eq, rfl, rfl⟩
 
 theorem exposure_certified_agreement_ever_on : MoltPaper.thm_exposure_certified_agreement_ever_on := by
-  intro n φ hn Signed exposed log G hexec hBudget R hbridge cl cl' hcl hcl'     s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'     hSigned hSigned' hRecent hRecent' c c' hc hc' h hDeep hDeep'
+  intro n φ hn Signed exposed log G hexec hBudget R hbridge cl cl'     s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'     hSigned hSigned' hRecent hRecent' c c' hc hc' h hDeep hDeep'
   classical
   set full : Chain := c ++ s₁ :: srest with hfull
   set full' : Chain := c' ++ s₁' :: srest' with hfull'

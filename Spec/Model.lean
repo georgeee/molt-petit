@@ -976,8 +976,8 @@ def lagSched (n : Nat) (rosterGen : Nat → Nat) (s : Nat) : Nat :=
 
 /-- **The free-cadence lockstep package** (mode 3, D1′-thin). Fields:
 
-* `mono` + `declared` + `genesis_gen` — **B1 as behaviour**: an
-  execution-level, per-window, monotone `rosterGen` that every honest
+* `declared` + `genesis_gen` — **B1 as behaviour**: an
+  execution-level, per-window `rosterGen` that every honest
   signature (and genesis) declares. Discovered, not fixed: no verifier is
   given it and no validator checks against it.
 * `unforgeable` — the registry EUF-CMA surface at the **weakest** (constant-0)
@@ -993,7 +993,6 @@ structure LockstepPackage (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
     (rented : ByzantineSlots)
     (Stolen : Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
     (now Δ : Nat) (G : Block) (R T : Nat) : Prop where
-  mono : ∀ ⦃w w' : Nat⦄, w ≤ w' → rosterGen w ≤ rosterGen w'
   unforgeable :
     SchedCoreUnforgeable n (fun _ => 0) ops registry rented Stolen honestSigned now Δ
   declared : ∀ ⦃i s : Nat⦄ ⦃B : Block⦄, honestSigned i s = some B →
