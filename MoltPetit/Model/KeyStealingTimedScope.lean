@@ -5,7 +5,7 @@ import MoltPetit.Model.KeyStealing
 # MoltPetit — the no-back-dating obstruction (rollout item W6)
 
 `docs/rollout/ROLLOUT_PLAN.md` item W6 assesses deriving per-mode honest-slot uniqueness
-(`KeyStealingEUFCMA`, mode 1; `SchedCoreUnforgeable`, modes 2-3) from a timed
+(`KeyStealingEUFCMA`, mode 1; `SchedUnforgeable`, modes 2-3) from a timed
 model, mirroring an earlier timed-signature reduction (since removed). The
 finding, independent of the owner's separate, already-settled rejection of
 `NoBackdate`/forward security as a constraint on *stolen* keys
@@ -30,7 +30,7 @@ namespace MoltPetit.Model
 where key `j = 0` is safe yet the slot is bad anyway, because another key
 `j = 1`, eligible under `badSched`'s `schedule s ≤ j` clause, is stolen. This
 is the formal reason a timed, per-real-slot custody argument cannot certify
-`SchedCoreUnforgeable`'s single-key premise. -/
+`SchedUnforgeable`'s single-key premise. -/
 theorem badSched_single_key_safe_not_enough :
     ∃ (n : Nat) (schedule : Nat → Nat) (rented : ByzantineSlots)
       (Stolen : Nat → Nat → Prop) (s j : Nat),

@@ -27,7 +27,7 @@ conclusions (`packageA_recent_tip_ancestor_agreement`,
 
 * **Package A — fixed scheduled ("shadow") rotation, WITHOUT erasure** (§10.1).
   Fields: the registry EUF-CMA surface over the schedule-pinned validator
-  (`SchedCoreUnforgeable` — A1's formal licensing of `schedule` as the in-force
+  (`SchedUnforgeable` — A1's formal licensing of `schedule` as the in-force
   generation), hash collision resistance on the declared-signed domain, and the
   `R`/`T` rate bounds. **A2 (theft anytime, no erasure) is visible as the
   absence of any erasure field**: `Stolen i j` may hold for arbitrarily many
@@ -78,8 +78,7 @@ assumed: (i) a theft of generation `j` charges exactly the slots `s` with
 generation's retirement (the statements constrain `schedule` in no way, so
 the per-slot form is the precise one) — and (ii) any accepted chain whose
 **tip** declares a generation whose era ended more than `Δ` ago fails the
-plain recency check with no budget consulted (`sched_oldkey_fork_stale`,
-`KeyStealingScheduleResults.lean`; core form in `KeyStealingScheduleCert`).
+plain recency check with no budget consulted (`sched_oldkey_fork_stale`, `KeyStealingScheduleResults.lean`).
 
 **Validator scope note.** The landed pin is schedule-only: §10.1 A1's composed
 emergency floor (`max(gen s, inForce)`) and §10.2 B1's no-mixing rule are not
@@ -174,8 +173,7 @@ without erasure*, as one structure. Its fields deliver every hypothesis of the
 scheduled main theorems beyond the structural ones:
 
 * `unforgeable` — the registry EUF-CMA surface over the schedule-pinned
-  validator (core scope; delivers the full-validator surface via
-  `schedUnforgeable_of_core`). This is A1's formal licensing: the public
+  validator (`SchedUnforgeable`). This is A1's formal licensing: the public
   schedule *is* the in-force generation, enforced by the pin.
 * `hashInj` — collision resistance on the declared-signed domain.
 * `rentBound` / `exposedBound` / `budget_le` — the operational rates: `R`
@@ -193,7 +191,7 @@ structure PackageA (n : Nat) (schedule : Nat → Nat) {Sig sk pk : Type}
     (honestSigned : Nat → Nat → Option Block) (now Δ : Nat) (G : Block) (R T : Nat) :
     Prop where
   unforgeable :
-    SchedCoreUnforgeable n schedule ops registry rented Stolen honestSigned now Δ
+    SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ
   hashInj : SignedHashInjective (SignedFormed n ops registry Formed) G
   rentBound : ∀ u, (badSlotsIn rented u n).card ≤ R
   exposedBound : ∀ u, (exposedProducersSched n schedule Stolen u).card ≤ T
@@ -239,7 +237,7 @@ theorem packageA_recent_tip_ancestor_agreement
     (hB  : blockAt? (stripSigs sc ) ((stripSigs sc ).length - 1 - n) = some B)
     (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - n) = some B') :
     B = B' :=
-  sched_recent_tip_ancestor_agreement hn (schedUnforgeable_of_core hA.unforgeable)
+  sched_recent_tip_ancestor_agreement hn hA.unforgeable
     hA.hashInj (packageA_byzantine_bounded hA) hVal hVal' hFormed hFormed' hHead hHead'
     hTipS hTipS' hRecent hRecent' hLong hLong' hTipHeight hB hB'
 

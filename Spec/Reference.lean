@@ -377,8 +377,6 @@ abbrev GroundedHistorySched := @MoltPetit.Model.GroundedHistorySched
 starting at or after `H` (untimed mode-2 form). -/
 abbrev ByzantineBoundedFrom := MoltPetit.Model.ByzantineBoundedFrom
 
-/-- Core unforgeability surface for mode 2 and mode 3 (paper §6.3, Assumption 6). -/
-abbrev SchedCoreUnforgeable := @MoltPetit.Model.SchedCoreUnforgeable
 end Molt
 
 /-! ### From `Molt.LockstepGen` -/

@@ -363,17 +363,8 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 -- The scheduled certificate (task step 2): NO floor snapshot — the fold checks the
 -- pin schedule(slot) ≤ keyIndex per block, so the default certificate's (claim, floors)
 -- wire-authentication contract disappears, and the budget is one global hypothesis
--- (no AttestedHistoryK). The safety chain is mirrored over the core validator
--- (sigs + structure/density + pin; keyMonoOk is not load-bearing for scheduled safety).
-/-- info: 'MoltPetit.Model.schedUnforgeable_of_core' does not depend on any axioms -/
-#guard_msgs in
-#print axioms MoltPetit.Model.schedUnforgeable_of_core
-/-- info: 'MoltPetit.Model.honestSlotsUnique_schedCore' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms MoltPetit.Model.honestSlotsUnique_schedCore
-/-- info: 'MoltPetit.Model.sched_deep_block_agreement_core' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms MoltPetit.Model.sched_deep_block_agreement_core
+-- (no AttestedHistoryK). The safety chain runs directly over `validSignedChainSched`
+-- and `SchedUnforgeable`.
 /-- info: 'MoltPetit.Model.groundedCertSched_suffix_history' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.groundedCertSched_suffix_history
@@ -417,9 +408,6 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.packageB_recent_certified_suffix_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.packageB_recent_certified_suffix_agreement
-/-- info: 'MoltPetit.Model.sched_oldkey_fork_stale_core' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
-#print axioms MoltPetit.Model.sched_oldkey_fork_stale_core
 /-- info: 'MoltPetit.Model.erasure_freeze_of_exposedBound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.erasure_freeze_of_exposedBound
@@ -444,9 +432,6 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.sched_recent_tip_ancestor_mem_horizon' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.sched_recent_tip_ancestor_mem_horizon
-/-- info: 'MoltPetit.Model.sched_recent_tip_ancestor_agreement_horizon_core' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms MoltPetit.Model.sched_recent_tip_ancestor_agreement_horizon_core
 /-- info: 'MoltPetit.Model.byzantineBoundedFrom_of_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.byzantineBoundedFrom_of_bounded
@@ -489,9 +474,6 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.sched_recent_genesis_agreement_horizon' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms MoltPetit.Model.sched_recent_genesis_agreement_horizon
-/-- info: 'MoltPetit.Model.sched_recent_tip_ancestor_mem_horizon_core' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms MoltPetit.Model.sched_recent_tip_ancestor_mem_horizon_core
 /-- info: 'MoltPetit.Model.sched_backdate_consistent' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.sched_backdate_consistent

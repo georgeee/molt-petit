@@ -53,10 +53,9 @@ delivered: the agreement engine's pigeonhole runs at the sliding trailing
 window, which straddles the un-pinned tip window, so the consulted census
 stays cumulative (`georgeee/mini-consensus-lean: LOCKSTEP_DESIGN.md`, audit obstruction 2). Earning the
 per-generation reading is the D1′-full increment. The EUF-CMA surface is
-assumed at the **weakest** validator (`SchedCoreUnforgeable` at the constant-0
+assumed at the **weakest** validator (`SchedUnforgeable` at the constant-0
 schedule) so that its scope covers lockstep-accepted chains without
-circularity — the existing full-to-core precedent, one step further;
-`schedCoreUnforgeable_mono` then delivers it wherever the transport needs it.
+circularity; `schedUnforgeable_mono` then delivers it wherever the transport needs it.
 `rosterGen` itself is a genuine extra hypothesis relative to `PackageA` — an
 assumption about honest *coordination* (all honest signers track one
 generation counter), disclosed as such, and the formal content of "lockstep
@@ -99,39 +98,39 @@ theorem schedPinned_mono {sched₁ sched₂ : Nat → Nat}
   rw [decide_eq_true_eq] at this ⊢
   exact le_trans (hle b.slot) this
 
-/-- Core scheduled validity is antitone in the schedule. -/
-theorem schedCore_mono {σ sk pk : Type} {n : Nat} {sched₁ sched₂ : Nat → Nat}
+/-- Scheduled validity is antitone in the schedule. -/
+theorem sched_mono {σ sk pk : Type} {n : Nat} {sched₁ sched₂ : Nat → Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {sc : SignedChain σ}
     (hle : ∀ s, sched₁ s ≤ sched₂ s)
-    (h : validSignedChainSchedCore n sched₂ ops registry sc = true) :
-    validSignedChainSchedCore n sched₁ ops registry sc = true := by
-  rw [validSignedChainSchedCore, Bool.and_eq_true, Bool.and_eq_true] at h ⊢
+    (h : validSignedChainSched n sched₂ ops registry sc = true) :
+    validSignedChainSched n sched₁ ops registry sc = true := by
+  rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true] at h ⊢
   exact ⟨h.1, schedPinned_mono hle h.2⟩
 
-/-- The core EUF-CMA surface is **monotone** in the schedule: a surface assumed
+/-- The scheduled EUF-CMA surface is **monotone** in the schedule: a surface assumed
 at a pointwise-smaller schedule quantifies over a larger accepted set, hence
 covers every chain the larger schedule accepts. -/
-theorem schedCoreUnforgeable_mono {n : Nat} {sched₁ sched₂ : Nat → Nat}
+theorem schedUnforgeable_mono {n : Nat} {sched₁ sched₂ : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat}
     (hle : ∀ s, sched₁ s ≤ sched₂ s)
-    (h : SchedCoreUnforgeable n sched₁ ops registry rented Stolen honestSigned now Δ) :
-    SchedCoreUnforgeable n sched₂ ops registry rented Stolen honestSigned now Δ where
+    (h : SchedUnforgeable n sched₁ ops registry rented Stolen honestSigned now Δ) :
+    SchedUnforgeable n sched₂ ops registry rented Stolen honestSigned now Δ where
   unforgeable hVal hmem hRecent hver hrent hstol :=
-    h.unforgeable (schedCore_mono hle hVal) hmem hRecent hver hrent hstol
+    h.unforgeable (sched_mono hle hVal) hmem hRecent hver hrent hstol
 
-/-- An accepted lockstep chain passes the **core** scheduled validator at the
+/-- An accepted lockstep chain passes the scheduled validator at the
 constant-0 schedule (the pin is vacuous there) — this is what scopes the
 package's EUF-CMA surface over lockstep chains. -/
-theorem schedCore0_of_lock {σ sk pk : Type} {n : Nat}
+theorem sched0_of_lock {σ sk pk : Type} {n : Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {sc : SignedChain σ}
     (h : validSignedChainLock n ops registry sc = true) :
-    validSignedChainSchedCore n (fun _ => 0) ops registry sc = true := by
+    validSignedChainSched n (fun _ => 0) ops registry sc = true := by
   rw [validSignedChainLock, Bool.and_eq_true, Bool.and_eq_true] at h
   obtain ⟨⟨hSigs, hVK⟩, _⟩ := h
   rw [validChainK, Bool.and_eq_true] at hVK
-  rw [validSignedChainSchedCore, Bool.and_eq_true, Bool.and_eq_true]
+  rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true]
   refine ⟨⟨hSigs, hVK.1⟩, ?_⟩
   rw [schedPinned, List.all_eq_true]
   intro b _
@@ -218,7 +217,7 @@ theorem LockstepPackage.toPackageA
     (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T) :
     PackageA n (lagSched n rosterGen) ops registry Formed rented Stolen honestSigned
       now Δ G R T where
-  unforgeable := schedCoreUnforgeable_mono (fun _ => Nat.zero_le _) hP.unforgeable
+  unforgeable := schedUnforgeable_mono (fun _ => Nat.zero_le _) hP.unforgeable
   hashInj := hP.hashInj
   rentBound := hP.rentBound
   exposedBound := hP.exposedBound
@@ -354,7 +353,7 @@ theorem lockstep_declares_rosterGen
             rw [hsbeq, hBsSlot]; exact hr
           have hstol' : ¬ Stolen (producerForSlot n sb.block.slot) sb.block.keyIndex := by
             rw [hsbeq, hBsSlot, hBsKey]; exact hst
-          have hhon := hP.unforgeable.unforgeable (schedCore0_of_lock hVal)
+          have hhon := hP.unforgeable.unforgeable (sched0_of_lock hVal)
             hsbmem hRecent hver hrent' hstol'
           have hdecl := hP.declared hhon
           rw [hsbeq, hBsKey, hsW] at hdecl
@@ -555,7 +554,7 @@ theorem lockstep_recent_tip_ancestor_mem
     (hB : blockAt? (stripSigs sc) ((stripSigs sc).length - 1 - n) = some B) :
     ∃ i', i' + n < (stripSigs sc').length ∧ blockAt? (stripSigs sc') i' = some B :=
   sched_recent_tip_ancestor_mem hn
-    (schedUnforgeable_of_core hP.toPackageA.unforgeable)
+    hP.toPackageA.unforgeable
     hP.hashInj (packageA_byzantine_bounded hP.toPackageA)
     (lockstep_validSignedChainSched hn hP hVal  hHead  ⟨sTip,  hTipS,  hRecent⟩)
     (lockstep_validSignedChainSched hn hP hVal' hHead' ⟨sTip', hTipS', hRecent'⟩)

@@ -388,7 +388,7 @@ theorem lockstep_window_declares_rosterGen
       have hrent' : ¬ rented sb.block.slot := by rw [hsbeq, hBsSlot]; exact hr
       have hstol' : ¬ Stolen (producerForSlot n sb.block.slot) sb.block.keyIndex := by
         rw [hsbeq, hBsSlot, hBsKey]; exact hst
-      have hhon := hP.unforgeable.unforgeable (schedCore0_of_lock hVal)
+      have hhon := hP.unforgeable.unforgeable (sched0_of_lock hVal)
         hsbmem hRecent hver hrent' hstol'
       have hdecl := hP.declared hhon
       rw [hsbeq, hBsKey, hsW] at hdecl
@@ -443,7 +443,7 @@ theorem lockstep_window_declares_rosterGen
 -- ===========================================================================
 
 /-- Honest-slot uniqueness on one aligned window, for `badLockAt`, over the
-union record of two chains — mirrors `honestSlotsUnique_schedCore`'s shape
+union record of two chains — mirrors `honestSlotsUnique_sched`'s shape
 (cross-chain via the surface, no reconciliation induction), at the pinned
 generation instead of the scheduled floor. -/
 theorem honestSlotsUniqueOn_lockstep
@@ -493,7 +493,7 @@ theorem honestSlotsUniqueOn_lockstep
     have hstol' : ¬ Stolen (producerForSlot n sb.block.slot) sb.block.keyIndex := by
       rw [hsbeq, hZslot, hZkey, ← hsW]
       exact hNotStolen
-    have hhon := hP.unforgeable.unforgeable (schedCore0_of_lock hVal0)
+    have hhon := hP.unforgeable.unforgeable (sched0_of_lock hVal0)
       hsbmem hRec0 hver hrent' hstol'
     rw [hsbeq, hZslot] at hhon
     exact hhon

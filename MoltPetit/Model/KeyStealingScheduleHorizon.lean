@@ -49,8 +49,8 @@ The temporal reading of the horizon budget — which real-time thefts can poison
 a window above `H` — is the business of `KeyStealingScheduleTimed.lean`, which
 derives the horizon budget from a *recent-theft rate* under just-in-time
 provisioning. This module is purely combinatorial: no new model, no new
-assumption surface, the same `SchedUnforgeable`/`SchedCoreUnforgeable`
-surfaces as the existing scheduled set.
+assumption surface, the same `SchedUnforgeable` surface
+as the existing scheduled set.
 
 Honest scope: recency is still consumed as the domain scope of the EUF-CMA
 surface (unchanged), and the surface itself is still a named crypto
@@ -424,135 +424,5 @@ theorem sched_recent_genesis_agreement_horizon
       chainInRecord_left chainInRecord_right hTipS' hTipS hle
       (hBudget _ (by omega)) (k := 0) (by omega)
     exact ⟨P, h2, h1⟩
-
--- ===========================================================================
--- Core-validator horizon theorems (certificate-path parity)
--- ===========================================================================
-
-/-- `sched_recent_tip_ancestor_agreement_horizon` at core scope. -/
-theorem sched_recent_tip_ancestor_agreement_horizon_core
-    {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
-    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
-    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    {sc sc' : SignedChain Sig}
-    (hUnf : SchedCoreUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
-    {H : Nat}
-    (hBudget : ByzantineBoundedFrom H n (badSched n schedule rented Stolen))
-    (hVal  : validSignedChainSchedCore n schedule ops registry sc  = true)
-    (hVal' : validSignedChainSchedCore n schedule ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
-    {sTip sTip' : Block}
-    (hTipS  : (stripSigs sc ).getLast? = some sTip)
-    (hTipS' : (stripSigs sc').getLast? = some sTip')
-    (hRecent  : now ≤ sTip.slot  + Δ)
-    (hRecent' : now ≤ sTip'.slot + Δ)
-    (hLong  : n < (stripSigs sc ).length)
-    (hLong' : n < (stripSigs sc').length)
-    (hH  : H + n ≤ sTip.slot  + 1)
-    (hH' : H + n ≤ sTip'.slot + 1)
-    (hTipHeight : sTip.height = sTip'.height)
-    {B B' : Block}
-    (hB  : blockAt? (stripSigs sc ) ((stripSigs sc ).length - 1 - n) = some B)
-    (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - n) = some B') :
-    B = B' := by
-  have hVc  : ValidChain n (stripSigs sc)  := validChain_of_validSignedChainSchedCore hVal
-  have hVc' : ValidChain n (stripSigs sc') := validChain_of_validSignedChainSchedCore hVal'
-  have hSig  : ∀ b ∈ stripSigs sc,  b = G ∨ SignedFormed n ops registry Formed b :=
-    fun b hb => by
-      by_cases h : b = G
-      · exact Or.inl h
-      · exact Or.inr ⟨signedDeclared_of_mem_schedCore hVal hb, hFormed b hb h⟩
-  have hSig' : ∀ b ∈ stripSigs sc', b = G ∨ SignedFormed n ops registry Formed b :=
-    fun b hb => by
-      by_cases h : b = G
-      · exact Or.inl h
-      · exact Or.inr ⟨signedDeclared_of_mem_schedCore hVal' hb, hFormed' b hb h⟩
-  have hTipIdx  : sTip.height  = (stripSigs sc ).length - 1 := hVc.1  (blockAt_getLast hTipS)
-  have hTipIdx' : sTip'.height = (stripSigs sc').length - 1 := hVc'.1 (blockAt_getLast hTipS')
-  have hLenEq : (stripSigs sc).length - 1 - n = (stripSigs sc').length - 1 - n := by omega
-  rw [← hLenEq] at hB'
-  rcases Nat.le_total sTip.slot sTip'.slot with hle | hle
-  · have hId : IdInjective (chainUnionRecord sc sc') := idInjective_keyrot hHash hSig hSig'
-    have hUniq := honestSlotsUnique_schedCore hUnf hVal hVal'
-      ⟨sTip, hTipS, hRecent⟩ ⟨sTip', hTipS', hRecent'⟩
-    obtain ⟨P, hPc, hPc'⟩ := horizon_shared_prefix hn hUniq hId hVc hVc'
-      chainInRecord_left chainInRecord_right hTipS hTipS' hle
-      (hBudget _ (by omega)) (k := (stripSigs sc).length - 1 - n) (by omega)
-    rw [hB] at hPc
-    rw [hB'] at hPc'
-    rw [Option.some.inj hPc, Option.some.inj hPc']
-  · have hId : IdInjective (chainUnionRecord sc' sc) := idInjective_keyrot hHash hSig' hSig
-    have hUniq := honestSlotsUnique_schedCore hUnf hVal' hVal
-      ⟨sTip', hTipS', hRecent'⟩ ⟨sTip, hTipS, hRecent⟩
-    obtain ⟨P, hPc', hPc⟩ := horizon_shared_prefix hn hUniq hId hVc' hVc
-      chainInRecord_left chainInRecord_right hTipS' hTipS hle
-      (hBudget _ (by omega)) (k := (stripSigs sc).length - 1 - n) (by omega)
-    rw [hB] at hPc
-    rw [hB'] at hPc'
-    rw [Option.some.inj hPc, Option.some.inj hPc']
-
-/-- `sched_recent_tip_ancestor_mem_horizon` at core scope. -/
-theorem sched_recent_tip_ancestor_mem_horizon_core
-    {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
-    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
-    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    {sc sc' : SignedChain Sig}
-    (hUnf : SchedCoreUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
-    (hHash : SignedHashInjective (SignedFormed n ops registry Formed) G)
-    {H : Nat}
-    (hBudget : ByzantineBoundedFrom H n (badSched n schedule rented Stolen))
-    (hVal  : validSignedChainSchedCore n schedule ops registry sc  = true)
-    (hVal' : validSignedChainSchedCore n schedule ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
-    {sTip sTip' : Block}
-    (hTipS  : (stripSigs sc ).getLast? = some sTip)
-    (hTipS' : (stripSigs sc').getLast? = some sTip')
-    (hRecent  : now ≤ sTip.slot  + Δ)
-    (hRecent' : now ≤ sTip'.slot + Δ)
-    (hLong  : n < (stripSigs sc ).length)
-    (hH  : H + n ≤ sTip.slot  + 1)
-    (hH' : H + n ≤ sTip'.slot + 1)
-    (hLe : sTip.height ≤ sTip'.height)
-    {B : Block}
-    (hB : blockAt? (stripSigs sc) ((stripSigs sc).length - 1 - n) = some B) :
-    ∃ i', i' + n < (stripSigs sc').length ∧ blockAt? (stripSigs sc') i' = some B := by
-  have hVc  : ValidChain n (stripSigs sc)  := validChain_of_validSignedChainSchedCore hVal
-  have hVc' : ValidChain n (stripSigs sc') := validChain_of_validSignedChainSchedCore hVal'
-  have hSig  : ∀ b ∈ stripSigs sc,  b = G ∨ SignedFormed n ops registry Formed b :=
-    fun b hb => by
-      by_cases h : b = G
-      · exact Or.inl h
-      · exact Or.inr ⟨signedDeclared_of_mem_schedCore hVal hb, hFormed b hb h⟩
-  have hSig' : ∀ b ∈ stripSigs sc', b = G ∨ SignedFormed n ops registry Formed b :=
-    fun b hb => by
-      by_cases h : b = G
-      · exact Or.inl h
-      · exact Or.inr ⟨signedDeclared_of_mem_schedCore hVal' hb, hFormed' b hb h⟩
-  have hTipIdx  : sTip.height  = (stripSigs sc ).length - 1 := hVc.1  (blockAt_getLast hTipS)
-  have hTipIdx' : sTip'.height = (stripSigs sc').length - 1 := hVc'.1 (blockAt_getLast hTipS')
-  set k : Nat := (stripSigs sc).length - 1 - n with hk
-  have hkn' : k + n < (stripSigs sc').length := by omega
-  rcases Nat.le_total sTip.slot sTip'.slot with hle | hle
-  · have hId : IdInjective (chainUnionRecord sc sc') := idInjective_keyrot hHash hSig hSig'
-    have hUniq := honestSlotsUnique_schedCore hUnf hVal hVal'
-      ⟨sTip, hTipS, hRecent⟩ ⟨sTip', hTipS', hRecent'⟩
-    obtain ⟨P, hPc, hPc'⟩ := horizon_shared_prefix hn hUniq hId hVc hVc'
-      chainInRecord_left chainInRecord_right hTipS hTipS' hle
-      (hBudget _ (by omega)) (k := k) (by omega)
-    rw [hB] at hPc
-    exact ⟨k, hkn', by rw [Option.some.inj hPc]; exact hPc'⟩
-  · have hId : IdInjective (chainUnionRecord sc' sc) := idInjective_keyrot hHash hSig' hSig
-    have hUniq := honestSlotsUnique_schedCore hUnf hVal' hVal
-      ⟨sTip', hTipS', hRecent'⟩ ⟨sTip, hTipS, hRecent⟩
-    obtain ⟨P, hPc', hPc⟩ := horizon_shared_prefix hn hUniq hId hVc' hVc
-      chainInRecord_left chainInRecord_right hTipS' hTipS hle
-      (hBudget _ (by omega)) (k := k) (by omega)
-    rw [hB] at hPc
-    exact ⟨k, hkn', by rw [Option.some.inj hPc]; exact hPc'⟩
 
 end MoltPetit.Model
