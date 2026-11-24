@@ -392,7 +392,7 @@ agreed order of rotations. With structure and density it makes
 their own (Section~\ref{sec:rotation}), and Theorem~\ref{thm:lc} uses no
 key-version rule.
 
-\subsection{What a node holds}
+\subsection{What a node holds}\label{sec:holds}
 
 A node does not keep history. It keeps a \emph{certified chain}: a
 constant-size certificate plus a tail of recent signed blocks. The
@@ -1184,8 +1184,7 @@ into canonical 32-bit halves. It verifies the block's signature
 subproof. The subproof's message must be that id. Its key must be the
 registry's key for the producer at the version the id hashes, under a
 committed registry root; it holds $2^{\mathit{kbits}}$ versions per
-validator, a cap below the theorems' $2^{62}$, and each XMSS key signs
-at most $2^{\mathit{sub\_h}}$ times. The digest of the signature it verified becomes
+validator, and each XMSS key signs at most $2^{\mathit{sub\_h}}$ times. The digest of the signature it verified becomes
 the new tip signature. The public inputs are the fold state: tip, tip
 signature, slot buffer, and floors (mode 1) or generation (mode 3). The
 steps are proved to build exactly the model's certificate claims
@@ -1196,9 +1195,32 @@ same size bounds
 \code{cert\_fold\_lock\_complete}). Tests check the circuit's state
 against the native fold at every block, and that a rejected block, a
 forged state, a wrong id, parent signature, key version or signer have
-no proof. Gadget faithfulness (including the step's witnessed division),
-the circuit's routing, and the proof system's knowledge soundness are
-the remaining trust assumptions of the fold certificate.
+no proof. The circuit's own domain is narrower than these theorems'
+$2^{62}$: it range-checks slots, heights and key versions below
+$2^{40}$, and its witnessed division, used only to divide by $n$ and by
+the era length $E$, is sound only for divisors below $2^{20}$. So the
+circuit accepts a valid chain only when its slots, heights and versions
+are below $2^{40}$, and it assumes $n, E < 2^{20}$. Gadget faithfulness
+(including that division), the circuit's routing, and the proof
+system's knowledge soundness are the remaining trust assumptions of the
+fold certificate.
+
+\emph{Prototype versus design.} The prototype departs from the design of
+Section~\ref{sec:holds} in four ways. (1) It has no cold-root delegation:
+the fold circuit commits to a static Merkle registry of every
+validator's $2^{\mathit{kbits}}$ version keys, generated up front, whose
+root is a circuit constant; a deployment would instead check a
+delegation certificate signed by the producer's cold root. (2) An XMSS
+key signs many times and must never reuse a leaf; the prototype keeps
+its leaf counter in memory only, so a deployment must also trust the
+node to persist it. (3) Its SPHINCS+ and XMSS omit the standards'
+bitmasks, address tweaks and randomizer: they have the standards' cost
+but are not FIPS~205 or RFC~8391. (4) The fold circuit reads each
+64-bit limb of the payload hash as a field element, so a block whose
+payload hash has a limb at or above the Goldilocks prime
+$2^{64} - 2^{32} + 1$ cannot be folded, though the validators accept it.
+Table~\ref{tab:bench} measures the whole-chain circuit with SPHINCS+;
+the end-to-end client test runs the fold circuit with XMSS.
 
 \emph{A TypeScript twin.} \code{moltPetit.ts} reaches Lean through an
 independent compiler, Thales, with its own soundness bridge
@@ -1263,8 +1285,8 @@ certificate's per-block cost, so we give no inline threshold. We use
 $\tau = 4$\,s. Where stateful signatures
 are acceptable, XMSS~\cite{xmssrfc} over the same gadgets shrinks the
 in-circuit verifier from $2^{13}$ to $2^{10}$ rows and makes certificates
-about $10\times$ faster, with one-time keys whose bookkeeping the
-consensus layer already does.
+about $10\times$ faster, at the price of signer state: each key signs
+a bounded number of times and its signer must never reuse a leaf.
 
 \section{Related work}
 \label{sec:related}
@@ -1328,10 +1350,11 @@ good (at $n = 7$, three missed slots in one window). Safety reads a clock
 gadgets, with the Rust crate built with overflow checks on; the node's
 signing loop (the once-per-slot record, the clock); and that the named
 assumptions, the only way cryptography enters, match the deployed
-primitives. Every other unchecked fact is a named assumption: the
+primitives (the prototype's simplified signatures do not; see above). Every other unchecked fact is a named assumption: the
 deployment assumptions of Section~\ref{sec:assumptions}; honest custody per key for mode 3 and the untimed
 mode 2; version independence under theft; the roster's commitment to the
-cold roots, the circuit's trust anchor; that the clock reading handed
+cold roots, the circuit's trust anchor (in the prototype, the registry
+root); that the clock reading handed
 to the client is the node's real clock; the mode-3 duties of moving together and erasure; and that a lost key
 exposes nothing.
 
