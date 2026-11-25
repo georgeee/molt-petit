@@ -23,16 +23,12 @@ namespace MoltPetit.Model
 
 /-! ## State-view definitions and helpers -/
 
-/-- Slots of present (`flag = 1`) entries in a TS tail buffer, oldest first,
-projected to `Nat`. Meaningful when `tsTailNonneg t` holds. -/
+/-- Slots of nonnegative present (`flag = 1 ∧ 0 ≤ s`) entries in a TS tail buffer,
+oldest first, projected to `Nat`. Negative slots are ignored because
+`suffixLo ≥ 0` causes `tailOfBuffer` to drop them automatically. -/
 def tsTailSlots : MoltPetit.Tail → List Nat
   | .tnil => []
-  | .tcons f s tl => if f = 1 then s.toNat :: tsTailSlots tl else tsTailSlots tl
-
-/-- Nonnegativity of every present (`flag = 1`) entry's slot in a TS tail buffer. -/
-def tsTailNonneg : MoltPetit.Tail → Prop
-  | .tnil => True
-  | .tcons f s tl => (f = 1 → 0 ≤ s) ∧ tsTailNonneg tl
+  | .tcons f s tl => if f = 1 ∧ 0 ≤ s then s.toNat :: tsTailSlots tl else tsTailSlots tl
 
 /-- Model-level view of a TS certificate's public state: `(tipId, tipSlot,
 tipHeight, filtered tail slots)` retaining entries with `tipSlot.toNat + 2 - n ≤ s`,
@@ -54,6 +50,13 @@ def tsTailToModelChain : MoltPetit.Tail → Int → Chain
 
 /-! ## `claimOfState` soundness -/
 
+/-- `MoltPetit.suffixLo` on `n : Nat` is always nonnegative (`Int`). -/
+-- CONFIDENCE: high — single `if/else` over linear `Int` arithmetic (`0 ≤ ↑n`).
+theorem ts_suffixLo_nonneg (n : Nat) (tipSlot : Int) :
+    0 ≤ MoltPetit.suffixLo (n : Int) tipSlot := by
+  unfold MoltPetit.suffixLo
+  split_ifs <;> omega
+
 /-- `MoltPetit.suffixLo` on `n : Nat` and nonnegative `tipSlot : Int` equals
 the truncated `Nat` subtraction `(tipSlot.toNat + 2 - n : Nat) : Int`. -/
 -- CONFIDENCE: high — `suffixLo` has a single `if/else` over linear `Int` arithmetic;
@@ -64,25 +67,24 @@ theorem ts_suffixLo_eq (n : Nat) {tipSlot : Int} (hslot : 0 ≤ tipSlot) :
   have htp : (tipSlot.toNat : Int) = tipSlot := Int.toNat_of_nonneg hslot
   split_ifs <;> omega
 
-/-- Under `tsTailNonneg`, `toTSChain` sends `tsTailToModelChain t lo` to
-`MoltPetit.tailOfBuffer t lo`. -/
+/-- Under `0 ≤ lo`, `toTSChain` sends `tsTailToModelChain t lo` to
+`MoltPetit.tailOfBuffer t lo` (negative slots fail `lo ≤ s` and are dropped). -/
 -- CONFIDENCE: medium — depends on exact `MoltPetit.tailOfBuffer` match/binder
 -- reduction (`if (f == 1 && lo <= s) then ... (.cons s 0 .none z z 0 rest)`) and
 -- `simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]`.
-theorem toTSChain_tsTailToModelChain (t : MoltPetit.Tail) (lo : Int)
-    (ht : tsTailNonneg t) :
+theorem toTSChain_tsTailToModelChain (t : MoltPetit.Tail) {lo : Int}
+    (hlo : 0 ≤ lo) :
     toTSChain (tsTailToModelChain t lo) = MoltPetit.tailOfBuffer t lo := by
   induction t with
   | tnil =>
     simp only [tsTailToModelChain, toTSChain, MoltPetit.tailOfBuffer]
   | tcons f s tl ih =>
-    rcases ht with ⟨hs, htl⟩
-    have ih' := ih htl
     dsimp only [tsTailToModelChain, MoltPetit.tailOfBuffer]
     by_cases h1 : f = 1 ∧ lo ≤ s
-    · rw [if_pos h1]
+    · have hs0 : 0 ≤ s := le_trans hlo h1.2
+      rw [if_pos h1]
       split_ifs with h2
-      · simp only [toTSChain, ih', Option.map_none, Nat.cast_zero, Int.toNat_of_nonneg (hs h1.1)]
+      · simp only [toTSChain, ih, Option.map_none, Nat.cast_zero, Int.toNat_of_nonneg hs0]
       · exfalso
         apply h2
         simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
@@ -93,56 +95,57 @@ theorem toTSChain_tsTailToModelChain (t : MoltPetit.Tail) (lo : Int)
         apply h1
         simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h2
         exact h2
-      · exact ih'
+      · exact ih
 
 /-- Mapping `.slot` over `tsTailToModelChain t (lo : Int)` equals filtering
 `tsTailSlots t` by `lo ≤ s`, mirroring Rust `tail_of_buffer_corr`. -/
 -- CONFIDENCE: high — purely model-side list induction using `Int.toNat_of_nonneg`,
 -- `List.filter_cons`, and `split` (same pattern as `windowCount_cons` in `Bridge.lean`).
-theorem tsTailToModelChain_map_slot (t : MoltPetit.Tail) (lo : Nat)
-    (ht : tsTailNonneg t) :
+theorem tsTailToModelChain_map_slot (t : MoltPetit.Tail) (lo : Nat) :
     (tsTailToModelChain t (lo : Int)).map (·.slot) =
       (tsTailSlots t).filter (fun s => decide (lo ≤ s)) := by
   induction t with
   | tnil =>
     simp only [tsTailToModelChain, tsTailSlots, List.map_nil, List.filter_nil]
   | tcons f s tl ih =>
-    rcases ht with ⟨hs, htl⟩
-    have ih' := ih htl
     dsimp only [tsTailToModelChain, tsTailSlots]
-    by_cases hf : f = 1
-    · have hs0 : 0 ≤ s := hs hf
+    by_cases hfs : f = 1 ∧ 0 ≤ s
+    · have hs0 : 0 ≤ s := hfs.2
       by_cases hlo : lo ≤ s.toNat
       · have hloI : (lo : Int) ≤ s := by
           have := Int.toNat_of_nonneg hs0
           omega
-        rw [if_pos (And.intro hf hloI), if_pos hf, List.map_cons, List.filter_cons]
+        rw [if_pos (And.intro hfs.1 hloI), if_pos hfs, List.map_cons, List.filter_cons]
         split
-        · exact congrArg (s.toNat :: ·) ih'
+        · exact congrArg (s.toNat :: ·) ih
         · rename_i hdec
           exact False.elim (hdec (decide_eq_true hlo))
       · have hloI : ¬ ((lo : Int) ≤ s) := by
           have := Int.toNat_of_nonneg hs0
           omega
-        rw [if_neg (fun h => hloI h.2), if_pos hf, List.filter_cons]
+        rw [if_neg (fun h => hloI h.2), if_pos hfs, List.filter_cons]
         split
         · rename_i hdec
           exact False.elim (hlo (of_decide_eq_true hdec))
-        · exact ih'
-    · rw [if_neg (fun h => hf h.1), if_neg hf]
-      exact ih'
+        · exact ih
+    · have hnot : ¬ (f = 1 ∧ (lo : Int) ≤ s) := by
+        intro h
+        apply hfs
+        exact ⟨h.1, by omega⟩
+      rw [if_neg hnot, if_neg hfs]
+      exact ih
 
 /--
 **TS `claimOfState` soundness.** If a TS certificate state `st` has nonnegative
-tip fields and nonnegative present tail slots (`tsTailNonneg st.tail`), then
-`MoltPetit.claimOfState n st` is the `toTSClaim` image of a model `CertClaim`
-whose `claimView` equals `tsStateView n st` (with no `2^64` upper bound).
+tip fields, then `MoltPetit.claimOfState n st` is the `toTSClaim` image of a
+model `CertClaim` whose `claimView` equals `tsStateView n st` (with no `2^64`
+upper bound and no hypothesis on `st.tail`).
 -/
--- CONFIDENCE: high — direct composition of `Int.toNat_of_nonneg`, `ts_suffixLo_eq`,
--- `toTSChain_tsTailToModelChain`, and `tsTailToModelChain_map_slot`.
+-- CONFIDENCE: high — direct composition of `Int.toNat_of_nonneg`,
+-- `ts_suffixLo_nonneg`, `ts_suffixLo_eq`, `toTSChain_tsTailToModelChain`,
+-- and `tsTailToModelChain_map_slot`.
 theorem ts_claim_of_state_sound {n : Nat} {st : MoltPetit.CertState}
-    (hid : 0 ≤ st.tipId) (hslot : 0 ≤ st.tipSlot) (hheight : 0 ≤ st.tipHeight)
-    (htail : tsTailNonneg st.tail) :
+    (hid : 0 ≤ st.tipId) (hslot : 0 ≤ st.tipSlot) (hheight : 0 ≤ st.tipHeight) :
     ∃ mcl : CertClaim,
       MoltPetit.claimOfState (n : Int) st = toTSClaim mcl ∧
       claimView mcl = tsStateView n st := by
@@ -155,11 +158,11 @@ theorem ts_claim_of_state_sound {n : Nat} {st : MoltPetit.CertState}
   · unfold MoltPetit.claimOfState toTSClaim
     dsimp only
     rw [Int.toNat_of_nonneg hid, Int.toNat_of_nonneg hslot, Int.toNat_of_nonneg hheight,
-      toTSChain_tsTailToModelChain st.tail (MoltPetit.suffixLo (n : Int) st.tipSlot) htail]
+      toTSChain_tsTailToModelChain st.tail (ts_suffixLo_nonneg n st.tipSlot)]
   · unfold claimView tsStateView
     dsimp only
     rw [ts_suffixLo_eq n hslot,
-      tsTailToModelChain_map_slot st.tail (st.tipSlot.toNat + 2 - n) htail]
+      tsTailToModelChain_map_slot st.tail (st.tipSlot.toNat + 2 - n)]
 
 /-! ## Validator reduction and agreement corollary -/
 
@@ -246,7 +249,8 @@ theorem ts_deployed_state_agreement
       (.cc h' (toTSSigned sc')) = true :=
     (ts_validate_deployed_state_eq n now' Δ sigOps certOps' stateOf'
       (.cc h' (toTSSigned sc'))).symm.trans hval'
-  exact ts_deployed_agreement hn hexec hClock hBudget hL' hbridge hClk hClk'
+  exact ts_deployed_agreement (certOps := decCertOps) (certOps' := decCertOps')
+    hn hexec hClock hBudget hL' hbridge hClk hClk'
     hUnf hUnf' hval_old hval'_old hcl hcl' hc hc' hDeep hDeep'
 
 end MoltPetit.Model
