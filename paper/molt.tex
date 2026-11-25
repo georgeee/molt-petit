@@ -863,11 +863,16 @@ version $j$ reveals nothing about a later $j'$, which key-insulated
 signatures~\cite{keyinsulated,keyinsulatedsig} provide.
 
 \begin{assumption}[Honest custody, per key]\label{ass:rotation-honest}
-Used by mode~3. For a slot $s$ that is not rented
-and a never-stolen version $j$ of its validator $i$: every block for $s$
-that verifies under $j$ was signed by $i$'s own device; that device signs
-at most one block per slot, ever; and it states the version the
-mode assigns to the slot.
+Used by mode~3, parameterized by a clock reading $\mathit{now}$, freshness
+bound $\Delta$, and schedule (instantiated in mode~3 with the constant-$0$
+schedule, leaving signature and chain-validity checks). For any signed chain
+accepted by the scheduled validator whose tip is recent
+($\mathit{now} \le \mathit{tip.slot} + \Delta$), any signed block on that
+chain at a non-rented slot $s$ of validator $i = s \bmod n$, and any
+never-stolen key version $j$ of $i$: if the block's signature verifies
+under $i$'s registered key of version $j$, then the block was signed by $i$'s
+own device; that device signs at most one block per slot, ever; and it states
+the version the roster assigns to slot $s$'s grid window.
 \quad\textit{(Lean: \code{SchedUnforgeable};
 the third item is the \code{declared} field of mode 3's packages.)}
 \end{assumption}
@@ -876,7 +881,10 @@ It is assumed rather than derived because it is stated per key version,
 and one slot can have several eligible versions, only one of which
 verifies; Theorem~\ref{thm:lc}'s exposure model counts producers, not
 versions (\code{badSched\_single\_key\_safe\_not\_enough} is a sanity
-check exhibiting such an instance). Mode~3's untimed theorems include no real-time clock model: they state
+check exhibiting such an instance). Scoping unforgeability to recent
+accepted chains at $\mathit{now}$ is weaker than assuming it unconditionally,
+and is enough because the theorems only ever inspect chains a verifier
+accepts as recent. Mode~3's untimed theorems include no real-time clock model: they state
 recency directly in terms of the verifiers' clock readings rather than
 bounding real signing times. The single-reading versions restrict both
 clients to check at the same clock reading~$\mathit{now}$. The two-reading theorem and the three untimed deployed mode-3 theft
