@@ -18,7 +18,7 @@ example {σ ℓ φ : Nat}
     (hexec : MoltPetit.Model.SigningExecutionOn (fun B => RustSigned I crypto n B ∧ Formed B) exposed log G)
     (hClock : MoltPetit.Model.HonestClockOn (fun B => RustSigned I crypto n B ∧ Formed B) σ exposed log)
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
-    (hL : n.val ≤ ℓ + 1) (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, RustSigned I crypto n B → Formed B → ∃ r ≤ R, B ∈ log r)
     (hCryptoSig : ∀ b, RustSigned I crypto' n b → RustSigned I crypto n b)
     (hUnf : ∀ cert : molt_petit.Hash, I.cert_verify crypto cert = ok true →
@@ -54,7 +54,7 @@ example {σ ℓ φ : Nat}
     (hDeep' : h + n.val < (c' ++ toModelBlock sr1' :: toModelChain srtl').length) :
     MoltPetit.Model.blockAt? (c ++ toModelBlock sr1 :: toModelChain srtl) h =
       MoltPetit.Model.blockAt? (c' ++ toModelBlock sr1' :: toModelChain srtl') h :=
-  rust_timed_certified_agreement hn I crypto crypto' hexec hClock hBudget hL hL' hbridge hCryptoSig hUnf hUnf' hval hval' hstr hstr' hTipS hTipS' hFormedS hFormedS' hRecent hRecent' hcl hcl' hc hc' hDeep hDeep'
+  rust_timed_certified_agreement hn I crypto crypto' hexec hClock hBudget hL' hbridge hCryptoSig hUnf hUnf' hval hval' hstr hstr' hTipS hTipS' hFormedS hFormedS' hRecent hRecent' hcl hcl' hc hc' hDeep hDeep'
 
 /-- info: 'Rust.rust_timed_certified_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

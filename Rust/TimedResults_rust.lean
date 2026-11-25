@@ -41,7 +41,7 @@ theorem rust_timed_certified_agreement {σ ℓ φ : Nat}
     (hexec : MoltPetit.Model.SigningExecutionOn (fun B => RustSigned I crypto n B ∧ Formed B) exposed log G)
     (hClock : MoltPetit.Model.HonestClockOn (fun B => RustSigned I crypto n B ∧ Formed B) σ exposed log)
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
-    (hL : n.val ≤ ℓ + 1) (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, RustSigned I crypto n B → Formed B → ∃ r ≤ R, B ∈ log r)
     (hCryptoSig : ∀ b, RustSigned I crypto' n b → RustSigned I crypto n b)
     (hUnf : ∀ cert : molt_petit.Hash, I.cert_verify crypto cert = ok true →
@@ -103,7 +103,7 @@ theorem rust_timed_certified_agreement {σ ℓ φ : Nat}
   obtain ⟨hLink, hLinks, hDense⟩ := validate_suffix_sound hTipS hsfx
   obtain ⟨hLink', hLinks', hDense'⟩ := validate_suffix_sound hTipS' hsfx'
   have hc'' := groundedHistory_mono hCryptoSigConj hc'
-  exact MoltPetit.Model.exposure_certified_agreement_on hn hexec hClock hBudget hL hL'
+  exact MoltPetit.Model.exposure_certified_agreement_on hn hexec hClock hBudget hL'
     (fun B ⟨h1, h2⟩ => hbridge h1 h2)
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned'
     hRecent hRecent' hc hc'' hDeep hDeep'

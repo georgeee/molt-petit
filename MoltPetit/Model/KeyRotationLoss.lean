@@ -43,7 +43,7 @@ theorem keyrot_loss_agreement {n σ ℓ φ : Nat} (hn : 1 ≤ n)
       exposed log G)
     (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, SignedDeclared n ops registry B → Formed B → ∃ r ≤ R, B ∈ log r)
     {sc sc' : SignedChain Sig}
@@ -92,7 +92,7 @@ theorem keyrot_loss_agreement {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     · exact Or.inl hBG
     · obtain ⟨r, hrR, hrLog⟩ := hbridge (signedDeclared_of_mem hVal'0 hB) (hFormed' B hB hBG)
       exact Or.inr ⟨r, hrR, hrLog⟩
-  exact exposure_agreement_on hn hexec hClock hBudget hL hL' hVS hVS'
+  exact exposure_agreement_on hn hexec hClock hBudget hL' hVS hVS'
     hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
 
 end MoltPetit.Model
