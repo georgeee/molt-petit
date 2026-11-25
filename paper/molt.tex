@@ -1273,7 +1273,8 @@ builds have overflow checks on, so an overflow panics there, stopping
 the check, instead of wrapping.
 \code{FoldCrypto} (\code{rust-keyrot/src/fold\_crypto.rs}) instantiates
 the client's cryptography with the fold certificate and XMSS, and a
-test runs the client end to end on a folded chain.
+test runs the client end to end on a folded chain whose genesis is
+signed by validator~0, as the theorems' genesis hypotheses require.
 
 \emph{The circuits.} The same source has a validator generic over its
 backend (\code{valid\_chain\_be}); over plonky2 it checks a whole chain
@@ -1306,13 +1307,17 @@ same size bounds
 \code{cert\_fold\_lock\_complete}). Tests check the circuit's state
 against the native fold at every block, and that a rejected block, a
 forged state, a wrong id, parent signature, key version or signer have
-no proof. The circuit's own domain is narrower than these theorems'
+no proof; in particular, a block whose stated key version differs from
+the one its signature was made under has no proof
+(\code{wrong\_key\_index\_fails\_proving}). The circuit's own domain is narrower than these theorems'
 $2^{62}$: it range-checks slots, heights and key versions below
 $2^{40}$, and its witnessed division, used only to divide by $n$ and by
 the era length $E$, is sound only for divisors below $2^{20}$. So the
 circuit accepts a valid chain only when its slots, heights and versions
-are below $2^{40}$, and it assumes $n, E < 2^{20}$. Gadget faithfulness
-(including that division), the circuit's routing, and the proof
+are below $2^{40}$, and the prover refuses to build unless
+$0 < n, E < 2^{20}$. Gadget faithfulness
+(including that division), the circuit's routing (which the tests
+above exercise but do not prove), and the proof
 system's knowledge soundness are the remaining trust assumptions of the
 fold certificate.
 
