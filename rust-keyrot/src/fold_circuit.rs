@@ -304,6 +304,12 @@ impl FoldProver {
     /// that shape. Start from a padded recursive verifier and rebuild until
     /// the shape is a fixed point.
     pub fn new(n: usize, mode: Mode, genesis_block: &FoldBlock, bits: usize, sig: Option<SigBinding>) -> Result<Self> {
+        // The division gadget (`MpCircuit::divmod`) is sound only for divisors `0 < d < 2^20`
+        // so that `q * d + r < 2^60` stays below the Goldilocks modulus; `n` and `era` are its divisors.
+        ensure!(n > 0 && n < (1 << 20), "committee size n={} out of division gadget range (0, 2^20)", n);
+        if let Mode::Sched { era } = mode {
+            ensure!(era > 0 && era < (1 << 20), "era={} out of division gadget range (0, 2^20)", era);
+        }
         let mut fp = Self {
             sig,
             n,
@@ -1154,5 +1160,14 @@ mod tests {
             key_index: declared_ki,
         };
         fp.step(&st0, None, &ok_b, Some(&ok_ev)).expect("matching key_index step proves");
+    }
+
+    #[test]
+    fn division_divisor_bound_rejected() {
+        let (g, _) = chain(&[]);
+        assert!(FoldProver::new(1 << 20, Mode::K, &g, BITS, None).is_err());
+        assert!(FoldProver::new(0, Mode::K, &g, BITS, None).is_err());
+        assert!(FoldProver::new(3, Mode::Sched { era: 1 << 20 }, &g, BITS, None).is_err());
+        assert!(FoldProver::new(3, Mode::Sched { era: 0 }, &g, BITS, None).is_err());
     }
 }
