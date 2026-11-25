@@ -246,8 +246,10 @@ theorem sched_liveness_produce_block
   set sb : SignedBlock Sig := ⟨b, sig⟩
   rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true] at hVal
   obtain ⟨⟨hSigs, hChain⟩, hSchedPin⟩ := hVal
-  have hProd := liveness_produce_block hBudget hChain hTipEq hTipLt hMine hCover
-  have hExt := liveness_valid_extension hBudget hChain hTipEq hTipLt hCover
+  have hProd := liveness_produce_block (newId := newId) (contentsHash := contentsHash) (keyIndex := keyIndex)
+    hBudget hChain hTipEq hTipLt hMine hCover
+  have hExt := liveness_valid_extension (newId := newId) (contentsHash := contentsHash) (keyIndex := keyIndex)
+    hBudget hChain hTipEq hTipLt hCover
   refine ⟨hProd, ?_⟩
   have hStrip : stripSigs (sc ++ [sb]) = stripSigs sc ++ [b] := by
     simp only [stripSigs, List.map_append, List.map_cons, List.map_nil]
