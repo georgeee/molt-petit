@@ -245,42 +245,20 @@ coordinate the switches, and erasure must be real. In return, erasure
 earns a finer fault budget, counted per generation
 (Section~\ref{sec:rotation}).
 
-\paragraph{The modes at a glance.}
-\begin{center}
-\small
-\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{@{}p{1.6cm}p{2.3cm}p{2.5cm}p{1.4cm}p{6.2cm}@{}}
-\toprule
- & pin comes from & client keeps & erasure & main Lean theorem \\
-\midrule
-no theft, any mode & any of the three &
-  genesis + clock & no &
-  Thm.~\ref{thm:lc}: \code{timed\_light\_client\_safety}
-  (Rust: \code{rust\_deployed\_agreement}); restricted to each
-  mode's validator: \code{keyrot\_loss\_agreement},
-  \code{sched\_loss\_agreement}, \code{lockstep\_loss\_agreement} \\
-\addlinespace
-1 reactive & the chain itself & --- & --- &
-  none against theft (Section~\ref{sec:rotation}); lost keys: row above \\
-\addlinespace
-2 scheduled & the public schedule &
-  genesis + clock + schedule & no &
-  Thm.~\ref{thm:sched}: \code{sched\_exposure\_agreement},
-  \code{sched\_exposure\_certified\_agreement} \\
-\addlinespace
-3 lockstep & the roster's counter &
-  genesis + clock & yes &
-  Thm.~\ref{thm:lock-gen}: \code{lockstep\_client\_safety\_gen}
-  (certified: \code{lockstepGen\_recent\_certified\_history\_agreement});
-  Thm.~\ref{thm:lock} (theft budget is lifetime):
-  \code{lockstep\_client\_safety} \\
-\bottomrule
-\end{tabular}
-\end{center}
-Reading down the table, each mode trusts something different. Mode 1
-trusts that keys are only ever lost, never stolen. Mode 2 trusts the
-public schedule, and charges key handling to its fault budget. Mode 3
-trusts roster coordination and physical key destruction.
+\paragraph{The modes compared.} When keys are only ever lost and never
+stolen, all three modes give the same contract: clients keep just the
+genesis and a clock, with no key erasure (Theorem~\ref{thm:lc}). Under
+key theft, each mode trades off where the pin comes from, what the client
+keeps, and what the deployment trusts. In mode~1, the pin comes from the
+chain itself and clients keep the genesis and a clock, trusting that keys
+are only lost and never stolen. In mode~2, the pin comes from the public
+schedule, clients keep the genesis, a clock, and the schedule with no key
+erasure, and the deployment trusts the schedule while charging key handling
+to its fault budget (Theorem~\ref{thm:sched}). In mode~3, the pin comes
+from the roster's shared counter, clients keep just the genesis and a
+clock, and the deployment trusts roster coordination and physical
+destruction of retired keys (Theorems~\ref{thm:lock-gen}
+and~\ref{thm:lock}).
 
 \section{The protocol}
 \label{sec:protocol}
@@ -1048,7 +1026,9 @@ reads each window's generation off the signatures.
 
 \begin{theorem}[Lockstep safety, per generation; Lean
 \code{lockstep\_client\_safety\_gen},\hfil\penalty0
-\code{lockstepGen\_recent\_tip\_ancestor\_mem}]\label{thm:lock-gen}
+\code{lockstepGen\_recent\_tip\_ancestor\_mem},\hfil\penalty0
+\code{lockstepGen\_recent\_certified\_history\_agreement}; Rust:
+\code{rust\_deployed\_lock\_agreement}]\label{thm:lock-gen}
 Assume the lockstep validator; honest signatures state their grid
 window's counter; no id collision on the two chains compared
 (\code{ChainsIdInjective});
