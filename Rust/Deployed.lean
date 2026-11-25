@@ -5,6 +5,7 @@ import MoltPetit.Model.Pass28
 import MoltPetit.Model.KeyStealingCert
 import MoltPetit.Model.KeyStealingScheduleCert
 import MoltPetit.Model.KeyStealingLockstepCert
+import MoltPetit.Model.KeyStealingLockstepTimed
 import MoltPetit.Model.ExposureCert
 import MoltPetit.Model.Liveness
 import Rust.BridgeK
@@ -4251,6 +4252,134 @@ theorem rust_deployed_lock_agreement : MoltPaper.thm_rust_deployed_lock_agreemen
   exact hagree
 
 #print axioms Rust.rust_deployed_lock_agreement
+
+/-- **Theorem (mode 3 deployed lock agreement, timed erasure)**: two clients
+accepted by `validate_deployed_lock` agree on every block `2n` deep in their
+full chains under `LockstepPackageTimed`. -/
+theorem rust_deployed_lock_timed_agreement : MoltPaper.thm_rust_deployed_lock_timed_agreement := by
+  intro n q Δ hn hq C I crypto rosterGen rented stolenAt honestSigned G now now'
+        hP hG sG hSigG cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+        bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' hIds h hDeep hDeep'
+  exact rust_deployed_lock_agreement hn hq I crypto (MoltPetit.Model.LockstepPackageTimed.toGen hP)
+    hG hSigG hval hval' hstr hstr' hts hts' hst hst' hgen hgen' hA hA' hIds hDeep hDeep'
+
+#print axioms Rust.rust_deployed_lock_timed_agreement
+
+/-- **Theorem 6 (mode 3 deployed lock agreement, lifetime budget)**: two clients
+accepted by `validate_deployed_lock` agree on every block `n` deep in their
+full chains under `LockstepPackage`. -/
+theorem rust_deployed_lock_lifetime_agreement : MoltPaper.thm_rust_deployed_lock_lifetime_agreement := by
+  intro n q Δ hn hq C I crypto rosterGen rented Stolen honestSigned G now now' R T
+        hP hG sG hSigG cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+        bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' hIds h hDeep hDeep'
+  obtain ⟨hval_dep, st1, g1, str1, hst1, hg1, hstr1, hlock1⟩ :=
+    validate_deployed_lock_sound hval
+  obtain ⟨hval'_dep, st1', g1', str1', hst1', hg1', hstr1', hlock1'⟩ :=
+    validate_deployed_lock_sound hval'
+  rw [hst] at hst1; injection hst1 with hst1; subst hst1
+  rw [hst'] at hst1'; injection hst1' with hst1'; subst hst1'
+  rw [hgen] at hg1; injection hg1 with hg1; subst hg1
+  rw [hgen'] at hg1'; injection hg1' with hg1'; subst hg1'
+  rw [hstr] at hstr1; injection hstr1 with hstr1; subst hstr1
+  rw [hstr'] at hstr1'; injection hstr1' with hstr1'; subst hstr1'
+  obtain ⟨st, cl, stripped, tip, s1, tl_sub, ts0,
+          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent⟩ :=
+    validate_deployed_sound hval_dep
+  obtain ⟨st', cl', stripped', tip', s1', tl_sub', ts0',
+          hst_val', hcl', hstrip', hcons', htip', hverify', hsig', hts_sig', hids', hsuf', hrecent'⟩ :=
+    validate_deployed_sound hval'_dep
+  rw [hstr] at hstrip; injection hstrip with hstrip; subst hstrip; subst hcons
+  rw [hstr'] at hstrip'; injection hstrip' with hstrip'; subst hstrip'; subst hcons'
+  rw [hst] at hst_val; injection hst_val with hst_val; subst hst_val
+  rw [hst'] at hst_val'; injection hst_val' with hst_val'; subst hst_val'
+  rw [hts] at hts_sig; injection hts_sig with hts_sig; subst hts_sig
+  rw [hts'] at hts_sig'; injection hts_sig' with hts_sig'; subst hts_sig'
+  have htip_rw : molt_petit.tip_slot_from cl.tip_slot (molt_petit.Chain.Cons s1 tl_sub) =
+                 molt_petit.tip_slot_from s1.slot tl_sub := by
+    rw [molt_petit.tip_slot_from]
+  rw [htip_rw] at htip
+  obtain ⟨sTip, hTipS, hts_slot⟩ :=
+    tip_slot_from_eq_getLast tl_sub s1.slot (toModelBlock s1) rfl htip
+  have htip_rw' : molt_petit.tip_slot_from cl'.tip_slot (molt_petit.Chain.Cons s1' tl_sub') =
+                  molt_petit.tip_slot_from s1'.slot tl_sub' := by
+    rw [molt_petit.tip_slot_from]
+  rw [htip_rw'] at htip'
+  obtain ⟨sTip', hTipS', hts_slot'⟩ :=
+    tip_slot_from_eq_getLast tl_sub' s1'.slot (toModelBlock s1') rfl htip'
+  obtain ⟨hcert, hhist, _, hview⟩ := attestsLock_history hn hq hG hSigG hA
+  obtain ⟨hcert', hhist', _, hview'⟩ := attestsLock_history hn hq hG hSigG hA'
+  have hcv : MoltPetit.Model.claimView (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)) =
+             MoltPetit.Model.claimView (toModelClaim cl) := by
+    rw [← hview, claim_of_state_sound hcl]
+  have hcv' : MoltPetit.Model.claimView (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock)) =
+              MoltPetit.Model.claimView (toModelClaim cl') := by
+    rw [← hview', claim_of_state_sound hcl']
+  obtain ⟨hLink, hLinks, hDense⟩ := validate_suffix_sound_view hTipS hsuf hcv
+  obtain ⟨hLink', hLinks', hDense'⟩ := validate_suffix_sound_view hTipS' hsuf' hcv'
+  have ⟨_hh, _hs, hp⟩ := hLink
+  have ⟨_hh', _hs', hp'⟩ := hLink'
+  have ⟨_, T, hT, hSigT, hstO_id, _, _⟩ := foldLockOut_history_formed hSigG hA.1 hA.2
+  have ⟨_, T', hT', hSigT', hstO'_id, _, _⟩ := foldLockOut_history_formed hSigG hA'.1 hA'.2
+  have h_tipId : (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)).tipId = hashToNat T.id := by
+    have h1 : (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)).tipId = hashGToNat stO.tip_id := congrArg (fun v => v.1) hview.symm
+    rw [h1, hstO_id, hashGToNat_toHashG]
+  have hprev_T : (toModelBlock s1).prev = some (hashToNat T.id) := by
+    rw [hp, h_tipId]
+  have hlinks : ChainLinks T.id (.Cons s1 tl_sub) :=
+    chainLinks_of_toModel_linksOk tl_sub hprev_T hLinks
+  have hSigned_ds := dsigned_of_sigs_ok_ids_ok hT hSigT hsig hstr hids hlinks
+  have h_tipId' : (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock)).tipId = hashToNat T'.id := by
+    have h1 : (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock)).tipId = hashGToNat stO'.tip_id := congrArg (fun v => v.1) hview'.symm
+    rw [h1, hstO'_id, hashGToNat_toHashG]
+  have hprev_T' : (toModelBlock s1').prev = some (hashToNat T'.id) := by
+    rw [hp', h_tipId']
+  have hlinks' : ChainLinks T'.id (.Cons s1' tl_sub') :=
+    chainLinks_of_toModel_linksOk tl_sub' hprev_T' hLinks'
+  have hSigned_ds' := dsigned_of_sigs_ok_ids_ok hT' hSigT' hsig' hstr' hids' hlinks'
+  have hhist_sf := groundedHistoryLock_mono hhist
+    (fun B _ hB => signedFormed_of_dSigned I crypto n G B hB)
+  have hhist_sf' := groundedHistoryLock_mono hhist'
+    (fun B _ hB => signedFormed_of_dSigned I crypto n G B hB)
+  have hSigned : ∀ B ∈ (toModelBlock s1 :: toModelChain tl_sub),
+      MoltPetit.Model.SignedFormed n.val (rustOps I.CryptoInst crypto)
+        (rustRegistry I.CryptoInst crypto) (RustFormed I crypto n G) B :=
+    fun B hB => signedFormed_of_dSigned I crypto n G B (hSigned_ds B hB)
+  have hSigned' : ∀ B ∈ (toModelBlock s1' :: toModelChain tl_sub'),
+      MoltPetit.Model.SignedFormed n.val (rustOps I.CryptoInst crypto)
+        (rustRegistry I.CryptoInst crypto) (RustFormed I crypto n G) B :=
+    fun B hB => signedFormed_of_dSigned I crypto n G B (hSigned_ds' B hB)
+  have hLockS_st := lockstep_from_sound (.Cons s1 tl_sub) hlock1
+  have hLockS_st' := lockstep_from_sound (.Cons s1' tl_sub') hlock1'
+  have hts_eq : (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)).tipSlot = stO.tip_slot.val := by
+    have h := congr_arg (fun v => v.2.1) hview
+    exact h.symm
+  have hts_eq' : (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock)).tipSlot = stO'.tip_slot.val := by
+    have h := congr_arg (fun v => v.2.1) hview'
+    exact h.symm
+  have hLockS : MoltPetit.Model.lockstepFrom n.val
+      (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)).tipSlot gO.val
+      (toModelBlock s1 :: toModelChain tl_sub) = true := by
+    rw [hts_eq]
+    exact hLockS_st
+  have hLockS' : MoltPetit.Model.lockstepFrom n.val
+      (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock)).tipSlot gO'.val
+      (toModelBlock s1' :: toModelChain tl_sub') = true := by
+    rw [hts_eq']
+    exact hLockS_st'
+  have hRecent : min now.val now'.val ≤ sTip.slot + Δ.val := by
+    have hrec := recent_ok_sound hrecent
+    omega
+  have hRecent' : min now.val now'.val ≤ sTip'.slot + Δ.val := by
+    have hrec' := recent_ok_sound hrecent'
+    omega
+  have hagree := MoltPetit.Model.lockstep_recent_certified_history_agreement
+    hn hP hhist_sf hhist_sf' hTipS hTipS'
+    hLink hLinks hDense hLockS hSigned
+    hLink' hLinks' hDense' hLockS' hSigned'
+    hRecent hRecent' hIds hDeep hDeep'
+  exact hagree
+
+#print axioms Rust.rust_deployed_lock_lifetime_agreement
 
 /-- **Theorem (deployed schedule key-loss agreement)**: mode 2 deployed agreement
 under key loss only (no theft). -/

@@ -167,6 +167,10 @@ theorem rust_deployed_sched_agreement : thm_rust_deployed_sched_agreement :=
   @Rust.rust_deployed_sched_agreement
 theorem rust_deployed_lock_agreement : thm_rust_deployed_lock_agreement :=
   @Rust.rust_deployed_lock_agreement
+theorem rust_deployed_lock_timed_agreement : thm_rust_deployed_lock_timed_agreement :=
+  @Rust.rust_deployed_lock_timed_agreement
+theorem rust_deployed_lock_lifetime_agreement : thm_rust_deployed_lock_lifetime_agreement :=
+  @Rust.rust_deployed_lock_lifetime_agreement
 theorem rust_deployed_sched_loss_agreement : thm_rust_deployed_sched_loss_agreement :=
   @Rust.rust_deployed_sched_loss_agreement
 theorem rust_deployed_lock_loss_agreement : thm_rust_deployed_lock_loss_agreement :=

@@ -1553,6 +1553,68 @@ def thm_rust_deployed_lock_agreement : Prop :=
     (hDeep' : h + 2 * n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
+/-- Paper: cited in sec:rotation. Mode 3 deployed client under timed erasure
+(`LockstepPackageTimed`): two clients that accept with `validate_deployed_lock`
+agree on every block `2n` deep in their full chains. -/
+def thm_rust_deployed_lock_timed_agreement : Prop :=
+  ∀ {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto : C)
+    {rosterGen : Nat → Nat} {rented : MoltPetit.Model.ByzantineSlots}
+    {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
+    {G : Block} {now now' : U64}
+    (hP : MoltPetit.Model.LockstepPackageTimed n.val rosterGen
+      (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto) (RustFormed I crypto n G)
+      rented stolenAt honestSigned (min now.val now'.val) Δ.val (toModelBlock G))
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_lock I n now  Δ crypto cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ crypto cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    {stO stO' : CertStateG U64} {gO gO' : U64}
+    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
+    (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto cert' = ok gO')
+    (hA  : AttestsLock I crypto n q G sG bs  stO  gO ts)
+    (hA' : AttestsLock I crypto n q G sG bs' stO' gO' ts')
+    (hIds : MoltPetit.Model.ChainsIdInjective (fullChain G bs tl) (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep  : h + 2 * n.val < (fullChain G bs  tl ).length)
+    (hDeep' : h + 2 * n.val < (fullChain G bs' tl').length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+/-- Paper: cited in sec:rotation. Mode 3 deployed client under the lifetime theft
+budget (`LockstepPackage`, Theorem thm:lock): two clients that accept with
+`validate_deployed_lock` agree on every block `n` deep in their full chains. -/
+def thm_rust_deployed_lock_lifetime_agreement : Prop :=
+  ∀ {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto : C)
+    {rosterGen : Nat → Nat} {rented : MoltPetit.Model.ByzantineSlots}
+    {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
+    {G : Block} {now now' : U64} {R T : Nat}
+    (hP : MoltPetit.Model.LockstepPackage n.val rosterGen
+      (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto) (RustFormed I crypto n G)
+      rented Stolen honestSigned (min now.val now'.val) Δ.val (toModelBlock G) R T)
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_lock I n now  Δ crypto cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ crypto cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    {stO stO' : CertStateG U64} {gO gO' : U64}
+    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
+    (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto cert' = ok gO')
+    (hA  : AttestsLock I crypto n q G sG bs  stO  gO ts)
+    (hA' : AttestsLock I crypto n q G sG bs' stO' gO' ts')
+    (hIds : MoltPetit.Model.ChainsIdInjective (fullChain G bs tl) (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep  : h + n.val < (fullChain G bs  tl ).length)
+    (hDeep' : h + n.val < (fullChain G bs' tl').length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
 /-- Paper: cited in sec:rotation. Mode 2 deployed client under key loss only
 (no theft): two clients that accept with `validate_deployed_sched` agree on
 every block `n` deep in their full chains. -/
