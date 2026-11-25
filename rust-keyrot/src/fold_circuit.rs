@@ -1097,4 +1097,62 @@ mod tests {
         // Honest block proves
         fp.step(&st0, None, &honest_b, Some(&ev)).expect("honest signed step proves");
     }
+
+    #[test]
+    fn wrong_key_index_fails_proving() {
+        let (n, kbits) = (3usize, 2usize);
+        let k = keys(n, kbits);
+        let mode = Mode::Sched { era: 3 };
+        let g_ch = [0u64; 4];
+        let g_sig = [0u64; 4];
+        let g = FoldBlock {
+            slot: 0,
+            height: 0,
+            prev: [0; 4],
+            id: fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch, 0),
+            sig: g_sig,
+            contents_hash: g_ch,
+            key_index: 0,
+        };
+        let binding = SigBinding {
+            verifier: crate::xmss::VerifierCircuit::build(crate::sphincs::Params::xmss("t", 2, 3)).data,
+            n_fe: 2,
+            root: k.reg.root(),
+            pbits: k.reg.pbits,
+            kbits,
+        };
+        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(binding)).unwrap();
+        let st0 = fp.genesis_state().clone();
+
+        let declared_ki = 1u64;
+        let signed_ki = 0u64;
+        let pr = (1 % n as u64) as usize;
+        let id = fold_block_id(1, 1, true, g.id, true, g.sig, g_ch, declared_ki);
+
+        // Signature made under key version 0 while the block declares key_index = 1.
+        let (wrong_ki_ev, wrong_ki_sdig) = evidence(&k, pr, signed_ki, id);
+        let wrong_ki_b = FoldBlock {
+            slot: 1,
+            height: 1,
+            prev: g.id,
+            id,
+            sig: wrong_ki_sdig,
+            contents_hash: g_ch,
+            key_index: declared_ki,
+        };
+        assert!(fails(|| fp.step(&st0, None, &wrong_ki_b, Some(&wrong_ki_ev))));
+
+        // Matching signature version proves cleanly.
+        let (ok_ev, ok_sdig) = evidence(&k, pr, declared_ki, id);
+        let ok_b = FoldBlock {
+            slot: 1,
+            height: 1,
+            prev: g.id,
+            id,
+            sig: ok_sdig,
+            contents_hash: g_ch,
+            key_index: declared_ki,
+        };
+        fp.step(&st0, None, &ok_b, Some(&ok_ev)).expect("matching key_index step proves");
+    }
 }
