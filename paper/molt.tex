@@ -1364,23 +1364,27 @@ operation & time & circuit rows \\
 consensus validator alone (8-block chain) & $0.035$\,s & $2^{9}$ \\
 one in-circuit signature verification (subproof) & $0.36$\,s & $2^{13}$ \\
 verifying one subproof (recursion floor) & $0.19$\,s & $2^{12}$ \\
-certificate, 8 signatures inline & $6.6$\,s & $2^{16}$ \\
-certificate, 8 signatures as recursive subproofs & $3.0$\,s & $2^{15}$ \\
+certificate, 8 signatures inline (7-block chain) & $6.6$\,s & $2^{16}$ \\
+certificate, 8 recursive subproofs (4-block chain) & $3.0$\,s & $2^{15}$ \\
 2048 subproofs, balanced tree (critical path) & $5.0$\,s & $2^{13}$/node \\
 \bottomrule
 \end{tabular}
-\caption{Prototype measurements. The verified consensus rule is under
-$2\%$ of any certificate that carries signatures (row 1 against rows
-4--6). Signatures dominate, and they recurse well: a balanced tree keeps
-latency logarithmic in the signatures per slot.}
+\caption{Prototype measurements (\code{rust-keyrot/src/bench.rs}, $n = 7$).
+Row~5 uses a 4-block chain ($< n$, so window density is vacuous there),
+whereas rows~1 and~4 pass 8- and 7-block chains. Even so, the verified
+consensus rule is under $2\%$ of any certificate that carries signatures
+(row~1 against rows~4--6), and a balanced tree keeps latency logarithmic
+in the signatures per slot.}
 \label{tab:bench}
 \end{table}
 
-The fold certificate (\code{BENCH\_FOLD=1}, $n = 7$, all modes) was
+The fold certificate (\code{BENCH\_FOLD=1}, $n = 7$) was
 measured on a different, shared machine (AMD Ryzen~5 5600X, loaded), so
-we report it against the recursion floor of the same run. A step without
-the signature is $2^{13}$ rows and about $2\times$ the floor; with the
-SPHINCS+ subproof and registry path, $2^{14}$ rows and $2$--$4\times$.
+we report it against the recursion floor of the same run: all three modes
+were measured unsigned over 16-block chains ($2^{13}$ rows, about $2\times$
+the floor per step), while the signed step with the SPHINCS+ subproof
+and registry path was measured for mode~2 over an 8-block chain
+($2^{14}$ rows, $2$--$4\times$ the floor).
 A fold proof verifies in about 5\,ms and is 130\,KiB at any chain
 length. Scaled by Table~\ref{tab:bench}'s floor, a step would cost about
 $0.4$--$0.8$\,s on the reference machine plus the $0.36$\,s subproof
