@@ -445,7 +445,10 @@ certificate; and it is \emph{recent}, its newest block at most $b$ slots
 old on the verifier's clock. Then trust everything $n$ blocks below the
 newest block ($2n$ under mode 3's per-generation budget), counted in the
 history the certificate attests followed by the tail; only the
-suffix-only forms need the tail itself to be that long.
+suffix-only forms need the tail itself to be that long. Depth is counted
+in blocks while density is checked over slots because slots strictly
+increase along any valid chain, so $n$ consecutive blocks span at least
+$n$ slots and therefore cover a full density window.
 
 Every certificate-level theorem in this paper is about certified chains
 that pass this rule; a bare certificate, with no tail, is covered by none
@@ -759,7 +762,7 @@ $\ell \ge n + \fmax + \sigma + 1 - \quorum$. Assume:
   both recent: $R \le \mathit{tip.slot} + \varphi$.
 \end{itemize}
 Then the two full chains agree on every block at
-least $n$ blocks below the lower tip.
+least $n$ blocks below the tip of the shorter chain.
 \end{theorem}
 
 It also covers a chain the node \emph{produced}, since production ships
@@ -771,7 +774,8 @@ growing between the two checks, which is network liveness
 (Section~\ref{sec:liveness}); we state no such theorem.
 
 \paragraph{Why it holds.} The count of Section~\ref{sec:protocol}, with
-the timing made explicit: in the last full window below the lower tip,
+the timing made explicit: in the last full window below the earlier tip
+(the one with the smaller slot),
 at least $\fmax + 1$ slots have a block on both chains. If all those
 pairs differ, each slot's key was
 exposed at one of the two signing times (\code{honest\_once}). Each
@@ -913,7 +917,7 @@ when it verifies under the version it states (\code{SignedDeclared}) and
 its id is correctly formed: two chains from $G$ that pass the mode-1
 validator (\code{validSignedChainK}), with
 correctly formed ids (\code{hFormed}) and recent tips, agree on every
-block at least $n$ below the lower tip.
+block at least $n$ blocks below the tip of the shorter chain.
 \end{theorem}
 
 \paragraph{Not safe against theft.} The pin keeps a retired key dead
@@ -953,7 +957,7 @@ Under the signing, clock, budget and unforgeability assumptions of
 Theorem~\ref{thm:lc}, with exposure and
 admissibility read as above, two chains from $G$ that pass the mode-2
 validator, with correctly formed ids and recent tips, agree on every
-block at least $n$ below the lower tip. The same holds for two
+block at least $n$ blocks below the tip of the shorter chain. The same holds for two
 certificate-plus-tail presentations whose claims are grounded in valid
 histories from $G$ checking the pin at each step
 (\code{GroundedHistorySched}).
@@ -999,7 +1003,8 @@ resistance, the clock, and the budget over mode-2 exposure, sized for a
 stolen live key counting the rest of its week plus the window's
 stretch. What you get: by Theorem~\ref{thm:sched} and the parent-id
 links (\code{same\_block\_same\_prefix}), any two accepted recent chains
-agree on everything at least $n$ below the lower tip, whatever happened
+agree on everything at least $n$ blocks below the tip of the shorter
+chain, whatever happened
 while the wallet slept. The prototype's fold certificate checks the pin
 at each step, the deployed Rust client checks it on the tail, and
 Theorem~\ref{thm:sched} holds for that client end to end
@@ -1031,19 +1036,19 @@ formed ids (\code{hFormed}). Then two accepted chains longer than $2n$
 blocks (\code{hLong}) agree on the block $2n$ below each tip at equal
 heights (\code{hTipHeight}) and share their genesis even when the
 validator does not pin one (\code{lockstepGen\_recent\_genesis\_agreement});
-at unequal heights, if the lower chain is longer than $2n$, its block
+at unequal heights, if the shorter chain is longer than $2n$, its block
 $2n$ deep is a block of the taller one, at least $2n$ deep there. With
-no length bound, they agree at every height more than
-$n + ((t+1) \bmod n)$ below the tip of the chain with the earlier tip,
-slot $t$ (\code{lockstepGen\_shared\_prefix\_sharp}).
+no length bound, they agree at every height at least
+$n + ((t+1) \bmod n)$ below the earlier tip, at slot $t$
+(\code{lockstepGen\_shared\_prefix\_sharp}).
 \end{theorem}
 
 \paragraph{Why it holds.} A pinning theorem
 (\code{lockstep\_window\_declares\_rosterGen}) shows that the last
-complete grid window below the lower tip states one generation on both
+complete grid window below the earlier tip states one generation on both
 chains, so the quorum count runs at a single generation
 (\code{window\_shared\_prefix}). The tip's own window is incomplete,
-hence depth $2n$, exactly $n + ((t{+}1) \bmod n)$ for lower tip slot $t$
+hence depth $2n$, exactly $n + ((t{+}1) \bmod n)$ for earlier tip slot $t$
 (\code{lockstepGen\_shared\_prefix\_sharp}).
 
 \paragraph{What the mode-3 budget says.} In every recent grid window
@@ -1111,7 +1116,7 @@ a certificate plus a tail. The certificate carries the claim and the tip
 generation; for $n \ge 2$ the claim's tail determines the generation
 (\code{groundedCertLock\_gen\_of\_tail},
 \code{groundedCertLock\_gen\_unique}). What you
-get: any two accepted chains agree on the lower chain's confirmed part,
+get: any two accepted chains agree on the shorter chain's confirmed part,
 with no schedule and no anchor. For certified chains,
 \code{lockstep\_recent\_certified\_suffix\_agreement} and
 \code{lockstepGen\_recent\_certified\_suffix\_agreement} cover tail
