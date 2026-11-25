@@ -84,7 +84,8 @@ theorem liveness_produce_block
         ∀ s, ¬ bad s → u ≤ s → s < u + n → s = slot ∨ ∃ B ∈ c, B.slot = s) :
     produceBlock? n me slot newId contentsHash keyIndex c
       = some (nextBlock slot newId contentsHash keyIndex tip) := by
-  have hExt := liveness_valid_extension hBudget hValid hTipEq hTipLt hCover
+  have hExt := liveness_valid_extension (newId := newId) (contentsHash := contentsHash)
+    (keyIndex := keyIndex) hBudget hValid hTipEq hTipLt hCover
   simp [produceBlock?, hMine, hTipEq, hExt]
 
 /--

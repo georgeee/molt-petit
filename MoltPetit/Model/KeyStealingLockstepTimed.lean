@@ -130,7 +130,7 @@ theorem LockstepPackageTimed.toGen {n : Nat} {rosterGen : Nat → Nat} {Sig sk p
     · refine le_trans (Finset.card_le_card ?_) (hP.windowBound W hW)
       intro s hs
       unfold badSlotsIn at hs ⊢
-      rw [Finset.mem_filter, Finset.mem_Ico] at hs ⊢
+      simp only [Finset.mem_filter, Finset.mem_Ico] at hs ⊢
       have h1lo := hs.1.1
       have h1hi := hs.1.2
       refine ⟨hs.1, ?_⟩
