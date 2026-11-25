@@ -953,3 +953,92 @@ function selectCertifiedChain(n: bigint, sigOps: SigOps, certOps: CertOps, cur: 
   }
   return cur;
 }
+
+// ---------------------------------------------------------------------------
+// Fold-certificate state decoding (Rust TailG / CertStateG / claim_of_state parity)
+// ---------------------------------------------------------------------------
+
+// Tail buffer: `(flag, slot)` entries, oldest first. Mirrors Rust `TailG<N>`.
+type Tail =
+  | { kind: 'tnil' }
+  | { kind: 'tcons'; flag: bigint; slot: bigint; tail: Tail };
+
+// Public fold-certificate state. Mirrors Rust `CertStateG<N>` field for field.
+interface CertState {
+  tipId: Hash;
+  tipSlot: bigint;
+  tipHeight: bigint;
+  tail: Tail;
+}
+
+/**
+ * Maturity lower bound `tipSlot + 2 - n` clamped at 0. Mirrors Rust `suffix_lo`.
+ * @total
+ */
+function suffixLo(n: bigint, tipSlot: bigint): bigint {
+  if (tipSlot + 2n < n) {
+    return 0n;
+  }
+  return tipSlot + 2n - n;
+}
+
+/**
+ * Claim tail decoded from the buffer: one block per present entry
+ * (`flag === 1n`) at or above `lo`, carrying only `slot` (all other block
+ * fields are zeroed/null, ignored by `validateSuffix`). Mirrors Rust `tail_of_buffer`.
+ * @total
+ */
+function tailOfBuffer(t: Tail, lo: bigint): Chain {
+  switch (t.kind) {
+    case 'tnil':
+      return { kind: 'nil' };
+    case 'tcons': {
+      const f = t.flag;
+      const s = t.slot;
+      const rest = tailOfBuffer(t.tail, lo);
+      if (f === 1n && lo <= s) {
+        const z: Hash = 0n;
+        return { kind: 'cons', slot: s, height: 0n, prev: null, id: z, contentsHash: z, keyIndex: 0n, tail: rest };
+      }
+      return rest;
+    }
+  }
+}
+
+/**
+ * Claim stood for by a fold certificate's public state. Mirrors Rust `claim_of_state`.
+ * @total
+ */
+function claimOfState(n: bigint, st: CertState): CertClaim {
+  const tipId = st.tipId;
+  const tipSlot = st.tipSlot;
+  const tipHeight = st.tipHeight;
+  const lo = suffixLo(n, tipSlot);
+  const tail = tailOfBuffer(st.tail, lo);
+  return { tipId: tipId, tipSlot: tipSlot, tipHeight: tipHeight, tail: tail };
+}
+
+/**
+ * State-decoded deployed validator: identical to `validateDeployed`, except
+ * it takes the decoded certificate state `st` and derives the claim with
+ * `claimOfState(n, st)` instead of calling `certOps.claim`.
+ * @total
+ */
+function validateDeployedState(n: bigint, now: bigint, delta: bigint, sigOps: SigOps, certOps: CertOps, st: CertState, cc: CertifiedChain): boolean {
+  switch (cc.kind) {
+    case 'invalid':
+      return false;
+    case 'cc': {
+      const stripped = stripSigs(cc.suffix);
+      const cl = claimOfState(n, st);
+      const ok =
+        certOps.verify(cc.cert) &&
+        sigsOk(n, sigOps, cc.suffix) &&
+        validateSuffix(n, cl, stripped) &&
+        0n < lengthOfSigned(cc.suffix) &&
+        idsOk(sigOps, certOps.tipSig(cc.cert), cc.suffix) &&
+        recentOk(now, delta, tipSlotFrom(cl.tipSlot, stripped));
+      return ok;
+    }
+  }
+}
