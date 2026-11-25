@@ -469,6 +469,25 @@ stamp's seat is Byzantine, or that key has been stolen. Arbitrary in time: a
 stolen key signs whenever its thief likes, any stamp it verifies. -/
 abbrev Exposure := Nat → Nat → Prop
 
+/-- Causal signing order for admissible blocks (and the genesis): an admissible
+block naming an occurring admissible block (or `G`) as its parent was signed
+only once that parent existed in the log. The signing hypothesis
+`exposure_no_early_signing_on`, `exposure_no_early_signing_ever_on`, and
+`rust_deployed_no_early_signing` actually use. -/
+def ChainOrderOn (Adm : Block → Prop) (log : TimedLog) (G : Block) : Prop :=
+  ∀ ⦃r : Nat⦄ ⦃B C : Block⦄, B ∈ log r → Adm B →
+    SignedEver log G C → (C = G ∨ Adm C) → B.prev = some C.id → AvailableAt log G C r
+
+/-- Custody and collision resistance for admissible blocks (and the genesis),
+without causal signing order (`chain_order`): the signing hypothesis the
+cumulative-budget (`ExposureBoundedEver`) safety theorems actually use. -/
+structure SigningCustodyIdOn (Adm : Block → Prop) (exposed : Exposure) (log : TimedLog)
+    (G : Block) : Prop where
+  honest_once : ∀ ⦃r r' : Nat⦄ ⦃B B' : Block⦄, B ∈ log r → B' ∈ log r' → Adm B → Adm B' →
+    B.slot = B'.slot → ¬ exposed B.slot r → ¬ exposed B.slot r' → B = B'
+  id_inj : ∀ ⦃B B' : Block⦄, SignedEver log G B → SignedEver log G B' →
+    (B = G ∨ Adm B) → (B' = G ∨ Adm B') → B.id = B'.id → B = B'
+
 /--
 The signing execution restricted to the blocks a validator admits. `Adm B`
 is the per-block acceptance check a verifier runs: the block's signature
@@ -489,25 +508,6 @@ falsifying the hypothesis.
 
 `SigningExecution` implies the case `Adm = fun _ => True`.
 -/
-/-- Causal signing order for admissible blocks (and the genesis): an admissible
-block naming an occurring admissible block (or `G`) as its parent was signed
-only once that parent existed in the log. The signing hypothesis
-`exposure_no_early_signing_on`, `exposure_no_early_signing_ever_on`, and
-`rust_deployed_no_early_signing` actually use. -/
-def ChainOrderOn (Adm : Block → Prop) (log : TimedLog) (G : Block) : Prop :=
-  ∀ ⦃r : Nat⦄ ⦃B C : Block⦄, B ∈ log r → Adm B →
-    SignedEver log G C → (C = G ∨ Adm C) → B.prev = some C.id → AvailableAt log G C r
-
-/-- Custody and collision resistance for admissible blocks (and the genesis),
-without causal signing order (`chain_order`): the signing hypothesis the
-cumulative-budget (`ExposureBoundedEver`) safety theorems actually use. -/
-structure SigningCustodyIdOn (Adm : Block → Prop) (exposed : Exposure) (log : TimedLog)
-    (G : Block) : Prop where
-  honest_once : ∀ ⦃r r' : Nat⦄ ⦃B B' : Block⦄, B ∈ log r → B' ∈ log r' → Adm B → Adm B' →
-    B.slot = B'.slot → ¬ exposed B.slot r → ¬ exposed B.slot r' → B = B'
-  id_inj : ∀ ⦃B B' : Block⦄, SignedEver log G B → SignedEver log G B' →
-    (B = G ∨ Adm B) → (B' = G ∨ Adm B') → B.id = B'.id → B = B'
-
 structure SigningExecutionOn (Adm : Block → Prop) (exposed : Exposure) (log : TimedLog)
     (G : Block) : Prop where
   honest_once : ∀ ⦃r r' : Nat⦄ ⦃B B' : Block⦄, B ∈ log r → B' ∈ log r' → Adm B → Adm B' →
