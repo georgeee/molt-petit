@@ -373,7 +373,7 @@ theorem ts_deployed_agreement : MoltPaper.thm_ts_deployed_agreement := by
         hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
   exact @ts_deployed_agreement_one_time σ ℓ φ n hn exposed log G (max R R')
     sigOps hexec hClock hBudget hL hL'
-    hbridge Δ now now' hClk hClk'
+    hbridge Δ now now' (by rw [Nat.cast_max]; exact hClk) (by rw [Nat.cast_max]; exact hClk')
     certOps certOps' hUnf hUnf' h h' sc sc'
     hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
 
