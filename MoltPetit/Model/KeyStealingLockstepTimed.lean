@@ -196,14 +196,12 @@ theorem lockstepTimed_recent_tip_ancestor_mem
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    {now Δ : Nat}
     (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt honestSigned
       now Δ)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
     (hTipS' : (stripSigs sc').getLast? = some sTip')
@@ -212,7 +210,7 @@ theorem lockstepTimed_recent_tip_ancestor_mem
     (hLe : sTip.height ≤ sTip'.height)
     {B : Block} (hB : blockAt? (stripSigs sc) ((stripSigs sc).length - 1 - 2 * n) = some B) :
     ∃ i', i' + 2 * n < (stripSigs sc').length ∧ blockAt? (stripSigs sc') i' = some B :=
-  lockstepGen_recent_tip_ancestor_mem hn hP.toGen hVal hVal' hFormed hFormed' hIds
+  lockstepGen_recent_tip_ancestor_mem hn hP.toGen hVal hVal' hIds
     hTipS hTipS' hRecent hRecent' hLong hLe hB
 
 end MoltPetit.Model

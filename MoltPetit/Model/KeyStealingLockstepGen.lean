@@ -607,24 +607,63 @@ theorem lockstepGen_shared_prefix_deep
   exact lockstepGen_shared_prefix hn hP hVal hVal' hFormed hFormed' hIds hTipS hTipS' hRecent hRecent' hle
     hWrec hWmat hB hBu
 
+private theorem lockstepGen_shared_prefix_aux
+    {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
+    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
+    {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
+    {now Δ : Nat}
+    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainLock n ops registry sc = true)
+    (hVal' : validSignedChainLock n ops registry sc' = true)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
+    {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
+    (hTipS' : (stripSigs sc').getLast? = some sTip')
+    (hRecent : now ≤ sTip.slot + Δ) (hRecent' : now ≤ sTip'.slot + Δ)
+    (hle : sTip.slot ≤ sTip'.slot)
+    {W : Nat} (hW : now + 2 ≤ (W + 2) * n + Δ) (hWmat : W * n + n ≤ sTip.slot + 1)
+    {k : Nat} {B : Block} (hB : blockAt? (stripSigs sc) k = some B) (hBu : B.slot < W * n) :
+    ∃ P : Block, blockAt? (stripSigs sc) k = some P ∧ blockAt? (stripSigs sc') k = some P := by
+  have hVc : ValidChain n (stripSigs sc) := by
+    have h2 := hVal
+    rw [validSignedChainLock, Bool.and_eq_true, Bool.and_eq_true] at h2
+    exact (validChainK_sound h2.1.2).1
+  have hVc' : ValidChain n (stripSigs sc') := by
+    have h2 := hVal'
+    rw [validSignedChainLock, Bool.and_eq_true, Bool.and_eq_true] at h2
+    exact (validChainK_sound h2.1.2).1
+  have hId : IdInjective (chainUnionRecord sc sc') := idInjective_of_chainsIdInjective hIds
+  have hTipSmem : sTip ∈ stripSigs sc := by
+    have h' := blockAt_getLast hTipS
+    unfold blockAt? at h'
+    exact List.mem_of_getElem? h'
+  have hTipS'mem : sTip' ∈ stripSigs sc' := by
+    have h' := blockAt_getLast hTipS'
+    unfold blockAt? at h'
+    exact List.mem_of_getElem? h'
+  have hUniq := honestSlotsUniqueOn_lockstep hn hP hVal hVal'
+    ⟨sTip, hTipS, hRecent⟩ ⟨sTip', hTipS', hRecent'⟩ W hW
+    ⟨sTip, hTipSmem, hWmat⟩ ⟨sTip', hTipS'mem, by omega⟩
+  have hBudget := hP.alignedBudget hW
+  exact window_shared_prefix hn hUniq hId hVc hVc'
+    chainInRecord_left chainInRecord_right hTipS hTipS' hWmat (by omega) hBudget hB hBu
+
 /-- **The sharp depth.** `2n` in `lockstepGen_shared_prefix_deep` is the
 clean worst case; the exact requirement is `n + ((sTip.slot + 1) mod n)`
 positions above `k` — the tip's own (unmatured) grid window, whose width is
 that remainder, plus one full window. This is the statement behind the
 module doc's "exactly `n + ((t+1) mod n) ≤ 2n − 1`"; the `2n` form is the one
 the headlines use because a client cannot know the remainder without the
-tip. -/
+tip. (Redundant `G`/`Formed` exemption dropped.) -/
 theorem lockstepGen_shared_prefix_sharp
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    {now Δ : Nat}
     (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
     (hTipS' : (stripSigs sc').getLast? = some sTip')
@@ -662,8 +701,49 @@ theorem lockstepGen_shared_prefix_sharp
   have hWrec : now + 2 ≤ (W + 2) * n + Δ := by
     have hmul : (W + 2) * n = W * n + 2 * n := Nat.add_mul W 2 n
     omega
-  exact lockstepGen_shared_prefix hn hP hVal hVal' hFormed hFormed' hIds hTipS hTipS' hRecent hRecent' hle
+  exact lockstepGen_shared_prefix_aux hn hP hVal hVal' hIds hTipS hTipS' hRecent hRecent' hle
     hWrec hWmat hB hBu
+
+/-- **Symmetric sharp prefix agreement.** Drops `hle : sTip.slot ≤ sTip'.slot`
+and the redundant `G`/`Formed` exemption: two recent lockstep-validated chains
+agree at every height `h` at least `n + (min sTip.slot sTip'.slot + 1) % n`
+below both tips. -/
+theorem lockstepGen_shared_prefix_symmetric
+    {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
+    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
+    {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
+    {now Δ : Nat}
+    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainLock n ops registry sc = true)
+    (hVal' : validSignedChainLock n ops registry sc' = true)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
+    {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
+    (hTipS' : (stripSigs sc').getLast? = some sTip')
+    (hRecent : now ≤ sTip.slot + Δ) (hRecent' : now ≤ sTip'.slot + Δ)
+    {h : Nat}
+    (hDeep : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc).length)
+    (hDeep' : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc').length) :
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
+  rcases Nat.le_total sTip.slot sTip'.slot with hle | hle
+  · have hlt : h < (stripSigs sc).length := by omega
+    obtain ⟨B, hBeq⟩ : ∃ B, blockAt? (stripSigs sc) h = some B := by
+      unfold blockAt?
+      exact ⟨(stripSigs sc)[h]'hlt, List.getElem?_eq_getElem hlt⟩
+    have hD : h + n + (sTip.slot + 1) % n < (stripSigs sc).length := by
+      rwa [min_eq_left hle] at hDeep
+    obtain ⟨P, hPc, hPc'⟩ := lockstepGen_shared_prefix_sharp hn hP hVal hVal' hIds
+      hTipS hTipS' hRecent hRecent' hle hBeq hD
+    rw [hPc, hPc']
+  · have hlt' : h < (stripSigs sc').length := by omega
+    obtain ⟨B', hB'eq⟩ : ∃ B', blockAt? (stripSigs sc') h = some B' := by
+      unfold blockAt?
+      exact ⟨(stripSigs sc')[h]'hlt', List.getElem?_eq_getElem hlt'⟩
+    have hD' : h + n + (sTip'.slot + 1) % n < (stripSigs sc').length := by
+      rwa [min_eq_right hle] at hDeep'
+    obtain ⟨P, hPc', hPc⟩ := lockstepGen_shared_prefix_sharp hn hP hVal' hVal hIds.symm
+      hTipS' hTipS hRecent' hRecent hle hB'eq hD'
+    rw [hPc, hPc']
 
 -- ===========================================================================
 -- (6) Headlines
@@ -727,13 +807,11 @@ theorem lockstepGen_recent_tip_ancestor_mem
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    {now Δ : Nat}
     (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
     (hTipS' : (stripSigs sc').getLast? = some sTip')
@@ -754,67 +832,40 @@ theorem lockstepGen_recent_tip_ancestor_mem
   have hTipIdx' : sTip'.height = (stripSigs sc').length - 1 := hVc'.1 (blockAt_getLast hTipS')
   set k : Nat := (stripSigs sc).length - 1 - 2 * n with hk
   have hkn' : k + 2 * n < (stripSigs sc').length := by omega
-  rcases Nat.le_total sTip.slot sTip'.slot with hle | hle
-  · obtain ⟨P, hPc, hPc'⟩ := lockstepGen_shared_prefix_deep hn hP hVal hVal' hFormed hFormed' hIds hTipS hTipS'
-      hRecent hRecent' hle hB (k := k) (by omega)
-    exact ⟨k, hkn', by rw [hB] at hPc; rw [Option.some.inj hPc]; exact hPc'⟩
-  · have hBex : ∃ C, blockAt? (stripSigs sc') k = some C := by
-      cases hopt : blockAt? (stripSigs sc') k with
-      | none =>
-        unfold blockAt? at hopt
-        have := List.getElem?_eq_none_iff.mp hopt
-        omega
-      | some C => exact ⟨C, rfl⟩
-    obtain ⟨C, hC⟩ := hBex
-    obtain ⟨P, hPc', hPc⟩ := lockstepGen_shared_prefix_deep hn hP hVal' hVal hFormed' hFormed hIds.symm hTipS' hTipS
-      hRecent' hRecent hle hC (k := k) (by omega)
-    rw [hB] at hPc
-    exact ⟨k, hkn', by rw [Option.some.inj hPc]; exact hPc'⟩
+  have hrmod : (min sTip.slot sTip'.slot + 1) % n < n := Nat.mod_lt _ (by omega)
+  have heq := lockstepGen_shared_prefix_symmetric hn hP hVal hVal' hIds hTipS hTipS'
+    hRecent hRecent' (h := k) (by omega) (by omega)
+  refine ⟨k, hkn', ?_⟩
+  rw [← heq]
+  exact hB
 
 /-- **Genesis agreement, stated as a conclusion.** Two chains accepted by the
 schedule-free lockstep validator, with recent tips — heights unconstrained,
-no shared-genesis or anchor hypothesis of any kind — carry the same block at
-height `0`. Makes explicit that the new mode-3 statements assume no shared
-genesis; the paper's Theorem 5 currently requires it as a hypothesis. -/
+no shared-genesis or `G`/`Formed` hypothesis of any kind — carry the same
+block at height `0`. -/
 theorem lockstepGen_recent_genesis_agreement
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    {now Δ : Nat}
     (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
     (hTipS' : (stripSigs sc').getLast? = some sTip')
     (hRecent : now ≤ sTip.slot + Δ) (hRecent' : now ≤ sTip'.slot + Δ)
     (hLong : 2 * n < (stripSigs sc).length) (hLong' : 2 * n < (stripSigs sc').length) :
     ∃ P : Block, blockAt? (stripSigs sc) 0 = some P ∧ blockAt? (stripSigs sc') 0 = some P := by
-  have hB0 : ∃ C, blockAt? (stripSigs sc) 0 = some C := by
-    cases hopt : blockAt? (stripSigs sc) 0 with
-    | none =>
-      unfold blockAt? at hopt
-      have := List.getElem?_eq_none_iff.mp hopt
-      omega
-    | some C => exact ⟨C, rfl⟩
-  obtain ⟨C, hC⟩ := hB0
-  rcases Nat.le_total sTip.slot sTip'.slot with hle | hle
-  · exact lockstepGen_shared_prefix_deep hn hP hVal hVal' hFormed hFormed' hIds hTipS hTipS' hRecent hRecent' hle
-      hC (k := 0) (by omega)
-  · have hB0' : ∃ C', blockAt? (stripSigs sc') 0 = some C' := by
-      cases hopt : blockAt? (stripSigs sc') 0 with
-      | none =>
-        unfold blockAt? at hopt
-        have := List.getElem?_eq_none_iff.mp hopt
-        omega
-      | some C' => exact ⟨C', rfl⟩
-    obtain ⟨C', hC'⟩ := hB0'
-    obtain ⟨P, hPc', hPc⟩ := lockstepGen_shared_prefix_deep hn hP hVal' hVal hFormed' hFormed hIds.symm hTipS' hTipS
-      hRecent' hRecent hle hC' (k := 0) (by omega)
-    exact ⟨P, hPc, hPc'⟩
+  have hrmod : (min sTip.slot sTip'.slot + 1) % n < n := Nat.mod_lt _ (by omega)
+  have heq := lockstepGen_shared_prefix_symmetric hn hP hVal hVal' hIds hTipS hTipS'
+    hRecent hRecent' (h := 0) (by omega) (by omega)
+  have h0 : 0 < (stripSigs sc).length := by omega
+  obtain ⟨P, hP0⟩ : ∃ P, blockAt? (stripSigs sc) 0 = some P := by
+    unfold blockAt?
+    exact ⟨(stripSigs sc)[0]'h0, List.getElem?_eq_getElem h0⟩
+  exact ⟨P, hP0, by rw [← heq]; exact hP0⟩
 
 -- ===========================================================================
 -- (7) Consistency note: pure budget transport is impossible

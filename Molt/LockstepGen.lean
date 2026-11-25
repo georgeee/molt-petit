@@ -35,66 +35,52 @@ theorem lockstep_client_safety_gen
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    {honestSigned : SigningLog} {now Δ : Nat}
     (hP : LockstepPackageGen n rosterGen ops registry rented Stolen
       honestSigned now Δ)
     {sc sc' : SignedChain Sig}
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     {sTip sTip' : Block}
     (hTipS  : (stripSigs sc ).getLast? = some sTip)
     (hTipS' : (stripSigs sc').getLast? = some sTip')
     (hRecent  : now ≤ sTip.slot  + Δ)
     (hRecent' : now ≤ sTip'.slot + Δ)
-    (hLong  : 2 * n < (stripSigs sc ).length)
-    (hLong' : 2 * n < (stripSigs sc').length)
-    (hTipHeight : sTip.height = sTip'.height)
-    {B B' : Block}
-    (hB  : blockAt? (stripSigs sc )
-      ((stripSigs sc ).length - 1 - 2 * n) = some B)
-    (hB' : blockAt? (stripSigs sc')
-      ((stripSigs sc').length - 1 - 2 * n) = some B') :
-    B = B' := by
+    {h : Nat}
+    (hDeep  : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc ).length)
+    (hDeep' : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc').length) :
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
   rw [validSignedChainLock_eq_core] at hVal hVal'
-  exact MoltPetit.Model.lockstepGen_recent_tip_ancestor_agreement hn hP
-    hVal hVal' hFormed hFormed' hIds hTipS hTipS' hRecent hRecent' hLong hLong' hTipHeight hB hB'
+  exact MoltPetit.Model.lockstepGen_shared_prefix_symmetric hn hP
+    hVal hVal' hIds hTipS hTipS' hRecent hRecent' hDeep hDeep'
 
 /-- **Lockstep safety, timed form** (mode 3, paper Theorem 5′ with real-time
 theft): under the timed per-generation package — theft time-stamped, erasure
-load-bearing — the same `2n`-deep, genesis-free agreement. -/
+load-bearing — symmetric sharp prefix agreement without shared genesis. -/
 theorem lockstep_client_safety_timed
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {stolenAt : Nat → Nat → Nat → Prop}
-    {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    {honestSigned : SigningLog} {now Δ : Nat}
     (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt
       honestSigned now Δ)
     {sc sc' : SignedChain Sig}
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     {sTip sTip' : Block}
     (hTipS  : (stripSigs sc ).getLast? = some sTip)
     (hTipS' : (stripSigs sc').getLast? = some sTip')
     (hRecent  : now ≤ sTip.slot  + Δ)
     (hRecent' : now ≤ sTip'.slot + Δ)
-    (hLong  : 2 * n < (stripSigs sc ).length)
-    (hLong' : 2 * n < (stripSigs sc').length)
-    (hTipHeight : sTip.height = sTip'.height)
-    {B B' : Block}
-    (hB  : blockAt? (stripSigs sc )
-      ((stripSigs sc ).length - 1 - 2 * n) = some B)
-    (hB' : blockAt? (stripSigs sc')
-      ((stripSigs sc').length - 1 - 2 * n) = some B') :
-    B = B' := by
+    {h : Nat}
+    (hDeep  : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc ).length)
+    (hDeep' : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc').length) :
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
   rw [validSignedChainLock_eq_core] at hVal hVal'
-  exact MoltPetit.Model.lockstepTimed_recent_tip_ancestor_agreement hn hP
-    hVal hVal' hFormed hFormed' hIds hTipS hTipS' hRecent hRecent' hLong hLong' hTipHeight hB hB'
+  exact MoltPetit.Model.lockstepGen_shared_prefix_symmetric hn hP.toGen
+    hVal hVal' hIds hTipS hTipS' hRecent hRecent' hDeep hDeep'
 
 /-- Operator erasure turns while-live theft into timeless per-generation theft
 (paper §6.3, mode 3). -/
@@ -111,6 +97,7 @@ alias lockstepGen_recent_genesis_agreement := MoltPetit.Model.lockstepGen_recent
 /-- Sharp depth bound for mode 3 per-generation agreement: exactly n + ((t+1) % n)
 positions below lower tip slot t (paper §6.3). -/
 alias lockstepGen_shared_prefix_sharp := MoltPetit.Model.lockstepGen_shared_prefix_sharp
+alias lockstepGen_shared_prefix_symmetric := MoltPetit.Model.lockstepGen_shared_prefix_symmetric
 
 /-- Window-aligned prefix sharing engine (paper §6.3). -/
 alias window_shared_prefix := MoltPetit.Model.window_shared_prefix
