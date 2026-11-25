@@ -852,7 +852,7 @@ mod tests {
         let kbits = 2usize;
         let mode = Mode::Sched { era: 3 };
 
-        // Setup keys and binding
+        // Setup keys and crypto dictionary (cert_vd will be bound once FoldProver builds)
         let p = Params::xmss("t", 2, 3);
         let keys: Vec<Vec<_>> = (0..n as usize)
             .map(|pr| {
@@ -861,37 +861,30 @@ mod tests {
                     .collect()
             })
             .collect();
-        let reg = KeyRegistry::new(n as usize, kbits, p.n_fe, |pr, ki| {
-            keys[pr][ki as usize].public_key()
-        });
-        let binding = SigBinding {
-            verifier: xmss::VerifierCircuit::build(p.clone()).data,
-            n_fe: p.n_fe,
-            root: reg.root(),
-            pbits: reg.pbits,
-            kbits: reg.kbits,
-        };
+        let mut crypto = FoldCrypto::with_keys(n, mode, kbits, p, keys, dummy_vd());
+        let binding = crypto.binding();
 
         // 1. Build a chain of a few blocks with XMSS signatures:
-        // Genesis block (slot 0, height 0)
-        let g_ch = [1u64, 2, 3, 4];
-        let g_id_raw = fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch, 0);
-        let g_sig_raw = [100u64, 200, 300, 400];
-        let g_fold = FoldBlock {
+        // Genesis block (slot 0, height 0), signed by validator 0 at key index 0.
+        let g_ch = Hash { a: 1, b: 2, c: 3, d: 4 };
+        let g_ki = 0u64;
+        let g_id = crypto.block_id(0, 0, None, None, &g_ch, g_ki);
+        let g = Block {
             slot: 0,
             height: 0,
-            prev: [0; 4],
-            id: g_id_raw,
-            sig: g_sig_raw,
+            prev: None,
+            id: g_id,
             contents_hash: g_ch,
-            key_index: 0,
+            key_index: g_ki,
         };
-        let g_id = Hash { a: g_id_raw[0], b: g_id_raw[1], c: g_id_raw[2], d: g_id_raw[3] };
-        let g_sig = Hash { a: g_sig_raw[0], b: g_sig_raw[1], c: g_sig_raw[2], d: g_sig_raw[3] };
+        let g_pr = producer_for_slot(n, 0);
+        let g_sig = crypto.sign(&crypto.sk_for(g_pr), &g);
+        assert!(crypto.verify(&crypto.key_for(g_pr, g_ki), &g, &g_sig));
+        let g_fold = crypto.to_fold_block(&g, &g_sig);
 
-        // Construct FoldProver and FoldCrypto with matching fixed verifier data
+        // Construct FoldProver and bind crypto's fixed verifier data to fp
         let mut fp = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(binding)).unwrap();
-        let crypto = FoldCrypto::from_prover(&fp, kbits, keys);
+        crypto.cert_vd = fp.verifier_data().clone();
 
         // Block 1: slot 1, height 1
         let b1_ch = Hash { a: 11, b: 22, c: 33, d: 44 };
