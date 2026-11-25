@@ -205,10 +205,40 @@ theorem validSignedChainLock_eq :
   rw [validChainK_eq, noMixing_eq_lockstepOk]
   rfl
 
+theorem windowDense_eq : @Molt.windowDense = @MoltPetit.Model.windowDense := rfl
+
+theorem tipHeight_eq : @Molt.tipHeight = @MoltPetit.Model.certTipHeight := rfl
+
+theorem validSuffix_eq :
+    @Molt.validSuffix = @MoltPetit.Model.validateSuffix := by
+  funext α σ sk pk n sigOps registry certOps cert suffix
+  simp only [Molt.validSuffix, MoltPetit.Model.validateSuffix,
+    sigsOk_eq, stripSigs_eq]
+  rcases hc : MoltPetit.Model.stripSigs suffix with _ | ⟨first, rest⟩
+  · simp only [hc]
+  · simp only [hc]
+    rcases hg : (first :: rest).getLast? with _ | t
+    · simp only [hg, linksOk_eq]
+    · simp only [hg, linksOk_eq, windowDense_eq]
+
+theorem validCertifiedChain_eq :
+    @Molt.validCertifiedChain = @MoltPetit.Model.validateCertifiedChain := by
+  funext α σ sk pk n sigOps registry certOps cc
+  simp only [Molt.validCertifiedChain, MoltPetit.Model.validateCertifiedChain,
+    validSuffix_eq]
+
+theorem selectChain_eq :
+    @Molt.selectChain = @MoltPetit.Model.selectCertifiedChain := by
+  funext α σ sk pk n sigOps registry certOps current candidate
+  simp only [Molt.selectChain, MoltPetit.Model.selectCertifiedChain,
+    validCertifiedChain_eq, tipHeight_eq]
+  rfl
+
 theorem reference_eq_model : MoltPaper.thm_reference_eq_model := by
   refine ⟨rfl, rfl, rfl, linksOk_eq, rfl, rfl, rfl, validChain_eq, rfl, rfl, rfl,
           rfl, rfl, rfl, keyMonoOk_eq, validChainK_eq, rfl, validSignedChainK_eq,
-          validSignedChainSched_eq, validSignedChainLock_eq, rfl, rfl⟩
+          validSignedChainSched_eq, validSignedChainLock_eq, rfl, rfl,
+          tipHeight_eq, validSuffix_eq, validCertifiedChain_eq, selectChain_eq⟩
 
 theorem exposure_certified_agreement_ever_on : MoltPaper.thm_exposure_certified_agreement_ever_on := by
   intro n φ hn Signed exposed log G hexec hBudget R hbridge cl cl'     s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'     hSigned hSigned' hRecent hRecent' c c' hc hc' h hDeep hDeep'

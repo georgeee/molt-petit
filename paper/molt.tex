@@ -510,7 +510,11 @@ that breaks them is charged to the budget, like a stolen key.
 if it is valid and its newest block is strictly higher. Selection never
 affects safety: the theorems of Section~\ref{sec:results} hold for
 \emph{any} two chains a verifier accepts, however they were chosen.
-Selection matters only for liveness.
+Selection matters only for liveness. The Lean equivalence
+\code{reference\_eq\_model} also covers the certified-chain checks
+(\code{validCertifiedChain}, \code{validSuffix}, \code{tipHeight}) and
+chain selection (\code{selectChain}), showing that these reference
+verifier functions equal the model functions the theorems are about.
 
 \paragraph{Compaction.} From time to time, a node folds the oldest suffix
 blocks into the certificate, keeping the suffix short, but never shorter

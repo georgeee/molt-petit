@@ -2213,6 +2213,10 @@ def thm_reference_eq_model : Prop :=
   @Molt.validSignedChainSched = @MoltPetit.Model.validSignedChainSched ∧
   @Molt.validSignedChainLock = @MoltPetit.Model.validSignedChainLock ∧
   Molt.faultBudget = MoltPetit.Model.maxByzantine ∧
-  Molt.producer = MoltPetit.Model.producerForSlot
+  Molt.producer = MoltPetit.Model.producerForSlot ∧
+  @Molt.tipHeight = @MoltPetit.Model.certTipHeight ∧
+  @Molt.validSuffix = @MoltPetit.Model.validateSuffix ∧
+  @Molt.validCertifiedChain = @MoltPetit.Model.validateCertifiedChain ∧
+  @Molt.selectChain = @MoltPetit.Model.selectCertifiedChain
 
 end MoltPaper

@@ -262,6 +262,59 @@ structure CertifiedChain (α σ : Type) where
   suffix : SignedChain σ
   deriving Repr
 
+/-- Effective tip height of a certified chain. -/
+def certTipHeight {α σ : Type} (ops : CertOps α) (cc : CertifiedChain α σ) : Nat :=
+  cc.suffix.getLast?.map (·.block.height) |>.getD (ops.claim cc.cert).tipHeight
+
+/--
+Validate a signed suffix as a continuation of a certified prefix.
+
+Steps:
+1. Verify every suffix block's signature against the registry.
+2. Check the structural link from cert tip to first suffix block.
+3. Check adjacent structural links within the suffix.
+4. Check density of newly matured windows, counting from `tail ++ suffix`.
+-/
+def validateSuffix {α σ sk pk : Type} (n : Nat)
+    (sigOps : SigOps σ sk pk) (registry : KeyRegistry pk)
+    (certOps : CertOps α) (cert : α)
+    (suffix : SignedChain σ) : Bool :=
+  -- strip sigs once; structural checks work on Block
+  let chain := stripSigs suffix
+  sigsOk n sigOps registry suffix &&
+  match chain with
+  | [] => true
+  | first :: rest =>
+    let c := certOps.claim cert
+    decide (first.height = c.tipHeight + 1 ∧
+            c.tipSlot < first.slot ∧
+            first.prev = some c.tipId) &&
+    linksOk (first :: rest) &&
+    (match (first :: rest).getLast? with
+     | none   => true
+     | some t =>
+         let buf := c.tail ++ (first :: rest)
+         let lo  := c.tipSlot + 2 - n
+         let hi  := t.slot + 2 - n
+         (List.range (hi - lo)).all fun d => windowDense n buf (lo + d))
+
+/-- Full validation of a certified chain. -/
+def validateCertifiedChain {α σ sk pk : Type} (n : Nat)
+    (sigOps : SigOps σ sk pk) (registry : KeyRegistry pk)
+    (certOps : CertOps α) (cc : CertifiedChain α σ) : Bool :=
+  certOps.verify cc.cert &&
+  validateSuffix n sigOps registry certOps cc.cert cc.suffix
+
+/-- Certified chain selection. -/
+def selectCertifiedChain {α σ sk pk : Type} (n : Nat)
+    (sigOps : SigOps σ sk pk) (registry : KeyRegistry pk)
+    (certOps : CertOps α) (current candidate : CertifiedChain α σ) :
+    CertifiedChain α σ :=
+  if validateCertifiedChain n sigOps registry certOps candidate &&
+     certTipHeight certOps candidate > certTipHeight certOps current
+  then candidate
+  else current
+
 /-- The set of blocks produced in each slot, over the whole execution. -/
 abbrev SlotRecord := Nat → Finset Block
 
