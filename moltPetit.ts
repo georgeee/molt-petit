@@ -392,8 +392,8 @@ function selectChain(n: bigint, cur: Chain, candidate: Chain): Chain {
 // What a certificate claims about the chain prefix it attests: the tip
 // (id/slot/height) plus `tail`, the prefix blocks with
 // slot >= tipSlot + 2 - n (the boundary buffer for density counting).
-// Claims are only consumed here, never constructed (the certificate
-// system — recursive ZK proofs in production — produces them).
+// Claims are consumed here; the one construction, claimOfState (end of
+// file), decodes a claim from a certificate's public state, as Rust does.
 interface CertClaim {
   tipId: Hash;
   tipSlot: bigint;
@@ -1020,16 +1020,20 @@ function claimOfState(n: bigint, st: CertState): CertClaim {
 
 /**
  * State-decoded deployed validator: identical to `validateDeployed`, except
- * it takes the decoded certificate state `st` and derives the claim with
- * `claimOfState(n, st)` instead of calling `certOps.claim`.
+ * the claim is decoded from the certificate's own public state,
+ * `claimOfState(n, stateOf(cc.cert))`, instead of read from `certOps.claim`.
+ * The state comes from the certificate (as Rust's `crypto.cert_state(cert)`),
+ * never from the caller, so the checked claim is the one the certificate
+ * verifies.
  * @total
  */
-function validateDeployedState(n: bigint, now: bigint, delta: bigint, sigOps: SigOps, certOps: CertOps, st: CertState, cc: CertifiedChain): boolean {
+function validateDeployedState(n: bigint, now: bigint, delta: bigint, sigOps: SigOps, certOps: CertOps, stateOf: (cert: RawCertificate) => CertState, cc: CertifiedChain): boolean {
   switch (cc.kind) {
     case 'invalid':
       return false;
     case 'cc': {
       const stripped = stripSigs(cc.suffix);
+      const st = stateOf(cc.cert);
       const cl = claimOfState(n, st);
       const ok =
         certOps.verify(cc.cert) &&
