@@ -845,9 +845,11 @@ anything, for any slot, forever: we assume no forward
 security~\cite{forwardsec}. Mode 2 needs nothing beyond
 Theorem~\ref{thm:lc}'s assumptions, read at the schedule. Under Theorem~\ref{thm:lock-gen}, mode~3 decouples rentals from thefts
 into two $\fmax$ bounds: in each recent grid window, at most $\fmax$
-slots are rented or use a stolen key for that window's roster generation
-(\code{badLockAt}), and for each generation separately at most $\fmax$
-validators have their key stolen before retirement. (The cumulative
+slots are rented or belong to a validator whose key for that window's
+roster generation is stolen (\code{badLockAt}), and for each generation
+separately at most $\fmax$ validators have their key of that generation
+stolen (in the timed form with erasure, stolen before the generation
+retires). (The cumulative
 Theorem~\ref{thm:lock} instead splits each window into at most $\rho$
 rented slots and $T$ validators with a live key stolen, $\rho + T \le
 \fmax$, \code{badSched}, looking back before the theft.) A rented slot
@@ -873,8 +875,8 @@ versions (\code{badSched\_single\_key\_safe\_not\_enough} is a sanity
 check exhibiting such an instance). Mode~3's untimed theorems have no
 clock model: they read the recency check at one $\mathit{now}$, shared by
 both clients. Its two-reading form lets each client check at its own
-$\mathit{now}$, with Assumption~\ref{ass:rotation-honest} read at the
-earlier one
+$\mathit{now}$, with Assumption~\ref{ass:rotation-honest} and the
+recent-window budget read at the earlier one
 (\code{lockstepGen\_recent\_certified\_history\_agreement\_two\_readings}).
 
 \subsubsection*{Mode 1: rotate when you want}
@@ -1041,13 +1043,15 @@ hence depth $2n$, exactly $n + ((t{+}1) \bmod n)$ for lower tip slot $t$
 (\code{lockstepGen\_shared\_prefix\_sharp}).
 
 \paragraph{What the mode-3 budget says.} In every recent grid window
-$[Wn, Wn+n)$ reachable by an accepted chain
-($\mathit{now} + 2 \le (W + 2)n + \Delta$), at most $\fmax$
+$[Wn, Wn+n)$, meaning $\mathit{now} + 2 \le (W + 2)n + \Delta$ (the
+last complete grid window of any chain accepted as recent at
+$\mathit{now}$, and every later window), at most $\fmax$
 validators are \emph{either} rented in that window \emph{or} have
 their key of that window's roster generation stolen, counting a validator
 once if both hold; and in every generation $j$ separately, at most
-$\fmax$ validators have their generation-$j$ key stolen before $j$
-retires (with retired keys erased at each switch). Rentals in early or
+$\fmax$ validators ever have their generation-$j$ key stolen. (The
+timed form, with retired keys erased at each switch, needs this only
+for thefts before $j$ retires.) Rentals in early or
 unaligned windows do not constrain later ones, and no global split
 couples rentals to thefts: a wrong generation $j$ combines with a
 window's rented slots to at most $2\fmax < \quorum$ blocks, too few to
@@ -1202,10 +1206,11 @@ the time $R$ by which the chain's blocks exist. Mode~3's theft forms
 (\code{rust\_deployed\_lock\_agreement},
 \code{rust\_deployed\_lock\_timed\_agreement},
 \code{rust\_deployed\_lock\_lifetime\_agreement}) have no clock
-condition, with Assumption~\ref{ass:rotation-honest} read at the earlier
-of the two clock readings. All these and the fold theorems assume $n < 2^{63}-1$
-(\code{hq}), mode~2's $E \ge 1$; mode~2's also pins the schedule on both
-full chains. The producer,
+condition, with Assumption~\ref{ass:rotation-honest} and the mode's
+budget read at the earlier of the two clock readings. All these and the
+fold theorems assume $n < 2^{63}-1$ (\code{hq}); mode~2's theft form
+(\code{rust\_deployed\_sched\_agreement}) also assumes $E \ge 1$ and
+pins the schedule on both full chains. The producer,
 \code{produce\_block\_deployed}, checks the mode-free rule. It extends
 a tail the client accepts to one it accepts again at the new slot's
 clock reading, given the slot is its own and after the tip, the budget
