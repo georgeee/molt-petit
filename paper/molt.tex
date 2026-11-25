@@ -612,13 +612,17 @@ and takes it as given. An id rule without the parent's signature would
 make it silently false.
 
 Each theorem assumes only the parts its proof uses.
-Theorem~\ref{thm:lc} uses the full bundle (\code{SigningExecutionOn}). The
-cumulative-budget agreement theorems below use custody~(a),
-once-per-slot signing from~(c) and collision resistance
-(\code{SigningCustodyIdOn}), with no clock bound and no parent-first
-order. Theorem~\ref{thm:forge} uses only parent-first order~(d)
-(\code{ChainOrderOn}) and the clock bound from~(c)
-(\code{HonestClockOn}).
+Theorem~\ref{thm:lc} uses unforgeability~(b) (\code{hbridge}), the full
+bundle (\code{SigningExecutionOn}), and \code{HonestClockOn}
+(custody~(a) and the clock bound from~(c)). The cumulative-budget
+agreement theorems below use unforgeability~(b)
+(\code{hAvail}/\code{hbridge}) and \code{SigningCustodyIdOn}
+(custody~(a), once-per-slot signing from~(c), and collision resistance),
+with no clock bound and no parent-first order. Theorem~\ref{thm:forge}
+uses unforgeability~(b) (\code{hAvail}/\code{hbridge}), parent-first
+order~(d) (\code{ChainOrderOn}), and \code{HonestClockOn}
+(custody~(a) and the clock bound from~(c)), with no once-per-slot signing
+and no collision resistance.
 
 \begin{assumption}[Hash collision resistance]\label{ass:hash}
 In the timed safety theorems, no two different admissible blocks that
@@ -794,7 +798,7 @@ cleaned-up signer stop counting; the honest clock bound is its price.
 
 The recency check needs one more fact: an attacker must not be able to
 build a chain early whose tip will look recent later. It rests on
-Assumption~\ref{ass:sig}(d) (\code{chain\_order}): a block can be
+Assumption~\ref{ass:sig}(d) (\code{ChainOrderOn}): a block can be
 signed only after its parent exists.
 
 \begin{theorem}[No valid chain runs ahead of real time; Lean
