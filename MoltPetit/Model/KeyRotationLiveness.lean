@@ -191,7 +191,8 @@ theorem liveness_produce_signed_blockK {σ sk pk : Type}
     rw [validChainK, Bool.and_eq_true] at hChainK
     exact hChainK.1
   -- the plain signed liveness gives production success
-  have hProd := liveness_produce_signed_block (n := n) hSig hBudget (by
+  have hProd := liveness_produce_signed_block (n := n) (newId := newId) (contentsHash := contentsHash)
+      (keyIndex := keyIndex) hSig hBudget (by
       rw [validSignedChain, Bool.and_eq_true]
       exact ⟨hSigs, hChain⟩) hTipEq hTipLt hMine hCover
   refine ⟨hProd, ?_⟩
@@ -309,7 +310,8 @@ theorem sched_liveness_produce_signed_block
     rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true] at hVal
     rw [validSignedChain, Bool.and_eq_true]
     exact hVal.1
-  have hProd := liveness_produce_signed_block (n := n) hSig hBudget hValid
+  have hProd := liveness_produce_signed_block (n := n) (newId := newId) (contentsHash := contentsHash)
+      (keyIndex := keyIndex) hSig hBudget hValid
     hTipEq hTipLt hMine hCover
   have hSigVerify : ops.verify (registry me keyIndex) b (ops.sign (keyPair me keyIndex) b) = true := by
     have hbProducer : producerForSlot n b.slot = me := hMine
@@ -351,7 +353,7 @@ theorem lockstep_liveness_produce_block
       have := (hGen B hBmem).1
       omega
     · omega
-  obtain ⟨hProd, hExtK⟩ := liveness_produce_blockK
+  obtain ⟨hProd, hExtK⟩ := liveness_produce_blockK (newId := newId) (contentsHash := contentsHash)
     hBudget hChainK hTipEq hTipLt hMine hCover hFloor
   refine ⟨hProd, ?_⟩
   have hStrip : stripSigs (sc ++ [sb]) = stripSigs sc ++ [b] := by
@@ -417,7 +419,8 @@ theorem lockstep_liveness_produce_signed_block
     rw [validChainK, Bool.and_eq_true] at hChainK
     rw [validSignedChain, Bool.and_eq_true]
     exact ⟨hSigs, hChainK.1⟩
-  have hProd := liveness_produce_signed_block (n := n) hSig hBudget hValid
+  have hProd := liveness_produce_signed_block (n := n) (newId := newId) (contentsHash := contentsHash)
+      (keyIndex := keyIndex) hSig hBudget hValid
     hTipEq hTipLt hMine hCover
   have hSigVerify : ops.verify (registry me keyIndex) b (ops.sign (keyPair me keyIndex) b) = true := by
     have hbProducer : producerForSlot n b.slot = me := hMine
