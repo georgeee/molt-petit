@@ -854,15 +854,10 @@ def thm_lockstep_client_safety : Prop :=
     (hTipS' : (stripSigs sc').getLast? = some sTip')
     (hRecent  : now ≤ sTip.slot  + Δ)
     (hRecent' : now ≤ sTip'.slot + Δ)
-    (hLong  : n < (stripSigs sc ).length)
-    (hLong' : n < (stripSigs sc').length)
-    (hTipHeight : sTip.height = sTip'.height)
-    {B B' : Block}
-    (hB  : blockAt? (stripSigs sc )
-    ((stripSigs sc ).length - 1 - n) = some B)
-    (hB' : blockAt? (stripSigs sc')
-    ((stripSigs sc').length - 1 - n) = some B'),
-    B = B'
+    {h : Nat}
+    (hDeep  : h + n < (stripSigs sc ).length)
+    (hDeep' : h + n < (stripSigs sc').length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
 /-- Paper: thm:lock-gen. -/
 def thm_lockstep_client_safety_gen : Prop :=

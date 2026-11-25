@@ -398,19 +398,14 @@ theorem lockstep_client_safety
     (hTipS' : (stripSigs sc').getLast? = some sTip')
     (hRecent  : now ≤ sTip.slot  + Δ)
     (hRecent' : now ≤ sTip'.slot + Δ)
-    (hLong  : n < (stripSigs sc ).length)
-    (hLong' : n < (stripSigs sc').length)
-    (hTipHeight : sTip.height = sTip'.height)
-    {B B' : Block}
-    (hB  : blockAt? (stripSigs sc )
-      ((stripSigs sc ).length - 1 - n) = some B)
-    (hB' : blockAt? (stripSigs sc')
-      ((stripSigs sc').length - 1 - n) = some B') :
-    B = B' := by
+    {h : Nat}
+    (hDeep  : h + n < (stripSigs sc ).length)
+    (hDeep' : h + n < (stripSigs sc').length) :
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
   rw [validSignedChainLock_eq_core] at hVal hVal'
-  exact MoltPetit.Model.lockstep_recent_tip_ancestor_agreement hn hP
+  exact MoltPetit.Model.lockstep_recent_prefix_agreement hn hP
     hVal hVal' hFormed hFormed' hIds hHead hHead' hTipS hTipS' hRecent hRecent'
-    hLong hLong' hTipHeight hB hB'
+    hDeep hDeep'
 
 /-- Not-before: a generation's key cannot be stolen before it is derived
 (paper §6.3, mode 2). -/
