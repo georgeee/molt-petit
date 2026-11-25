@@ -176,12 +176,13 @@ paper makes it precise.
 One protocol runs throughout. A fixed roster of $n$ validators produces
 blocks in public round-robin slots. Every block states which version of
 its producer's key signed it. A node holds a constant-size certificate
-plus a suffix of recent signed blocks. A verifier accepts a chain only if
-it is valid, its suffix holds at least one block, and its newest block is
-recent, at most $\Delta$ slots old on the verifier's own clock. It then
-trusts everything $n$ blocks deep, or $2n$ deep in mode 3 under the
-per-generation budget, counted in the history the certificate attests
-followed by the suffix (Section~\ref{sec:rotation}).
+plus the recent signed blocks produced after it. A verifier accepts a
+chain only if it is valid, has at least one signed block after the
+certificate, and its newest block is recent on the verifier's own clock
+(within the recency window defined in Section~\ref{sec:verifier-rule}).
+It then trusts every block at least $n$ deep—or $2n$ deep in mode~3 under
+a per-generation fault budget—counting backwards across the signed
+blocks and the certified history (Section~\ref{sec:rotation}).
 
 Key rotation is built in. A deployment picks one of three rotation
 \emph{modes}. The modes differ in one rule, the \emph{pin}: the lowest
@@ -201,7 +202,7 @@ one, so losing it exposes nothing, provided the validator's record of
 what it has signed survives the loss; Theorem~\ref{thm:lc} then holds
 for each mode's validator (Section~\ref{sec:rotation}). The validator that
 lost its key recovers through its mode: a new key version in mode 1, the
-next scheduled generation in mode 2 (offline for up to one era), the
+next scheduled key version in mode 2 (offline for up to one rotation period), the
 next lockstep switch in mode 3.
 
 \paragraph{Mode 1: reactive rotation.}
@@ -501,16 +502,14 @@ chain only if:
   newest block (height one up, slot later, \code{prev} equal to that
   block's id), and so does each following block;
 \item every window that completes inside the suffix is dense, counting the
-  certificate's boundary buffer plus the suffix (\code{validSuffix});
-\item key versions follow the mode's rule: in mode 1 a validator's
-  version never goes down (\code{keyMonoOk}); mode 2 checks the schedule pin instead, and
-  mode 3 the lockstep rule. This is the only check that depends on the
-  mode, and Theorem~\ref{thm:lc} uses none of it.
+  certificate's boundary buffer plus the suffix (\code{validSuffix}).
 \end{enumerate}
-Check~5 is not part of \code{validCertifiedChain} (checks 1--4); it is
-part of the full-chain validators (\code{validSignedChainK} and
-twins) and a suffix hypothesis in the certificate theorems
-(Section~\ref{sec:rotation}).
+A mode's full-chain validator (\code{validSignedChainK} and its mode-2
+and mode-3 twins) and certificate theorems also add a key-version check
+on the suffix: in mode~1 a validator's version never goes down
+(\code{keyMonoOk}); mode~2 checks the schedule pin; and mode~3 checks
+the lockstep rule (Section~\ref{sec:rotation}). Theorem~\ref{thm:lc}
+needs none of them.
 
 The model re-checks density from the genesis (\code{validChain}). A
 running node checks only the windows that complete with each new block.
@@ -1064,12 +1063,15 @@ $n + ((t+1) \bmod n)$ below the earlier tip, at slot $t$
 (\code{lockstepGen\_shared\_prefix\_sharp}).
 \end{theorem}
 
-\paragraph{Why it holds.} A pinning theorem
-(\code{lockstep\_window\_declares\_rosterGen}) shows that the last
-complete grid window below the earlier tip states one generation on both
-chains, so the quorum count runs at a single generation
-(\code{window\_shared\_prefix}). The tip's own window is incomplete,
-hence depth $2n$, exactly $n + ((t{+}1) \bmod n)$ for earlier tip slot $t$
+\paragraph{Why it holds.} Recency ($\mathit{now} \le \mathit{tip.slot} + \Delta$)
+brings both chains under Assumption~\ref{ass:rotation-honest} and places the
+last complete grid window below the earlier tip within the theorem's
+recent-window fault budget. A pinning theorem
+(\code{lockstep\_window\_declares\_rosterGen}) then shows that grid window
+states one generation on both chains, so the quorum count runs at a
+single generation (\code{window\_shared\_prefix}). Because the earlier
+tip's own grid window (at slot $t$) is incomplete, agreement holds from
+depth $n + ((t{+}1) \bmod n)$—at most $2n$—rather than $n$
 (\code{lockstepGen\_shared\_prefix\_sharp}).
 
 \paragraph{What the mode-3 budget says.} In every recent grid window
@@ -1092,14 +1094,19 @@ corrupted slots in the window.
 \code{lockstep\_client\_safety}; Rust:
 \code{rust\_deployed\_lock\_lifetime\_agreement}]\label{thm:lock}
 For chains from $G$, $G$ stating its grid
-window's counter, with the $\rho + T$ budget read at the counter one grid window back,
-instead of per generation, the conclusions of Theorem~\ref{thm:lock-gen}
-on the block below each tip, at equal and at unequal heights, hold at
-depth $n$ (\code{lockstep\_recent\_tip\_ancestor\_mem} at unequal
-heights), for chains longer than $n$ blocks.
+window's counter, with the $\rho + T$ budget checking live keys at the
+previous grid window's counter ($\mathit{rosterGen}(\lfloor s/n \rfloor - 1)$,
+wrapping window~$0$ to itself) instead of per generation, the conclusions
+of Theorem~\ref{thm:lock-gen} on the block below each tip, at equal and
+at unequal heights, hold at depth $n$
+(\code{lockstep\_recent\_tip\_ancestor\_mem} at unequal heights), for chains
+longer than $n$ blocks.
 \end{theorem}
 
-Here every complete grid window of an accepted recent chain states
+Theorem~\ref{thm:lock} trades a stricter cumulative theft budget for
+half the confirmation depth—$n$ blocks instead of $2n$. Reading the
+budget one grid window back absorbs the tip's unmatured grid window, so
+every complete grid window of an accepted recent chain states
 exactly the roster's counter (\code{lockstep\_declares\_rosterGen}), so
 the prefix-sharing argument works at depth~$n$. But theft is not time-stamped and
 the counter starts at its genesis value, so window~$0$ already counts
@@ -1465,8 +1472,11 @@ does not count against it, so a patient attacker can collect late
 signatures into an arbitrarily long fork on old slots. Recency rejects
 it, and Theorem~\ref{thm:forge} forbids preparing one in advance, but it
 is never impossible. Forward-secure signatures~\cite{forwardsec}
-with erasure would remove it, at the price of a stateful signer; key
-rotation does not.
+with per-slot key erasure would remove it, at the price of a stateful
+signer; key rotation without recency does not—even mode~3's
+per-generation erasure destroys only retired generations after a switch,
+leaving live generations and earlier unguarded windows vulnerable once
+recency is dropped.
 
 \paragraph{Artifact.} \code{tools/check.sh} builds every Lean library,
 rejects any \texttt{sorry} or axiom declaration, and checks that every
