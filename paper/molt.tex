@@ -180,8 +180,8 @@ plus the recent signed blocks produced after it. A verifier accepts a
 chain only if it is valid, has at least one signed block after the
 certificate, and its newest block is recent on the verifier's own clock
 (within the recency window defined in Section~\ref{sec:verifier-rule}).
-It then trusts every block at least $n$ deep—or $2n$ deep in mode~3 under
-a per-generation fault budget—counting backwards across the signed
+It then trusts every block at least $n$ deep---or $2n$ deep in mode~3 under
+a per-generation fault budget---counting backwards across the signed
 blocks and the certified history (Section~\ref{sec:rotation}).
 
 Key rotation is built in. A deployment picks one of three rotation
@@ -268,7 +268,7 @@ proved as \code{MoltPaper.xxx} in the file \code{Paper/Proofs.lean}. Its
 exact statement is \code{thm\_xxx}, in the file
 \code{Spec/Statements.lean} (for \code{P.xxx}, \code{P.thm\_xxx}).
 Safety and completeness results assume a non-empty roster, $n \ge 1$
-(\code{groundedCertLock\_gen\_of\_tail} recovers it from the claim's boundary buffer for $n \ge 2$); results that
+(\code{groundedCertLock\_gen\_of\_tail} needs $n \ge 2$ to recover the tip generation from the claim's boundary buffer); results that
 need no roster bound omit it. Every cited
 definition is in \code{Spec/}: a few files that hold the definitions and
 statements only, and that the rest of the development imports. The
@@ -383,10 +383,10 @@ key-version rule.
 A node does not keep history. It keeps a \emph{certified chain}: a
 constant-size certificate plus a post-certificate \emph{suffix} of recent
 signed blocks. The certificate vouches for everything below the suffix.
-It exposes a \emph{claim}: the slot, height, id and tip signature of the
-newest block it covers, plus a small \emph{boundary buffer} (\code{tail} in
-Lean) of recent blocks near that tip so that density can be counted across
-the join.
+It exposes a \emph{claim} (the slot, height, and id of the newest block it
+covers, plus a small \emph{boundary buffer}, \code{tail} in Lean, of
+recent blocks near that tip so that density can be counted across the
+join) along with the tip's signature.
 
 In our implementation the certificate is a \emph{recursive}
 zero-knowledge proof. Each new proof checks the previous proof plus the
@@ -423,9 +423,9 @@ as an assumption (\code{hbridge}).
 \label{sec:verifier-rule}
 
 Everything a light client does is one rule. Accept a certified chain if
-and only if it is \emph{valid}, passing the five checks of
-Section~\ref{sec:rules} (\code{validCertifiedChain} plus the mode's key
-checks); it has a \emph{suffix}, at least one signed block after the
+and only if it is \emph{valid}, passing the four checks of
+Section~\ref{sec:rules} (\code{validCertifiedChain}) plus the mode's
+key-version check; it has a \emph{suffix}, at least one signed block after the
 certificate; and it is \emph{recent}, its newest block at most $\Delta$ slots
 old on the verifier's clock. Then trust everything $n$ blocks below the
 newest block ($2n$ under mode 3's per-generation budget), counted in the
@@ -562,8 +562,8 @@ ends. Exposure outside that stretch does not count against the window. To
 forbid signing more than $\ell$ slots early, $\ell \ge n + \fmax + \sigma + 1 - \quorum$
 (together with $\ell \ge n - 1$) suffices: in the $n$-slot window ending
 at a block signed at real slot $r$, at most $\fmax$ blocks are exposed, so
-the remaining $\ge \quorum - \fmax$ honest blocks (signed at slots
-$\le r + \sigma$) constrain how far ahead of $r$ the window can end. For
+the remaining $\ge \quorum - \fmax$ honest blocks (whose block slots are
+at most $r + \sigma$) constrain how far ahead of $r$ the window can end. For
 the usual $n = 3\fmax + 1 \ge 4$, $\ell = n - 1 + \sigma$ is enough; for
 $n \le 3$, $\fmax = 0$ and the results tolerate no exposure.
 \quad\textit{(Lean: \code{ExposureBounded}.)}
@@ -879,15 +879,16 @@ versions (\code{badSched\_single\_key\_safe\_not\_enough} is a sanity
 check exhibiting such an instance). Mode~3's untimed theorems include no real-time clock model: they state
 recency directly in terms of the verifiers' clock readings rather than
 bounding real signing times. The single-reading versions restrict both
-clients to check at the same clock reading~$\mathit{now}$. The two-reading
-theorem and all three deployed mode-3 theorems lift that restriction by
-letting each client use its own reading ($\mathit{now}$ and $\mathit{now}'$),
-at the price of evaluating Assumption~\ref{ass:rotation-honest} and the
-recent-window fault budget at the earlier reading~$\min(\mathit{now}, \mathit{now}')$
-(\code{lockstepGen\_recent\_certified\_history\_agreement\_two\_readings},
-\code{rust\_deployed\_lock\_agreement},
-\code{rust\_deployed\_lock\_timed\_agreement},
-\code{rust\_deployed\_lock\_lifetime\_agreement}).
+clients to check at the same clock reading~$\mathit{now}$. The two-reading theorem and the three untimed deployed mode-3 theft
+theorems lift that restriction by letting each client use its own reading
+($\mathit{now}$ and $\mathit{now}'$), at the price of evaluating
+Assumption~\ref{ass:rotation-honest} at the earlier reading
+$\min(\mathit{now}, \mathit{now}')$: \code{lockstepGen\_recent\_certified\_history\_agreement\_two\_readings},
+\code{rust\_deployed\_lock\_agreement}, and
+\code{rust\_deployed\_lock\_timed\_agreement} also evaluate the
+recent-window fault budget at $\min(\mathit{now}, \mathit{now}')$,
+whereas \code{rust\_deployed\_lock\_lifetime\_agreement} uses the global
+\code{LockstepPackage} budget over all windows.
 
 \subsubsection*{Mode 1: rotate when you want}
 
@@ -1057,7 +1058,7 @@ recent-window fault budget. A pinning theorem
 states one generation on both chains, so the quorum count runs at a
 single generation (\code{window\_shared\_prefix}). Because the earlier
 tip's own grid window (at slot $t$) is incomplete, agreement holds from
-depth $n + ((t{+}1) \bmod n)$—at most $2n$—rather than $n$
+depth $n + ((t{+}1) \bmod n)$---at most $2n$---rather than $n$
 (\code{lockstepGen\_shared\_prefix\_sharp}).
 
 \paragraph{What the mode-3 budget says.} In every recent grid window
@@ -1090,7 +1091,7 @@ longer than $n$ blocks.
 \end{theorem}
 
 Theorem~\ref{thm:lock} trades a stricter cumulative theft budget for
-half the confirmation depth—$n$ blocks instead of $2n$. Reading the
+half the confirmation depth---$n$ blocks instead of $2n$. Reading the
 budget one grid window back absorbs the tip's unmatured grid window, so
 every complete grid window of an accepted recent chain states
 exactly the roster's counter (\code{lockstep\_declares\_rosterGen}), so
@@ -1352,12 +1353,12 @@ one in-circuit signature verification (subproof) & $0.36$\,s & $2^{13}$ \\
 verifying one subproof (recursion floor) & $0.19$\,s & $2^{12}$ \\
 certificate, 8 signatures inline (7-block chain) & $6.6$\,s & $2^{16}$ \\
 certificate, 8 recursive subproofs (4-block chain) & $3.0$\,s & $2^{15}$ \\
-2048 subproofs, balanced tree (critical path) & $5.0$\,s & $2^{13}$/node \\
+2048 subproofs, balanced tree (critical path, 4-block chain) & $5.0$\,s & $2^{13}$/node \\
 \bottomrule
 \end{tabular}
 \caption{Prototype measurements (\code{rust-keyrot/src/bench.rs}, $n = 7$).
-Row~5 uses a 4-block chain ($< n$, so window density is vacuous there),
-whereas rows~1 and~4 pass 8- and 7-block chains. Even so, the verified
+Rows~5 and~6 pass a 4-block chain ($< n$, so window density is vacuous
+there), whereas rows~1 and~4 pass 8- and 7-block chains. Even so, the verified
 consensus rule is under $2\%$ of any certificate that carries signatures
 (row~1 against rows~4--6), and a balanced tree keeps latency logarithmic
 in the signatures per slot.}
@@ -1463,7 +1464,7 @@ signatures into an arbitrarily long fork on old slots. Recency rejects
 it, and Theorem~\ref{thm:forge} forbids preparing one in advance, but it
 is never impossible. Forward-secure signatures~\cite{forwardsec}
 with per-slot key erasure would remove it, at the price of a stateful
-signer; key rotation without recency does not—even mode~3's
+signer; key rotation without recency does not---even mode~3's
 per-generation erasure destroys only retired generations after a switch,
 leaving live generations and earlier unguarded windows vulnerable once
 recency is dropped.
