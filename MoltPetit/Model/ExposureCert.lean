@@ -27,7 +27,7 @@ theorem exposure_certified_agreement {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hexec : SigningExecution exposed log G)
     (hClock : HonestClock σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {Signed : Block → Prop} {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
@@ -102,7 +102,7 @@ theorem exposure_certified_agreement {n σ ℓ φ : Nat} (hn : 1 ≤ n)
         exact Or.inr ⟨r, hrR, hrLog⟩
     · obtain ⟨r, hrR, hrLog⟩ := hbridge (hSigned' B hBs')
       exact Or.inr ⟨r, hrR, hrLog⟩
-  exact exposure_agreement hn hexec hClock hBudget hL hL' hVS hVS'
+  exact exposure_agreement hn hexec hClock hBudget hL' hVS hVS'
     hHead hHead' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
 
 /-- **Timed certified light-client safety, admissibility-restricted.** Custody and
@@ -112,7 +112,7 @@ theorem exposure_certified_agreement_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hexec : SigningExecutionOn Signed exposed log G)
     (hClock : HonestClockOn Signed σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
@@ -199,7 +199,7 @@ theorem exposure_certified_agreement_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
         exact Or.inr ⟨r, hrR, hrLog⟩
     · obtain ⟨r, hrR, hrLog⟩ := hbridge (hSigned' B hBs')
       exact Or.inr ⟨r, hrR, hrLog⟩
-  exact exposure_agreement_on hn hexec hClock hBudget hL hL' hVS hVS'
+  exact exposure_agreement_on hn hexec hClock hBudget hL' hVS hVS'
     hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
 
 end MoltPetit.Model

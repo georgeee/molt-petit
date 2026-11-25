@@ -52,7 +52,7 @@ theorem timed_light_client_safety {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hexec : SigningExecutionOn Signed exposed log G)
     (hClock : HonestClockOn Signed σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL : n ≤ ℓ + 1) (hL' : n + faultBudget n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + faultBudget n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
@@ -81,7 +81,7 @@ theorem timed_light_client_safety {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length) :
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h := by
   rw [linksOk_eq_core] at hLinks hLinks'
-  exact MoltPetit.Model.exposure_certified_agreement_on hn hexec hClock hBudget hL hL' hbridge
+  exact MoltPetit.Model.exposure_certified_agreement_on hn hexec hClock hBudget hL' hbridge
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
     hSigned hSigned' hRecent hRecent' hc hc' hDeep hDeep'
 

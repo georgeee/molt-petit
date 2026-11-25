@@ -702,15 +702,16 @@ theorem genesis_slot_lt {n : Nat} (hn : 1 ≤ n)
   omega
 
 open Classical in
-theorem exposure_no_early_signing_at_index_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
+private theorem exposure_no_early_signing_at_index_aux {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
     (hOrd : ChainOrderOn Adm log G)
     (hClock : HonestClockOn Adm σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {c : Chain} (hc : ValidChain n c) (hHead : blockAt? c 0 = some G)
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B)
     {R : Nat} (hAvail : ∀ B ∈ c, AvailableAt log G B R)
+    (hShortOrTip : n ≤ ℓ + 1 ∨ ∃ tip, c.getLast? = some tip ∧ n - 1 ≤ tip.slot)
     (m : Nat) :
     ∀ {B : Block} (hm : blockAt? c m = some B) (hBG : B ≠ G)
     {r : Nat} (hr : B ∈ log r),
@@ -773,98 +774,220 @@ theorem exposure_no_early_signing_at_index_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
             omega
     · -- n ≥ 2
       let s := B.slot
-      let v := s + 1 - n
-      have hsn : n ≤ s := by omega
-      have hv : v + n ≤ s + 1 := by omega
-      have hDense := hc.2.2.2 hm v hv
-      have hcard_eq := chainSlotsIn_card hc.2.1 v n
-      have hq_le : quorum n ≤ (chainSlotsIn c v n).card := by omega
-      let F := (Finset.Ico v (v + n)).filter
-        (fun t => ∃ r', v ≤ r' + ℓ ∧ r' < v + n + φ ∧ exposed t r')
-      have hF_card : F.card ≤ maxByzantine n := hBudget v
-      let H := (Finset.Ico v (v + n)).filter (fun t => t ≤ r + σ)
-      have hH_card : H.card ≤ r + σ + 1 - v := honest_filter_card_le v n r σ
-      by_cases hv_le : v ≤ r + ℓ
-      · -- Case (i): v ≤ r + ℓ
-        have hsub : chainSlotsIn c v n ⊆ insert G.slot (F ∪ H) := by
-          intro t ht
-          obtain ⟨A, hAc, ⟨hwin_lo, hwin_hi⟩, rfl⟩ := mem_chainSlotsIn.mp ht
-          by_cases hAG : A = G
-          · subst hAG; exact Finset.mem_insert_self _ _
-          · apply Finset.mem_insert_of_mem
-            have hAvailA := availableAt_of_slot_le hOrd hc hHead hAdm hAvail hm hr hAc (by omega)
-            rcases hAvailA with rfl | ⟨rA, hrAle, hrAlog⟩
-            · contradiction
-            · by_cases hexpA : exposed A.slot rA
-              · apply Finset.mem_union_left
-                apply Finset.mem_filter.mpr
-                refine ⟨Finset.mem_Ico.mpr ⟨hwin_lo, hwin_hi⟩, ?_⟩
-                by_cases hAB : A = B
-                · subst hAB
-                  refine ⟨r, hv_le, by omega, hexp_B⟩
-                · obtain ⟨k, hk⟩ := exists_blockAt_of_mem hAc
-                  have hkm : k < m := by
-                    have hle := blockAt_index_le_of_slot_le hc.2.1 hk hm (by omega)
-                    have hne : k ≠ m := by
-                      rintro rfl
-                      rw [hk] at hm
-                      have : A = B := Option.some.inj hm
-                      contradiction
-                    omega
-                  have hAIH := ih k hkm hk hAG hrAlog
-                  refine ⟨rA, by omega, by omega, hexpA⟩
-              · apply Finset.mem_union_right
-                apply Finset.mem_filter.mpr
-                have hClockA := hClock hrAlog (hAdm A hAc hAG) hexpA
-                refine ⟨Finset.mem_Ico.mpr ⟨hwin_lo, hwin_hi⟩, by omega⟩
-        have hcard_le := calc
-          (chainSlotsIn c v n).card ≤ (insert G.slot (F ∪ H)).card := Finset.card_le_card hsub
-          _ ≤ (F ∪ H).card + 1 := Finset.card_insert_le _ _
-          _ ≤ F.card + H.card + 1 := by
-            have := Finset.card_union_le F H; omega
-        have hq_add2 := quorum_ge_maxByzantine_add_two n hn2
-        omega
-      · -- Case (ii): r + ℓ < v
-        push Not at hv_le
-        have hG_not_mem : G.slot ∉ chainSlotsIn c v n := by
-          intro hmem
-          obtain ⟨A, hAc, ⟨hwin_lo, _⟩, heq⟩ := mem_chainSlotsIn.mp hmem
-          have hG_lt := genesis_slot_lt (by omega) hc hHead hm (by omega)
-          omega
-        have hsub : chainSlotsIn c v n ⊆ insert B.slot F := by
-          intro t ht
-          obtain ⟨A, hAc, ⟨hwin_lo, hwin_hi⟩, rfl⟩ := mem_chainSlotsIn.mp ht
-          by_cases hAB : A = B
-          · subst hAB; exact Finset.mem_insert_self _ _
-          · apply Finset.mem_insert_of_mem
+      by_cases hsn : n ≤ s
+      · let v := s + 1 - n
+        have hv : v + n ≤ s + 1 := by omega
+        have hDense := hc.2.2.2 hm v hv
+        have hcard_eq := chainSlotsIn_card hc.2.1 v n
+        have hq_le : quorum n ≤ (chainSlotsIn c v n).card := by omega
+        let F := (Finset.Ico v (v + n)).filter
+          (fun t => ∃ r', v ≤ r' + ℓ ∧ r' < v + n + φ ∧ exposed t r')
+        have hF_card : F.card ≤ maxByzantine n := hBudget v
+        let H := (Finset.Ico v (v + n)).filter (fun t => t ≤ r + σ)
+        have hH_card : H.card ≤ r + σ + 1 - v := honest_filter_card_le v n r σ
+        by_cases hv_le : v ≤ r + ℓ
+        · -- Case (i): v ≤ r + ℓ
+          have hsub : chainSlotsIn c v n ⊆ insert G.slot (F ∪ H) := by
+            intro t ht
+            obtain ⟨A, hAc, ⟨hwin_lo, hwin_hi⟩, rfl⟩ := mem_chainSlotsIn.mp ht
             by_cases hAG : A = G
-            · subst hAG
-              have := genesis_slot_lt (by omega) hc hHead hm (by omega)
-              omega
-            · have hAvailA := availableAt_of_slot_le hOrd hc hHead hAdm hAvail hm hr hAc (by omega)
+            · subst hAG; exact Finset.mem_insert_self _ _
+            · apply Finset.mem_insert_of_mem
+              have hAvailA := availableAt_of_slot_le hOrd hc hHead hAdm hAvail hm hr hAc (by omega)
               rcases hAvailA with rfl | ⟨rA, hrAle, hrAlog⟩
               · contradiction
               · by_cases hexpA : exposed A.slot rA
-                · apply Finset.mem_filter.mpr
+                · apply Finset.mem_union_left
+                  apply Finset.mem_filter.mpr
                   refine ⟨Finset.mem_Ico.mpr ⟨hwin_lo, hwin_hi⟩, ?_⟩
-                  obtain ⟨k, hk⟩ := exists_blockAt_of_mem hAc
-                  have hkm : k < m := by
-                    have hle := blockAt_index_le_of_slot_le hc.2.1 hk hm (by omega)
-                    have hne : k ≠ m := by
-                      rintro rfl
-                      rw [hk] at hm
-                      have : A = B := Option.some.inj hm
-                      contradiction
-                    omega
-                  have hAIH := ih k hkm hk hAG hrAlog
-                  refine ⟨rA, by omega, by omega, hexpA⟩
-                · have hClockA := hClock hrAlog (hAdm A hAc hAG) hexpA
+                  by_cases hAB : A = B
+                  · subst hAB
+                    refine ⟨r, hv_le, by omega, hexp_B⟩
+                  · obtain ⟨k, hk⟩ := exists_blockAt_of_mem hAc
+                    have hkm : k < m := by
+                      have hle := blockAt_index_le_of_slot_le hc.2.1 hk hm (by omega)
+                      have hne : k ≠ m := by
+                        rintro rfl
+                        rw [hk] at hm
+                        have : A = B := Option.some.inj hm
+                        contradiction
+                      omega
+                    have hAIH := ih k hkm hk hAG hrAlog
+                    refine ⟨rA, by omega, by omega, hexpA⟩
+                · apply Finset.mem_union_right
+                  apply Finset.mem_filter.mpr
+                  have hClockA := hClock hrAlog (hAdm A hAc hAG) hexpA
+                  refine ⟨Finset.mem_Ico.mpr ⟨hwin_lo, hwin_hi⟩, by omega⟩
+          have hcard_le := calc
+            (chainSlotsIn c v n).card ≤ (insert G.slot (F ∪ H)).card := Finset.card_le_card hsub
+            _ ≤ (F ∪ H).card + 1 := Finset.card_insert_le _ _
+            _ ≤ F.card + H.card + 1 := by
+              have := Finset.card_union_le F H; omega
+          have hq_add2 := quorum_ge_maxByzantine_add_two n hn2
+          omega
+        · -- Case (ii): r + ℓ < v
+          push Not at hv_le
+          by_cases hn4 : n ≤ 4
+          · have hLn : n ≤ ℓ + 1 := by
+              unfold maxByzantine quorum at hL'
+              omega
+            have hG_not_mem : G.slot ∉ chainSlotsIn c v n := by
+              intro hmem
+              obtain ⟨A, hAc, ⟨hwin_lo, _⟩, heq⟩ := mem_chainSlotsIn.mp hmem
+              have hG_lt := genesis_slot_lt (by omega) hc hHead hm (by omega)
+              omega
+            have hsub : chainSlotsIn c v n ⊆ insert B.slot F := by
+              intro t ht
+              obtain ⟨A, hAc, ⟨hwin_lo, hwin_hi⟩, rfl⟩ := mem_chainSlotsIn.mp ht
+              by_cases hAB : A = B
+              · subst hAB; exact Finset.mem_insert_self _ _
+              · apply Finset.mem_insert_of_mem
+                by_cases hAG : A = G
+                · subst hAG
+                  have := genesis_slot_lt (by omega) hc hHead hm (by omega)
                   omega
-        have hcard_le := calc
-          (chainSlotsIn c v n).card ≤ (insert B.slot F).card := Finset.card_le_card hsub
-          _ ≤ F.card + 1 := Finset.card_insert_le _ _
-        have hq_add2 := quorum_ge_maxByzantine_add_two n hn2
-        omega
+                · have hAvailA := availableAt_of_slot_le hOrd hc hHead hAdm hAvail hm hr hAc (by omega)
+                  rcases hAvailA with rfl | ⟨rA, hrAle, hrAlog⟩
+                  · contradiction
+                  · by_cases hexpA : exposed A.slot rA
+                    · apply Finset.mem_filter.mpr
+                      refine ⟨Finset.mem_Ico.mpr ⟨hwin_lo, hwin_hi⟩, ?_⟩
+                      obtain ⟨k, hk⟩ := exists_blockAt_of_mem hAc
+                      have hkm : k < m := by
+                        have hle := blockAt_index_le_of_slot_le hc.2.1 hk hm (by omega)
+                        have hne : k ≠ m := by
+                          rintro rfl
+                          rw [hk] at hm
+                          have : A = B := Option.some.inj hm
+                          contradiction
+                        omega
+                      have hAIH := ih k hkm hk hAG hrAlog
+                      refine ⟨rA, by omega, by omega, hexpA⟩
+                    · have hClockA := hClock hrAlog (hAdm A hAc hAG) hexpA
+                      omega
+            have hcard_le := calc
+              (chainSlotsIn c v n).card ≤ (insert B.slot F).card := Finset.card_le_card hsub
+              _ ≤ F.card + 1 := Finset.card_insert_le _ _
+            have hq_add2 := quorum_ge_maxByzantine_add_two n hn2
+            omega
+          · have hq_add3 : maxByzantine n + 3 ≤ quorum n := by
+              unfold maxByzantine quorum
+              omega
+            have hsub : chainSlotsIn c v n ⊆ insert G.slot (insert B.slot F) := by
+              intro t ht
+              obtain ⟨A, hAc, ⟨hwin_lo, hwin_hi⟩, rfl⟩ := mem_chainSlotsIn.mp ht
+              by_cases hAG : A = G
+              · subst hAG; exact Finset.mem_insert_self _ _
+              · apply Finset.mem_insert_of_mem
+                by_cases hAB : A = B
+                · subst hAB; exact Finset.mem_insert_self _ _
+                · apply Finset.mem_insert_of_mem
+                  have hAvailA := availableAt_of_slot_le hOrd hc hHead hAdm hAvail hm hr hAc (by omega)
+                  rcases hAvailA with rfl | ⟨rA, hrAle, hrAlog⟩
+                  · contradiction
+                  · by_cases hexpA : exposed A.slot rA
+                    · apply Finset.mem_filter.mpr
+                      refine ⟨Finset.mem_Ico.mpr ⟨hwin_lo, hwin_hi⟩, ?_⟩
+                      obtain ⟨k, hk⟩ := exists_blockAt_of_mem hAc
+                      have hkm : k < m := by
+                        have hle := blockAt_index_le_of_slot_le hc.2.1 hk hm (by omega)
+                        have hne : k ≠ m := by
+                          rintro rfl
+                          rw [hk] at hm
+                          have : A = B := Option.some.inj hm
+                          contradiction
+                        omega
+                      have hAIH := ih k hkm hk hAG hrAlog
+                      refine ⟨rA, by omega, by omega, hexpA⟩
+                    · have hClockA := hClock hrAlog (hAdm A hAc hAG) hexpA
+                      omega
+            have hcard_le := calc
+              (chainSlotsIn c v n).card ≤ (insert G.slot (insert B.slot F)).card :=
+                Finset.card_le_card hsub
+              _ ≤ (insert B.slot F).card + 1 := Finset.card_insert_le _ _
+              _ ≤ F.card + 1 + 1 := by
+                have := Finset.card_insert_le B.slot F; omega
+            omega
+      · -- B.slot < n
+        rcases hShortOrTip with hShort | ⟨tip, hTip, hTipSlot⟩
+        · omega
+        · have hv0 : 0 + n ≤ tip.slot + 1 := by omega
+          have hTipAt : blockAt? c (c.length - 1) = some tip := blockAt_getLast hTip
+          have hDense0 := hc.2.2.2 hTipAt 0 hv0
+          have hcard0 := chainSlotsIn_card hc.2.1 0 n
+          have hq0 : quorum n ≤ (chainSlotsIn c 0 n).card := by omega
+          let F0 := (Finset.Ico 0 (0 + n)).filter
+            (fun t => ∃ r', 0 ≤ r' + ℓ ∧ r' < 0 + n + φ ∧ exposed t r')
+          have hF0_card : F0.card ≤ maxByzantine n := hBudget 0
+          let H0 := (Finset.Ico 0 (0 + n)).filter (fun t => t ≤ r + σ)
+          have hH0_card : H0.card ≤ r + σ + 1 - 0 := honest_filter_card_le 0 n r σ
+          let T0 := Finset.Ico (B.slot + 1) n
+          have hT0_card : T0.card = n - (B.slot + 1) := by dsimp [T0]; rw [Nat.card_Ico]
+          have hsub0 : chainSlotsIn c 0 n ⊆ insert G.slot (F0 ∪ H0 ∪ T0) := by
+            intro t ht
+            obtain ⟨A, hAc, ⟨hwin_lo, hwin_hi⟩, rfl⟩ := mem_chainSlotsIn.mp ht
+            by_cases hAG : A = G
+            · subst hAG; exact Finset.mem_insert_self _ _
+            · apply Finset.mem_insert_of_mem
+              by_cases hAslot : B.slot < A.slot
+              · apply Finset.mem_union_right
+                exact Finset.mem_Ico.mpr ⟨hAslot, by omega⟩
+              · apply Finset.mem_union_left
+                have hAvailA := availableAt_of_slot_le hOrd hc hHead hAdm hAvail hm hr hAc (by omega)
+                rcases hAvailA with rfl | ⟨rA, hrAle, hrAlog⟩
+                · contradiction
+                · by_cases hexpA : exposed A.slot rA
+                  · apply Finset.mem_union_left
+                    apply Finset.mem_filter.mpr
+                    refine ⟨Finset.mem_Ico.mpr ⟨hwin_lo, by omega⟩, ⟨rA, by omega, by omega, hexpA⟩⟩
+                  · apply Finset.mem_union_right
+                    apply Finset.mem_filter.mpr
+                    have hClockA := hClock hrAlog (hAdm A hAc hAG) hexpA
+                    refine ⟨Finset.mem_Ico.mpr ⟨hwin_lo, by omega⟩, by omega⟩
+          have hcard0_le := calc
+            (chainSlotsIn c 0 n).card ≤ (insert G.slot (F0 ∪ H0 ∪ T0)).card :=
+              Finset.card_le_card hsub0
+            _ ≤ (F0 ∪ H0 ∪ T0).card + 1 := Finset.card_insert_le _ _
+            _ ≤ (F0 ∪ H0).card + T0.card + 1 := by
+              have := Finset.card_union_le (F0 ∪ H0) T0; omega
+            _ ≤ F0.card + H0.card + T0.card + 1 := by
+              have := Finset.card_union_le F0 H0; omega
+          omega
+
+open Classical in
+theorem exposure_no_early_signing_at_index_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
+    (hOrd : ChainOrderOn Adm log G)
+    (hClock : HonestClockOn Adm σ exposed log)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {c : Chain} (hc : ValidChain n c) (hHead : blockAt? c 0 = some G)
+    (hAdm : ∀ B ∈ c, B ≠ G → Adm B)
+    {R : Nat} (hAvail : ∀ B ∈ c, AvailableAt log G B R)
+    (m : Nat) :
+    ∀ {B : Block} (hm : blockAt? c m = some B) (hBG : B ≠ G)
+    {r : Nat} (hr : B ∈ log r),
+    B.slot ≤ r + ℓ :=
+  exposure_no_early_signing_at_index_aux hn hOrd hClock hBudget hL'
+    hc hHead hAdm hAvail (Or.inl hL) m
+
+open Classical in
+theorem exposure_no_early_signing_long_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
+    (hOrd : ChainOrderOn Adm log G)
+    (hClock : HonestClockOn Adm σ exposed log)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {c : Chain} (hc : ValidChain n c) (hHead : blockAt? c 0 = some G)
+    (hAdm : ∀ B ∈ c, B ≠ G → Adm B)
+    {R : Nat} (hAvail : ∀ B ∈ c, AvailableAt log G B R)
+    {tip : Block} (hTip : c.getLast? = some tip) (hTipSlot : n - 1 ≤ tip.slot)
+    {B : Block} (hB : B ∈ c) (hBG : B ≠ G)
+    {r : Nat} (hr : B ∈ log r) :
+    B.slot ≤ r + ℓ := by
+  obtain ⟨m, hm⟩ := exists_blockAt_of_mem hB
+  exact exposure_no_early_signing_at_index_aux hn hOrd hClock hBudget hL'
+    hc hHead hAdm hAvail (Or.inr ⟨tip, hTip, hTipSlot⟩) m hm hBG hr
 
 open Classical in
 theorem exposure_no_early_signing_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
@@ -904,7 +1027,7 @@ theorem exposure_agreement_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hexec : SigningExecutionOn Adm exposed log G)
     (hClock : HonestClockOn Adm σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {c c' : Chain} (hc : ValidChain n c) (hc' : ValidChain n c')
     (hHead : blockAt? c 0 = some G) (hHead' : blockAt? c' 0 = some G)
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B) (hAdm' : ∀ B ∈ c', B ≠ G → Adm B)
@@ -971,20 +1094,19 @@ theorem exposure_agreement_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
       have hEq := hexec.honest_once hrlog hr'log (hAdm X hXc hX_ne_G) (hAdm' X' hX'c hX'_ne_G)
         hslotEq hNot1 hNot2
       exact hNe hEq
-    have hR_lt : R < v + n + φ := by
-      have htip_ge : n ≤ tip.slot := by
-        have hTipAt : blockAt? c (c.length - 1) = some tip := blockAt_getLast hTip
-        have hgap := slot_ge_of_height_gap hc.2.1 hHead hTipAt (by omega)
-        omega
-      have htip'_ge : n ≤ tip'.slot := by
-        have hTipAt' : blockAt? c' (c'.length - 1) = some tip' := blockAt_getLast hTip'
-        have hgap := slot_ge_of_height_gap hc'.2.1 hHead' hTipAt' (by omega)
-        omega
+    have htip_ge : n ≤ tip.slot := by
+      have hTipAt : blockAt? c (c.length - 1) = some tip := blockAt_getLast hTip
+      have hgap := slot_ge_of_height_gap hc.2.1 hHead hTipAt (by omega)
       omega
-    have hX_early := exposure_no_early_signing_on hn hexec.toChainOrder hClock hBudget hL hL'
-      hc hHead hAdm hAvail hXc hX_ne_G hrlog
-    have hX'_early := exposure_no_early_signing_on hn hexec.toChainOrder hClock hBudget hL hL'
-      hc' hHead' hAdm' hAvail' hX'c hX'_ne_G hr'log
+    have htip'_ge : n ≤ tip'.slot := by
+      have hTipAt' : blockAt? c' (c'.length - 1) = some tip' := blockAt_getLast hTip'
+      have hgap := slot_ge_of_height_gap hc'.2.1 hHead' hTipAt' (by omega)
+      omega
+    have hR_lt : R < v + n + φ := by omega
+    have hX_early := exposure_no_early_signing_long_on hn hexec.toChainOrder hClock hBudget hL'
+      hc hHead hAdm hAvail hTip (by omega) hXc hX_ne_G hrlog
+    have hX'_early := exposure_no_early_signing_long_on hn hexec.toChainOrder hClock hBudget hL'
+      hc' hHead' hAdm' hAvail' hTip' (by omega) hX'c hX'_ne_G hr'log
     have ⟨hs_lo, _⟩ := Finset.mem_Ico.mp hIco
     apply Finset.mem_filter.mpr
     refine ⟨hIco, ?_⟩
@@ -998,7 +1120,7 @@ theorem exposure_agreement {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hexec : SigningExecution exposed log G)
     (hClock : HonestClock σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {c c' : Chain} (hc : ValidChain n c) (hc' : ValidChain n c')
     (hHead : blockAt? c 0 = some G) (hHead' : blockAt? c' 0 = some G)
     {R : Nat}
@@ -1009,7 +1131,7 @@ theorem exposure_agreement {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hRecent : R ≤ tip.slot + φ) (hRecent' : R ≤ tip'.slot + φ)
     {h : Nat} (hDeep : h + n < c.length) (hDeep' : h + n < c'.length) :
     blockAt? c h = blockAt? c' h :=
-  exposure_agreement_on hn hexec.toOn hClock.toOn hBudget hL hL'
+  exposure_agreement_on hn hexec.toOn hClock.toOn hBudget hL'
     hc hc' hHead hHead' (fun _ _ _ => trivial) (fun _ _ _ => trivial)
     hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
 
