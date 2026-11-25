@@ -562,4 +562,50 @@ theorem lockstep_recent_tip_ancestor_mem
     hFormed hFormed' hIds
     hHead hHead' hTipS hTipS' hRecent hRecent' hLong hLe hB
 
+/-- **Free-cadence lockstep, symmetric prefix agreement (depth `n`).** Two
+recent lockstep-validated chains from genesis `G` agree on every height `h`
+with `h + n` below both chain lengths — subsuming both equal-height
+(`lockstep_recent_tip_ancestor_agreement`) and unequal-height
+(`lockstep_recent_tip_ancestor_mem`) forms. -/
+theorem lockstep_recent_prefix_agreement
+    {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
+    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {sc sc' : SignedChain Sig}
+    (hVal  : validSignedChainLock n ops registry sc  = true)
+    (hVal' : validSignedChainLock n ops registry sc' = true)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
+    (hHead  : blockAt? (stripSigs sc ) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    {sTip sTip' : Block}
+    (hTipS  : (stripSigs sc ).getLast? = some sTip)
+    (hTipS' : (stripSigs sc').getLast? = some sTip')
+    (hRecent  : now ≤ sTip.slot  + Δ)
+    (hRecent' : now ≤ sTip'.slot + Δ)
+    {h : Nat}
+    (hDeep  : h + n < (stripSigs sc ).length)
+    (hDeep' : h + n < (stripSigs sc').length) :
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
+  have hlt : h < (stripSigs sc).length := by omega
+  have hlt' : h < (stripSigs sc').length := by omega
+  obtain ⟨B, hBeq⟩ : ∃ B, blockAt? (stripSigs sc) h = some B := by
+    unfold blockAt?
+    exact ⟨(stripSigs sc)[h]'hlt, List.getElem?_eq_getElem hlt⟩
+  obtain ⟨B', hB'eq⟩ : ∃ B', blockAt? (stripSigs sc') h = some B' := by
+    unfold blockAt?
+    exact ⟨(stripSigs sc')[h]'hlt', List.getElem?_eq_getElem hlt'⟩
+  have heq := sched_deep_block_agreement_of_length hn
+    hP.toPackageA.unforgeable
+    (packageA_byzantine_bounded hP.toPackageA)
+    (lockstep_validSignedChainSched hn hP hVal  hHead  ⟨sTip,  hTipS,  hRecent⟩)
+    (lockstep_validSignedChainSched hn hP hVal' hHead' ⟨sTip', hTipS', hRecent'⟩)
+    hFormed hFormed' hIds
+    hHead hHead' ⟨sTip, hTipS, hRecent⟩ ⟨sTip', hTipS', hRecent'⟩
+    hBeq hB'eq hDeep hDeep'
+  rw [hBeq, hB'eq, heq]
+
 end MoltPetit.Model
