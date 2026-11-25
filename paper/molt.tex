@@ -567,8 +567,11 @@ The budget: in any $n$ consecutive slots, at most $\fmax$ slots have a
 key that is exposed at some moment in a stretch of real time around that
 window, from $\ell$ slots before it to $\varphi$ slots after it.
 Exposure outside that stretch does not count against the window. For
-the usual $n = 3\fmax + 1 \ge 4$, a lookback $\ell = n - 1 + \sigma$ is
-enough; the general condition is in the Lean. For $n \le 3$, $\fmax = 0$:
+the usual $n = 3\fmax + 1 \ge 4$, a lookback
+$\ell = \quorum + \sigma = 2\fmax + 1 + \sigma$ suffices for agreement
+(with $\ell \ge n - 1$ also needed only for short chains in
+Theorem~\ref{thm:forge}); the general condition is in the Lean. For
+$n \le 3$, $\fmax = 0$:
 the results hold but tolerate no exposure.
 \quad\textit{(Lean: \code{ExposureBounded}.)}
 \end{assumption}
@@ -734,7 +737,7 @@ remaining results are proved for the model only.
 \begin{theorem}[Recent chains share their deep blocks; Lean
 \code{timed\_light\_client\_safety}]\label{thm:lc}
 Fix $n \ge 1$, a genesis $G$, a freshness $\varphi$, an honest clock
-lead $\sigma$, and a lookback $\ell$ with $\ell \ge n - 1$ and
+lead $\sigma$, and a lookback $\ell$ with
 $\ell \ge n + \fmax + \sigma + 1 - \quorum$. Assume:
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \emph{Signing} (\code{SigningExecutionOn}): Assumption~\ref{ass:sig}
@@ -772,7 +775,9 @@ at least $\fmax + 1$ slots have a block on both chains. If all those
 pairs differ, each slot's key was
 exposed at one of the two signing times (\code{honest\_once}). Each
 signature was made by time $R$, at most $\varphi$ slots after the window,
-and by Theorem~\ref{thm:forge} no earlier than $\ell$ slots before it.
+and by Theorem~\ref{thm:forge} (applied to these chains, whose tips
+reach slot at least $n - 1$, so $\ell \ge n - 1$ is not needed) no
+earlier than $\ell$ slots before it.
 That is $\fmax + 1$ exposed slots within one budget stretch, which the
 budget forbids. So the chains share a block in the window, and shared ids
 and collision resistance make them agree below it.
@@ -803,8 +808,11 @@ signed only after its parent exists.
 Assume parent-first signing (\code{ChainOrderOn},
 Assumption~\ref{ass:sig}(d)), honest clocks (\code{HonestClockOn},
 Assumption~\ref{ass:sig}(c)), and the exposure
-budget with the lookback condition (\code{ExposureBounded},
-Assumption~\ref{ass:budget}). Take a valid
+budget with the lookback conditions $\ell \ge n - 1$ and
+$\ell \ge n + \fmax + \sigma + 1 - \quorum$
+(\code{ExposureBounded}, Assumption~\ref{ass:budget}; the bound
+$\ell \ge n - 1$ is needed only when the chain's tip has slot less
+than $n - 1$). Take a valid
 chain from $G$ whose blocks are admissible and all exist by some real
 time. If one of its blocks $B \ne G$ was signed at real slot $r$, then
 $B.\mathit{slot} \le r + \ell$. With $\ell = n - 1$ (for

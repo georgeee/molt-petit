@@ -33,7 +33,7 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hexec : SigningExecutionOn Adm exposed log G)
     (hClock : HonestClockOn Adm σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {c c' : Chain} (hc : ValidChain n c) (hc' : ValidChain n c')
     (hHead : blockAt? c 0 = some G) (hHead' : blockAt? c' 0 = some G)
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B) (hAdm' : ∀ B ∈ c', B ≠ G → Adm B)
@@ -45,7 +45,7 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hRecent : R ≤ tip.slot + φ) (hRecent' : R ≤ tip'.slot + φ)
     {h : Nat} (hDeep : h + n < c.length) (hDeep' : h + n < c'.length) :
     blockAt? c h = blockAt? c' h :=
-  exposure_agreement_on hn hexec hClock hBudget hL hL'
+  exposure_agreement_on hn hexec hClock hBudget hL'
     hc hc' hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
 
 /-- info: 'MoltPetit.Model.exposure_agreement_on' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -58,7 +58,7 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hexec : SigningExecutionOn Signed exposed log G)
     (hClock : HonestClockOn Signed σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
@@ -86,7 +86,7 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length) :
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h :=
-  exposure_certified_agreement_on hn hexec hClock hBudget hL hL' hbridge hTipS hTipS'
+  exposure_certified_agreement_on hn hexec hClock hBudget hL' hbridge hTipS hTipS'
     hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent' hc hc' hDeep hDeep'
 
 /-- info: 'MoltPetit.Model.exposure_certified_agreement_on' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -103,7 +103,7 @@ example {n σ ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
     (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
       (schedExposed n schedule Controlled Stolen) log)
     (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, SchedAdmissible n schedule ops registry B → Formed B →
       ∃ r ≤ R, B ∈ log r)
@@ -123,7 +123,7 @@ example {n σ ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
     (hDeep : h + n < (stripSigs sc).length)
     (hDeep' : h + n < (stripSigs sc').length) :
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h :=
-  sched_exposure_agreement hn hexec hClock hBudget hL hL'
+  sched_exposure_agreement hn hexec hClock hBudget hL'
     hbridge hVal hVal' hHead hHead' hFormed hFormed' hTip hTip' hRecent hRecent' hDeep hDeep'
 
 /-- info: 'MoltPetit.Model.sched_exposure_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -141,7 +141,7 @@ example {n σ ℓ φ : Nat} {schedule : Nat → Nat}
     (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
       (schedExposed n schedule Controlled Stolen) log)
     (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, SchedAdmissible n schedule ops registry B → Formed B →
       ∃ r ≤ R, B ∈ log r)
@@ -170,7 +170,7 @@ example {n σ ℓ φ : Nat} {schedule : Nat → Nat}
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length) :
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h :=
-  sched_exposure_certified_agreement hn hexec hClock hBudget hL hL' hbridge hTipS hTipS'
+  sched_exposure_certified_agreement hn hexec hClock hBudget hL' hbridge hTipS hTipS'
     hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent' hc hc' hDeep hDeep'
 
 /-- info: 'MoltPetit.Model.sched_exposure_certified_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/

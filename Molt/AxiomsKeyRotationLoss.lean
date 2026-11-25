@@ -14,7 +14,7 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hexec : SigningExecutionOn (fun B => SignedDeclared n ops registry B ∧ Formed B) exposed log G)
     (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, SignedDeclared n ops registry B → Formed B → ∃ r ≤ R, B ∈ log r)
     {sc sc' : SignedChain Sig}
@@ -33,7 +33,7 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hDeep : h + n < (stripSigs sc).length)
     (hDeep' : h + n < (stripSigs sc').length) :
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h :=
-  keyrot_loss_agreement hn hexec hClock hBudget hL hL' hbridge hVal hVal' hHead hHead' hFormed hFormed' hTip hTip' hRecent hRecent' hDeep hDeep'
+  keyrot_loss_agreement hn hexec hClock hBudget hL' hbridge hVal hVal' hHead hHead' hFormed hFormed' hTip hTip' hRecent hRecent' hDeep hDeep'
 
 /-- info: 'MoltPetit.Model.keyrot_loss_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

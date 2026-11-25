@@ -82,7 +82,7 @@ theorem sched_exposure_agreement {n σ ℓ φ : Nat} {schedule : Nat → Nat} (h
     (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
       (schedExposed n schedule Controlled Stolen) log)
     (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, SchedAdmissible n schedule ops registry B → Formed B →
       ∃ r ≤ R, B ∈ log r)
@@ -120,7 +120,7 @@ theorem sched_exposure_agreement {n σ ℓ φ : Nat} {schedule : Nat → Nat} (h
     · exact Or.inl hBG
     · obtain ⟨r, hrR, hrLog⟩ := hbridge (schedAdmissible_of_mem_sched hVal' hB) (hFormed' B hB hBG)
       exact Or.inr ⟨r, hrR, hrLog⟩
-  exact exposure_agreement_on hn hexec hClock hBudget hL hL' hVS hVS'
+  exact exposure_agreement_on hn hexec hClock hBudget hL' hVS hVS'
     hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
 
 /-- **Mode 2 against theft: timed certified agreement.** The light client holds
@@ -136,7 +136,7 @@ theorem sched_exposure_certified_agreement {n σ ℓ φ : Nat} {schedule : Nat �
     (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
       (schedExposed n schedule Controlled Stolen) log)
     (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, SchedAdmissible n schedule ops registry B → Formed B →
       ∃ r ≤ R, B ∈ log r)
@@ -172,7 +172,7 @@ theorem sched_exposure_certified_agreement {n σ ℓ φ : Nat} {schedule : Nat �
   have hbridge_adm : ∀ ⦃B : Block⦄,
       (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) B → ∃ r ≤ R, B ∈ log r :=
     fun B ⟨hAdm, hF⟩ => hbridge hAdm hF
-  exact exposure_certified_agreement_on hn hexec hClock hBudget hL hL'
+  exact exposure_certified_agreement_on hn hexec hClock hBudget hL'
     hbridge_adm hTipS hTipS' hLink hLinks hDense
     hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent'
     hc_adm hc'_adm hDeep hDeep'

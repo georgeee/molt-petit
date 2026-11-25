@@ -46,7 +46,7 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hexec : SigningExecution exposed log G)
     (hClock : HonestClock σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {c c' : Chain} (hc : ValidChain n c) (hc' : ValidChain n c')
     (hHead : blockAt? c 0 = some G) (hHead' : blockAt? c' 0 = some G)
     {R : Nat}
@@ -57,7 +57,7 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hRecent : R ≤ tip.slot + φ) (hRecent' : R ≤ tip'.slot + φ)
     {h : Nat} (hDeep : h + n < c.length) (hDeep' : h + n < c'.length) :
     blockAt? c h = blockAt? c' h :=
-  exposure_agreement hn hexec hClock hBudget hL hL' hc hc' hHead hHead' hAvail hAvail'
+  exposure_agreement hn hexec hClock hBudget hL' hc hc' hHead hHead' hAvail hAvail'
     hTip hTip' hRecent hRecent' hDeep hDeep'
 
 open MoltPetit.Model in

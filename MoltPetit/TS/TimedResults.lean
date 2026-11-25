@@ -75,7 +75,7 @@ theorem ts_timed_certified_agreement {σ ℓ φ : Nat}
     (hexec : SigningExecutionOn (fun B => TSSigned n sigOps B ∧ Formed B) exposed log G)
     (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ Formed B) σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     (hbridge : ∀ ⦃B : Block⦄, TSSigned n sigOps B → Formed B → ∃ r ≤ R, B ∈ log r)
     {certOps certOps' : MoltPetit.CertOps}
     (hUnf : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
@@ -133,7 +133,7 @@ theorem ts_timed_certified_agreement {σ ℓ φ : Nat}
     exact ⟨hs B hB, hFormedS' B hB⟩
   obtain ⟨hLink, hLinks, hDense⟩ := ts_validateSuffix_sound hTipS hsfx
   obtain ⟨hLink', hLinks', hDense'⟩ := ts_validateSuffix_sound hTipS' hsfx'
-  exact exposure_certified_agreement_on hn hexec hClock hBudget hL hL'
+  exact exposure_certified_agreement_on hn hexec hClock hBudget hL'
     (fun B ⟨h1, h2⟩ => hbridge h1 h2)
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned'
     hRecent hRecent' hc hc' hDeep hDeep'
@@ -231,7 +231,7 @@ private theorem ts_deployed_agreement_one_time :
     (hexec : SigningExecutionOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) exposed log G)
     (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     (hbridge : ∀ ⦃B : Block⦄, TSSigned n sigOps B → TSFormed n sigOps G B → ∃ r ≤ R, B ∈ log r)
     {Δ now now' : Int}
     (hClk : (R : Int) + Δ ≤ now + φ) (hClk' : (R : Int) + Δ ≤ now' + φ)
@@ -259,7 +259,7 @@ private theorem ts_deployed_agreement_one_time :
     (hDeep : k + n < (c ++ stripSigs sc).length)
     (hDeep' : k + n < (c' ++ stripSigs sc').length),
     blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k := by
-  intro σ ℓ φ n hn exposed log G R sigOps hexec hClock hBudget hL hL' hbridge
+  intro σ ℓ φ n hn exposed log G R sigOps hexec hClock hBudget hL' hbridge
         Δ now now' hClk hClk' certOps certOps' hUnf hUnf' h h' sc sc'
         hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
   dsimp [MoltPetit.validateDeployed] at hval hval'
@@ -362,17 +362,17 @@ private theorem ts_deployed_agreement_one_time :
     intro hc hcv
     obtain ⟨cl_u, hcl_u, hG_u, _⟩ := hUnf' hc hcv
     exact ⟨cl_u, hcl_u, hG_u⟩
-  exact ts_timed_certified_agreement hn hexec hClock hBudget hL hL' hbridge
+  exact ts_timed_certified_agreement hn hexec hClock hBudget hL' hbridge
     hUnf_weak hUnf'_weak hvalCC hvalCC' rfl rfl hTipS hTipS' hFormedS hFormedS'
     hRecent hRecent' hcl hcl' hc hc' hDeep hDeep'
 
 /-- **Deployed certified light-client safety, TypeScript validator.** -/
 theorem ts_deployed_agreement : MoltPaper.thm_ts_deployed_agreement := by
-  intro σ ℓ φ n hn exposed log G R R' sigOps hexec hClock hBudget hL hL' hbridge
+  intro σ ℓ φ n hn exposed log G R R' sigOps hexec hClock hBudget hL' hbridge
         Δ now now' hClk hClk' certOps certOps' hUnf hUnf' h h' sc sc'
         hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
   exact @ts_deployed_agreement_one_time σ ℓ φ n hn exposed log G (max R R')
-    sigOps hexec hClock hBudget hL hL'
+    sigOps hexec hClock hBudget hL'
     hbridge Δ now now' (by rw [Nat.cast_max]; exact hClk) (by rw [Nat.cast_max]; exact hClk')
     certOps certOps' hUnf hUnf' h h' sc sc'
     hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
