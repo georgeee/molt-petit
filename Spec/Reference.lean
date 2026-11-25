@@ -261,8 +261,8 @@ abbrev ExposureBounded := MoltPetit.Model.ExposureBounded
 freshness deadline counts, however early. -/
 abbrev ExposureBoundedEver := MoltPetit.Model.ExposureBoundedEver
 
-/-- The signing execution restricted to blocks satisfying an admissibility
-predicate `Adm` (custody is claimed only for admissible blocks). -/
+/-- Causal parent-first signing order for admissible blocks (and the genesis):
+an admissible block was signed no earlier than its parent. -/
 abbrev ChainOrderOn := MoltPetit.Model.ChainOrderOn
 
 /-- Custody and collision resistance without causal order. -/

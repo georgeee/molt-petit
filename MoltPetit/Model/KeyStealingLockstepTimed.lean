@@ -152,7 +152,7 @@ theorem LockstepPackageTimed.toGen {n : Nat} {rosterGen : Nat → Nat} {Sig sk p
       simp [badSlotsIn]
   genBound := genBound_of_preRetirementBound hP.notAfter hP.preRetirementTheftBound
 
-/-- Variant with pinned binder order (`Formed` before `rented`). -/
+/-- Alias of `LockstepPackageTimed.toGen` kept for compatibility. -/
 theorem LockstepPackageTimed.toGen'
     {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}

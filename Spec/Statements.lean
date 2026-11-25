@@ -1522,9 +1522,9 @@ def thm_rust_deployed_sched_agreement : Prop :=
     (∀ B ∈ fullChain G bs' tl', B.slot / era.val ≤ B.keyIndex)
 
 /-- Paper: mode 3 end to end (Theorem thm:lock-gen on the shipped validator).
-The package is over the Rust signature check (`rustOps`, `rustRegistry`) with
-`Formed := RustFormed I crypto n G`, at the earlier of the two clock readings. Agreement
-at depth `2n` in the full chains. -/
+The package is over the Rust signature check (`rustOps`, `rustRegistry`) at
+the earlier of the two clock readings. Agreement at depth `2n` in the full
+chains. -/
 def thm_rust_deployed_lock_agreement : Prop :=
   ∀ {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
