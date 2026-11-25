@@ -864,17 +864,18 @@ signatures~\cite{keyinsulated,keyinsulatedsig} provide.
 
 \begin{assumption}[Honest custody, per key]\label{ass:rotation-honest}
 Used by mode~3. Fix a clock reading $\mathit{now}$ and the recency
-window $\Delta$. Take any signed chain that passes mode~3's signature
-checks (the scheduled validator with the constant-$0$ schedule, which
-pins no version) and whose newest block is at most $\Delta$ slots old at
+window $\Delta$. Take any signed chain that passes the signature and chain-validity checks (signatures, links
+and window density, with no key-version pin; in Lean, the scheduled
+validator with the constant-$0$ schedule) and whose newest block is at most $\Delta$ slots old at
 $\mathit{now}$; a block on it at a slot $s$ that is not rented, with
 producer $i$; and a version $j$ of $i$'s key that is never stolen. If the
 block's signature verifies under $i$'s registered version-$j$ key, it is
 the one block $i$'s own device signed for $s$, and that device signs at
-most one block per slot, ever. And the device states the version the
-roster assigns to the grid window of $s$.
+most one block per slot, ever. Separately, every block an honest device signs for a slot $s$, on
+any chain, states the version the roster assigns to the grid window
+of $s$.
 \quad\textit{(Lean: \code{SchedUnforgeable};
-the third item is the \code{declared} field of mode 3's packages.)}
+the last sentence is the \code{declared} field of mode 3's packages.)}
 \end{assumption}
 
 It is assumed rather than derived because it is stated per key version,
