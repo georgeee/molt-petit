@@ -728,13 +728,11 @@ def thm_lockstepGen_recent_genesis_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    {now Δ : Nat}
     (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
     (hTipS' : (stripSigs sc').getLast? = some sTip')
@@ -747,13 +745,11 @@ def thm_lockstepGen_recent_tip_ancestor_mem : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    {now Δ : Nat}
     (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
     (hTipS' : (stripSigs sc').getLast? = some sTip')
@@ -768,13 +764,11 @@ def thm_lockstepGen_shared_prefix_sharp : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    {now Δ : Nat}
     (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
     (hTipS' : (stripSigs sc').getLast? = some sTip')
@@ -783,6 +777,26 @@ def thm_lockstepGen_shared_prefix_sharp : Prop :=
     {k : Nat} {B : Block} (hB : blockAt? (stripSigs sc) k = some B)
     (hDeep : k + n + (sTip.slot + 1) % n < (stripSigs sc).length),
     ∃ P : Block, blockAt? (stripSigs sc) k = some P ∧ blockAt? (stripSigs sc') k = some P
+
+/-- Paper: cited in thm:lock-gen (sec:rotation). Symmetric sharp prefix
+agreement for mode 3 per generation (no `hle`, no `G`/`Formed` exemption). -/
+def thm_lockstepGen_shared_prefix_symmetric : Prop :=
+  ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
+    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
+    {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
+    {now Δ : Nat}
+    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainLock n ops registry sc = true)
+    (hVal' : validSignedChainLock n ops registry sc' = true)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
+    {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
+    (hTipS' : (stripSigs sc').getLast? = some sTip')
+    (hRecent : now ≤ sTip.slot + Δ) (hRecent' : now ≤ sTip'.slot + Δ)
+    {h : Nat}
+    (hDeep : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc).length)
+    (hDeep' : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc').length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
 /-- Paper: cited in sec:rotation. -/
 def thm_lockstep_window_declares_rosterGen : Prop :=
@@ -864,58 +878,44 @@ def thm_lockstep_client_safety_gen : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    {honestSigned : SigningLog} {now Δ : Nat}
     (hP : LockstepPackageGen n rosterGen ops registry rented Stolen
     honestSigned now Δ)
     {sc sc' : SignedChain Sig}
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     {sTip sTip' : Block}
     (hTipS  : (stripSigs sc ).getLast? = some sTip)
     (hTipS' : (stripSigs sc').getLast? = some sTip')
     (hRecent  : now ≤ sTip.slot  + Δ)
     (hRecent' : now ≤ sTip'.slot + Δ)
-    (hLong  : 2 * n < (stripSigs sc ).length)
-    (hLong' : 2 * n < (stripSigs sc').length)
-    (hTipHeight : sTip.height = sTip'.height)
-    {B B' : Block}
-    (hB  : blockAt? (stripSigs sc )
-    ((stripSigs sc ).length - 1 - 2 * n) = some B)
-    (hB' : blockAt? (stripSigs sc')
-    ((stripSigs sc').length - 1 - 2 * n) = some B'),
-    B = B'
+    {h : Nat}
+    (hDeep  : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc ).length)
+    (hDeep' : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc').length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
 /-- Paper: cited in sec:rotation. -/
 def thm_lockstep_client_safety_timed : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {stolenAt : Nat → Nat → Nat → Prop}
-    {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
+    {honestSigned : SigningLog} {now Δ : Nat}
     (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt
     honestSigned now Δ)
     {sc sc' : SignedChain Sig}
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     {sTip sTip' : Block}
     (hTipS  : (stripSigs sc ).getLast? = some sTip)
     (hTipS' : (stripSigs sc').getLast? = some sTip')
     (hRecent  : now ≤ sTip.slot  + Δ)
     (hRecent' : now ≤ sTip'.slot + Δ)
-    (hLong  : 2 * n < (stripSigs sc ).length)
-    (hLong' : 2 * n < (stripSigs sc').length)
-    (hTipHeight : sTip.height = sTip'.height)
-    {B B' : Block}
-    (hB  : blockAt? (stripSigs sc )
-    ((stripSigs sc ).length - 1 - 2 * n) = some B)
-    (hB' : blockAt? (stripSigs sc')
-    ((stripSigs sc').length - 1 - 2 * n) = some B'),
-    B = B'
+    {h : Nat}
+    (hDeep  : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc ).length)
+    (hDeep' : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc').length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
 /-- Paper: thm:lc. -/
 def thm_timed_light_client_safety : Prop :=

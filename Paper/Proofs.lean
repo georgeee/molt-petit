@@ -99,6 +99,8 @@ theorem lockstepGen_recent_tip_ancestor_mem : thm_lockstepGen_recent_tip_ancesto
   @MoltPetit.Model.lockstepGen_recent_tip_ancestor_mem
 theorem lockstepGen_shared_prefix_sharp : thm_lockstepGen_shared_prefix_sharp :=
   @MoltPetit.Model.lockstepGen_shared_prefix_sharp
+theorem lockstepGen_shared_prefix_symmetric : thm_lockstepGen_shared_prefix_symmetric :=
+  @MoltPetit.Model.lockstepGen_shared_prefix_symmetric
 theorem lockstep_window_declares_rosterGen : thm_lockstep_window_declares_rosterGen :=
   @MoltPetit.Model.lockstep_window_declares_rosterGen
 theorem slot_time_necessary : thm_slot_time_necessary :=

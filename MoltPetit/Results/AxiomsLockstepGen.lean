@@ -80,3 +80,7 @@ private-scope-adjacent helper.
 /-- info: 'MoltPetit.Model.lockstepGen_shared_prefix_sharp' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.lockstepGen_shared_prefix_sharp
+
+/-- info: 'MoltPetit.Model.lockstepGen_shared_prefix_symmetric' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.lockstepGen_shared_prefix_symmetric
