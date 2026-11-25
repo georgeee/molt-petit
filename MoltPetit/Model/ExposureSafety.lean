@@ -177,6 +177,18 @@ theorem quorum_ge_maxByzantine_add_two (n : Nat) (hn : 2 ≤ n) :
   · obtain ⟨k, hk⟩ : ∃ k, n = 3 * k + 2 := ⟨n / 3, by omega⟩
     subst hk; omega
 
+theorem quorum_ge_maxByzantine_add_three (n : Nat) (hn : 5 ≤ n) :
+    maxByzantine n + 3 ≤ quorum n := by
+  have hmod : n % 3 = 0 ∨ n % 3 = 1 ∨ n % 3 = 2 := by omega
+  unfold maxByzantine quorum
+  rcases hmod with h0 | h1 | h2
+  · obtain ⟨k, hk⟩ : ∃ k, n = 3 * k := ⟨n / 3, by omega⟩
+    subst hk; omega
+  · obtain ⟨k, hk⟩ : ∃ k, n = 3 * k + 1 := ⟨n / 3, by omega⟩
+    subst hk; omega
+  · obtain ⟨k, hk⟩ : ∃ k, n = 3 * k + 2 := ⟨n / 3, by omega⟩
+    subst hk; omega
+
 theorem quorum_ge_maxByzantine_add_one (n : Nat) (hn : 1 ≤ n) :
     maxByzantine n + 1 ≤ quorum n := by
   have hmod : n % 3 = 0 ∨ n % 3 = 1 ∨ n % 3 = 2 := by omega
@@ -870,9 +882,8 @@ private theorem exposure_no_early_signing_at_index_aux {n σ ℓ φ : Nat} (hn :
               _ ≤ F.card + 1 := Finset.card_insert_le _ _
             have hq_add2 := quorum_ge_maxByzantine_add_two n hn2
             omega
-          · have hq_add3 : maxByzantine n + 3 ≤ quorum n := by
-              unfold maxByzantine quorum
-              omega
+          · have hq_add3 : maxByzantine n + 3 ≤ quorum n :=
+              quorum_ge_maxByzantine_add_three n (by omega)
             have hsub : chainSlotsIn c v n ⊆ insert G.slot (insert B.slot F) := by
               intro t ht
               obtain ⟨A, hAc, ⟨hwin_lo, hwin_hi⟩, rfl⟩ := mem_chainSlotsIn.mp ht
