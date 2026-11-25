@@ -41,5 +41,5 @@ opt-level = 2
 [profile.release]
 # Cargo applies the ROOT package's profile, so `rust/Cargo.toml`'s setting
 # does not reach this build. The Lean translation of the validator fails on
-# overflow; make the shipped prototype abort instead of wrapping (#14).
+# overflow; make the shipped prototype panic instead of wrapping (#14).
 overflow-checks = true
