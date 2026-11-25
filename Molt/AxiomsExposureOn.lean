@@ -11,7 +11,7 @@ any non-classical axiom.
 open MoltPetit.Model in
 example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hexec : ChainOrderOn Adm log G)
     (hClock : HonestClockOn Adm σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)

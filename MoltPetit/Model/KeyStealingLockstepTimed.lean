@@ -117,11 +117,11 @@ theorem genBound_of_preRetirementBound {n : Nat} {rosterGen : Nat → Nat}
 theorem LockstepPackageTimed.toGen {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hP : LockstepPackageTimed n rosterGen ops registry Formed rented stolenAt honestSigned
-      now Δ G) :
-    LockstepPackageGen n rosterGen ops registry Formed rented (stolenOf stolenAt) honestSigned
-      now Δ G where
+    {now Δ : Nat}
+    (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt honestSigned
+      now Δ) :
+    LockstepPackageGen n rosterGen ops registry rented (stolenOf stolenAt) honestSigned
+      now Δ where
   unforgeable := hP.unforgeable
   declared := hP.declared
   windowBound := by
@@ -155,13 +155,13 @@ theorem LockstepPackageTimed.toGen {n : Nat} {rosterGen : Nat → Nat} {Sig sk p
 /-- Variant with pinned binder order (`Formed` before `rented`). -/
 theorem LockstepPackageTimed.toGen'
     {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
-    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {Formed : Block → Prop}
+    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {stolenAt : Nat → Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
-    (hP : LockstepPackageTimed n rosterGen ops registry Formed rented stolenAt honestSigned
-      now Δ G) :
-    LockstepPackageGen n rosterGen ops registry Formed rented (stolenOf stolenAt) honestSigned
-      now Δ G :=
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat}
+    (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt honestSigned
+      now Δ) :
+    LockstepPackageGen n rosterGen ops registry rented (stolenOf stolenAt) honestSigned
+      now Δ :=
   LockstepPackageTimed.toGen hP
 
 /-- **Timed package ⊢ safety, end to end (equal-tip form).** The `PackageBTimed`
@@ -171,8 +171,8 @@ theorem lockstepTimed_recent_tip_ancestor_agreement
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hP : LockstepPackageTimed n rosterGen ops registry Formed rented stolenAt honestSigned
-      now Δ G)
+    (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt honestSigned
+      now Δ)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -197,8 +197,8 @@ theorem lockstepTimed_recent_tip_ancestor_mem
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hP : LockstepPackageTimed n rosterGen ops registry Formed rented stolenAt honestSigned
-      now Δ G)
+    (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt honestSigned
+      now Δ)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)

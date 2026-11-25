@@ -36,8 +36,8 @@ theorem lockstep_client_safety_gen
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen
-      honestSigned now Δ G)
+    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen
+      honestSigned now Δ)
     {sc sc' : SignedChain Sig}
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -70,8 +70,8 @@ theorem lockstep_client_safety_timed
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {stolenAt : Nat → Nat → Nat → Prop}
     {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hP : LockstepPackageTimed n rosterGen ops registry Formed rented stolenAt
-      honestSigned now Δ G)
+    (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt
+      honestSigned now Δ)
     {sc sc' : SignedChain Sig}
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)

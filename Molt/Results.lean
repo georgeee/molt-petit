@@ -116,12 +116,13 @@ alias exposure_no_early_signing_on := MoltPetit.Model.exposure_no_early_signing_
 blocks satisfying the signature predicate. -/
 alias exposure_certified_agreement_on := MoltPetit.Model.exposure_certified_agreement_on
 
-/-- Theorem 1, full-chain form under the cumulative budget with custody
-assumed only for admissible blocks. -/
+/-- Theorem 1, full-chain form under the cumulative budget with custody and
+collision resistance assumed only for admissible blocks (`SigningCustodyIdOn`,
+no causal order or clock assumption). -/
 alias exposure_agreement_ever_on := MoltPetit.Model.exposure_agreement_ever_on
 
-/-- No early signing under the cumulative budget with custody and clocks
-assumed only for admissible blocks. -/
+/-- No early signing under the cumulative budget with causal order and clocks
+assumed only for admissible blocks (`ChainOrderOn`, `HonestClockOn`). -/
 alias exposure_no_early_signing_ever_on := MoltPetit.Model.exposure_no_early_signing_ever_on
 
 end Molt

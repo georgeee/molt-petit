@@ -67,9 +67,9 @@ def HonestClock.toOn {σ : Nat} {exposed : Exposure} {log : TimedLog}
     HonestClockOn Adm σ exposed log :=
   fun _r _B hr _hAdm hexp => hClock hr hexp
 
-theorem availableAt_parent_of_signed {n : Nat} {Adm : Block → Prop} {exposed : Exposure}
+theorem availableAt_parent_of_signed {n : Nat} {Adm : Block → Prop}
     {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hOrd : ChainOrderOn Adm log G)
     {c : Chain} (hc : ValidChain n c) (hHead : blockAt? c 0 = some G)
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B)
     {R : Nat} (hAvail : ∀ B ∈ c, AvailableAt log G B R)
@@ -93,11 +93,11 @@ theorem availableAt_parent_of_signed {n : Nat} {Adm : Block → Prop} {exposed :
   have hPmem : P ∈ c := mem_of_blockAt hP
   have hPsigned : SignedEver log G P := signedEver_of_availableAt (hAvail P hPmem)
   have hAdmP : P = G ∨ Adm P := if h : P = G then Or.inl h else Or.inr (hAdm P hPmem h)
-  exact hexec.chain_order hr hAdmB hPsigned hAdmP hprevP
+  exact hOrd hr hAdmB hPsigned hAdmP hprevP
 
-theorem step_A_ancestor_available {n : Nat} {Adm : Block → Prop} {exposed : Exposure}
+theorem step_A_ancestor_available {n : Nat} {Adm : Block → Prop}
     {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hOrd : ChainOrderOn Adm log G)
     {c : Chain} (hc : ValidChain n c)
     (hHead : blockAt? c 0 = some G)
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B)
@@ -126,7 +126,7 @@ theorem step_A_ancestor_available {n : Nat} {Adm : Block → Prop} {exposed : Ex
     obtain ⟨P, hmAt⟩ : ∃ P, blockAt? c m = some P := by
       unfold blockAt?
       exact ⟨getElem c m hclen, List.getElem?_eq_getElem hclen⟩
-    have hPavail := availableAt_parent_of_signed hexec hc hHead hAdm hAvail hmAt hB hr
+    have hPavail := availableAt_parent_of_signed hOrd hc hHead hAdm hAvail hmAt hB hr
     rcases hPavail with hPG | ⟨rP, hrPle, hrPlog⟩
     · have hm0 : m = 0 := index_zero_of_eq_head hc.2.1 hHead (hPG ▸ hmAt)
       have hk0 : k = 0 := by omega
@@ -140,9 +140,9 @@ theorem step_A_ancestor_available {n : Nat} {Adm : Block → Prop} {exposed : Ex
       exact availableAt_mono hrPle hAavailP
 
 /-- Step A: every ancestor of an available signed block is available at the signing time. -/
-theorem ancestor_availableAt {n : Nat} {Adm : Block → Prop} {exposed : Exposure}
+theorem ancestor_availableAt {n : Nat} {Adm : Block → Prop}
     {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hOrd : ChainOrderOn Adm log G)
     {c : Chain} (hc : ValidChain n c)
     (hHead : blockAt? c 0 = some G)
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B)
@@ -151,7 +151,7 @@ theorem ancestor_availableAt {n : Nat} {Adm : Block → Prop} {exposed : Exposur
     {B A : Block} {r : Nat} (hB : blockAt? c j = some B) (hr : B ∈ log r)
     (hA : blockAt? c k = some A) :
     AvailableAt log G A r :=
-  step_A_ancestor_available hexec hc hHead hAdm hAvail (j - k) rfl hk hB hr hA
+  step_A_ancestor_available hOrd hc hHead hAdm hAvail (j - k) rfl hk hB hr hA
 
 theorem two_quorum_sub_n_ge (n : Nat) (hn : 1 ≤ n) :
     maxByzantine n + 1 ≤ 2 * quorum n - n := by
@@ -198,9 +198,9 @@ theorem blockAt_index_le_of_slot_le {c : Chain} (hS : StrictSlots c)
   have := strictSlots_lt hS hB hA hlt'
   omega
 
-theorem availableAt_of_slot_le {n : Nat} {Adm : Block → Prop} {exposed : Exposure}
+theorem availableAt_of_slot_le {n : Nat} {Adm : Block → Prop}
     {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hOrd : ChainOrderOn Adm log G)
     {c : Chain} (hc : ValidChain n c) (hHead : blockAt? c 0 = some G)
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B)
     {R : Nat} (hAvail : ∀ B ∈ c, AvailableAt log G B R)
@@ -209,12 +209,12 @@ theorem availableAt_of_slot_le {n : Nat} {Adm : Block → Prop} {exposed : Expos
     AvailableAt log G A r := by
   obtain ⟨k, hk⟩ := exists_blockAt_of_mem hA
   have hkm := blockAt_index_le_of_slot_le hc.2.1 hk hB hslot
-  exact ancestor_availableAt hexec hc hHead hAdm hAvail hkm hB hr hk
+  exact ancestor_availableAt hOrd hc hHead hAdm hAvail hkm hB hr hk
 
 open Classical in
 theorem chainSlotsIn_subset_classification_on {n σ φ : Nat}
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hOrd : ChainOrderOn Adm log G)
     (hClock : HonestClockOn Adm σ exposed log)
     {c : Chain} (hc : ValidChain n c) (hHead : blockAt? c 0 = some G)
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B)
@@ -232,7 +232,7 @@ theorem chainSlotsIn_subset_classification_on {n σ φ : Nat}
   · subst hAG
     exact Finset.mem_insert_self _ _
   · have hslotle : A.slot ≤ B.slot := by omega
-    have hAvailA := availableAt_of_slot_le hexec hc hHead hAdm hAvail hB hr hA_in_c hslotle
+    have hAvailA := availableAt_of_slot_le hOrd hc hHead hAdm hAvail hB hr hA_in_c hslotle
     rcases hAvailA with rfl | ⟨rA, hrA, hrAlog⟩
     · contradiction
     · apply Finset.mem_insert_of_mem
@@ -260,7 +260,7 @@ theorem chainSlotsIn_subset_classification {n σ φ : Nat}
       insert G.slot
         (((Finset.Ico v (v + n)).filter (fun s => ∃ r', r' < v + n + φ ∧ exposed s r')) ∪
          ((Finset.Ico v (v + n)).filter (fun s => s ≤ r + σ))) :=
-  chainSlotsIn_subset_classification_on hexec.toOn hClock.toOn hc hHead (fun _ _ _ => trivial)
+  chainSlotsIn_subset_classification_on hexec.toOn.toChainOrder hClock.toOn hc hHead (fun _ _ _ => trivial)
     hAvail hB hr v hv hr_lt
 
 theorem genesis_slot_not_mem_chainSlotsIn_of_ne {c : Chain} (hS : StrictSlots c)
@@ -292,7 +292,7 @@ theorem honest_filter_card_le (v n r σ : Nat) :
 open Classical in
 theorem exposure_no_early_signing_ever_on {n σ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hOrd : ChainOrderOn Adm log G)
     (hClock : HonestClockOn Adm σ exposed log)
     (hBudget : ExposureBoundedEver n φ exposed)
     {c : Chain} (hc : ValidChain n c) (hHead : blockAt? c 0 = some G)
@@ -316,7 +316,7 @@ theorem exposure_no_early_signing_ever_on {n σ φ : Nat} (hn : 1 ≤ n)
     hBudget v
   have hH_card : ((Finset.Ico v (v + n)).filter (fun s => s ≤ r + σ)).card ≤ r + σ + 1 - v :=
     honest_filter_card_le v n r σ
-  have hsub := chainSlotsIn_subset_classification_on hexec hClock hc hHead hAdm hAvail hm hr v hv hr_lt
+  have hsub := chainSlotsIn_subset_classification_on hOrd hClock hc hHead hAdm hAvail hm hr v hv hr_lt
   rcases Nat.eq_or_lt_of_le hn with rfl | hn2
   · have hnotmem := genesis_slot_not_mem_chainSlotsIn_of_ne hc.2.1 hHead hB hBG
     have hsub' : chainSlotsIn c v 1 ⊆
@@ -365,12 +365,12 @@ theorem exposure_no_early_signing_ever {n σ φ : Nat} (hn : 1 ≤ n)
     {B : Block} (hB : B ∈ c) (hBG : B ≠ G) (hSlot : n - 1 ≤ B.slot)
     {r : Nat} (hr : B ∈ log r) :
     B.slot ≤ r + (n + maxByzantine n + σ + 1 - quorum n) :=
-  exposure_no_early_signing_ever_on hn hexec.toOn hClock.toOn hBudget hc hHead (fun _ _ _ => trivial)
+  exposure_no_early_signing_ever_on hn hexec.toOn.toChainOrder hClock.toOn hBudget hc hHead (fun _ _ _ => trivial)
     hAvail hB hBG hSlot hr
 
 theorem common_prefix_step {n : Nat} {Adm : Block → Prop} {exposed : Exposure}
     {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hexec : SigningCustodyIdOn Adm exposed log G)
     {c c' : Chain} (hc : ValidChain n c) (hc' : ValidChain n c')
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B) (hAdm' : ∀ B ∈ c', B ≠ G → Adm B)
     {R : Nat}
@@ -397,7 +397,7 @@ theorem common_prefix_step {n : Nat} {Adm : Block → Prop} {exposed : Exposure}
 
 theorem common_prefix_of_common_block {n : Nat} {Adm : Block → Prop} {exposed : Exposure}
     {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hexec : SigningCustodyIdOn Adm exposed log G)
     {c c' : Chain} (hc : ValidChain n c) (hc' : ValidChain n c')
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B) (hAdm' : ∀ B ∈ c', B ≠ G → Adm B)
     {R : Nat}
@@ -425,7 +425,7 @@ theorem common_prefix_of_common_block {n : Nat} {Adm : Block → Prop} {exposed 
 
 theorem common_prefix_of_mem_both {n : Nat} {Adm : Block → Prop} {exposed : Exposure}
     {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hexec : SigningCustodyIdOn Adm exposed log G)
     {c c' : Chain} (hc : ValidChain n c) (hc' : ValidChain n c')
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B) (hAdm' : ∀ B ∈ c', B ≠ G → Adm B)
     {R : Nat}
@@ -470,7 +470,7 @@ theorem slot_ge_of_height_gap {c : Chain} (hS : StrictSlots c)
 open Classical in
 theorem exposure_agreement_of_filter {n : Nat} {Adm : Block → Prop} (hn : 1 ≤ n)
     {exposed : Exposure} {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hexec : SigningCustodyIdOn Adm exposed log G)
     {c c' : Chain} (hc : ValidChain n c) (hc' : ValidChain n c')
     (hHead : blockAt? c 0 = some G) (hHead' : blockAt? c' 0 = some G)
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B) (hAdm' : ∀ B ∈ c', B ≠ G → Adm B)
@@ -565,7 +565,7 @@ theorem exposure_agreement_of_filter {n : Nat} {Adm : Block → Prop} (hn : 1 �
 open Classical in
 theorem exposure_agreement_ever_on {n φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hexec : SigningCustodyIdOn Adm exposed log G)
     (hBudget : ExposureBoundedEver n φ exposed)
     {c c' : Chain} (hc : ValidChain n c) (hc' : ValidChain n c')
     (hHead : blockAt? c 0 = some G) (hHead' : blockAt? c' 0 = some G)
@@ -664,7 +664,7 @@ theorem exposure_agreement_ever {n φ : Nat} (hn : 1 ≤ n)
     (hRecent : R ≤ tip.slot + φ) (hRecent' : R ≤ tip'.slot + φ)
     {h : Nat} (hDeep : h + n < c.length) (hDeep' : h + n < c'.length) :
     blockAt? c h = blockAt? c' h :=
-  exposure_agreement_ever_on hn hexec.toOn hBudget hc hc' hHead hHead' (fun _ _ _ => trivial)
+  exposure_agreement_ever_on hn hexec.toOn.toCustodyId hBudget hc hc' hHead hHead' (fun _ _ _ => trivial)
     (fun _ _ _ => trivial) hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
 
 theorem quorum_le_n_add_maxByzantine (n : Nat) (hn : 1 ≤ n) :
@@ -704,7 +704,7 @@ theorem genesis_slot_lt {n : Nat} (hn : 1 ≤ n)
 open Classical in
 theorem exposure_no_early_signing_at_index_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hOrd : ChainOrderOn Adm log G)
     (hClock : HonestClockOn Adm σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
@@ -754,7 +754,7 @@ theorem exposure_no_early_signing_at_index_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
       · subst hAG
         have hG_lt := genesis_slot_lt (by omega) hc hHead hm (by omega)
         omega
-      · have hAvailA := availableAt_of_slot_le hexec hc hHead hAdm hAvail hm hr hAc (by omega)
+      · have hAvailA := availableAt_of_slot_le hOrd hc hHead hAdm hAvail hm hr hAc (by omega)
         rcases hAvailA with rfl | ⟨rA, hrAle, hrAlog⟩
         · contradiction
         · by_cases hexpA : exposed A.slot rA
@@ -792,7 +792,7 @@ theorem exposure_no_early_signing_at_index_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
           by_cases hAG : A = G
           · subst hAG; exact Finset.mem_insert_self _ _
           · apply Finset.mem_insert_of_mem
-            have hAvailA := availableAt_of_slot_le hexec hc hHead hAdm hAvail hm hr hAc (by omega)
+            have hAvailA := availableAt_of_slot_le hOrd hc hHead hAdm hAvail hm hr hAc (by omega)
             rcases hAvailA with rfl | ⟨rA, hrAle, hrAlog⟩
             · contradiction
             · by_cases hexpA : exposed A.slot rA
@@ -841,7 +841,7 @@ theorem exposure_no_early_signing_at_index_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
             · subst hAG
               have := genesis_slot_lt (by omega) hc hHead hm (by omega)
               omega
-            · have hAvailA := availableAt_of_slot_le hexec hc hHead hAdm hAvail hm hr hAc (by omega)
+            · have hAvailA := availableAt_of_slot_le hOrd hc hHead hAdm hAvail hm hr hAc (by omega)
               rcases hAvailA with rfl | ⟨rA, hrAle, hrAlog⟩
               · contradiction
               · by_cases hexpA : exposed A.slot rA
@@ -869,7 +869,7 @@ theorem exposure_no_early_signing_at_index_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
 open Classical in
 theorem exposure_no_early_signing_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hOrd : ChainOrderOn Adm log G)
     (hClock : HonestClockOn Adm σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
@@ -880,7 +880,7 @@ theorem exposure_no_early_signing_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {r : Nat} (hr : B ∈ log r) :
     B.slot ≤ r + ℓ := by
   obtain ⟨m, hm⟩ := exists_blockAt_of_mem hB
-  exact exposure_no_early_signing_at_index_on hn hexec hClock hBudget hL hL'
+  exact exposure_no_early_signing_at_index_on hn hOrd hClock hBudget hL hL'
     hc hHead hAdm hAvail m hm hBG hr
 
 open Classical in
@@ -895,7 +895,7 @@ theorem exposure_no_early_signing {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {B : Block} (hB : B ∈ c) (hBG : B ≠ G)
     {r : Nat} (hr : B ∈ log r) :
     B.slot ≤ r + ℓ :=
-  exposure_no_early_signing_on hn hexec.toOn hClock.toOn hBudget hL hL'
+  exposure_no_early_signing_on hn hexec.toOn.toChainOrder hClock.toOn hBudget hL hL'
     hc hHead (fun _ _ _ => trivial) hAvail hB hBG hr
 
 open Classical in
@@ -920,7 +920,7 @@ theorem exposure_agreement_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
   let v := m + 1 - n
   let F := (Finset.Ico v (v + n)).filter (fun s => ∃ r', v ≤ r' + ℓ ∧ r' < v + n + φ ∧ exposed s r')
   have hF_card : F.card ≤ maxByzantine n := hBudget v
-  apply exposure_agreement_of_filter hn hexec hc hc' hHead hHead' hAdm hAdm' hAvail hAvail'
+  apply exposure_agreement_of_filter hn hexec.toCustodyId hc hc' hHead hHead' hAdm hAdm' hAvail hAvail'
     hTip hTip' hDeep hDeep' hF_card
   intro s hs
   by_cases hAgree : ∀ X ∈ c, ∀ X' ∈ c', X.slot = s → X'.slot = s → X = X'
@@ -981,9 +981,9 @@ theorem exposure_agreement_on {n σ ℓ φ : Nat} (hn : 1 ≤ n)
         have hgap := slot_ge_of_height_gap hc'.2.1 hHead' hTipAt' (by omega)
         omega
       omega
-    have hX_early := exposure_no_early_signing_on hn hexec hClock hBudget hL hL'
+    have hX_early := exposure_no_early_signing_on hn hexec.toChainOrder hClock hBudget hL hL'
       hc hHead hAdm hAvail hXc hX_ne_G hrlog
-    have hX'_early := exposure_no_early_signing_on hn hexec hClock hBudget hL hL'
+    have hX'_early := exposure_no_early_signing_on hn hexec.toChainOrder hClock hBudget hL hL'
       hc' hHead' hAdm' hAvail' hX'c hX'_ne_G hr'log
     have ⟨hs_lo, _⟩ := Finset.mem_Ico.mp hIco
     apply Finset.mem_filter.mpr

@@ -50,7 +50,7 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
 
 example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hexec : ChainOrderOn Adm log G)
     (hClock : HonestClockOn Adm σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL : n ≤ ℓ + 1) (hL' : n + faultBudget n + σ + 1 ≤ quorum n + ℓ)
@@ -67,7 +67,7 @@ end Molt
 open MoltPetit.Model in
 example {n φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hexec : SigningCustodyIdOn Adm exposed log G)
     (hBudget : ExposureBoundedEver n φ exposed)
     {c c' : Chain} (hc : ValidChain n c) (hc' : ValidChain n c')
     (hHead : blockAt? c 0 = some G) (hHead' : blockAt? c' 0 = some G)
@@ -86,7 +86,7 @@ example {n φ : Nat} (hn : 1 ≤ n)
 open MoltPetit.Model in
 example {n σ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
-    (hexec : SigningExecutionOn Adm exposed log G)
+    (hexec : ChainOrderOn Adm log G)
     (hClock : HonestClockOn Adm σ exposed log)
     (hBudget : ExposureBoundedEver n φ exposed)
     {c : Chain} (hc : ValidChain n c) (hHead : blockAt? c 0 = some G)
