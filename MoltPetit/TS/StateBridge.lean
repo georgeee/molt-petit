@@ -10,7 +10,7 @@ PR 1 additions in `moltPetit.ts` (`Tail`, `CertState`, `suffixLo`,
 
 Main results:
 
-* `ts_claim_of_state_sound` — for a nonnegative TS `CertState`, `claimOfState`
+* `ts_claim_of_state_sound` — for a TS `CertState` with nonnegative tip fields, `claimOfState`
   returns the `toTSClaim` image of a model `CertClaim` whose `claimView` equals
   `tsStateView n st` (with unbounded `Int`, no `2^64` overflow bound is needed).
 * `ts_validate_deployed_state_eq` — `validateDeployedState` equals
