@@ -371,10 +371,14 @@ validators require only height zero and no parent.
 \subsection{The density rule}
 
 There are no votes, and chains are not compared by length. Instead, a
-chain must be \emph{dense}: every completed window of $n$ consecutive
-slots must contain at least $\quorum$ of its blocks (\code{denseSoFar};
-\code{validChain} combines this with the structure checks). A window is
-complete once the chain's newest block has reached its end.
+chain must be \emph{dense}: in every completed \emph{sliding} window
+$[w,\, w{+}n{-}1]$ of $n$ consecutive slots (for every start $w \ge 0$), the
+chain must hold at least $\quorum$ blocks (\code{windowDense};
+\code{validChain} combines this with the structure checks). A window
+$[w,\, w{+}n{-}1]$ is complete once the chain's tip satisfies
+$\mathit{tip.slot} \ge w + n - 1$ (equivalently $w + n \le \mathit{tip.slot} + 1$,
+\code{maturedWindowsDense}), and the genesis block counts in the windows
+containing its slot.
 
 In plain terms: a chain counts as evidence only if, all along its
 history, at least two thirds of the roster was building it.
@@ -450,7 +454,11 @@ in blocks while density is checked over slots because slots strictly
 increase along any valid chain, so $n$ consecutive blocks span at least
 $n$ slots and therefore cover a full density window.
 
-Every certificate-level theorem in this paper is about certified chains
+A non-empty tail is required because the client only verifies
+signatures, recomputes block ids (seeded with the certificate's tip
+signature), and checks recency on signed blocks after the certificate,
+so a bare certificate would leave those client checks with nothing to
+inspect. Every certificate-level theorem in this paper is about certified chains
 that pass this rule; a bare certificate, with no tail, is covered by none
 of them. The model theorems take the rule as hypotheses on the tail
 (\code{hLink}, \code{hLinks}, \code{hDense}, \code{hSigned}, the mode's
@@ -566,13 +574,19 @@ was stolen, or the attacker controls the signer. Exposure can start and
 stop: a stolen key stays exposed, while control of a signer may come and
 go.
 
-The budget: in any $n$ consecutive slots, at most $\fmax$ slots have a
-key that is exposed at some moment in a stretch of real time around that
-window, from $\ell$ slots before it to $\varphi$ slots after it.
-Exposure outside that stretch does not count against the window. For
-the usual $n = 3\fmax + 1 \ge 4$, a lookback $\ell = n - 1 + \sigma$ is
-enough; the general condition is in the Lean. For $n \le 3$, $\fmax = 0$:
-the results hold but tolerate no exposure.
+Real time $r$ (and the verifier's check time $R$) is measured in
+slots. The budget: for every sliding window $[w,\, w{+}n{-}1]$ of $n$
+consecutive slots, at most $\fmax$ slots in the window have a key that is
+exposed at any real slot $r$ in the stretch $[w - \ell,\, w + n - 1 + \varphi]$
+from $\ell$ slots before the window starts through $\varphi$ slots after it
+ends. Exposure outside that stretch does not count against the window. To
+forbid signing more than $\ell$ slots early, $\ell \ge n + \fmax + \sigma + 1 - \quorum$
+(together with $\ell \ge n - 1$) suffices: in the $n$-slot window ending
+at a block signed at real slot $r$, at most $\fmax$ blocks are exposed, so
+the remaining $\ge \quorum - \fmax$ honest blocks (signed at slots
+$\le r + \sigma$) constrain how far ahead of $r$ the window can end. For
+the usual $n = 3\fmax + 1 \ge 4$, $\ell = n - 1 + \sigma$ is enough; for
+$n \le 3$, $\fmax = 0$ and the results tolerate no exposure.
 \quad\textit{(Lean: \code{ExposureBounded}.)}
 \end{assumption}
 
@@ -970,10 +984,12 @@ block, the assumption would fail as soon as a stolen key signed a block
 with a made-up parent.
 
 \paragraph{What the budget charges.} A stolen version $j$ exposes only
-slots of generation at most $j$. It counts against every window whose
-stretch reaches the theft, until era $j$ ends: a theft up to
-$n + \varphi - 1$ slots after era $j$'s last slot still counts against
-its last windows. A key retired more than $n + \varphi - 1$ slots ago exposes nothing, stolen or
+slots of generation at most $j$. It counts against every window $[w,\, w{+}n{-}1]$ containing such
+a slot whose stretch $[w - \ell,\, w + n - 1 + \varphi]$ reaches the theft:
+since the latest sliding window covering era~$j$'s last slot~$s_{\max}$
+starts at $w = s_{\max}$, a theft up to $s_{\max} + n + \varphi - 1$
+($n + \varphi - 1$ slots after era $j$ ends) still counts against its last
+windows. A key retired more than $n + \varphi - 1$ slots ago exposes nothing, stolen or
 not, with no erasure. A key made early and stolen early counts until its
 era ends; a stolen cold root exposes its validator in every later
 window, like a malicious one. So careful provisioning is not an extra
