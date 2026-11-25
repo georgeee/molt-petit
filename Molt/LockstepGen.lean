@@ -29,8 +29,9 @@ alias lockstep_window_declares_rosterGen := MoltPetit.Model.lockstep_window_decl
 
 /-- **Lockstep safety, per-generation form** (mode 3, paper Theorem 5′).
 Under the schedule-free lockstep validator and the per-generation package
-alone: agreement at confirmation depth `2n` — no shared genesis needed, the
-strengthening over Theorem 5 the aligned-window route buys. -/
+alone: symmetric prefix agreement at the sharp depth
+`n + (min sTip.slot sTip'.slot + 1) % n` (at most `2n`) — no shared genesis
+needed, the strengthening over Theorem 5 the aligned-window route buys. -/
 theorem lockstep_client_safety_gen
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
