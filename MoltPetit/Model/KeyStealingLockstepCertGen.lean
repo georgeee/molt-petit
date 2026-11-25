@@ -20,7 +20,7 @@ theorem lockstepGen_recent_certified_suffix_agreement
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
+    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {Occurred : Block → Prop}
     (hHash : SignedHashInjective (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G)
     {cl cl' : CertClaim} {g g' : Nat}
@@ -119,7 +119,7 @@ theorem lockstepGen_recent_certified_history_agreement
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hP : LockstepPackageGen n rosterGen ops registry Formed rented Stolen honestSigned now Δ G)
+    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {cl cl' : CertClaim} {g g' : Nat}
     {c : Chain} (hc : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl g c)
     {c' : Chain} (hc' : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl' g' c')

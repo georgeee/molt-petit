@@ -489,6 +489,25 @@ falsifying the hypothesis.
 
 `SigningExecution` implies the case `Adm = fun _ => True`.
 -/
+/-- Causal signing order for admissible blocks (and the genesis): an admissible
+block naming an occurring admissible block (or `G`) as its parent was signed
+only once that parent existed in the log. The signing hypothesis
+`exposure_no_early_signing_on`, `exposure_no_early_signing_ever_on`, and
+`rust_deployed_no_early_signing` actually use. -/
+def ChainOrderOn (Adm : Block → Prop) (log : TimedLog) (G : Block) : Prop :=
+  ∀ ⦃r : Nat⦄ ⦃B C : Block⦄, B ∈ log r → Adm B →
+    SignedEver log G C → (C = G ∨ Adm C) → B.prev = some C.id → AvailableAt log G C r
+
+/-- Custody and collision resistance for admissible blocks (and the genesis),
+without causal signing order (`chain_order`): the signing hypothesis the
+cumulative-budget (`ExposureBoundedEver`) safety theorems actually use. -/
+structure SigningCustodyIdOn (Adm : Block → Prop) (exposed : Exposure) (log : TimedLog)
+    (G : Block) : Prop where
+  honest_once : ∀ ⦃r r' : Nat⦄ ⦃B B' : Block⦄, B ∈ log r → B' ∈ log r' → Adm B → Adm B' →
+    B.slot = B'.slot → ¬ exposed B.slot r → ¬ exposed B.slot r' → B = B'
+  id_inj : ∀ ⦃B B' : Block⦄, SignedEver log G B → SignedEver log G B' →
+    (B = G ∨ Adm B) → (B' = G ∨ Adm B') → B.id = B'.id → B = B'
+
 structure SigningExecutionOn (Adm : Block → Prop) (exposed : Exposure) (log : TimedLog)
     (G : Block) : Prop where
   honest_once : ∀ ⦃r r' : Nat⦄ ⦃B B' : Block⦄, B ∈ log r → B' ∈ log r' → Adm B → Adm B' →
@@ -497,6 +516,17 @@ structure SigningExecutionOn (Adm : Block → Prop) (exposed : Exposure) (log : 
     SignedEver log G C → (C = G ∨ Adm C) → B.prev = some C.id → AvailableAt log G C r
   id_inj : ∀ ⦃B B' : Block⦄, SignedEver log G B → SignedEver log G B' →
     (B = G ∨ Adm B) → (B' = G ∨ Adm B') → B.id = B'.id → B = B'
+
+/-- Project the causal signing order hypothesis from `SigningExecutionOn`. -/
+def SigningExecutionOn.toChainOrder {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog}
+    {G : Block} (hexec : SigningExecutionOn Adm exposed log G) : ChainOrderOn Adm log G :=
+  hexec.chain_order
+
+/-- Project the custody-and-id-injectivity bundle from `SigningExecutionOn`. -/
+def SigningExecutionOn.toCustodyId {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog}
+    {G : Block} (hexec : SigningExecutionOn Adm exposed log G) :
+    SigningCustodyIdOn Adm exposed log G :=
+  ⟨hexec.honest_once, hexec.id_inj⟩
 
 /-- Honest clocks, for admissible blocks only. -/
 def HonestClockOn (Adm : Block → Prop) (σ : Nat) (exposed : Exposure) (log : TimedLog) : Prop :=
@@ -938,10 +968,10 @@ windows, `genBound` per generation, each `≤ maxByzantine n` with no
 and NO `mono`/`genesis_gen`. `LockstepPackage.toGen` gives thin ⇒ gen
 when `rosterGen` is surjective (skips no generation). -/
 structure LockstepPackageGen (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
-    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk) (Formed : Block → Prop)
+    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
     (rented : ByzantineSlots)
     (Stolen : Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
-    (now Δ : Nat) (G : Block) : Prop where
+    (now Δ : Nat) : Prop where
   unforgeable :
     SchedUnforgeable n (fun _ => 0) ops registry rented Stolen honestSigned now Δ
   declared : ∀ ⦃i s : Nat⦄ ⦃B : Block⦄, honestSigned i s = some B →
@@ -1014,10 +1044,10 @@ with no `R`/`T` split. `notAfter` is consumed (`toGen` via
 (`NoPrematureTheftLock`) is not a field: no safety proof uses it (only
 `theft_in_era_lock`, which takes it as its own argument). -/
 structure LockstepPackageTimed (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
-    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk) (Formed : Block → Prop)
+    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
     (rented : ByzantineSlots)
     (stolenAt : Nat → Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
-    (now Δ : Nat) (G : Block) : Prop where
+    (now Δ : Nat) : Prop where
   unforgeable :
     SchedUnforgeable n (fun _ => 0) ops registry rented (stolenOf stolenAt)
       honestSigned now Δ

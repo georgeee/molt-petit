@@ -263,6 +263,13 @@ abbrev ExposureBoundedEver := MoltPetit.Model.ExposureBoundedEver
 
 /-- The signing execution restricted to blocks satisfying an admissibility
 predicate `Adm` (custody is claimed only for admissible blocks). -/
+abbrev ChainOrderOn := MoltPetit.Model.ChainOrderOn
+
+/-- Custody and collision resistance without causal order. -/
+abbrev SigningCustodyIdOn := MoltPetit.Model.SigningCustodyIdOn
+
+/-- The signing execution restricted to blocks satisfying an admissibility
+predicate `Adm` (custody is claimed only for admissible blocks). -/
 abbrev SigningExecutionOn := MoltPetit.Model.SigningExecutionOn
 
 /-- Honest clocks, for admissible blocks only. -/

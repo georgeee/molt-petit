@@ -588,10 +588,10 @@ would accept: the signature verifies and the id is correctly formed
 \item[(d)] \emph{Parent first.} A block is signed no earlier than its
   parent: when an admissible block names an occurring admissible block
   (or the genesis) as its parent, that parent already existed when the
-  child was signed (\code{chain\_order}).
+  child was signed (\code{ChainOrderOn}).
 \end{enumerate}
-\quad\textit{(Lean: \code{SigningExecutionOn}, \code{HonestClockOn},
-\code{hbridge}.)}
+\quad\textit{(Lean: \code{SigningExecutionOn}, \code{SigningCustodyIdOn},
+\code{ChainOrderOn}, \code{HonestClockOn}, \code{hbridge}.)}
 \end{assumption}
 
 For part (c), an
@@ -611,10 +611,20 @@ signed and when, but no computation, so the model cannot derive this
 and takes it as given. An id rule without the parent's signature would
 make it silently false.
 
+Each theorem assumes only the parts its proof uses.
+Theorem~\ref{thm:lc} uses the full bundle (\code{SigningExecutionOn}). The
+cumulative-budget agreement theorems below use custody~(a),
+once-per-slot signing from~(c) and collision resistance
+(\code{SigningCustodyIdOn}), with no clock bound and no parent-first
+order. Theorem~\ref{thm:forge} uses only parent-first order~(d)
+(\code{ChainOrderOn}) and the clock bound from~(c)
+(\code{HonestClockOn}).
+
 \begin{assumption}[Hash collision resistance]\label{ass:hash}
-In the timed theorems, no two different admissible blocks that occur in
-the signing log (or the genesis) share an id
-(\code{SigningExecutionOn.id\_inj} over \code{SignedEver}). In mode~3, no two different blocks on the two
+In the timed safety theorems, no two different admissible blocks that
+occur in the signing log (or the genesis) share an id
+(\code{SigningExecutionOn.id\_inj} and
+\code{SigningCustodyIdOn.id\_inj} over \code{SignedEver}). In mode~3, no two different blocks on the two
 chains compared share an id (\code{ChainsIdInjective}), or, for the
 two suffix-only certificate theorems whose prefix histories are
 existential, no two different admissible blocks that occur (or the
@@ -770,7 +780,9 @@ and collision resistance make them agree below it.
 \paragraph{Why the lookback.} Without one, every exposure up to $\varphi$
 slots after a window counts against it, however long ago it happened.
 Under that cumulative budget (\code{ExposureBoundedEver}) agreement holds
-with no assumption on clocks, for full chains whose non-genesis blocks
+with no assumption on clocks or on parent-first order
+(\code{SigningCustodyIdOn}),
+for full chains whose non-genesis blocks
 are admissible and exist by time $R$
 (\code{exposure\_agreement\_ever\_on}), and for a certificate claim
 grounded in a valid history plus a tail
@@ -788,8 +800,11 @@ signed only after its parent exists.
 \begin{theorem}[No valid chain runs ahead of real time; Lean
 \code{no\_early\_signing}; Rust:
 \code{rust\_deployed\_no\_early\_signing}]\label{thm:forge}
-Assume the signing, clock and budget assumptions of
-Theorem~\ref{thm:lc}, including the lookback condition. Take a valid
+Assume parent-first signing (\code{ChainOrderOn},
+Assumption~\ref{ass:sig}(d)), honest clocks (\code{HonestClockOn},
+Assumption~\ref{ass:sig}(c)), and the exposure
+budget with the lookback condition (\code{ExposureBounded},
+Assumption~\ref{ass:budget}). Take a valid
 chain from $G$ whose blocks are admissible and all exist by some real
 time. If one of its blocks $B \ne G$ was signed at real slot $r$, then
 $B.\mathit{slot} \le r + \ell$. With $\ell = n - 1$ (for
