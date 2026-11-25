@@ -721,10 +721,10 @@ form, from the certificate the Rust client verifies to the blocks it
 accepts (Section~\ref{sec:impl}): Theorem~\ref{thm:lc} for the mode-free
 client and for modes~2 and~3 under key loss, Theorems~\ref{thm:forge},
 \ref{thm:keyloss} and~\ref{thm:sched}, and Theorems~\ref{thm:lock-gen}
-and~\ref{thm:lock} for mode~3, including timed erasure. Three parts stay
+and~\ref{thm:lock} for mode~3, including timed erasure. Two parts stay
 model-only: Theorem~\ref{thm:lock-gen}'s genesis-free and sharp-depth
-forms (the deployed client always pins the genesis and uses depth $2n$),
-and Theorem~\ref{thm:lock}'s form at unequal heights. Local production
+forms (the deployed client always pins the genesis and uses depth $2n$).
+Local production
 liveness also holds for the deployed producer; global liveness and the
 remaining results are proved for the model only.
 
