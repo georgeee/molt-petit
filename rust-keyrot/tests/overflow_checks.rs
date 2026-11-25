@@ -18,7 +18,7 @@ fn block(slot: u64, height: u64, prev: Option<Hash>, id: u64) -> Block {
 }
 
 #[test]
-fn arithmetic_overflow_aborts_in_this_profile() {
+fn arithmetic_overflow_panics_in_this_profile() {
     let x = std::hint::black_box(u64::MAX);
     assert!(catch_unwind(|| x + 1).is_err(), "u64 overflow wrapped: overflow-checks is off");
 }

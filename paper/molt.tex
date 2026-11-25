@@ -1269,8 +1269,8 @@ bounds: slots, the roster, and the decoded boundary buffer plus the suffix below
 $2^{62}$, the tip height below $2^{64}-1$, and a decoded buffer no newer than its tip. Each excludes a
 64-bit overflow. In the Lean translation an overflow is a failure, never
 an acceptance, and the theorems are about runs that accept; the Rust
-builds have overflow checks on, so an overflow aborts there too instead
-of wrapping.
+builds have overflow checks on, so an overflow panics there, stopping
+the check, instead of wrapping.
 \code{FoldCrypto} (\code{rust-keyrot/src/fold\_crypto.rs}) instantiates
 the client's cryptography with the fold certificate and XMSS, and a
 test runs the client end to end on a folded chain.

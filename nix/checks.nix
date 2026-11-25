@@ -627,7 +627,8 @@ in
   #
   # PROVES: `rust-keyrot/` compiles against the current `molt_petit` crate
   # (so `mp_circuit.rs` still runs the verified `valid_chain_be` in-circuit)
-  # and its unit tests pass.  DOES NOT PROVE: anything about the circuit's
+  # and its unit and integration tests pass, including the release-profile
+  # overflow regression `tests/overflow_checks.rs` (#14).  DOES NOT PROVE: anything about the circuit's
   # soundness, or the paper's timings (those are `cargo run --release --bin
   # bench`, on the hardware the paper names).
   ##########################################################################
