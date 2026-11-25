@@ -706,15 +706,17 @@ version. The \emph{key-stealing} attacker of Section~\ref{sec:rotation}
 rents individual slots and steals specific key versions; mode~3 faces it.
 
 \paragraph{How far each result reaches.} Every result is a Lean theorem
-about the model. Every numbered safety theorem (Theorem~\ref{thm:lc} for the
-mode-free client and key-loss modes~2 and~3; Theorem~\ref{thm:forge} for no
-early signing; Theorem~\ref{thm:keyloss} for mode~1; Theorem~\ref{thm:sched}
-for mode~2; and Theorems~\ref{thm:lock-gen} and~\ref{thm:lock} for mode~3,
-including timed erasure) and local production liveness
-(Theorem~\ref{thm:live}) also hold for the deployed Rust clients, from the
-certificate they verify to the blocks they accept (Section~\ref{sec:impl});
-the other results (such as global liveness in Theorem~\ref{thm:live}) are
-proved for the model only.
+about the model. Every numbered safety theorem also has a deployed
+form, from the certificate the Rust client verifies to the blocks it
+accepts (Section~\ref{sec:impl}): Theorem~\ref{thm:lc} for the mode-free
+client and for modes~2 and~3 under key loss, Theorems~\ref{thm:forge},
+\ref{thm:keyloss} and~\ref{thm:sched}, and Theorems~\ref{thm:lock-gen}
+and~\ref{thm:lock} for mode~3, including timed erasure. Three parts stay
+model-only: Theorem~\ref{thm:lock-gen}'s genesis-free and sharp-depth
+forms (the deployed client always pins the genesis and uses depth $2n$),
+and Theorem~\ref{thm:lock}'s form at unequal heights. Local production
+liveness also holds for the deployed producer; global liveness and the
+remaining results are proved for the model only.
 
 \subsection{Light-client safety}
 \label{sec:lc}
@@ -1168,28 +1170,25 @@ certificate's tip signature. And it checks that the newest block is at
 most $\Delta$ slots old at the client's clock reading. Its per-mode forms
 add the mode's key rule on the tail: the floors decoded from the
 certificate (mode~1), the schedule pin (mode~2), or the lockstep rule
-(mode~3). Every numbered safety theorem holds for its deployed Rust form
-(Theorem~\ref{thm:lc} for the mode-free client and key-loss modes~2 and~3,
-Theorem~\ref{thm:forge} for no early signing, Theorem~\ref{thm:keyloss} for
-mode~1, Theorem~\ref{thm:sched} for mode~2, and Theorems~\ref{thm:lock-gen}
-and~\ref{thm:lock} for mode~3, including timed erasure), with nothing assumed
-about the claim, the ids, the recency or the tail's key rule
-(\code{rust\_deployed\_no\_early\_signing} covers Theorem~\ref{thm:forge}
-at real time $R$). For the two-client timed theorems
-(\code{rust\_deployed\_agreement}, \code{rust\_deployed\_k\_agreement},
+(mode~3). The deployed forms of the safety theorems (listed in
+Section~\ref{sec:results}) hold for it with nothing assumed about the
+claim, the ids, the recency or the tail's key rule. In the two-client
+timed forms (\code{rust\_deployed\_agreement},
+\code{rust\_deployed\_k\_agreement},
 \code{rust\_deployed\_sched\_agreement},
 \code{rust\_deployed\_sched\_loss\_agreement},
-\code{rust\_deployed\_lock\_loss\_agreement}), the clients read their
-clocks, $\mathit{now}$ and $\mathit{now}'$, at real times $R$ and $R'$, and
-each reading may lag the later of the two times by at most
-$\varphi - \Delta$:
-$\max(R, R') + \Delta \le \mathit{now} + \varphi$ and
-$\max(R, R') + \Delta \le \mathit{now}' + \varphi$; mode~3's theft forms
+\code{rust\_deployed\_lock\_loss\_agreement}) the clients read their
+clocks, $\mathit{now}$ and $\mathit{now}'$, at real times $R$ and $R'$,
+and each reading may lag the later of the two times by at most
+$\varphi - \Delta$: $\max(R, R') + \Delta \le \mathit{now} + \varphi$
+and $\max(R, R') + \Delta \le \mathit{now}' + \varphi$. The
+single-client form \code{rust\_deployed\_no\_early\_signing} reads
+the time $R$ by which the chain's blocks exist. Mode~3's theft forms
 (\code{rust\_deployed\_lock\_agreement},
 \code{rust\_deployed\_lock\_timed\_agreement},
-\code{rust\_deployed\_lock\_lifetime\_agreement}) are untimed (or time
-theft against key erasure), with Assumption~\ref{ass:rotation-honest} read
-at the earlier of the two clock readings. All these and the fold theorems assume $n < 2^{63}-1$
+\code{rust\_deployed\_lock\_lifetime\_agreement}) have no clock
+condition, with Assumption~\ref{ass:rotation-honest} read at the earlier
+of the two clock readings. All these and the fold theorems assume $n < 2^{63}-1$
 (\code{hq}), mode~2's $E \ge 1$; mode~2's also pins the schedule on both
 full chains. The producer,
 \code{produce\_block\_deployed}, checks the mode-free rule. It extends
