@@ -1050,17 +1050,15 @@ Assumption~\ref{ass:rotation-honest}; in every recent grid window $W$
 ($\mathit{now} + 2 \le (W + 2)n + \Delta$), at most $\fmax$ slots are
 rented or of a validator whose key of generation $\mathit{rosterGen}(W)$
 is stolen (\code{badLockAt}), and for each generation $j$ separately at
-most $\fmax$ validators have their generation-$j$ key stolen; both tips
-recent, $\mathit{now} \le \mathit{tip.slot} + \Delta$; and correctly
-formed ids (\code{hFormed}). Then two accepted chains longer than $2n$
-blocks (\code{hLong}) agree on the block $2n$ below each tip at equal
-heights (\code{hTipHeight}) and share their genesis even when the
-validator does not pin one (\code{lockstepGen\_recent\_genesis\_agreement});
-at unequal heights, if the shorter chain is longer than $2n$, its block
-$2n$ deep is a block of the taller one, at least $2n$ deep there. With
-no length bound, they agree at every height at least
-$n + ((t+1) \bmod n)$ below the earlier tip, at slot $t$
-(\code{lockstepGen\_shared\_prefix\_sharp}).
+most $\fmax$ validators have their generation-$j$ key stolen; and both tips
+recent, $\mathit{now} \le \mathit{tip.slot} + \Delta$. Then the two
+accepted chains agree on every block at least
+$n + ((t+1) \bmod n)$ blocks below both tips, where $t$ is the slot of
+the earlier tip (\code{lockstepGen\_shared\_prefix\_symmetric}), and in
+particular on every block at least $2n$ deep---including their genesis
+when no genesis is pinned (\code{lockstepGen\_recent\_genesis\_agreement};
+the one-sided \code{lockstepGen\_shared\_prefix\_sharp} requires the sharp
+depth bound only on the chain with the earlier tip).
 \end{theorem}
 
 \paragraph{Why it holds.} Recency ($\mathit{now} \le \mathit{tip.slot} + \Delta$)
@@ -1093,14 +1091,13 @@ corrupted slots in the window.
 \begin{theorem}[Lockstep safety, lifetime budget; Lean
 \code{lockstep\_client\_safety}; Rust:
 \code{rust\_deployed\_lock\_lifetime\_agreement}]\label{thm:lock}
-For chains from $G$, $G$ stating its grid
-window's counter, with the $\rho + T$ budget checking live keys at the
-previous grid window's counter ($\mathit{rosterGen}(\lfloor s/n \rfloor - 1)$,
-wrapping window~$0$ to itself) instead of per generation, the conclusions
-of Theorem~\ref{thm:lock-gen} on the block below each tip, at equal and
-at unequal heights, hold at depth $n$
-(\code{lockstep\_recent\_tip\_ancestor\_mem} at unequal heights), for chains
-longer than $n$ blocks.
+For chains from $G$ with formed ids (\code{hFormed}), $G$ stating its
+grid window's counter, with the $\rho + T$ budget checking live keys at
+the previous grid window's counter ($\mathit{rosterGen}(\lfloor s/n \rfloor - 1)$,
+wrapping window~$0$ to itself) instead of per generation, the two accepted
+chains agree on every block at least $n$ blocks below the tip of the
+shorter chain (\code{lockstep\_recent\_tip\_ancestor\_mem} for
+unequal-height block membership).
 \end{theorem}
 
 Theorem~\ref{thm:lock} trades a stricter cumulative theft budget for
