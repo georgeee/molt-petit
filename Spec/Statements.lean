@@ -1563,8 +1563,8 @@ def thm_rust_deployed_lock_timed_agreement : Prop :=
     {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
     {G : Block} {now now' : U64}
     (hP : MoltPetit.Model.LockstepPackageTimed n.val rosterGen
-      (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto) (RustFormed I crypto n G)
-      rented stolenAt honestSigned (min now.val now'.val) Δ.val (toModelBlock G))
+      (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
+      rented stolenAt honestSigned (min now.val now'.val) Δ.val)
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
