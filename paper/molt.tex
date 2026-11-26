@@ -1120,7 +1120,7 @@ unequal-height block membership).
 Theorem~\ref{thm:lock} trades a stricter cumulative theft budget for
 half the confirmation depth---$n$ blocks instead of $2n$. The lag is
 what buys it: every earlier complete grid window~$W-1$ is pinned to
-$\mathit{rosterGen}(W-1)$ and $G$ pins window~$0$, so constancy within
+$\mathit{rosterGen}(W-1)$ and $G$ pins its own window, so constancy within
 each window and non-decreasing generations force
 $\mathit{rosterGen}(\max(\lfloor s/n \rfloor - 1,\, 0)) \le B.\mathit{keyIndex}$
 at every block~$B$ (slot~$s$). The chain thus satisfies mode~2's schedule rule
