@@ -501,8 +501,9 @@ validator builds the next block on its current tip, signs it and appends
 it. It ships the result only if the extended suffix passes the same
 \code{validSuffix} check (items~2--4) every other node runs. (The model's
 local liveness theorems use its full-chain producers, checking
-\code{validChain} or, in the signed forms, \code{validSignedChain} and the
-mode's key rule; Section~\ref{sec:impl}'s deployed producer checks the
+\code{validChain} or, in the signed forms, \code{validSignedChain}; the
+per-mode theorems then conclude that the mode's signed validator accepts the
+result. Section~\ref{sec:impl}'s deployed producer checks the mode-free
 certified-chain rule.) So nothing malformed that production could emit needs
 to be trusted: it is rejected everywhere. The node's signing discipline is
 another matter. Signing at most once per slot and keeping a signing record
@@ -850,7 +851,9 @@ no honest non-genesis block falls in $[v, B.\mathit{slot}]$, leaving at
 most $\fmax$ exposed blocks plus~$B$ and possibly~$G$: under
 $\ell \ge n - 1$ (which the second lookback condition already gives
 for $n \le 4$), $G.\mathit{slot} < n \le v$ keeps $G$ out, and otherwise
-$n \ge 5$, so $\fmax + 2 < \quorum$; either way fewer than $\quorum$.
+$n \ge 5$, so $\fmax + 2 < \quorum$; either way fewer than $\quorum$
+(for $n \ge 2$; for $n = 1$ the proof instead uses the slot just before
+$B$, which density requires to be filled but no block can fill).
 
 \subsection{Key rotation}
 \label{sec:rotation}
