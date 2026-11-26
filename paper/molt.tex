@@ -441,8 +441,8 @@ signature), and checks recency on signed blocks after the certificate,
 so a bare certificate would leave those client checks with nothing to
 inspect. Every certificate-level theorem in this paper is about certified chains
 that pass this rule; a bare certificate, with no suffix, is covered by none
-of them. The model theorems take these four checks (plus the mode's key
-checks) as hypotheses on the suffix; the deployed Rust client checks all
+of them. The model theorems take the suffix checks (links, density, signatures,
+recency, and the mode's key check) as hypotheses; the deployed Rust client checks all
 of them itself, the TypeScript one all but the key checks
 (Section~\ref{sec:impl}).
 
@@ -628,8 +628,8 @@ uses (Section~\ref{sec:results} notes which Lean bundle each theorem
 takes).
 
 \begin{assumption}[Hash collision resistance]\label{ass:hash}
-Under the real-time exposure model (Theorems~\ref{thm:lc}--\ref{thm:sched}
-and the key-loss theorems), no two different admissible blocks that occur
+Under the real-time exposure model (the agreement Theorems~\ref{thm:lc},
+\ref{thm:keyloss} and~\ref{thm:sched}, and the other key-loss theorems), no two different admissible blocks that occur
 in the signing log (or the genesis) share an id
 (\code{SigningExecutionOn.id\_inj}, \code{SigningCustodyIdOn.id\_inj}).
 In mode~3, no two different blocks on the two chains compared share an id
@@ -1142,8 +1142,9 @@ clients to the same reading~$\mathit{now}$. The two-reading theorem
 (\code{lockstepGen\_recent\_certified\_history\_agreement\_two\_readings}) and
 three deployed mode-3 theft theorems allow separate readings ($\mathit{now},
 \mathit{now}'$), evaluating Assumption~\ref{ass:rotation-honest} at
-$\min(\mathit{now}, \mathit{now}')$: \code{rust\_deployed\_lock\_agreement}
-and \code{rust\_deployed\_lock\_timed\_agreement} also evaluate the
+$\min(\mathit{now}, \mathit{now}')$: the two-reading theorem,
+\code{rust\_deployed\_lock\_agreement} and
+\code{rust\_deployed\_lock\_timed\_agreement} also evaluate the
 recent-window budget at $\min(\mathit{now}, \mathit{now}')$, whereas
 \code{rust\_deployed\_lock\_lifetime\_agreement} uses Theorem~\ref{thm:lock}'s
 global \code{LockstepPackage} budget over all windows.
