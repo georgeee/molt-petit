@@ -260,7 +260,8 @@ Because `claimOfState` emits zeroed non-slot fields in `tail` whereas `GroundedC
 and `GroundedHistory` track full folded prefix blocks, `hUnf`/`hUnf'` and `hc`/`hc'`
 tie the grounded claim `cl₀` (`cl₀'`) to the decoded claim `mcl` (`mcl'`) via
 `claimView`, transporting suffix validation through `ts_validateSuffix_sound_view`
-directly into `exposure_certified_agreement_on`.
+directly into `exposure_certified_agreement_on`. (`ts_hUnfView_of_attestsCore` in
+`MoltPetit/TS/AttestsBridge.lean` discharges `hUnf` / `hUnf'` from Rust's `AttestsCore`.)
 -/
 -- CONFIDENCE: medium — mirrors `ts_deployed_agreement_one_time` (`TS/TimedResults.lean:226-367`),
 -- substituting `ts_validateSuffix_sound_view` for `ts_validateSuffix_sound` and unifying

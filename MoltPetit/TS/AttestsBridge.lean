@@ -75,18 +75,17 @@ theorem tsTailSlots_toTSTail (t : molt_petit.TailG U64) :
     dsimp [toTSTail, tsTailSlots, Rust.tailSlots]
     by_cases h1 : f.val = 1
     · have h1i : (f.val : Int) = 1 ∧ 0 ≤ (s.val : Int) := ⟨by exact_mod_cast h1, Int.natCast_nonneg _⟩
-      rw [if_pos h1i, if_pos h1, ih, Int.toNat_of_nonneg (Int.natCast_nonneg _)]
+      rw [if_pos h1i, if_pos h1, ih, Int.toNat_natCast]
     · have h1i : ¬ ((f.val : Int) = 1 ∧ 0 ≤ (s.val : Int)) := by
         intro h; apply h1; exact_mod_cast h.1
       rw [if_neg h1i, if_neg h1, ih]
 
 /-- `tsStateView` of an embedded Rust state equals `Rust.stateView`. -/
--- CONFIDENCE: high — unfolds `tsStateView`, `toTSCertState`, `Rust.stateView`, and rewrites via `tsTailSlots_toTSTail`.
+-- CONFIDENCE: high — unfolds `tsStateView`, `toTSCertState`, `Rust.stateView`, and rewrites under binder via `simp only`.
 theorem tsStateView_toTSCertState (n : Nat) (st : molt_petit.CertStateG U64) :
     tsStateView n (toTSCertState st) = Rust.stateView n st := by
   dsimp [tsStateView, toTSCertState, Rust.stateView]
-  rw [Int.toNat_of_nonneg (Int.natCast_nonneg _), Int.toNat_of_nonneg (Int.natCast_nonneg _),
-    Int.toNat_of_nonneg (Int.natCast_nonneg _), tsTailSlots_toTSTail]
+  simp only [Int.toNat_natCast, tsTailSlots_toTSTail]
 
 /-! ## `AttestsCore` to TS grounding & view agreement -/
 
@@ -148,7 +147,8 @@ theorem ts_attestsCore_grounded_view
       GroundedHistory n.val (fun B => TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
         (Rust.toModelBlock G) cl₀ ((G :: bs.map Prod.fst).map Rust.toModelBlock) :=
     groundedHistory_mono hSameVerifier.1 hhist_ds
-  obtain ⟨mcl, hmcl_eq, hmcl_view⟩ := ts_claim_of_state_sound hEmbed.1 hEmbed.2.1 hEmbed.2.2.1
+  obtain ⟨mcl, hmcl_eq, hmcl_view⟩ :=
+    ts_claim_of_state_sound (n := n.val) hEmbed.1 hEmbed.2.1 hEmbed.2.2.1
   have hcv : claimView mcl = claimView cl₀ :=
     hmcl_view.trans (hEmbed.2.2.2.trans hview)
   have ⟨_, T, hT_formed, hT_sig, hstO_id, hstO_slot, hstO_height⟩ :=
@@ -218,10 +218,15 @@ theorem ts_attestsCore_grounded_view_of_stateEq
 /--
 **Universal `hUnf` view premise for `ts_deployed_state_agreement` from Rust `AttestsCore`.**
 
-For every verifying TS certificate `hc`, if `certOps.verify hc = true` guarantees a Rust
-`AttestsCore` attestation whose public state matches `stateOf hc` in view (`hEmbed`) and
-whose verifiers agree with `sigOps` (`hSameVerifier`), then `ts_deployed_state_agreement`'s
-`hUnf` premise holds.
+For every verifying TS certificate `hc`, from:
+* `hAttest`: (1) knowledge soundness (`certOps.verify hc = true` yields a Rust
+  `AttestsCore` attestation `(bs, stO, ts)`), (2) nonnegative TS tip fields and matching
+  public view (`tsStateView n.val (stateOf hc) = Rust.stateView n.val stO`), and
+  (3) tip-signature verifier compatibility (`certOps.tipSig hc` verifies under `sigOps` on
+  any Rust-formed tip block `T` verified by `ts`), together with
+* `hSameVerifier`: every Rust-`DSigned` block satisfies `TSSigned ∧ TSFormed`,
+
+derives `ts_deployed_state_agreement`'s `hUnf` premise.
 -/
 -- CONFIDENCE: high — applies `ts_attestsCore_grounded_view` per verifying certificate `hc`.
 theorem ts_hUnfView_of_attestsCore
@@ -232,8 +237,8 @@ theorem ts_hUnfView_of_attestsCore
     (hSigG : Rust.SigOn I.CryptoInst crypto n G sG)
     {sigOps : MoltPetit.SigOps} {certOps : MoltPetit.CertOps}
     {stateOf : MoltPetit.RawCertificate → MoltPetit.CertState}
-    -- A deployment must ensure every verifying TS certificate corresponds to a Rust `AttestsCore` certificate whose embedded state matches `stateOf hc`.
-    (hEmbed : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
+    -- A deployment must ensure every verifying TS certificate `hc` yields a Rust `AttestsCore` attestation `(bs, stO, ts)` whose decoded TS state `stateOf hc` has nonnegative tip fields and the same `stateView` as `stO`, and whose `certOps.tipSig hc` verifies under `sigOps` on any Rust-formed block verified by `ts`.
+    (hAttest : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
       ∃ bs stO ts, Rust.AttestsCore I crypto n q G sG bs stO ts ∧
         0 ≤ (stateOf hc).tipId ∧ 0 ≤ (stateOf hc).tipSlot ∧ 0 ≤ (stateOf hc).tipHeight ∧
         tsStateView n.val (stateOf hc) = Rust.stateView n.val stO ∧
@@ -251,7 +256,7 @@ theorem ts_hUnfView_of_attestsCore
           (Rust.toModelBlock G) cl₀ ∧
         TSTipSigned n.val sigOps (Rust.toModelBlock G) cl₀ (certOps.tipSig hc) := by
   intro hc hcv
-  obtain ⟨bs, stO, ts, hA, hid, hslot, hheight, hview_eq, htip_sig⟩ := hEmbed hc hcv
+  obtain ⟨bs, stO, ts, hA, hid, hslot, hheight, hview_eq, htip_sig⟩ := hAttest hc hcv
   obtain ⟨cl₀, mcl, hmcl_eq, hcv_eq, hcert, _, hTipSig⟩ :=
     ts_attestsCore_grounded_view hn hq hG hSigG hA
       ⟨hid, hslot, hheight, hview_eq⟩ ⟨hSameVerifier, htip_sig⟩
