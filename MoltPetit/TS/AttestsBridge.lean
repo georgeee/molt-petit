@@ -76,10 +76,10 @@ theorem tsTailSlots_toTSTail (t : molt_petit.TailG U64) :
     dsimp [toTSTail, tsTailSlots, Rust.tailSlots]
     by_cases h1 : f.val = 1
     · have h1i : (f.val : Int) = 1 ∧ 0 ≤ (s.val : Int) := ⟨by exact_mod_cast h1, Int.natCast_nonneg _⟩
-      rw [if_pos h1i, if_pos h1, ih]
+      rw [if_pos h1i, if_pos h1, ih] <;> rfl
     · have h1i : ¬ ((f.val : Int) = 1 ∧ 0 ≤ (s.val : Int)) := by
         intro h; apply h1; exact_mod_cast h.1
-      rw [if_neg h1i, if_neg h1, ih]
+      rw [if_neg h1i, if_neg h1, ih] <;> rfl
 
 /-- `tsStateView` of an embedded Rust state equals `Rust.stateView`. -/
 -- CONFIDENCE: high — unfolds `tsStateView`, `toTSCertState`, `Rust.stateView`, rewrites `tsTailSlots_toTSTail`, and closes via `rfl`.
