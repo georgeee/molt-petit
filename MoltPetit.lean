@@ -10,6 +10,7 @@ import MoltPetit.Results.Results
 import MoltPetit.TS.Results
 import MoltPetit.TS.TimedResults
 import MoltPetit.TS.StateBridge
+import MoltPetit.TS.AttestsBridge
 import MoltPetit.Model.ExposureCert
 import MoltPetit.Model.ExposureSafety
 import MoltPetit.Model.KeyIndex
