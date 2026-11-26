@@ -1116,13 +1116,11 @@ unequal-height block membership).
 \end{theorem}
 
 Theorem~\ref{thm:lock} trades a stricter cumulative theft budget for
-half the confirmation depth---$n$ blocks instead of $2n$. Lagging the
-budget by one grid window covers blocks in the tip's incomplete grid
-window by no-mixing monotonicity from the previous (always complete)
-window, transporting accepted chains to mode~2's lagged schedule over
-every sliding $n$-slot window---including the window ending at the
-earlier tip, which straddles the tip's incomplete window---so prefix
-sharing works directly at depth~$n$. But theft is not time-stamped and
+half the confirmation depth---$n$ blocks instead of $2n$. The lag is
+what buys it: since the generation never goes down along an accepted
+chain, a recent accepted mode-3 chain is also a valid mode-2 chain whose
+schedule is the previous grid window's counter, so mode~2's count applies at
+depth~$n$, even in the tip's incomplete grid window. But theft is not time-stamped and
 the counter starts at its genesis value, so window~$0$ already counts
 every validator that \emph{ever} has a key of a used generation stolen:
 $T$ caps key thefts over the deployment's life, at most two at $n = 7$
