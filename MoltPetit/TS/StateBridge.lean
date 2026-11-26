@@ -18,10 +18,10 @@ Main results:
   `cl₀` satisfies linking and `windowCount` density against `cl₀`.
 * `ts_validate_deployed_state_eq` — `validateDeployedState` equals
   `validateDeployed` with `certOps.claim` replaced by `fun c => claimOfState n (stateOf c)`.
-* `ts_deployed_state_agreement` — deployed light-client safety for `validateDeployedState`,
-  taking the `claimView` split (`claimOfState = toTSClaim mcl` with `claimView mcl = claimView cl₀`)
-  because `claimOfState` zeroes non-slot tail fields whereas `GroundedCert`/`GroundedHistory`
-  keep folded prefix blocks.
+* `ts_deployed_state_agreement_hUnf` — universal-`hUnf` deployed light-client safety for
+  `validateDeployedState`, taking the `claimView` split (`claimOfState = toTSClaim mcl` with
+  `claimView mcl = claimView cl₀`) because `claimOfState` zeroes non-slot tail fields whereas
+  `GroundedCert`/`GroundedHistory` keep folded prefix blocks.
 -/
 
 namespace MoltPetit.Model
@@ -242,7 +242,7 @@ theorem ts_validate_deployed_state_eq (n now delta : Int)
 
 /--
 **Per-certificate view-split safety core for `validateDeployedState`.**
-Same agreement conclusion as `ts_deployed_state_agreement`, without requiring a
+Same agreement conclusion as `ts_deployed_state_agreement_hUnf`, without requiring a
 universal `∀ hc, certOps.verify hc = true → ...` premise: takes only the view
 match and `TSTipSigned` witness for the two validated certificates `h` and `h'`.
 -/
@@ -397,7 +397,7 @@ theorem ts_deployed_state_agreement_of_cert
     hRecent hRecent' hc hc' hDeep hDeep'
 
 /--
-**Deployed certified light-client safety for `validateDeployedState`.**
+**Universal-`hUnf` deployed certified light-client safety for `validateDeployedState`.**
 Because `claimOfState` emits zeroed non-slot fields in `tail` whereas `GroundedCert`
 and `GroundedHistory` track full folded prefix blocks, `hUnf`/`hUnf'` and `hc`/`hc'`
 tie the grounded claim `cl₀` (`cl₀'`) to the decoded claim `mcl` (`mcl'`) via
@@ -407,7 +407,7 @@ directly into `exposure_certified_agreement_on`. (`ts_hUnfView_of_attestsCore` i
 -/
 -- CONFIDENCE: high — instantiates `hUnf`/`hUnf'` at `h`/`h'`, transports `TSTipSigned` across
 -- `claimView`, and delegates to `ts_deployed_state_agreement_of_cert`.
-theorem ts_deployed_state_agreement
+theorem ts_deployed_state_agreement_hUnf
     {σ ℓ φ : Nat}
     {n : Nat} (hn : 1 ≤ n)
     {exposed : Exposure} {log : TimedLog} {G : Block} {R R' : Nat}

@@ -1,5 +1,6 @@
 import MoltPetit.TS.StateBridge
 import Rust.Deployed
+import Spec.Statements
 
 /-!
 # MoltPetit — view-level bridge from Rust `AttestsCore` to TS deployed grounding
@@ -16,7 +17,7 @@ Main results:
   `GroundedHistory`, `TSTipSigned`) and decoded `mcl` (`claimOfState = toTSClaim mcl`)
   with `claimView mcl = claimView cl₀` from `Rust.AttestsCore`, `hEmbed`, and `hSameVerifier`.
 * `ts_hUnfView_of_attestsCore` — universal per-certificate wrapper matching the `hUnf`
-  premise shape of `ts_deployed_state_agreement` (`MoltPetit/TS/StateBridge.lean`).
+  premise shape of `ts_deployed_state_agreement_hUnf` (`MoltPetit/TS/StateBridge.lean`).
 -/
 
 open Aeneas Std Result
@@ -216,7 +217,7 @@ theorem ts_attestsCore_grounded_view_of_stateEq
     hSameVerifier
 
 /--
-**Universal `hUnf` view premise for `ts_deployed_state_agreement` from Rust `AttestsCore`.**
+**Universal `hUnf` view premise for `ts_deployed_state_agreement_hUnf` from Rust `AttestsCore`.**
 
 For every verifying TS certificate `hc`, from:
 * `hAttest`: (1) knowledge soundness (`certOps.verify hc = true` yields a Rust
@@ -226,7 +227,7 @@ For every verifying TS certificate `hc`, from:
   any Rust-formed tip block `T` verified by `ts`), together with
 * `hSameVerifier`: every Rust-`DSigned` block satisfies `TSSigned ∧ TSFormed`,
 
-derives `ts_deployed_state_agreement`'s `hUnf` premise.
+derives `ts_deployed_state_agreement_hUnf`'s `hUnf` premise.
 -/
 -- CONFIDENCE: high — applies `ts_attestsCore_grounded_view` per verifying certificate `hc`.
 theorem ts_hUnfView_of_attestsCore

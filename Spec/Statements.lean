@@ -2095,10 +2095,12 @@ def thm_ts_deployed_agreement : Prop :=
     (hDeep' : k + n < (c' ++ stripSigs sc').length),
     blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k
 
-/-- TS light-client safety for `validateDeployedState` rooted in Rust's
-`AttestsCore`: per-certificate Rust fold-circuit attestations (`hA`, `hA'`)
-replace `hUnf`/`hUnf'` via `hAttest`/`hAttest'` and `hSameVerifier`, matching
-`thm_rust_deployed_agreement` without any universal certificate premise. -/
+/-- Paper: cited in sec:impl (Theorem thm:lc for TS `validateDeployedState`).
+TS light-client safety rooted in Rust's `AttestsCore`: per-certificate Rust
+fold-circuit attestations (`hA`, `hA'`) replace `hUnf`/`hUnf'` via
+`hAttest`/`hAttest'` (supplying certificate-state and tip-signature links
+analogous to `hst`/`hts` in `thm_rust_deployed_agreement`) and `hSameVerifier`,
+matching `thm_rust_deployed_agreement` without any universal certificate premise. -/
 def thm_ts_deployed_state_agreement : Prop :=
   ∀ {σ ℓ φ : Nat}
     {n q : Aeneas.Std.U64} (hn : 1 ≤ n.val)
