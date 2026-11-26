@@ -1106,8 +1106,8 @@ Under the remaining assumptions of Theorem~\ref{thm:lock-gen}, for
 chains from $G$ with formed ids (\code{hFormed}) and $G$ stating its
 grid window's counter, replace the per-generation budget by a global
 budget over every sliding $n$-slot window: at most $\rho$ rented slots
-and at most $T$ validators with a stolen key of version at least the
-previous grid window's counter
+and at most $T$ validators whose key, at their slot $s$ in the window,
+is stolen at a version at least the previous grid window's counter
 ($\mathit{rosterGen}(\max(\lfloor s/n \rfloor - 1,\, 0))$, so window~$0$
 uses its own counter), with $\rho + T \le \fmax$. Then the two accepted
 chains agree on every block at least $n$ blocks below the tip of the
@@ -1354,12 +1354,11 @@ and remainder), used only to divide by $n$ and by the era length $E$, is
 sound only for divisors below $2^{20}$. So the
 circuit accepts a valid chain only when its slots, heights and versions
 are below $2^{40}$, and the prover refuses to build unless
-$0 < n, E < 2^{20}$. Gadget faithfulness
-(including that division), the circuit's routing (which the tests
-above exercise but do not prove), and the proof
-system's knowledge soundness (that its gadgets compute what the verified
-code computes and route each witness as the fold relation says) are the
-remaining trust assumptions of the fold certificate.
+$0 < n, E < 2^{20}$. Gadget faithfulness (the gadgets, that division
+included, compute what the verified code computes), the circuit's
+routing (each witness is routed as the fold relation says, which the
+tests above exercise but do not prove), and the proof system's knowledge
+soundness are the remaining trust assumptions of the fold certificate.
 
 \emph{Prototype versus design.} The prototype departs from the design of
 Section~\ref{sec:holds} in four ways. (1) It has no cold-root delegation:
