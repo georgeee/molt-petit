@@ -673,12 +673,12 @@ TypeScript client take it as stated.
 
 The assumption does not posit a valid chain behind the certificate: a
 proved lemma rebuilds it from the steps (\code{groundedCert\_history}
-and its mode-2 and mode-3 twins), and the certificate theorems conclude
+and its mode-1, mode-2 and mode-3 twins), and the certificate theorems conclude
 about that history followed by the suffix. Theorem~\ref{thm:lc}'s
 mode-free \code{GroundedCert} needs no signed genesis; the per-mode
 predicates (\code{GroundedCertK}, \code{GroundedCertSched},
 \code{GroundedCertLock}) also require a signed genesis (with
-$\mathit{schedule}(G.\mathit{slot}) \le G.\mathit{keyIndex}$ in mode~2).
+$\mathit{gen}(G.\mathit{slot}) \le G.\mathit{keyIndex}$ in mode~2).
 The deployed and fold theorems
 take the genesis as a setup input, assumed well formed at slot~$0$
 (\code{hG}) and signed (\code{hSigG}): the fold steps run only on the
@@ -854,10 +854,13 @@ Theorem~\ref{thm:keyloss}), \code{sched\_loss\_agreement}
 
 \paragraph{Stolen keys.} A stolen key of \emph{any} version signs
 anything, for any slot, forever: we assume no forward
-security~\cite{forwardsec}. Mode 2 needs nothing beyond
-Theorem~\ref{thm:lc}'s assumptions, read at the schedule, whereas mode~3
-uses the separate key-stealing model and version independence described
-under Mode~3 below.
+security~\cite{forwardsec}. Under theft, modes 2 and 3 also need
+\emph{version independence}: stealing version $j$ reveals nothing about
+a later $j'$, which key-insulated
+signatures~\cite{keyinsulated,keyinsulatedsig} provide. Mode 2 needs
+nothing else beyond Theorem~\ref{thm:lc}'s assumptions, read at the
+schedule; mode~3 uses the separate key-stealing model described under
+Mode~3 below.
 
 \subsubsection*{Mode 1: rotate when you want}
 
@@ -1008,9 +1011,7 @@ Theorem~\ref{thm:lock} instead splits each window into at most $\rho$
 rented slots and $T$ validators with a live key stolen, $\rho + T \le
 \fmax$, \code{badSched}, looking back before the theft.) A rented slot
 is controlled for that slot only; a rented device made to sign for other
-slots counts as stolen. Mode~3 also needs \emph{version independence}: stealing
-version $j$ reveals nothing about a later $j'$, which key-insulated
-signatures~\cite{keyinsulated,keyinsulatedsig} provide.
+slots counts as stolen.
 
 \begin{assumption}[Honest custody, per key]\label{ass:rotation-honest}
 Used by mode~3. Fix a clock reading $\mathit{now}$ and the recency
@@ -1096,7 +1097,7 @@ window and every later one), at most $\fmax$
 validators are \emph{either} rented in that window \emph{or} have
 their key of that window's roster generation stolen, counting a validator
 once if both hold; and in every generation $j$ separately, at most
-\fmax$ validators ever have their generation-$j$ key stolen. (The
+$\fmax$ validators ever have their generation-$j$ key stolen. (The
 timed form, with retired keys erased at each switch, needs this only
 for thefts before $j$ retires.) Rentals in early or
 unaligned windows do not constrain later ones, and no global split
