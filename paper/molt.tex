@@ -835,9 +835,9 @@ more than $n - 1$ slots ahead of real time.
 
 \paragraph{Why it holds.} By induction along the chain. If $B$ was signed
 more than $\ell$ slots early ($B.\mathit{slot} \ge r + \ell + 1$), then
-$B.\mathit{slot} \ge n$ (since $\ell \ge n - 1$; the long-chain variant
-with $n - 1 \le \mathit{tip.slot}$ handles $B.\mathit{slot} < n$ via the
-first window $[0, n)$). Its signer was not honest (honest clocks lead by at
+$B.\mathit{slot} \ge n$ (since $\ell \ge n - 1$; where the agreement
+theorems relax that condition, they handle $B.\mathit{slot} < n$ with the
+first window $[0, n)$ instead). Its signer was not honest (honest clocks lead by at
 most $\sigma \le \ell$), so its key was exposed at~$r$. By parent-first
 signing (Assumption~\ref{ass:sig}(d)), all $\ge \quorum$ blocks in
 $[v, B.\mathit{slot}]$ ($v = B.\mathit{slot}+1-n$) were signed by~$r$; any
@@ -847,8 +847,10 @@ $[v, B.\mathit{slot}]$ and all honest non-genesis blocks lie in
 $[v, r+\sigma]$---at most $n+\sigma-\ell-1 \le \quorum-\fmax-2$ slots---leaving
 (even with~$G$) at most $\quorum - 1 < \quorum$ blocks. If $v > r + \ell$,
 no honest non-genesis block falls in $[v, B.\mathit{slot}]$, leaving at
-most $\fmax$ exposed blocks plus~$B$ (and $G$ when $n \ge 5$), again
-$< \quorum$.
+most $\fmax$ exposed blocks plus~$B$ and possibly~$G$: under
+$\ell \ge n - 1$ (which the second lookback condition already gives
+for $n \le 4$), $G.\mathit{slot} < n \le v$ keeps $G$ out, and otherwise
+$n \ge 5$, so $\fmax + 2 < \quorum$; either way fewer than $\quorum$.
 
 \subsection{Key rotation}
 \label{sec:rotation}
