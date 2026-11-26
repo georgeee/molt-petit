@@ -128,3 +128,12 @@
  
  inductive CertifiedChain where
    | invalid
+@@ -351,7 +345,7 @@
+ inductive Tail where
+   | tnil
+   | tcons (flag : Int) (slot : Int) (tail : Tail)
+-  deriving Repr
++  deriving Repr, BEq
+ 
+ structure CertState where
+   tipId : Hash

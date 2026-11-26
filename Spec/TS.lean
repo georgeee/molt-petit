@@ -7,9 +7,9 @@ from `moltPetit.ts` at the repository root:
 Regenerate by re-running thales and re-applying the patches below.
 Deviations from the raw emitter output:
   1. this header comment;
-  2. `Chain` derives `BEq` in addition to `Repr` (the emitter derives
-     `BEq` for the `CertClaim` structure containing a `Chain` field but
-     not for the union itself, which does not elaborate);
+  2. `Chain` and `Tail` derive `BEq` in addition to `Repr` (the emitter
+     derives `BEq` for the `CertClaim` and `CertState` structures containing
+     them but not for the unions themselves, which does not elaborate);
   3. the `deriving Repr, BEq` clauses are removed from `SigOps` and
      `CertOps` (the emitter attaches them to every interface, but these
      structures carry function-typed fields, for which neither class is
@@ -402,7 +402,7 @@ def selectCertifiedChain (n : Int) (sigOps : SigOps) (certOps : CertOps) (cur : 
 inductive Tail where
   | tnil
   | tcons (flag : Int) (slot : Int) (tail : Tail)
-  deriving Repr
+  deriving Repr, BEq
 
 structure CertState where
   tipId : Hash

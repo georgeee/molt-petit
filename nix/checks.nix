@@ -169,6 +169,7 @@ let
   #
   #   inductive@Chain        deviation 2: `deriving Repr` -> `deriving Repr, BEq`
   #   inductive@FloorList    same, and NOT named by the header's deviation 2
+  #   inductive@Tail         deviation 2: `deriving Repr` -> `deriving Repr, BEq`
   #   structure@SigOps       deviation 3: `deriving Repr, BEq` removed
   #   structure@CertOps      deviation 3: likewise
   #   def@monoAgainst        emitter binder capture: `slot` -> `slot'`
@@ -197,6 +198,7 @@ let
     def@produceBlock
     inductive@Chain
     inductive@FloorList
+    inductive@Tail
     structure@CertOps
     structure@SigOps
   '';
