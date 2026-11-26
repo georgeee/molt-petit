@@ -163,7 +163,7 @@ private theorem windowCount_eq_of_map_slot (u len : Nat) :
   | [], [], _ => rfl
   | _ :: _, [], h => by simp at h
   | [], _ :: _, h => by simp at h
-  | a :: as, b :: bs, h => by
+  | a :: xs, b :: ys, h => by
     simp only [List.map_cons, List.cons.injEq] at h
     have hbin : blockInWindow u len a = blockInWindow u len b := by
       simp [blockInWindow, h.1]
@@ -224,7 +224,7 @@ for every `CertifiedChain`.
 -/
 -- CONFIDENCE: high — `validateDeployedState` (`moltPetit.ts:1030-1048`) has the
 -- exact same 6 conjuncts in the exact same order as `validateDeployed` expanded
--- with `validateCertifiedChain`; `cases cc` + unfolding + `Bool.and_assoc` closes both arms.
+-- with `validateCertifiedChain`; `simp only` closes `.invalid` and `dsimp only` closes `.cc`.
 theorem ts_validate_deployed_state_eq (n now delta : Int)
     (sigOps : MoltPetit.SigOps) (certOps : MoltPetit.CertOps)
     (stateOf : MoltPetit.RawCertificate → MoltPetit.CertState)
@@ -238,7 +238,6 @@ theorem ts_validate_deployed_state_eq (n now delta : Int)
   | cc cert suffix =>
     dsimp only [MoltPetit.validateDeployedState, MoltPetit.validateDeployed,
       MoltPetit.validateCertifiedChain]
-    simp only [Bool.and_assoc]
 
 /--
 **Per-certificate view-split safety core for `validateDeployedState`.**

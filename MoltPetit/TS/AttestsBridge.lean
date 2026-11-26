@@ -163,16 +163,10 @@ theorem ts_attestsCore_grounded_view
       _ = Rust.hashGToNat (Rust.toHashG T.id) := h2.symm
       _ = Rust.hashGToNat stO.tip_id := by rw [hstO_id]
       _ = cl₀.tipId := h1.symm
-  have hT_slot : (Rust.toModelBlock T).slot = cl₀.tipSlot := by
-    have h1 : cl₀.tipSlot = stO.tip_slot.val :=
-      congrArg (fun v => v.2.1) hview.symm
-    rw [h1, hstO_slot]
-    rfl
-  have hT_height : (Rust.toModelBlock T).height = cl₀.tipHeight := by
-    have h1 : cl₀.tipHeight = stO.tip_height.val :=
-      congrArg (fun v => v.2.2.1) hview.symm
-    rw [h1, hstO_height]
-    rfl
+  have hT_slot : (Rust.toModelBlock T).slot = cl₀.tipSlot :=
+    (congrArg (fun x : U64 => x.val) hstO_slot.symm).trans (congrArg (fun v => v.2.1) hview)
+  have hT_height : (Rust.toModelBlock T).height = cl₀.tipHeight :=
+    (congrArg (fun x : U64 => x.val) hstO_height.symm).trans (congrArg (fun v => v.2.2.1) hview)
   have hT_ds : Rust.DSigned I crypto n G (Rust.toModelBlock T) :=
     ⟨Rust.rustSigned_of_sigOn hT_sig, ⟨T, rfl, hT_formed⟩⟩
   have hTipSig : TSTipSigned n.val sigOps (Rust.toModelBlock G) cl₀ tipSig :=
