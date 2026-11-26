@@ -258,8 +258,10 @@ all three modes give the same client contract---keep only the genesis
 and a clock, with no erasure (Theorem~\ref{thm:lc}). Under theft, mode~1 trusts
 keys not to be stolen; mode~2 trusts a pre-published schedule and counts
 key handling in its fault budget (Theorem~\ref{thm:sched}); mode~3 trusts
-roster coordination and physical erasure of retired keys in exchange for
-a per-generation budget (Theorems~\ref{thm:lock-gen} and~\ref{thm:lock}).
+roster coordination and, for a per-generation budget at depth~$2n$,
+physical erasure of retired keys (Theorem~\ref{thm:lock-gen};
+Theorem~\ref{thm:lock} needs no erasure and trades a stricter lifetime
+budget for depth~$n$).
 
 \section{The protocol}
 \label{sec:protocol}
@@ -858,7 +860,10 @@ $[v, B.\mathit{slot}]$ and all honest non-genesis blocks lie in
 $[v, r+\sigma]$---at most $n+\sigma-\ell-1 \le \quorum-\fmax-2$ slots---leaving
 (even with~$G$) at most $\quorum - 1 < \quorum$ blocks. If $v > r + \ell$
 (so $r$ precedes that stretch, leaving $B$ outside its budget),
-no honest non-genesis block falls in $[v, B.\mathit{slot}]$. Density on
+no honest non-genesis block falls in $[v, B.\mathit{slot}]$, while any
+earlier exposed block in $[v, B.\mathit{slot}]$ is by induction early by
+at most~$\ell$, so its slot $\ge v$ puts its signing time inside the
+budget stretch and it counts against the budget. Density on
 $[0, n)$ needs a block and $G$ has the lowest slot, so $G.\mathit{slot} < n$.
 Under $\ell \ge n - 1$ (already given by the second lookback condition for
 $n \le 4$), $v > r + \ell \ge n - 1$ puts $G.\mathit{slot} < n \le v$,
@@ -1158,8 +1163,9 @@ $\mathit{rosterGen}(W-1)$ and $G$ pins its own window, so constancy within
 each window and non-decreasing generations force
 $\mathit{rosterGen}(\max(\lfloor s/n \rfloor - 1,\, 0)) \le B.\mathit{keyIndex}$
 at every block~$B$ (slot~$s$). The chain thus satisfies mode~2's schedule rule
-under that lagged schedule, so the scheduled $\rho + T$ window count
-applies directly at depth~$n$, even in the tip's incomplete window. But
+under that lagged schedule, so mode~2's density count applies at depth~$n$, with
+Theorem~\ref{thm:lock}'s budget $\rho + T \le \fmax$ as its fault bound,
+even in the tip's incomplete window. But
 theft is not time-stamped, the counter starts at its genesis value and
 never decreases, and Theorem~\ref{thm:lock} counts every theft at or above
 window~$0$'s counter---so window~$0$ already counts every validator that
@@ -1300,9 +1306,12 @@ certificate's tip signature. And it checks that the newest block is at
 most $\Delta$ slots old at the client's clock reading. Its per-mode forms
 add the mode's key rule on the suffix: the floors decoded from the
 certificate (mode~1), the schedule pin (mode~2), or the lockstep rule
-(mode~3). The deployed forms of the safety theorems (listed in
-Section~\ref{sec:results}) hold for it with nothing assumed about the
-claim, the ids, the recency or the suffix's key rule. In the two-client
+(mode~3). For it, the deployed safety theorems
+(Section~\ref{sec:results}) derive the claim, the ids, the recency and
+the suffix's key rule instead of assuming them; in their place they take
+the fold attestation (\code{AttestsCore}, or per mode \code{AttestsK},
+\code{AttestsSched}, \code{AttestsLock}) and the slot-$0$ genesis setup
+(\code{hG}, \code{hSigG}). In the two-client
 timed forms (\code{rust\_deployed\_agreement},
 \code{rust\_deployed\_k\_agreement},
 \code{rust\_deployed\_sched\_agreement},
@@ -1311,13 +1320,14 @@ timed forms (\code{rust\_deployed\_agreement},
 $\mathit{now}$ and $\mathit{now}'$, at real times $R$ and $R'$ under
 Assumption~\ref{ass:clock}'s two-client bound
 ($\max(R, R') + \Delta \le \min(\mathit{now}, \mathit{now}') + \varphi$). The
-single-client form \code{rust\_deployed\_no\_early\_signing} reads
-the time $R$ by which the chain's blocks exist. Mode~3's theft forms
+single-client form \code{rust\_deployed\_no\_early\_signing} has no clock
+condition and quantifies over the real time $R$ by which the chain's
+blocks exist. Mode~3's theft forms
 (\code{rust\_deployed\_lock\_agreement},
 \code{rust\_deployed\_lock\_timed\_agreement},
 \code{rust\_deployed\_lock\_lifetime\_agreement}) have no clock
 condition, with Assumption~\ref{ass:rotation-honest} (and, in the first
-two, the recent-window budget) read at the earlier of the two clock
+two, the recent-window budget) evaluated at the earlier of the two clock
 readings, while the lifetime form keeps its global budget over all
 windows. All these and the fold theorems assume $n < 2^{63}-1$ so the
 quorum calculation cannot overflow; mode~2's theft, fold, and
@@ -1402,9 +1412,11 @@ it range-checks slots, heights, and key versions below $2^{40}$, and its
 witnessed division (checking prover quotient and remainder) for~$n$ and era
 length~$E$ is sound only for divisors below $2^{20}$, so the circuit
 accepts a valid chain only with slots, heights, and key versions below
-$2^{40}$ and the prover refuses unless $0 < n, E < 2^{20}$. Gadget
-faithfulness (including division), witness routing (tested, not proved),
-and proof-system knowledge soundness remain the trust assumptions.
+$2^{40}$ and the prover refuses unless $0 < n, E < 2^{20}$. Three trust
+assumptions remain: gadget faithfulness (arithmetic, comparison, and
+division gadgets match native Rust), witness routing (tested, not proved:
+block fields, prior state, and signature checks wire to the right step
+and public inputs), and the proof system's knowledge soundness.
 
 \emph{Prototype versus design.} The prototype departs from the design of
 Section~\ref{sec:holds} in four ways. (1) It has no cold-root delegation:
@@ -1417,10 +1429,10 @@ its leaf counter in memory only, so a deployment must also trust the
 node to persist it. (3) Its SPHINCS+ and XMSS omit the standards'
 bitmasks, address tweaks and randomizer: over Poseidon they have the
 cost of the standards' parameter sets, but they are not FIPS~205 or
-RFC~8391. (4) The fold circuit reads each
-64-bit limb of the payload hash as a field element, so a block whose
-payload hash has a limb at or above the Goldilocks prime
-$2^{64} - 2^{32} + 1$ cannot be folded, though the validators accept it.
+RFC~8391. (4) The fold circuit loads each of a payload hash's four 64-bit words
+(limbs) as a field element before splitting into 32-bit halves for
+hashing, so a block with any word at or above the Goldilocks prime
+$2^{64} - 2^{32} + 1$ cannot be folded, though validators accept it.
 Table~\ref{tab:bench} measures the whole-chain circuit with SPHINCS+;
 the end-to-end client test runs the fold circuit with XMSS.
 
@@ -1454,8 +1466,8 @@ recent tail slots, so placeholder fields are ignored), and TypeScript
 tip-signature acceptance wherever Rust's tip signature verifies on a
 Rust-formed block. Across all blocks, it also assumes that every block
 Rust accepts as signed and formed is signed and formed for TypeScript.
-Both TypeScript theorems cover only the mode-free rule, with no per-mode
-Rust counterparts. The vendored output corrects
+Both TypeScript theorems cover only the mode-free rule; TypeScript has
+no counterparts to the per-mode Rust theorems. The vendored output corrects
 recorded compiler bugs by hand (\code{tools/thales-reemission/}); those
 corrections are part of the trusted base. One, a match binder that
 shadowed the producer's \code{contentsHash} parameter, was found only by
