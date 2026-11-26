@@ -116,9 +116,12 @@ This guarantee is a machine-checked theorem about the Rust validator
 code that actually ships (\code{rust\_deployed\_agreement}), under the
 assumptions of Section~\ref{sec:assumptions}. That code checks the
 certificate, the block ids and the recency itself. A TypeScript client
-has a weaker theorem, for the base links-and-density rule (without
-key-rotation checks) only, that takes the
-certificate's soundness as given (Section~\ref{sec:impl}).
+has weaker theorems, for the base links-and-density rule (without
+key-rotation checks) only: one (\code{ts\_deployed\_agreement}) takes the
+certificate's soundness as given, while a second
+(\code{ts\_deployed\_state\_agreement}) decodes the certificate's public
+state and assumes it matches the Rust circuit's attestation
+(Section~\ref{sec:impl}).
 
 \paragraph{The design.} A fixed roster of $n$ validators takes turns
 producing blocks, one per time slot, in a public order, with no votes and
@@ -154,8 +157,9 @@ density and the mode's key rule, and is proved to build exactly the
 claims the theorems assume; the circuit around it recomputes the block's
 id and verifies its signature. We trust the proof system and the
 circuit's gadgets to run it faithfully. A TypeScript client, proved
-for the base rule without key-rotation checks with the certificate's
-soundness taken as given,
+for the base rule without key-rotation checks (once with the
+certificate's soundness taken as given, once with its decoded state linked
+to the Rust circuit's attestation),
 keeps it independent of one implementation. No theorem assumes anything
 beyond classical logic.
 
@@ -667,8 +671,10 @@ In the deployed Rust implementation (Section~\ref{sec:impl}), a recursive
 fold circuit checks one verified step per block so that
 Assumption~\ref{ass:cert} reduces to the circuit's knowledge soundness,
 gadget faithfulness and witness routing (Section~\ref{sec:impl}); the
-model theorems and the TypeScript client take Assumption~\ref{ass:cert}
-directly.
+model theorems and \code{ts\_deployed\_agreement} take
+Assumption~\ref{ass:cert} directly, whereas
+\code{ts\_deployed\_state\_agreement} assumes per-certificate links from
+the TypeScript state decoder to the Rust circuit's attestation.
 
 The assumption does not posit a valid chain behind the certificate: a
 proved lemma rebuilds it from the steps (\code{groundedCert\_history}
@@ -1415,9 +1421,25 @@ client, but checks no key rule. Its theorem
 \code{rust\_deployed\_agreement}: it assumes that every certificate
 the TypeScript verifier accepts carries a grounded claim and a signed
 tip (\code{GroundedCert}, \code{TSTipSigned}), which the Rust theorem
-derives from the fold circuit's output (\code{AttestsCore}). It also
-covers only the mode-free rule: TypeScript has no counterpart of the
-per-mode Rust results. The vendored output corrects
+derives from the fold circuit's output (\code{AttestsCore}). A second
+deployed entry point, \code{validateDeployedState}, decodes a public
+certificate state (\code{CertState}) into a claim (\code{claimOfState},
+using zero placeholders in \code{tailOfBuffer} for unused tail fields)
+and runs the same checks. Its theorem
+(\code{ts\_deployed\_state\_agreement}) removes the universal claim
+assumption: like \code{rust\_deployed\_agreement}, it takes
+\code{AttestsCore} per certificate (still assumed rather than derived
+from certificate verification), assumes the decoded state has nonnegative
+tip fields and matches Rust's public view (\code{tsStateView} equals
+\code{stateView}: tip id, slot and height, and the recent tail slots, so
+the placeholder fields are never compared) together with
+tip-signature and block-verifier compatibility, and proves agreement at
+depth~$n$ on the Rust-attested prefix followed by the TypeScript suffix.
+Both TypeScript theorems cover only the mode-free rule (no per-mode
+Rust counterparts), and \code{ts\_deployed\_state\_agreement} still assumes,
+for each certificate, the links from the decoder's view and tip signature
+to Rust's, and that every block Rust accepts as signed and formed is
+signed and formed for TypeScript. The vendored output corrects
 recorded compiler bugs by hand (\code{tools/thales-reemission/}); those
 corrections are part of the trusted base. One, a match binder that
 shadowed the producer's \code{contentsHash} parameter, was found only by
