@@ -864,7 +864,9 @@ leaving at most $\fmax$ exposed blocks plus~$B$, fewer than~$\quorum$ for
 $n \ge 2$; where the agreement theorems relax $\ell \ge n - 1$ ($n \ge 5$),
 $\fmax + 2 < \quorum$ even with~$G$. For $n = 1$, density forces a block
 at $B.\mathit{slot} - 1$: it cannot be~$G$ ($G.\mathit{slot} < 1 \le B.\mathit{slot} - 1$),
-cannot be exposed (budget~$0$), and cannot be honest (signed too early).
+cannot be exposed (budget~$0$), and cannot be honest (the second lookback
+condition gives $\ell \ge \sigma + 1$ here, so its slot
+$B.\mathit{slot} - 1 \ge r + \ell$ exceeds $r + \sigma$).
 
 \subsection{Key rotation}
 \label{sec:rotation}
@@ -1191,7 +1193,8 @@ count (\code{genBound\_of\_preRetirementBound}; end to end,
 \code{rust\_deployed\_lock\_timed\_agreement}; \code{LockstepPackageTimed.toGen}
 gives every form of Theorem~\ref{thm:lock-gen}). So a deployment budgets
 $\fmax$ validators whose generation-$j$ key is stolen \emph{before $j$
-retires}. Theft times are read on the grid, so ``erased at the switch''
+retires}. A theft at real slot~$r$ is judged by $r$'s grid window
+($\mathit{rosterGen}(\lfloor r/n \rfloor)$), so ``erased at the switch''
 means before the first grid window at the new generation starts. Keys in a hardware module, or only ever in
 RAM, qualify; flash storage, which does not erase by overwriting, does
 not.
@@ -1335,10 +1338,10 @@ block's version against both the certificate state and the suffix, each
 mode's client accepts it too (\code{rust\_produce\_block\_deployed\_k\_live},
 \code{rust\_produce\_block\_deployed\_sched\_live},
 \code{rust\_produce\_block\_deployed\_lock\_live}). It requires size
-bounds that exclude 64-bit overflow: $n$ and slots below $2^{62}$, the
+bounds that exclude 64-bit overflow ($n$ and slots below $2^{62}$, the
 combined length of the decoded boundary buffer and suffix below
-$2^{62}$, the tip height below $2^{64}-1$, and every block in the decoded
-boundary buffer at a slot no later than the certificate's tip. In the
+$2^{62}$, the tip height below $2^{64}-1$), and that every block in the
+decoded boundary buffer sits at a slot no later than the certificate's tip. In the
 Lean translation an overflow is a failure, never an acceptance, and the
 theorems are about runs that accept; the Rust builds have overflow checks
 on, so an overflow panics there, stopping the check, instead of
@@ -1436,15 +1439,16 @@ verifying certificate is grounded. Under the timing, clock, and exposure
 assumptions on TypeScript blocks, it assumes (like
 \code{rust\_deployed\_agreement}) Rust's $n < 2^{63}-1$ quorum bound, a
 well-formed signed slot-$0$ genesis (\code{hG}, \code{hSigG}), and a Rust
-fold attestation (\code{AttestsCore}) per accepted certificate rather
-than deriving it from certificate verification, and concludes agreement
+fold attestation (\code{AttestsCore}) per accepted certificate, supplied
+as a hypothesis rather than derived from certificate verification, and concludes agreement
 at depth~$n$ on the Rust-attested prefix followed by the TypeScript
 suffix. For each certificate, it still assumes nonnegative decoded tip
 fields, matching views (\code{tsStateView} equals \code{stateView}: tip
 id, slot, height, and recent tail slots, so placeholder fields are
-ignored), TypeScript tip-signature acceptance wherever Rust's tip
-signature verifies on a Rust-formed block, and that every block Rust
-accepts as signed and formed is signed and formed for TypeScript. Both
+ignored) and TypeScript tip-signature acceptance wherever Rust's tip
+signature verifies on a Rust-formed block. Across all blocks, it also
+assumes that every block Rust accepts as signed and formed is signed and
+formed for TypeScript. Both
 TypeScript theorems cover only the mode-free rule, with no per-mode Rust
 counterparts. The vendored output corrects
 recorded compiler bugs by hand (\code{tools/thales-reemission/}); those
