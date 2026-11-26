@@ -2095,6 +2095,65 @@ def thm_ts_deployed_agreement : Prop :=
     (hDeep' : k + n < (c' ++ stripSigs sc').length),
     blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k
 
+/-- TS light-client safety for `validateDeployedState` rooted in Rust's
+`AttestsCore`: per-certificate Rust fold-circuit attestations (`hA`, `hA'`)
+replace `hUnf`/`hUnf'` via `hAttest`/`hAttest'` and `hSameVerifier`, matching
+`thm_rust_deployed_agreement` without any universal certificate premise. -/
+def thm_ts_deployed_state_agreement : Prop :=
+  ∀ {σ ℓ φ : Nat}
+    {n q : Aeneas.Std.U64} (hn : 1 ≤ n.val)
+    (hq : molt_petit.quorum n = Aeneas.Std.Result.ok q)
+    {C : Type} (I : molt_petit.CryptoD C) (crypto : C)
+    {exposed : Exposure} {log : TimedLog}
+    {G : molt_petit.Block} {R R' : Nat}
+    (hG : molt_petit.cert_genesis_ok_be Rust.UB () (Rust.toBlockG G) = Aeneas.Std.Result.ok true)
+    {sG : molt_petit.Hash} (hSigG : Rust.SigOn I.CryptoInst crypto n G sG)
+    {sigOps : MoltPetit.SigOps}
+    (hexec : SigningExecutionOn
+      (fun B => TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+      exposed log (Rust.toModelBlock G))
+    (hClock : HonestClockOn
+      (fun B => TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+      σ exposed log)
+    (hBudget : ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + maxByzantine n.val + σ + 1 ≤ quorum n.val + ℓ)
+    (hbridge : ∀ ⦃B : Block⦄, TSSigned n.val sigOps B →
+      TSFormed n.val sigOps (Rust.toModelBlock G) B → ∃ r ≤ max R R', B ∈ log r)
+    {Δ now now' : Int}
+    (hClk : (max R R' : Int) + Δ ≤ now + φ)
+    (hClk' : (max R R' : Int) + Δ ≤ now' + φ)
+    {certOps certOps' : MoltPetit.CertOps}
+    {stateOf stateOf' : MoltPetit.RawCertificate → MoltPetit.CertState}
+    {h h' : MoltPetit.RawCertificate}
+    {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hval : MoltPetit.validateDeployedState (n.val : Int) now Δ sigOps certOps stateOf
+      (.cc h (toTSSigned sc)) = true)
+    (hval' : MoltPetit.validateDeployedState (n.val : Int) now' Δ sigOps certOps' stateOf'
+      (.cc h' (toTSSigned sc')) = true)
+    {bs bs' : List (molt_petit.Block × molt_petit.Hash)}
+    {stO stO' : molt_petit.CertStateG Aeneas.Std.U64} {ts ts' : molt_petit.Hash}
+    (hA : Rust.AttestsCore I crypto n q G sG bs stO ts)
+    (hA' : Rust.AttestsCore I crypto n q G sG bs' stO' ts')
+    (hAttest :
+      0 ≤ (stateOf h).tipId ∧ 0 ≤ (stateOf h).tipSlot ∧ 0 ≤ (stateOf h).tipHeight ∧
+      tsStateView n.val (stateOf h) = Rust.stateView n.val stO ∧
+      (∀ ⦃T : molt_petit.Block⦄, Rust.FormedFrom I crypto n G T →
+        Rust.SigOn I.CryptoInst crypto n T ts →
+        TSSigOn n.val sigOps (Rust.toModelBlock T) (certOps.tipSig h)))
+    (hAttest' :
+      0 ≤ (stateOf' h').tipId ∧ 0 ≤ (stateOf' h').tipSlot ∧ 0 ≤ (stateOf' h').tipHeight ∧
+      tsStateView n.val (stateOf' h') = Rust.stateView n.val stO' ∧
+      (∀ ⦃T : molt_petit.Block⦄, Rust.FormedFrom I crypto n G T →
+        Rust.SigOn I.CryptoInst crypto n T ts' →
+        TSSigOn n.val sigOps (Rust.toModelBlock T) (certOps'.tipSig h')))
+    (hSameVerifier : ∀ ⦃B : Block⦄, Rust.DSigned I crypto n G B →
+      TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+    {k : Nat}
+    (hDeep : k + n.val < ((G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc).length)
+    (hDeep' : k + n.val < ((G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc').length),
+    blockAt? ((G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc) k =
+    blockAt? ((G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc') k
+
 end
 
 /-! ## Pass 28: model statements -/

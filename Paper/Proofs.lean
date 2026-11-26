@@ -1,4 +1,5 @@
 import MoltPetit.Model.Pass28
+import MoltPetit.TS.AttestsBridge
 import Spec.Statements
 import Molt
 import Rust
@@ -199,6 +200,8 @@ theorem rust_produce_block_deployed_live : thm_rust_produce_block_deployed_live 
   @Rust.rust_produce_block_deployed_live
 theorem ts_deployed_agreement : thm_ts_deployed_agreement :=
   @MoltPetit.Model.ts_deployed_agreement
+theorem ts_deployed_state_agreement : thm_ts_deployed_state_agreement :=
+  @MoltPetit.Model.ts_deployed_attests_agreement
 
 theorem liveness_produce_signed_block : thm_liveness_produce_signed_block :=
   @MoltPetit.Model.liveness_produce_signed_block

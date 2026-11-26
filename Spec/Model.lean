@@ -399,6 +399,22 @@ def toTSClaim (cl : CertClaim) : MoltPetit.CertClaim :=
   { tipId := cl.tipId, tipSlot := cl.tipSlot, tipHeight := cl.tipHeight
   , tail := toTSChain cl.tail }
 
+open MoltPetit in
+/-- Slots of nonnegative present (`flag = 1 ∧ 0 ≤ s`) entries in a TS tail buffer,
+oldest first, projected to `Nat`. Negative slots are ignored because
+`suffixLo ≥ 0` causes `tailOfBuffer` to drop them automatically. -/
+def tsTailSlots : MoltPetit.Tail → List Nat
+  | .tnil => []
+  | .tcons f s tl => if f = 1 ∧ 0 ≤ s then s.toNat :: tsTailSlots tl else tsTailSlots tl
+
+open MoltPetit in
+/-- Model-level view of a TS certificate's public state: `(tipId, tipSlot,
+tipHeight, filtered tail slots)` retaining entries with `tipSlot.toNat + 2 - n ≤ s`,
+mirroring Rust `stateView`. -/
+def tsStateView (n : Nat) (st : MoltPetit.CertState) : Nat × Nat × Nat × List Nat :=
+  (st.tipId.toNat, st.tipSlot.toNat, st.tipHeight.toNat,
+    (tsTailSlots st.tail).filter fun s => decide (st.tipSlot.toNat + 2 - n ≤ s))
+
 /-- Inject a model signed chain (signature handles are `Int`) into the TS
 representation. -/
 def toTSSigned : SignedChain MoltPetit.RawSignature → MoltPetit.SignedChain

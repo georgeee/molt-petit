@@ -262,4 +262,29 @@ theorem ts_hUnfView_of_attestsCore
       ⟨hid, hslot, hheight, hview_eq⟩ ⟨hSameVerifier, htip_sig⟩
   exact ⟨cl₀, mcl, hmcl_eq, hcv_eq, hcert, hTipSig⟩
 
+/--
+**TS deployed light-client safety rooted in Rust's `AttestsCore`.**
+Composes per-certificate `ts_attestsCore_grounded_view` with
+`ts_deployed_state_agreement_of_cert` so no universal certificate premise is
+required; proves `MoltPaper.thm_ts_deployed_state_agreement`.
+-/
+-- CONFIDENCE: medium — composes `ts_attestsCore_grounded_view` and
+-- `ts_deployed_state_agreement_of_cert`; binder order matches `Spec/Statements.lean`.
+theorem ts_deployed_attests_agreement : MoltPaper.thm_ts_deployed_state_agreement := by
+  intro σ ℓ φ n q hn hq C I crypto exposed log G R R' hG sG hSigG sigOps
+    hexec hClock hBudget hL' hbridge Δ now now' hClk hClk'
+    certOps certOps' stateOf stateOf' h h' sc sc' hval hval'
+    bs bs' stO stO' ts ts' hA hA' hAttest hAttest' hSameVerifier k hDeep hDeep'
+  rcases hAttest with ⟨hid, hslot, hheight, hview, htip⟩
+  rcases hAttest' with ⟨hid', hslot', hheight', hview', htip'⟩
+  obtain ⟨cl₀, mcl, hmcl_eq, hcv, -, hc, hTipSig⟩ :=
+    ts_attestsCore_grounded_view hn hq hG hSigG hA
+      ⟨hid, hslot, hheight, hview⟩ ⟨hSameVerifier, htip⟩
+  obtain ⟨cl₀', mcl', hmcl'_eq, hcv', -, hc', hTipSig'⟩ :=
+    ts_attestsCore_grounded_view hn hq hG hSigG hA'
+      ⟨hid', hslot', hheight', hview'⟩ ⟨hSameVerifier, htip'⟩
+  exact ts_deployed_state_agreement_of_cert
+    hn hexec hClock hBudget hL' hbridge hClk hClk'
+    hval hval' hmcl_eq hmcl'_eq hcv hcv' hTipSig hTipSig' hc hc' hDeep hDeep'
+
 end MoltPetit.Model
