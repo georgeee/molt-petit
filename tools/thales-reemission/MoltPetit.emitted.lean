@@ -348,4 +348,45 @@ def ccHeight (certOps : CertOps) (cc : CertifiedChain) : Int :=
 def selectCertifiedChain (n : Int) (sigOps : SigOps) (certOps : CertOps) (cur : CertifiedChain) (candidate : CertifiedChain) : CertifiedChain :=
   if ((validateCertifiedChain n sigOps certOps candidate) && ((ccHeight certOps cur) < (ccHeight certOps candidate))) then candidate else cur
 
+inductive Tail where
+  | tnil
+  | tcons (flag : Int) (slot : Int) (tail : Tail)
+  deriving Repr
+
+structure CertState where
+  tipId : Hash
+  tipSlot : Int
+  tipHeight : Int
+  tail : Tail
+  deriving Repr, BEq
+
+def suffixLo (n : Int) (tipSlot : Int) : Int :=
+  if ((tipSlot + 2) < n) then 0 else ((tipSlot + 2) - n)
+
+def tailOfBuffer (t : Tail) (lo : Int) : Chain :=
+  match t with
+    | .tnil => .nil
+    | .tcons flag slot tail => let f := flag
+    let s := slot
+    let rest := (tailOfBuffer tail lo)
+    if ((f == 1) && (lo <= s)) then let z : Hash := 0
+    (.cons s 0 .none z z 0 rest) else rest
+
+def claimOfState (n : Int) (st : CertState) : CertClaim :=
+  let tipId := st.tipId
+  let tipSlot := st.tipSlot
+  let tipHeight := st.tipHeight
+  let lo := (suffixLo n tipSlot)
+  let tail := (tailOfBuffer st.tail lo)
+  ({ tipId := tipId, tipSlot := tipSlot, tipHeight := tipHeight, tail := tail : CertClaim })
+
+def validateDeployedState (n : Int) (now : Int) (delta : Int) (sigOps : SigOps) (certOps : CertOps) (stateOf : (RawCertificate → CertState)) (cc : CertifiedChain) : Bool :=
+  match cc with
+    | .invalid => false
+    | .cc cert suffix => let stripped := (stripSigs suffix)
+    let st := (stateOf cert)
+    let cl := (claimOfState n st)
+    let ok := ((((((certOps.verify cert) && (sigsOk n sigOps suffix)) && (validateSuffix n cl stripped)) && (0 < (lengthOfSigned suffix))) && (idsOk sigOps ((certOps.tipSig cert)) suffix)) && (recentOk now delta ((tipSlotFrom cl.tipSlot stripped))))
+    ok
+
 end MoltPetit
