@@ -169,9 +169,9 @@ consensus rule costs under $2\%$ of a certificate's proving time
 
 \paragraph{The price.} The simplicity has costs, stated here and in
 Section~\ref{sec:limitations}: the roster is closed and equally weighted;
-a window without enough blocks halts the chain, by design; and safety
-relies on correct clocks rather than holding under arbitrary network
-delays. Where these trades are acceptable (permissioned systems, bridges,
+a window without enough blocks halts the chain, by design; and while
+message delays cost only liveness, safety needs bounded clock error
+(Assumption~\ref{ass:clock}). Where these trades are acceptable (permissioned systems, bridges,
 fleets of devices), the result is a consensus layer whose client rule
 fits in one sentence, and whose proofs re-check from a fresh checkout.
 
@@ -852,10 +852,12 @@ most $\sigma \le \ell$), so its key was exposed at~$r$. By parent-first
 signing (Assumption~\ref{ass:sig}(d)), all $\ge \quorum$ blocks in
 $[v, B.\mathit{slot}]$ ($v = B.\mathit{slot}+1-n$) were signed by~$r$; any
 earlier exposed block is, by induction, early by at most~$\ell$. If
-$v \le r + \ell$, $B$ itself counts in the $\le \fmax$ exposed slots of
+$v \le r + \ell$ (so $r$ falls inside $[v, B.\mathit{slot}]$'s budget
+stretch), $B$ itself counts in the $\le \fmax$ exposed slots of
 $[v, B.\mathit{slot}]$ and all honest non-genesis blocks lie in
 $[v, r+\sigma]$---at most $n+\sigma-\ell-1 \le \quorum-\fmax-2$ slots---leaving
-(even with~$G$) at most $\quorum - 1 < \quorum$ blocks. If $v > r + \ell$,
+(even with~$G$) at most $\quorum - 1 < \quorum$ blocks. If $v > r + \ell$
+(so $r$ precedes that stretch, leaving $B$ outside its budget),
 no honest non-genesis block falls in $[v, B.\mathit{slot}]$. Density on
 $[0, n)$ needs a block and $G$ has the lowest slot, so $G.\mathit{slot} < n$.
 Under $\ell \ge n - 1$ (already given by the second lookback condition for
@@ -1174,7 +1176,9 @@ clients to the same reading~$\mathit{now}$. The two-reading theorem
 (\code{lockstepGen\_recent\_certified\_history\_agreement\_two\_readings}) and
 three deployed mode-3 theft theorems allow separate readings ($\mathit{now},
 \mathit{now}'$), evaluating Assumption~\ref{ass:rotation-honest} at
-$\min(\mathit{now}, \mathit{now}')$: the two-reading theorem,
+$\min(\mathit{now}, \mathit{now}')$ (a tip or window recent at either
+reading is recent at the earlier one, so one evaluation covers both): the
+two-reading theorem,
 \code{rust\_deployed\_lock\_agreement} and
 \code{rust\_deployed\_lock\_timed\_agreement} also evaluate the
 recent-window budget at $\min(\mathit{now}, \mathit{now}')$, whereas
@@ -1331,8 +1335,8 @@ block completes filled on its chain (Assumption~\ref{ass:delivery}), and
 that key lookup, signing (producing a verifying signature) and hashing
 succeed
 (\code{rust\_produce\_block\_deployed\_live\_budget}). With the
-certificate's mode state well formed (well-shaped decoded floors in
-mode~1, $E \ge 1$ in mode~2, or the certificate's tip generation in
+certificate's mode state in place (well-shaped decoded floors in
+mode~1, $E \ge 1$ in mode~2, a decoded tip generation in
 mode~3) and the mode's key rule holding on the suffix and on the new
 block's version against both the certificate state and the suffix, each
 mode's client accepts it too (\code{rust\_produce\_block\_deployed\_k\_live},
@@ -1429,28 +1433,29 @@ client, but checks no key rule. Its theorem
 \code{rust\_deployed\_agreement}: it assumes that every certificate
 the TypeScript verifier accepts carries a grounded claim and a signed
 tip (\code{GroundedCert}, \code{TSTipSigned}), which the Rust theorem
-derives from the fold circuit's output (\code{AttestsCore}). A second
-deployed entry point, \code{validateDeployedState}, decodes a certificate
-state (\code{CertState}) into a claim (\code{claimOfState}, filling
-unused tail fields in \code{tailOfBuffer} with zeros, and \code{prev}
-with none) and runs the same checks. Its theorem
-(\code{ts\_deployed\_state\_agreement}) drops the assumption that every
-verifying certificate is grounded. Under the timing, clock, and exposure
-assumptions on TypeScript blocks, it assumes (like
-\code{rust\_deployed\_agreement}) Rust's $n < 2^{63}-1$ quorum bound, a
-well-formed signed slot-$0$ genesis (\code{hG}, \code{hSigG}), and a Rust
-fold attestation (\code{AttestsCore}) per accepted certificate, supplied
-as a hypothesis rather than derived from certificate verification, and concludes agreement
-at depth~$n$ on the Rust-attested prefix followed by the TypeScript
-suffix. For each certificate, it still assumes nonnegative decoded tip
-fields, matching views (\code{tsStateView} equals \code{stateView}: tip
-id, slot, height, and recent tail slots, so placeholder fields are
-ignored) and TypeScript tip-signature acceptance wherever Rust's tip
-signature verifies on a Rust-formed block. Across all blocks, it also
-assumes that every block Rust accepts as signed and formed is signed and
-formed for TypeScript. Both
-TypeScript theorems cover only the mode-free rule, with no per-mode Rust
-counterparts. The vendored output corrects
+derives from the fold circuit's output (\code{AttestsCore}). A second deployed entry point,
+\code{validateDeployedState}, connects TypeScript's suffix check to the
+Rust fold circuit. It decodes the certificate's state (\code{CertState},
+whose fields are signed integers) into a claim (\code{claimOfState}) and
+runs the same checks. That state keeps only the boundary buffer's
+slots while the claim's tail holds full blocks, so \code{tailOfBuffer}
+pads the other tail fields with zeros and \code{prev} with none. Its theorem (\code{ts\_deployed\_state\_agreement}) drops the
+assumption that every verifying certificate is grounded. Under the
+timing, clock, and exposure assumptions on TypeScript blocks, it assumes
+(like \code{rust\_deployed\_agreement}) Rust's $n < 2^{63}-1$ quorum
+bound, a well-formed signed slot-$0$ genesis (\code{hG}, \code{hSigG}),
+and a Rust fold attestation (\code{AttestsCore}) per accepted
+certificate rather than deriving it from certificate verification, and
+concludes depth-$n$ agreement on the Rust-attested prefix followed by the
+TypeScript suffix. For each certificate, it still assumes the decoded
+signed-integer tip fields are nonnegative, matching views
+(\code{tsStateView} equals \code{stateView}: tip id, slot, height, and
+recent tail slots, so placeholder fields are ignored), and TypeScript
+tip-signature acceptance wherever Rust's tip signature verifies on a
+Rust-formed block. Across all blocks, it also assumes that every block
+Rust accepts as signed and formed is signed and formed for TypeScript.
+Both TypeScript theorems cover only the mode-free rule, with no per-mode
+Rust counterparts. The vendored output corrects
 recorded compiler bugs by hand (\code{tools/thales-reemission/}); those
 corrections are part of the trusted base. One, a match binder that
 shadowed the producer's \code{contentsHash} parameter, was found only by
