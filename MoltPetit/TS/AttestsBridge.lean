@@ -76,17 +76,17 @@ theorem tsTailSlots_toTSTail (t : molt_petit.TailG U64) :
     dsimp [toTSTail, tsTailSlots, Rust.tailSlots]
     by_cases h1 : f.val = 1
     · have h1i : (f.val : Int) = 1 ∧ 0 ≤ (s.val : Int) := ⟨by exact_mod_cast h1, Int.natCast_nonneg _⟩
-      rw [if_pos h1i, if_pos h1, ih, Int.toNat_natCast]
+      rw [if_pos h1i, if_pos h1, ih]
     · have h1i : ¬ ((f.val : Int) = 1 ∧ 0 ≤ (s.val : Int)) := by
         intro h; apply h1; exact_mod_cast h.1
       rw [if_neg h1i, if_neg h1, ih]
 
 /-- `tsStateView` of an embedded Rust state equals `Rust.stateView`. -/
--- CONFIDENCE: high — unfolds `tsStateView`, `toTSCertState`, `Rust.stateView`, and rewrites under binder via `simp only`.
+-- CONFIDENCE: high — unfolds `tsStateView`, `toTSCertState`, `Rust.stateView`, rewrites `tsTailSlots_toTSTail`, and closes via `rfl`.
 theorem tsStateView_toTSCertState (n : Nat) (st : molt_petit.CertStateG U64) :
     tsStateView n (toTSCertState st) = Rust.stateView n st := by
   dsimp [tsStateView, toTSCertState, Rust.stateView]
-  simp only [Int.toNat_natCast, tsTailSlots_toTSTail]
+  simp only [tsTailSlots_toTSTail] <;> rfl
 
 /-! ## `AttestsCore` to TS grounding & view agreement -/
 
