@@ -860,10 +860,10 @@ $[v, B.\mathit{slot}]$ and all honest non-genesis blocks lie in
 $[v, r+\sigma]$---at most $n+\sigma-\ell-1 \le \quorum-\fmax-2$ slots---leaving
 (even with~$G$) at most $\quorum - 1 < \quorum$ blocks. If $v > r + \ell$
 (so $r$ precedes that stretch, leaving $B$ outside its budget),
-no honest non-genesis block falls in $[v, B.\mathit{slot}]$, while any
-earlier exposed block in $[v, B.\mathit{slot}]$ is by induction early by
-at most~$\ell$, so its slot $\ge v$ puts its signing time inside the
-budget stretch and it counts against the budget. Density on
+no honest non-genesis block falls in $[v, B.\mathit{slot}]$, and any
+earlier exposed block there would count against the budget (by induction,
+its signing time would lie in the stretch; in fact none exists, since it
+was signed by~$r$). Density on
 $[0, n)$ needs a block and $G$ has the lowest slot, so $G.\mathit{slot} < n$.
 Under $\ell \ge n - 1$ (already given by the second lookback condition for
 $n \le 4$), $v > r + \ell \ge n - 1$ puts $G.\mathit{slot} < n \le v$,
@@ -1307,11 +1307,11 @@ most $\Delta$ slots old at the client's clock reading. Its per-mode forms
 add the mode's key rule on the suffix: the floors decoded from the
 certificate (mode~1), the schedule pin (mode~2), or the lockstep rule
 (mode~3). For it, the deployed safety theorems
-(Section~\ref{sec:results}) derive the claim, the ids, the recency and
-the suffix's key rule instead of assuming them; in their place they take
-the fold attestation (\code{AttestsCore}, or per mode \code{AttestsK},
-\code{AttestsSched}, \code{AttestsLock}) and the slot-$0$ genesis setup
-(\code{hG}, \code{hSigG}). In the two-client
+(Section~\ref{sec:results}) derive the claim, ids, recency and key rule
+rather than assuming them, taking instead a fold attestation (a signed
+history folds from $G$ to the certificate's public state;
+\code{AttestsCore}, or per mode \code{AttestsK}, \code{AttestsSched},
+\code{AttestsLock}) and the genesis setup (\code{hG}, \code{hSigG}). In the two-client
 timed forms (\code{rust\_deployed\_agreement},
 \code{rust\_deployed\_k\_agreement},
 \code{rust\_deployed\_sched\_agreement},
