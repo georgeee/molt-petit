@@ -4,7 +4,8 @@ import Spec.RustBridge
 /-!
 # The paper's results, as statements
 
-One `def thm_xxx : Prop` per result `paper/molt.tex` cites as `\code{xxx}`;
+One `def thm_xxx : Prop` per result `paper/molt.tex` cites as `\code{xxx}`,
+plus a few related results it does not cite by name (their docstrings say so);
 `Paper/Proofs.lean` proves each as `theorem MoltPaper.xxx : thm_xxx`. Each
 docstring names the paper label(s) at which the result is stated or cited.
 Every statement is the source text of the development's theorem, so the proof
@@ -49,7 +50,7 @@ def thm_exposure_agreement_ever_on : Prop :=
     {h : Nat} (hDeep : h + n < c.length) (hDeep' : h + n < c'.length),
     blockAt? c h = blockAt? c' h
 
-/-- Paper: cited in sec:rotation. -/
+/-- Paper: not cited by name; related results in sec:rotation. -/
 def thm_exposure_agreement_on : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -69,7 +70,7 @@ def thm_exposure_agreement_on : Prop :=
     {h : Nat} (hDeep : h + n < c.length) (hDeep' : h + n < c'.length),
     blockAt? c h = blockAt? c' h
 
-/-- Paper: cited in sec:rotation. -/
+/-- Paper: not cited by name; related results in sec:rotation. -/
 def thm_exposure_certified_agreement_on : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Signed : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -105,7 +106,7 @@ def thm_exposure_certified_agreement_on : Prop :=
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
 
-/-- Paper: cited in sec:lc. -/
+/-- Paper: not cited by name; related results in sec:lc. -/
 def thm_exposure_no_early_signing_ever_on : Prop :=
   ∀ {n σ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -119,7 +120,7 @@ def thm_exposure_no_early_signing_ever_on : Prop :=
     {r : Nat} (hr : B ∈ log r),
     B.slot ≤ r + (n + maxByzantine n + σ + 1 - quorum n)
 
-/-- Paper: cited in sec:rotation. -/
+/-- Paper: not cited by name; related results in sec:rotation. -/
 def thm_exposure_no_early_signing_on : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -189,7 +190,7 @@ def thm_keyrot_loss_agreement : Prop :=
     (hDeep' : h + n < (stripSigs sc').length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
-/-- Paper: cited in sec:opmodel, sec:rotation. -/
+/-- Paper: not cited by name; related results in sec:opmodel, sec:rotation. -/
 def thm_liveness_produce_blockK : Prop :=
   ∀ {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {bad : ByzantineSlots}
@@ -265,7 +266,7 @@ def thm_lockstep_cert_gen_pinned : Prop :=
     (hMat : ∃ D ∈ s₁ :: srest, (cl.tipSlot / n) * n + n ≤ D.slot + 1),
     g = rosterGen (cl.tipSlot / n)
 
-/-- Paper: cited in sec:rotation. -/
+/-- Paper: not cited by name; related results in sec:rotation. -/
 def thm_lockstep_declares_rosterGen : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
@@ -521,7 +522,7 @@ def thm_sched_loss_agreement : Prop :=
     (hDeep' : h + n < (stripSigs sc').length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
-/-- Paper: cited in sec:rotation. -/
+/-- Paper: not cited by name; related results in sec:rotation. -/
 def thm_sched_oldkey_fork_stale : Prop :=
   ∀ {σ sk pk : Type} {n : Nat} {schedule : Nat → Nat}
     {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {sc : SignedChain σ}
@@ -692,7 +693,7 @@ def thm_groundedCertLock_history : Prop :=
     (h : GroundedCertLock n Signed G cl g),
     ∃ c : Chain, GroundedHistoryLock n Signed G cl g c
 
-/-- Paper: cited in sec:impl. Soundness of the TypeScript key-version check at
+/-- Paper: not cited by name; related results in sec:impl. Soundness of the TypeScript key-version check at
 the certificate boundary. -/
 def thm_ts_validateSuffixK_sound : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {cl : CertClaim}
@@ -967,7 +968,7 @@ end
 section
 open Aeneas Std Result Rust
 
-/-- Paper: cited in sec:intro, sec:opmodel, sec:results, sec:impl. -/
+/-- Paper: not cited by name; related results in sec:intro, sec:opmodel, sec:results, sec:impl. -/
 def thm_rust_timed_certified_agreement : Prop :=
   ∀ {σ ℓ φ : Nat}
     {n : Std.U64} (hn : 1 ≤ n.val)
@@ -1041,7 +1042,7 @@ def thm_valid_chain_be_validChain : Prop :=
     (h : valid_chain_be UB () n q (toChainG c) = ok true),
     MoltPetit.Model.ValidChain n.val (toModelChain c)
 
-/-- Paper: cited in sec:impl. Soundness of the Rust key-version check at the
+/-- Paper: not cited by name; related results in sec:impl. Soundness of the Rust key-version check at the
 certificate boundary (`validate_suffix_k` against a floor snapshot). -/
 def thm_validate_suffix_k_sound : Prop :=
   ∀ {n : U64} (hn : 1 ≤ n.val)
@@ -1066,7 +1067,7 @@ end
 section
 open MoltPetit.Model Classical
 
-/-- Paper: cited in sec:liveness. Mode 2's validator does not stop an honest
+/-- Paper: not cited by name; related results in sec:liveness. Mode 2's validator does not stop an honest
 producer: if its signature verifies under its registered key at the version it
 states, that version meets the schedule and its own floor, and the windows it
 completes are covered by honest blocks, then its block extends the accepted
@@ -1093,7 +1094,7 @@ def thm_sched_liveness_produce_block : Prop :=
     validSignedChainSched n schedule ops registry
       (sc ++ [⟨nextBlock slot newId contentsHash keyIndex tip, sig⟩]) = true
 
-/-- Paper: cited in sec:liveness. Mode 3's validator does not stop an honest
+/-- Paper: not cited by name; related results in sec:liveness. Mode 3's validator does not stop an honest
 producer whose version is at least every version on the chain and equals every
 version already stated in its own grid window (`hGen`). `hGen` is where an
 attacker can interfere: a block in the current grid window at another
@@ -1121,7 +1122,7 @@ def thm_lockstep_liveness_produce_block : Prop :=
     validSignedChainLock n ops registry
       (sc ++ [⟨nextBlock slot newId contentsHash keyIndex tip, sig⟩]) = true
 
-/-- Paper: sec:liveness. Signed liveness under the mode-free validator: with a
+/-- Paper: not cited by name; related results in sec:liveness. Signed liveness under the mode-free validator: with a
 correct signature scheme, the honest producer's signed block is produced. -/
 def thm_liveness_produce_signed_block : Prop :=
   ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
@@ -1304,7 +1305,7 @@ end
 section
 open Aeneas Std Result Rust molt_petit
 
-/-- Paper: cited in sec:impl, sec:rotation. Pass 26, stage C (N2): mode 1's
+/-- Paper: not cited by name; related results in sec:impl, sec:rotation. Pass 26, stage C (N2): mode 1's
 certificate boundary with the floors the certificate exposes. `hFoldK` is what
 a verifying fold certificate attests (the circuit's knowledge soundness, with
 `cert_claim` / `cert_floors` decoding its public state): some signed history
@@ -1349,7 +1350,7 @@ def thm_cert_fold_k_client : Prop :=
             (cl₀.tail ++ toModelBlock s1 :: toModelChain tl) u n.val)) ∧
       MoltPetit.Model.keyMonoFrom n.val g (toModelBlock s1 :: toModelChain tl) = true
 
-/-- Paper: cited in sec:impl, sec:rotation. Pass 26, stage C (N5): a
+/-- Paper: not cited by name; related results in sec:impl, sec:rotation. Pass 26, stage C (N5): a
 verifying mode-2 fold certificate's claim agrees in view with a
 `GroundedCertSched` claim. -/
 def thm_cert_fold_sched_client : Prop :=
@@ -1370,7 +1371,7 @@ def thm_cert_fold_sched_client : Prop :=
       MoltPetit.Model.GroundedCertSched n.val (fun s => s / era.val) Signed (toModelBlock G) cl₀ ∧
       MoltPetit.Model.claimView cl₀ = MoltPetit.Model.claimView (toModelClaim cl)
 
-/-- Paper: cited in sec:impl, sec:rotation. Pass 26, stage C (N5): a
+/-- Paper: not cited by name; related results in sec:impl, sec:rotation. Pass 26, stage C (N5): a
 verifying mode-3 fold certificate's claim agrees in view with a
 `GroundedCertLock` claim at the generation the certificate exposes. -/
 def thm_cert_fold_lock_client : Prop :=
@@ -1793,7 +1794,7 @@ def thm_rust_deployed_lock_ks : Prop :=
       AttestsLock I crypto n q G sG bs stO gO ts ∧ I.cert_state crypto cert = ok stO ∧
       I.cert_gen crypto cert = ok gO ∧ I.cert_tip_sig crypto cert = ok ts
 
-/-- Paper: sec:liveness. The deployed producer does not stop an honest
+/-- Paper: not cited by name; related results in sec:liveness. The deployed producer does not stop an honest
 validator: in its own slot after the tip, with a correct signing key, a total
 id hash, and every window its block completes dense, it ships a certified
 chain that `validate_deployed` accepts at the new slot, whose tail is the old
