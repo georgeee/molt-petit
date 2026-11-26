@@ -280,22 +280,8 @@ theorem keyMonoFrom_congr_lt {n : Nat} (hn : 1 ≤ n) {f g : Nat → Nat}
 -- Grounded certificates for the index-pinned validator
 -- ---------------------------------------------------------------------------
 
--- `GroundedCertK` is defined in `Spec/Model.lean` (cited by the paper's
--- fold-circuit statements).
-
-/-- What the grounded-K derivation reconstructs: a `validChainK`-accepted
-prefix (structure + density + **monotone index**) matching the claim, the
-floor snapshot, and with **every** block signed (genesis included). -/
-structure GroundedHistoryK (n : Nat) (Signed : Block → Prop) (G : Block)
-    (cl : CertClaim) (fl : Nat → Nat) (c : Chain) : Prop where
-  valid   : validChainK n c = true
-  head    : blockAt? c 0 = some G
-  tip     : ∃ t : Block, c.getLast? = some t ∧
-              t.id = cl.tipId ∧ t.slot = cl.tipSlot ∧ t.height = cl.tipHeight
-  tail_eq : cl.tail = c.filter fun x => decide (cl.tipSlot + 2 - n ≤ x.slot)
-  len_eq  : c.length = cl.tipHeight + 1
-  signed  : ∀ B ∈ c, Signed B
-  floors  : ∀ i, keyFloor n c i = fl i
+-- `GroundedCertK` and `GroundedHistoryK` are defined in `Spec/Model.lean`
+-- (cited by the paper's assumption and fold-circuit statements).
 
 /-- **History reconstruction for the pinned validator** (mirrors
 `groundedCert_history`, plus the monotone rule and the floor bookkeeping). -/

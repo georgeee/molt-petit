@@ -33,6 +33,8 @@ theorem groundedCertLock_gen_of_tail : thm_groundedCertLock_gen_of_tail :=
   @MoltPetit.Model.groundedCertLock_gen_of_tail
 theorem groundedCertLock_gen_unique : thm_groundedCertLock_gen_unique :=
   @MoltPetit.Model.groundedCertLock_gen_unique
+theorem groundedCertK_history : thm_groundedCertK_history :=
+  @MoltPetit.Model.groundedCertK_history
 theorem groundedCertLock_history : thm_groundedCertLock_history :=
   @MoltPetit.Model.groundedCertLock_history
 theorem groundedCertSched_history : thm_groundedCertSched_history :=

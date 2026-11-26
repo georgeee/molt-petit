@@ -671,6 +671,13 @@ def thm_groundedCert_history : Prop :=
     (h : GroundedCert n Signed G cl),
     ∃ c : Chain, GroundedHistory n Signed G cl c
 
+/-- Paper: cited in sec:assumptions (Assumption ass:cert). The mode-1 twin of `groundedCert_history`. -/
+def thm_groundedCertK_history : Prop :=
+  ∀ {n : Nat} (hn : 1 ≤ n)
+    {Signed : Block → Prop} {G : Block} {cl : CertClaim} {fl : Nat → Nat}
+    (h : GroundedCertK n Signed G cl fl),
+    ∃ c : Chain, GroundedHistoryK n Signed G cl fl c
+
 /-- Paper: cited in sec:rotation. The mode-2 twin of `groundedCert_history`. -/
 def thm_groundedCertSched_history : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}

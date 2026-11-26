@@ -867,6 +867,20 @@ inductive GroundedCertSched (n : Nat) (schedule : Nat → Nat) (Signed : Block �
         { tipId := b.id, tipSlot := b.slot, tipHeight := b.height
         , tail := (cl.tail ++ [b]).filter fun x => decide (b.slot + 2 - n ≤ x.slot) }
 
+/-- What the grounded-K derivation reconstructs: a `validChainK`-accepted
+prefix (structure + density + **monotone index**) matching the claim, the
+floor snapshot, and with **every** block signed (genesis included). -/
+structure GroundedHistoryK (n : Nat) (Signed : Block → Prop) (G : Block)
+    (cl : CertClaim) (fl : Nat → Nat) (c : Chain) : Prop where
+  valid   : validChainK n c = true
+  head    : blockAt? c 0 = some G
+  tip     : ∃ t : Block, c.getLast? = some t ∧
+              t.id = cl.tipId ∧ t.slot = cl.tipSlot ∧ t.height = cl.tipHeight
+  tail_eq : cl.tail = c.filter fun x => decide (cl.tipSlot + 2 - n ≤ x.slot)
+  len_eq  : c.length = cl.tipHeight + 1
+  signed  : ∀ B ∈ c, Signed B
+  floors  : ∀ i, keyFloor n c i = fl i
+
 /-- What the grounded-sched derivation reconstructs: a `validChain`-accepted,
 **schedule-pinned** prefix matching the claim, with every block signed. -/
 structure GroundedHistorySched (n : Nat) (schedule : Nat → Nat) (Signed : Block → Prop)
