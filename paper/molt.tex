@@ -497,7 +497,8 @@ A mode's full-chain validator (\code{validSignedChainK} and its mode-2
 and mode-3 twins) and certificate theorems also add a key-version check
 on the suffix: in mode~1 a validator's version never goes down
 (\code{keyMonoOk}); mode~2 checks the schedule pin; and mode~3 checks
-the monotone rule together with the lockstep rule (Section~\ref{sec:rotation}). Theorem~\ref{thm:lc}
+the lockstep rule (its full-chain validator also keeps \code{keyMonoOk};
+Section~\ref{sec:rotation}). Theorem~\ref{thm:lc}
 needs none of them.
 
 The model re-checks density from the genesis (\code{validChain}). A
