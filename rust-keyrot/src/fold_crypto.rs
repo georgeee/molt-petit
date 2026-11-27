@@ -1087,6 +1087,10 @@ impl ValidatorSigner {
         self.verifier.import_sig_bytes(bytes)
     }
 
+    pub fn import_sig_bytes_for_handle(&self, expected: &Hash, bytes: &[u8]) -> Result<()> {
+        self.verifier.import_sig_bytes_for_handle(expected, bytes)
+    }
+
     pub fn import_cert_bytes(&self, handle: Hash, bytes: &[u8]) -> Result<()> {
         self.verifier.import_cert_bytes(handle, bytes)
     }
@@ -1528,6 +1532,114 @@ mod tests {
     }
 
     #[test]
+    fn test_out_of_range_producer_and_wrong_signer_rejected() {
+        let cl = make_xmss_cluster("oob_prod", 3, Mode::Sched { era: 3 }, &[0], dummy_vd());
+        let v = FoldVerifier::new(
+            3,
+            Mode::Sched { era: 3 },
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            dummy_vd(),
+        )
+        .unwrap();
+        assert!(ValidatorSigner::new_xmss(99, v, cl._dir.join("oob.bin")).is_err());
+        let b = Block {
+            slot: 1,
+            height: 1,
+            prev: None,
+            id: Hash { a: 11, b: 22, c: 33, d: 44 },
+            contents_hash: Hash { a: 1, b: 2, c: 3, d: 4 },
+            key_index: 0,
+        };
+        let other_sk = cl.signers[0].sk_for(1);
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            cl.signers[0].sign(&other_sk, &b);
+        }));
+        assert!(res.is_err(), "signing with another validator's sk must panic");
+        let _ = std::fs::remove_dir_all(&cl._dir);
+    }
+
+    #[test]
+    fn test_out_of_range_guards_direct() {
+        let dir = temp_dir("oob_guards");
+        let n = 3u64;
+        let mode = Mode::Sched { era: 3 };
+
+        // (1) Guard in ValidatorSigner::new_xmss: my_producer < verifier.n()
+        let xp = Params::xmss("t", 2, 3);
+        let x_cold_pks: Vec<Vec<F>> = (0..n)
+            .map(|i| xmss::Key::keygen(xp.clone(), 400 + i).public_key())
+            .collect();
+        let xv = FoldVerifier::new(
+            n,
+            mode,
+            SigScheme::Xmss(xp.clone()),
+            SigScheme::Xmss(xp.clone()),
+            x_cold_pks.clone(),
+            dummy_vd(),
+        )
+        .unwrap();
+        let err_xmss = ValidatorSigner::new_xmss(n, xv, dir.join("oob_xmss.bin"))
+            .err()
+            .expect("new_xmss must reject my_producer >= n");
+        assert!(
+            err_xmss.to_string().contains("out of range"),
+            "unexpected new_xmss error: {err_xmss}"
+        );
+
+        // (2) Guard in ValidatorSigner::new_sphincs: my_producer < verifier.n()
+        let sp = Params::tiny();
+        let s_cold_pks: Vec<Vec<F>> = (0..n)
+            .map(|i| sphincs::Key::keygen(sp.clone(), 500 + i).public_key())
+            .collect();
+        let sv = FoldVerifier::new(
+            n,
+            mode,
+            SigScheme::Sphincs(sp.clone()),
+            SigScheme::Sphincs(sp.clone()),
+            s_cold_pks,
+            dummy_vd(),
+        )
+        .unwrap();
+        let err_sphincs = ValidatorSigner::new_sphincs(n, sv)
+            .err()
+            .expect("new_sphincs must reject my_producer >= n");
+        assert!(
+            err_sphincs.to_string().contains("out of range"),
+            "unexpected new_sphincs error: {err_sphincs}"
+        );
+
+        // (3) Guard in FoldEvidenceBuilder::deleg_proof_for: pr < self.cold_pks.len()
+        let evb = FoldEvidenceBuilder::new(
+            SigScheme::Xmss(xp.clone()),
+            SigScheme::Xmss(xp.clone()),
+            x_cold_pks,
+        )
+        .unwrap();
+        let rogue_cold = xmss::Key::keygen(xp.clone(), 999);
+        let hot_pk = xmss::Key::keygen(xp.clone(), 888).public_key();
+        let dmsg = deleg_digest(n, 0, &hot_pk);
+        let dsig = rogue_cold.sign(&dmsg, 0);
+        let oob_deleg = DelegationCert {
+            producer: n,
+            key_index: 0,
+            hot_pk,
+            cold_sig: RawSig::Xmss(dsig),
+        };
+        let err_deleg = evb
+            .deleg_proof_for(&oob_deleg)
+            .err()
+            .expect("deleg_proof_for must reject producer >= committee size");
+        assert!(
+            err_deleg.to_string().contains("out of range"),
+            "unexpected deleg_proof_for error: {err_deleg}"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn test_xmss_leaf_counter_increments_and_panics_on_exhaustion() {
         let cl = make_xmss_cluster("exhaust", 3, Mode::Sched { era: 3 }, &[0], dummy_vd());
         let pr = 0u64;
@@ -1703,7 +1815,7 @@ mod tests {
     fn fold_crypto_end_to_end() {
         let n = 3u64;
         let mode = Mode::Sched { era: 3 };
-        let mut cl = make_xmss_cluster("e2e", n, mode, &[0], dummy_vd());
+        let mut cl = make_xmss_cluster("e2e", n, mode, &[0, 1], dummy_vd());
         let ev_builder = FoldEvidenceBuilder::new(
             cl.cold_scheme.clone(),
             cl.hot_scheme.clone(),
@@ -1745,18 +1857,18 @@ mod tests {
         )
         .unwrap();
 
-        let make_block = |slot: u64, prev: Hash, prev_sig: Hash, ch: Hash, signers: &[ValidatorSigner]| -> (Block, Hash, Vec<u8>) {
-            let id = signers[0].block_id(slot, slot, Some(prev), Some(prev_sig), &ch, 0);
-            let b = Block { slot, height: slot, prev: Some(prev), id, contents_hash: ch, key_index: 0 };
+        let make_block = |slot: u64, ki: u64, prev: Hash, prev_sig: Hash, ch: Hash, signers: &[ValidatorSigner]| -> (Block, Hash, Vec<u8>) {
+            let id = signers[0].block_id(slot, slot, Some(prev), Some(prev_sig), &ch, ki);
+            let b = Block { slot, height: slot, prev: Some(prev), id, contents_hash: ch, key_index: ki };
             let pr = producer_for_slot(n, slot) as usize;
             let sig = signers[pr].sign(&signers[pr].sk_for(pr as u64), &b);
             let bytes = signers[pr].export_sig_bytes(&sig).unwrap();
             (b, sig, bytes)
         };
 
-        let (b1, b1_sig, b1_bytes) = make_block(1, g_id, g_sig, Hash { a: 11, b: 22, c: 33, d: 44 }, &cl.signers);
-        let (b2, b2_sig, b2_bytes) = make_block(2, b1.id, b1_sig, Hash { a: 55, b: 66, c: 77, d: 88 }, &cl.signers);
-        let (b3, b3_sig, b3_bytes) = make_block(3, b2.id, b2_sig, Hash { a: 99, b: 88, c: 77, d: 66 }, &cl.signers);
+        let (b1, b1_sig, b1_bytes) = make_block(1, 0, g_id, g_sig, Hash { a: 11, b: 22, c: 33, d: 44 }, &cl.signers);
+        let (b2, b2_sig, b2_bytes) = make_block(2, 0, b1.id, b1_sig, Hash { a: 55, b: 66, c: 77, d: 88 }, &cl.signers);
+        let (b3, b3_sig, b3_bytes) = make_block(3, 1, b2.id, b2_sig, Hash { a: 99, b: 88, c: 77, d: 66 }, &cl.signers);
 
         let st0 = fp.genesis_state().clone();
         let b1_ev = ev_builder.block_sig_from_bytes(&b1, &b1_bytes).unwrap();
@@ -1784,7 +1896,8 @@ mod tests {
         );
         assert!(client.cert_verify(&cert_handle));
 
-        let suffix = SignedChain::SCons(b3.clone(), b3_sig, Box::new(SignedChain::SNil));
+        let b3_ch = b3.contents_hash;
+        let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
         let now = 3u64;
         let delta = 10u64;
         assert!(molt_petit::validate_deployed(n, now, delta, &client, &cert_handle, &suffix));
@@ -1794,14 +1907,14 @@ mod tests {
         // 4a. Wrong parent_sig on suffix block
         let wrong_psig = Hash { a: 9999, b: 8888, c: 7777, d: 6666 };
         let b3_pr = producer_for_slot(n, 3) as usize;
-        let bad_b3_id = client.block_id(3, 3, Some(b2.id), Some(wrong_psig), &b3.contents_hash, 0);
+        let bad_b3_id = client.block_id(3, 3, Some(b2.id), Some(wrong_psig), &b3_ch, 1);
         let bad_b3 = Block {
             slot: 3,
             height: 3,
             prev: Some(b2.id),
             id: bad_b3_id,
-            contents_hash: b3.contents_hash,
-            key_index: 0,
+            contents_hash: b3_ch,
+            key_index: 1,
         };
         let bad_b3_sig = cl.signers[b3_pr].sign(&cl.signers[b3_pr].sk_for(b3_pr as u64), &bad_b3);
         let bad_b3_bytes = cl.signers[b3_pr].export_sig_bytes(&bad_b3_sig).unwrap();
@@ -1824,7 +1937,7 @@ mod tests {
             at_slot,
             delta,
             b4_ch,
-            0,
+            1,
             cl.signers[me as usize].sk_for(me),
             &cl.signers[me as usize],
             cert_handle,
@@ -1833,11 +1946,15 @@ mod tests {
         match cc {
             CertifiedChain::CC(c, s) => {
                 assert!(hash_eq(&c, &cert_handle));
-                if let SignedChain::SCons(_, b4_sig, _) = &s {
-                    let b4_bytes = cl.signers[me as usize].export_sig_bytes(b4_sig).unwrap();
-                    client.import_sig_bytes_for_handle(b4_sig, &b4_bytes).unwrap();
+                let mut cur = &s;
+                while let SignedChain::SCons(_, sig_h, tl) = cur {
+                    if let Some(bytes) = cl.signers[me as usize].export_sig_bytes(sig_h) {
+                        client.import_sig_bytes_for_handle(sig_h, &bytes).unwrap();
+                    }
+                    cur = tl;
                 }
                 assert!(molt_petit::validate_deployed(n, at_slot, delta, &client, &c, &s));
+                assert!(molt_petit::validate_deployed_sched(n, 3, at_slot, delta, &client, &c, &s));
             }
             CertifiedChain::Invalid => panic!("produce_block_deployed produced Invalid"),
         }
@@ -1959,7 +2076,8 @@ mod tests {
         let b1_sig = cl.signers[1].sign(&cl.signers[1].sk_for(1), &b1);
         let b1_bytes = cl.signers[1].export_sig_bytes(&b1_sig).unwrap();
         let b1_ev = ev_builder.block_sig_from_bytes(&b1, &b1_bytes).unwrap();
-        let (_, p1) = fp.step(fp.genesis_state(), None, &client.to_fold_block(&b1, &b1_sig), Some(&b1_ev)).unwrap();
+        let st0 = fp.genesis_state().clone();
+        let (_, p1) = fp.step(&st0, None, &client.to_fold_block(&b1, &b1_sig), Some(&b1_ev)).unwrap();
 
         let b2_id = client.block_id(2, 2, Some(b1.id), Some(b1_sig), &big_ch, 0);
         let b2 = Block { slot: 2, height: 2, prev: Some(b1.id), id: b2_id, contents_hash: big_ch, key_index: 0 };
