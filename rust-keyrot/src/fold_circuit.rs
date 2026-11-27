@@ -477,17 +477,14 @@ impl FoldProver {
             inp(b.sig[3]),
         ];
         let ki = inp(b.key_index);
-        let ch = [
-            inp(b.contents_hash[0]),
-            inp(b.contents_hash[1]),
-            inp(b.contents_hash[2]),
-            inp(b.contents_hash[3]),
-        ];
+        let ch_halves: [(MNum, MNum); 4] = b.contents_hash.map(|w| {
+            (inp(w & 0xffff_ffff), inp(w >> 32))
+        });
         // `lt` and `divmod` are sound below 2^CMP_BITS. Every number in the
         // step is built from these three, the hash limbs (compared only by
         // `eq`), small constants, and the previous step's outputs, which were
         // built the same way; so range-checking the block's scalars suffices.
-        {
+        let _ki_halves = {
             let mut bl = be.b.borrow_mut();
             for x in [&bg.slot, &bg.height, &ki] {
                 bl.range_check(MpCircuit::target(x), CMP_BITS);
@@ -515,17 +512,24 @@ impl FoldProver {
             for limb in [&prev_m[6], &prev_m[7], &prev_m[8], &prev_m[9]] {
                 hash_targets.extend_from_slice(&split_canonical(&mut bl, MpCircuit::target(limb)));
             }
-            for limb in &ch {
-                hash_targets.extend_from_slice(&split_canonical(&mut bl, MpCircuit::target(limb)));
+            for (lo, hi) in &ch_halves {
+                let lo_t = MpCircuit::target(lo);
+                let hi_t = MpCircuit::target(hi);
+                bl.range_check(lo_t, 32);
+                bl.range_check(hi_t, 32);
+                hash_targets.push(lo_t);
+                hash_targets.push(hi_t);
             }
-            hash_targets.extend_from_slice(&split_canonical(&mut bl, MpCircuit::target(&ki)));
+            let ki_halves = split_canonical(&mut bl, MpCircuit::target(&ki));
+            hash_targets.extend_from_slice(&ki_halves);
 
             let computed_id = bl.hash_n_to_hash_no_pad::<PoseidonHash>(hash_targets);
             bl.connect(computed_id.elements[0], MpCircuit::target(&bg.id.a));
             bl.connect(computed_id.elements[1], MpCircuit::target(&bg.id.b));
             bl.connect(computed_id.elements[2], MpCircuit::target(&bg.id.c));
             bl.connect(computed_id.elements[3], MpCircuit::target(&bg.id.d));
-        }
+            ki_halves
+        };
         let n_m = be.constant(F::from_canonical_u64(n as u64));
         let q_m = be.constant(F::from_canonical_u64(molt_petit::quorum(n as u64)));
 
@@ -1169,5 +1173,62 @@ mod tests {
         assert!(FoldProver::new(0, Mode::K, &g, BITS, None).is_err());
         assert!(FoldProver::new(3, Mode::Sched { era: 1 << 20 }, &g, BITS, None).is_err());
         assert!(FoldProver::new(3, Mode::Sched { era: 0 }, &g, BITS, None).is_err());
+    }
+
+    #[test]
+    fn fold_contents_hash_above_goldilocks_prime() {
+        const P: u64 = 0xFFFF_FFFF_0000_0001;
+        let g_ch = [P, P + 1, u64::MAX, 0xFFFF_FFFF_FFFF_0000];
+        let g_sig = [10, 20, 30, 40];
+        let g = FoldBlock {
+            slot: 0,
+            height: 0,
+            prev: [0; 4],
+            id: fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch, 0),
+            sig: g_sig,
+            contents_hash: g_ch,
+            key_index: 0,
+        };
+        let b1_ch = [u64::MAX, P, P + 42, u64::MAX - 1];
+        let b1_sig = [11, 22, 33, 44];
+        let b1 = FoldBlock {
+            slot: 1,
+            height: 1,
+            prev: g.id,
+            id: fold_block_id(1, 1, true, g.id, true, g_sig, b1_ch, 0),
+            sig: b1_sig,
+            contents_hash: b1_ch,
+            key_index: 0,
+        };
+        let mode = Mode::K;
+        let mut fp = FoldProver::new(3, mode, &g, BITS, None).expect("build prover");
+        let st0 = fp.genesis_state().clone();
+        let next = native_step(3, mode, &st0, &b1).expect("native accepts");
+        let (_, proof) = fp.step(&st0, None, &b1, None).expect("fold step accepts contents_hash >= p");
+        let exposed = exposed_state(3, mode, &proof).unwrap();
+        assert_eq!(exposed, next);
+        assert_eq!(exposed.tip_id, b1.id);
+    }
+
+    #[test]
+    fn fold_contents_hash_no_modular_aliasing() {
+        const P: u64 = 0xFFFF_FFFF_0000_0001;
+        let (g, _) = chain(&[]);
+        let real_ch = [P + 5, 0, 0, 0];
+        let b1_id = fold_block_id(1, 1, true, g.id, true, g.sig, real_ch, 0);
+        let mut aliased_b = FoldBlock {
+            slot: 1,
+            height: 1,
+            prev: g.id,
+            id: b1_id,
+            sig: [1, 2, 3, 4],
+            contents_hash: [5, 0, 0, 0],
+            key_index: 0,
+        };
+        let mut fp = FoldProver::new(3, Mode::K, &g, BITS, None).unwrap();
+        let st0 = fp.genesis_state().clone();
+        assert!(fails(|| fp.step(&st0, None, &aliased_b, None)));
+        aliased_b.contents_hash = real_ch;
+        fp.step(&st0, None, &aliased_b, None).expect("exact contents_hash proves");
     }
 }
