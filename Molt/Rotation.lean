@@ -382,14 +382,12 @@ theorem lockstep_client_safety
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen
+    {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {R T : Nat}
+    (hP : LockstepPackage n rosterGen ops registry rented Stolen
       honestSigned now Δ G R T)
     {sc sc' : SignedChain Sig}
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
@@ -404,7 +402,7 @@ theorem lockstep_client_safety
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
   rw [validSignedChainLock_eq_core] at hVal hVal'
   exact MoltPetit.Model.lockstep_recent_prefix_agreement hn hP
-    hVal hVal' hFormed hFormed' hIds hHead hHead' hTipS hTipS' hRecent hRecent'
+    hVal hVal' hIds hHead hHead' hTipS hTipS' hRecent hRecent'
     hDeep hDeep'
 
 /-- Not-before: a generation's key cannot be stolen before it is derived

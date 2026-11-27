@@ -513,7 +513,7 @@ theorem lockstep_cert_gen_pinned
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {cl : CertClaim} {g : Nat}
     (hcl : GroundedCertLock n (SignedFormed n ops registry Formed) G cl g)
     {s₁ : Block} {srest : Chain} {sTip : Block} (hTipS : (s₁ :: srest).getLast? = some sTip)
@@ -544,7 +544,7 @@ theorem lockstep_cert_declares_rosterGen
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {cl : CertClaim} {g : Nat}
     (hcl : GroundedCertLock n (SignedFormed n ops registry Formed) G cl g)
     {s₁ : Block} {srest : Chain} {sTip : Block} (hTipS : (s₁ :: srest).getLast? = some sTip)
@@ -580,7 +580,7 @@ theorem lockstep_recent_certified_suffix_agreement
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {Occurred : Block → Prop}
     (hHash : SignedHashInjective (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G)
     {cl cl' : CertClaim} {g g' : Nat}
@@ -662,8 +662,8 @@ theorem lockstep_recent_certified_suffix_agreement
   have hkEq : c'.length + i' = c.length + i := by omega
   rw [hkEq] at hB'full
   exact sched_deep_block_agreement_of_length hn
-    hP.toPackageA.unforgeable
-    (packageA_byzantine_bounded hP.toPackageA) hValS hValS' hFormed hFormed' hIds hHeadS hHeadS'
+    (hP.toPackageA (Formed := fun _ => True)).unforgeable
+    (packageA_byzantine_bounded (hP.toPackageA (Formed := fun _ => True))) hValS hValS' hFormed hFormed' hIds hHeadS hHeadS'
     ⟨sTip, hfullTip, hRecent⟩ ⟨sTip', hfullTip', hRecent'⟩
     (k := c.length + i) hBfull hB'full
     (by rw [hstrip, List.length_append]; omega)
@@ -677,7 +677,7 @@ theorem lockstep_recent_certified_history_agreement
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {cl cl' : CertClaim} {g g' : Nat}
     {c : Chain} (hc : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl g c)
     {c' : Chain} (hc' : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl' g' c')
@@ -721,8 +721,8 @@ theorem lockstep_recent_certified_history_agreement
   obtain ⟨B', hB'⟩ : ∃ B', blockAt? (stripSigs sc') k = some B' :=
     ⟨(stripSigs sc')[k]'hk', List.getElem?_eq_getElem hk'⟩
   have heq : B = B' := sched_deep_block_agreement_of_length hn
-    hP.toPackageA.unforgeable
-    (packageA_byzantine_bounded hP.toPackageA) hValS hValS' hFormed hFormed' hIds' hHead hHead'
+    (hP.toPackageA (Formed := fun _ => True)).unforgeable
+    (packageA_byzantine_bounded (hP.toPackageA (Formed := fun _ => True))) hValS hValS' hFormed hFormed' hIds' hHead hHead'
     ⟨sTip, hfullTip, hRecent⟩ ⟨sTip', hfullTip', hRecent'⟩
     (k := k) hB hB'
     (by rw [hstrip]; exact hDeep)

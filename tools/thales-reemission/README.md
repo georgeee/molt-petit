@@ -35,15 +35,18 @@ re-emission that discharged that caveat.
 The emission agrees with the vendored `Spec/TS.lean` body on every
 previously hand-mirrored function, up to the header's documented deviation
 classes (derive-clause fixes) and block ordering, and **differs at exactly
-three sites where the raw emitter output is itself wrong** — the vendored
+three functions where the raw emitter output is itself wrong** — the vendored
 text carries the corrected, TS-faithful form:
 
 1. `monoAgainst`: the emitted match binder `slot` shadows the enclosing
    `slot` parameter, collapsing `producerForSlot n slot == producerForSlot
    n slot'` to a tautology (semantics change!). Vendored uses `slot'`.
-2. `produceBlock`: same shadowing class — the emitted binder `keyIndex`
-   shadows the parameter, making the new block sign under the tip's version
-   instead of the requested one. Vendored uses `keyIndex'`.
+2. `produceBlock`: same shadowing class, twice — the emitted binders
+   `keyIndex` and `contentsHash` shadow the parameters of the same names,
+   so the new block signs under the tip's version and carries the tip's
+   contents hash instead of the requested ones. Vendored uses `keyIndex'`
+   and `contentsHash'` (the `contentsHash` capture was found by the
+   2026-10-10 review; it is in `vendored-deviations.patch`).
 3. `floorBump`: the emitted union literal reads `(.fcons fl.producer f
    rest)` — the scrutinee→binder substitution is skipped inside
    union-literal field values, and unions have no `.producer` projection,

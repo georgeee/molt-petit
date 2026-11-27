@@ -990,7 +990,7 @@ Honest accounting: assumption-wise this is `PackageA` at `lagSched` plus the
 behavioural `rosterGen` fields; what is *bought* is that the validator the
 deployment runs is schedule-free. -/
 structure LockstepPackage (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
-    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk) (Formed : Block → Prop)
+    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
     (rented : ByzantineSlots)
     (Stolen : Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
     (now Δ : Nat) (G : Block) (R T : Nat) : Prop where

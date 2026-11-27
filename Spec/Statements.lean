@@ -252,7 +252,7 @@ def thm_lockstep_cert_gen_pinned : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {cl : CertClaim} {g : Nat}
     (hcl : GroundedCertLock n (SignedFormed n ops registry Formed) G cl g)
     {s₁ : Block} {srest : Chain} {sTip : Block} (hTipS : (s₁ :: srest).getLast? = some sTip)
@@ -271,8 +271,8 @@ def thm_lockstep_declares_rosterGen : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
+    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {sc : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hHead : blockAt? (stripSigs sc) 0 = some G)
@@ -316,7 +316,7 @@ def thm_lockstep_recent_certified_suffix_agreement : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {Occurred : Block → Prop}
     (hHash : SignedHashInjective (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G)
     {cl cl' : CertClaim} {g g' : Nat}
@@ -353,13 +353,11 @@ def thm_lockstep_recent_tip_ancestor_mem : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
+    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {sc sc' : SignedChain Sig}
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
@@ -600,7 +598,7 @@ def thm_lockstep_recent_certified_history_agreement : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {cl cl' : CertClaim} {g g' : Nat}
     {c : Chain} (hc : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl g c)
     {c' : Chain} (hc' : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl' g' c')
@@ -718,8 +716,8 @@ def LockstepPackage.thm_toGen : Prop :=
   ∀ {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
-    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat} (hn : 0 < n)
-    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {now Δ : Nat} {G : Block} {R T : Nat} (hn : 0 < n)
+    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     (hSurj : ∀ j, ∃ W, rosterGen W = j),
     LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ
 
@@ -860,14 +858,12 @@ def thm_lockstep_client_safety : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
-    {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen
+    {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {R T : Nat}
+    (hP : LockstepPackage n rosterGen ops registry rented Stolen
     honestSigned now Δ G R T)
     {sc sc' : SignedChain Sig}
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
-    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
@@ -1242,11 +1238,11 @@ one with no surjectivity: window 0 already bounds every generation from the
 genesis counter on, so only generations below it need their own bound. -/
 def LockstepPackage.thm_toGen_of_low : Prop :=
   ∀ {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
-    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {Formed : Block → Prop}
+    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
     (hn : 0 < n)
-    (hP : LockstepPackage n rosterGen ops registry Formed rented Stolen
+    (hP : LockstepPackage n rosterGen ops registry rented Stolen
       honestSigned now Δ G R T)
     (hLow : ∀ j, j < rosterGen 0 →
       ((Finset.range n).filter (fun i => Stolen i j)).card ≤ T),
@@ -1594,7 +1590,7 @@ def thm_rust_deployed_lock_lifetime_agreement : Prop :=
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
     {G : Block} {now now' : U64} {R T : Nat}
     (hP : MoltPetit.Model.LockstepPackage n.val rosterGen
-      (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto) (RustFormed I crypto n G)
+      (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
       rented Stolen honestSigned (min now.val now'.val) Δ.val (toModelBlock G) R T)
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
