@@ -1267,6 +1267,22 @@ impl FoldEvidenceBuilder {
         Ok(proof)
     }
 
+    /// Prove only the hot signature subproof for `b_id` (`[u64; 4]`) using
+    /// the already verified/parsed [`SignatureBundle`].
+    pub fn hot_subproof(
+        &self,
+        b_id: [u64; 4],
+        bundle: &SignatureBundle,
+    ) -> Result<ProofWithPublicInputs<F, C, D>> {
+        ensure!(
+            b_id.iter().all(|&x| x < GOLDILOCKS_ORDER),
+            "block id contains non-canonical limb"
+        );
+        let msg = b_id.map(F::from_canonical_u64);
+        self.hot_vc
+            .prove(&bundle.delegation.hot_pk, &msg, &bundle.block_sig)
+    }
+
     pub fn block_sig(&self, b: &Block, bundle: &SignatureBundle) -> Result<BlockSig> {
         let n = self.cold_pks.len() as u64;
         let expected_pr = b.slot % n;
@@ -1282,15 +1298,7 @@ impl FoldEvidenceBuilder {
             bundle.delegation.key_index,
             b.key_index
         );
-        let b_limbs = [b.id.a, b.id.b, b.id.c, b.id.d];
-        ensure!(
-            b_limbs.iter().all(|&x| x < GOLDILOCKS_ORDER),
-            "block id contains non-canonical limb"
-        );
-        let msg = b_limbs.map(F::from_canonical_u64);
-        let proof = self
-            .hot_vc
-            .prove(&bundle.delegation.hot_pk, &msg, &bundle.block_sig)?;
+        let proof = self.hot_subproof([b.id.a, b.id.b, b.id.c, b.id.d], bundle)?;
         let deleg_proof = self.deleg_proof_for(&bundle.delegation)?;
         let cold_path = self.cold_registry.path(expected_pr as usize);
         Ok(BlockSig {
@@ -1310,11 +1318,7 @@ impl FoldEvidenceBuilder {
         let expected_pr = b.slot % n;
         ensure!(bundle.delegation.producer == expected_pr);
         ensure!(bundle.delegation.key_index == b.key_index);
-        ensure!(b.id.iter().all(|&x| x < GOLDILOCKS_ORDER));
-        let msg = b.id.map(F::from_canonical_u64);
-        let proof = self
-            .hot_vc
-            .prove(&bundle.delegation.hot_pk, &msg, &bundle.block_sig)?;
+        let proof = self.hot_subproof(b.id, bundle)?;
         let deleg_proof = self.deleg_proof_for(&bundle.delegation)?;
         let cold_path = self.cold_registry.path(expected_pr as usize);
         Ok(BlockSig {
@@ -1359,6 +1363,7 @@ mod tests {
         _dir: PathBuf,
         cold_scheme: SigScheme,
         hot_scheme: SigScheme,
+        #[allow(dead_code)]
         cold_auths: Vec<ColdAuthority>,
         cold_pks: Vec<Vec<F>>,
         signers: Vec<ValidatorSigner>,

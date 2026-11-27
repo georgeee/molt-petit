@@ -292,12 +292,342 @@ fn xmss_bench() -> Result<()> {
     Ok(())
 }
 
+fn max_dur(v: &[Duration]) -> Duration {
+    *v.iter().max().expect("non-empty duration slice")
+}
+
+struct TempDirGuard(std::path::PathBuf);
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// C4: measure once-per-era cold delegation signing, cold delegation subproof
+/// proving (`deleg_proof_for`), and standalone in-circuit `verify_proof` on
+/// that delegation proof.
+fn deleg_calibration() -> Result<()> {
+    use molt_petit_keyrot::fold_crypto::{
+        ColdAuthority, FoldEvidenceBuilder, SigScheme,
+    };
+    let cold_p = Params::s128s();
+    let cold_scheme = SigScheme::Sphincs(cold_p.clone());
+    let hot_p = Params::xmss("xmss-128 h10", 2, 10);
+    let hot_scheme = SigScheme::Xmss(hot_p.clone());
+
+    let cold_auths: Vec<ColdAuthority> = (0..N as u64)
+        .map(|pr| {
+            ColdAuthority::new_sphincs(
+                pr,
+                Key::keygen(cold_p.clone(), 90_000 + pr),
+                hot_scheme.clone(),
+            )
+        })
+        .collect();
+    let cold_pks: Vec<Vec<F>> = cold_auths.iter().map(|a| a.public_key()).collect();
+    let hot_pk = xmss::Key::keygen(hot_p, 1).public_key();
+
+    let ev_builder = FoldEvidenceBuilder::new(cold_scheme, hot_scheme, cold_pks)?;
+
+    let t0 = Instant::now();
+    let deleg = cold_auths[0].delegate(0, &hot_pk)?;
+    let dt_cold_sign = t0.elapsed();
+
+    let t1 = Instant::now();
+    let deleg_proof = ev_builder.deleg_proof_for(&deleg)?;
+    let dt_deleg_subproof = t1.elapsed();
+
+    let cold_vd = ev_builder.sig_binding().deleg_verifier;
+    let mut b = CircuitBuilder::<F, D>::new(CircuitConfig::standard_recursion_config());
+    let pt = b.add_virtual_proof_with_pis(&cold_vd.common);
+    let vt = b.constant_verifier_data(&cold_vd.verifier_only);
+    b.verify_proof::<C>(&pt, &vt, &cold_vd.common);
+    let gates = b.num_gates();
+    let wrapper = b.build::<C>();
+    let mut tv = Vec::with_capacity(5);
+    for _ in 0..5 {
+        let mut pw = PartialWitness::new();
+        pw.set_proof_with_pis_target(&pt, &deleg_proof)?;
+        let t = Instant::now();
+        wrapper.prove(pw)?;
+        tv.push(t.elapsed());
+    }
+    println!(
+        "   C4 deleg calibration (SPHINCS+-128s cold root): cold_sign {:.2} ms,          deleg_subproof_prove {:.3} s, standalone in-circuit verify_proof {} gates -> degree 2^{},          PROVE {:.3} s (median of 5)",
+        ms(dt_cold_sign),
+        dt_deleg_subproof.as_secs_f64(),
+        gates,
+        wrapper.common.degree_bits(),
+        median(tv).as_secs_f64(),
+    );
+    Ok(())
+}
+
+/// Measure 9 sequential signed blocks (slots 1..=9, crossing era = n = 7)
+/// with cold-root delegation and per-step key-separated proving (`ValidatorSigner`,
+/// `FoldVerifier`, `FoldEvidenceBuilder::hot_subproof`, cached `deleg_proof_for`,
+/// and cyclic `FoldProver`).
+fn bench_signed_fold_mode(
+    scheme_label: &str,
+    hot_scheme: &molt_petit_keyrot::fold_crypto::SigScheme,
+    mode_idx: usize,
+    mode_label: &str,
+    mode: molt_petit_keyrot::fold_circuit::Mode,
+    unsigned_med_s: f64,
+) -> Result<()> {
+    use molt_petit::{
+        producer_for_slot, validate_deployed_k, validate_deployed_lock, validate_deployed_sched,
+        Block, Crypto, CryptoD, SignedChain,
+    };
+    use molt_petit_keyrot::fold_circuit::{exposed_state, native_step, BlockSig, FoldProver, Mode};
+    use molt_petit_keyrot::fold_crypto::{
+        ColdAuthority, FoldEvidenceBuilder, FoldVerifier, SigScheme, SignKey, ValidatorSigner,
+    };
+
+    let n = N as u64;
+    let era = n;
+    let blocks = std::env::var("BENCH_FOLD_BLOCKS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|&b| b >= 2)
+        .unwrap_or(9u64);
+    let cold_p = Params::s128s();
+    let cold_scheme = SigScheme::Sphincs(cold_p.clone());
+
+    let tag: String = scheme_label
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    let dir_path = std::env::temp_dir().join(format!(
+        "molt_bench_fold_{}_{}_{}",
+        mode_idx,
+        tag,
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir_path);
+    std::fs::create_dir_all(&dir_path)?;
+    let _dir_guard = TempDirGuard(dir_path.clone());
+
+    let dummy_vd =
+        CircuitBuilder::<F, D>::new(CircuitConfig::standard_recursion_config())
+            .build::<C>()
+            .verifier_data();
+
+    let cold_auths: Vec<ColdAuthority> = (0..n)
+        .map(|pr| {
+            ColdAuthority::new_sphincs(
+                pr,
+                Key::keygen(cold_p.clone(), 50_000 + 100 * mode_idx as u64 + pr),
+                hot_scheme.clone(),
+            )
+        })
+        .collect();
+    let cold_pks: Vec<Vec<F>> = cold_auths.iter().map(|a| a.public_key()).collect();
+
+    let ev_builder =
+        FoldEvidenceBuilder::new(cold_scheme.clone(), hot_scheme.clone(), cold_pks.clone())?;
+
+    let mut signers = Vec::with_capacity(N);
+    for pr in 0..n {
+        let v = FoldVerifier::new(
+            n,
+            mode,
+            cold_scheme.clone(),
+            hot_scheme.clone(),
+            cold_pks.clone(),
+            dummy_vd.clone(),
+        )?;
+        let mut signer = match hot_scheme {
+            SigScheme::Xmss(_) => {
+                ValidatorSigner::new_xmss(pr, v, dir_path.join(format!("xmss_hot_{pr}.bin")))?
+            }
+            SigScheme::Sphincs(_) => ValidatorSigner::new_sphincs(pr, v)?,
+        };
+        for ki in 0..=(blocks / era) {
+            let (sk, hot_pk) = match hot_scheme {
+                SigScheme::Xmss(hp) => {
+                    let k = xmss::Key::keygen(hp.clone(), 10_000 * mode_idx as u64 + 100 * pr + ki);
+                    let pk = k.public_key();
+                    (SignKey::Xmss(k), pk)
+                }
+                SigScheme::Sphincs(hp) => {
+                    let k = Key::keygen(hp.clone(), 10_000 * mode_idx as u64 + 100 * pr + ki);
+                    let pk = k.public_key();
+                    (SignKey::Sphincs(k), pk)
+                }
+            };
+            let deleg = cold_auths[pr as usize].delegate(ki, &hot_pk)?;
+            // Pre-warm the per-era delegation subproof cache (deleg_proof is proved once per key_index).
+            let _ = ev_builder.deleg_proof_for(&deleg)?;
+            signer.install_hot_key(ki, sk, deleg)?;
+        }
+        signers.push(signer);
+    }
+
+    let g_ch = Hash { a: 0, b: 0, c: 0, d: 0 };
+    let g_id = signers[0].block_id(0, 0, None, None, &g_ch, 0);
+    let g = Block {
+        slot: 0,
+        height: 0,
+        prev: None,
+        id: g_id,
+        contents_hash: g_ch,
+        key_index: 0,
+    };
+    let g_sig = signers[0].sign(&signers[0].sk_for(0), &g);
+    let g_fold = signers[0].verifier().to_fold_block(&g, &g_sig);
+
+    let t_shape = Instant::now();
+    let mut fp = FoldProver::new(N, mode, &g_fold, 13, Some(ev_builder.sig_binding()))?;
+    let shape_dur = t_shape.elapsed();
+    let cert_vd = fp.verifier_data().clone();
+    for s in &mut signers {
+        s.verifier_mut().cert_vd = cert_vd.clone();
+    }
+    let client = FoldVerifier::new(
+        n,
+        mode,
+        cold_scheme,
+        hot_scheme.clone(),
+        cold_pks,
+        cert_vd,
+    )?;
+
+    let mut st = fp.genesis_state().clone();
+    let mut proof: Option<Pf> = None;
+    let mut penult_proof: Option<Pf> = None;
+    let mut prev_id = g.id;
+    let mut prev_sig = g_sig;
+    let mut last_blk_sig: Option<(Block, Hash)> = None;
+
+    let (mut t_signs, mut t_subs, mut t_flds, mut t_builds, mut t_pmeas, mut t_vers) =
+        (vec![], vec![], vec![], vec![], vec![], vec![]);
+    let mut degree = 0usize;
+
+    for s in 1..=blocks {
+        let ki = s / era;
+        let pr = producer_for_slot(n, s) as usize;
+        let ch = Hash { a: s, b: s.wrapping_mul(7), c: 1, d: 0 };
+        let id = signers[pr].block_id(s, s, Some(prev_id), Some(prev_sig), &ch, ki);
+        let blk = Block {
+            slot: s,
+            height: s,
+            prev: Some(prev_id),
+            id,
+            contents_hash: ch,
+            key_index: ki,
+        };
+
+        let t0 = Instant::now();
+        let sig = signers[pr].sign(&signers[pr].sk_for(pr as u64), &blk);
+        let dt_sign = t0.elapsed();
+
+        let sig_bytes = signers[pr]
+            .export_sig_bytes(&sig)
+            .expect("signer exports bundle bytes");
+        client.import_sig_bytes_for_handle(&sig, &sig_bytes)?;
+        let bundle = client.get_sig(&sig).expect("keyless verifier decodes bundle");
+
+        let b_limbs = [blk.id.a, blk.id.b, blk.id.c, blk.id.d];
+        let t1 = Instant::now();
+        let hot_sp = ev_builder.hot_subproof(b_limbs, &bundle)?;
+        let dt_sub = t1.elapsed();
+
+        let deleg_proof = ev_builder.deleg_proof_for(&bundle.delegation)?;
+        let ev = BlockSig {
+            proof: hot_sp,
+            deleg_proof,
+            cold_path: ev_builder.cold_registry().path(pr),
+        };
+
+        let fb = client.to_fold_block(&blk, &sig);
+        let next = native_step(n, mode, &st, &fb).expect("native step accepts");
+        let (data, pf) = fp.step(&st, proof.as_ref(), &fb, Some(&ev))?;
+        let dt_fld = fp.last_prove;
+        let dt_bld = fp.last_build;
+
+        let tv0 = Instant::now();
+        data.verify(pf.clone())?;
+        let dt_ver = tv0.elapsed();
+
+        degree = data.common.degree_bits();
+        assert_eq!(exposed_state(N, mode, &pf)?, next);
+
+        let dt_pm = dt_sign + dt_sub + dt_fld;
+        println!(
+            "   FOLD_STEP scheme={scheme_label:?} mode={mode_label:?} slot={s} ki={ki} sign_ms={:.3} subproof_s={:.4} fold_prove_s={:.4} build_s={:.4} p_meas_s={:.4} verify_ms={:.3}",
+            ms(dt_sign),
+            dt_sub.as_secs_f64(),
+            dt_fld.as_secs_f64(),
+            dt_bld.as_secs_f64(),
+            dt_pm.as_secs_f64(),
+            ms(dt_ver),
+        );
+
+        t_signs.push(dt_sign);
+        t_subs.push(dt_sub);
+        t_flds.push(dt_fld);
+        t_builds.push(dt_bld);
+        t_pmeas.push(dt_pm);
+        t_vers.push(dt_ver);
+
+        if s == blocks - 1 {
+            penult_proof = Some(pf.clone());
+        }
+        if s == blocks {
+            last_blk_sig = Some((blk, sig));
+        }
+        st = next;
+        proof = Some(pf);
+        prev_id = id;
+        prev_sig = sig;
+    }
+
+    // Keyless client verification across a serialized penultimate cert + final block suffix.
+    let (last_b, last_s) = last_blk_sig.expect("last block present");
+    let penult_pf = penult_proof.expect("penultimate proof present");
+    let cert_handle = Hash { a: 0xfeed, b: mode_idx as u64, c: blocks, d: 1 };
+    client.import_cert_bytes(cert_handle, &penult_pf.to_bytes())?;
+    anyhow::ensure!(client.cert_verify(&cert_handle), "keyless cert_verify failed");
+    let suffix = SignedChain::SCons(last_b, last_s, Box::new(SignedChain::SNil));
+    let deployed_ok = match mode {
+        Mode::K => validate_deployed_k(n, blocks, 10, &client, &cert_handle, &suffix),
+        Mode::Sched { era } => validate_deployed_sched(n, era, blocks, 10, &client, &cert_handle, &suffix),
+        Mode::Lock => validate_deployed_lock(n, blocks, 10, &client, &cert_handle, &suffix),
+    };
+    anyhow::ensure!(deployed_ok, "keyless validate_deployed failed for {scheme_label} {mode_label}");
+
+    let tip_bytes = proof.as_ref().map(|p| p.to_bytes().len()).unwrap_or(0);
+    let fld_med = median(t_flds.clone());
+    let delta_s = fld_med.as_secs_f64() - unsigned_med_s;
+    println!(
+        "   signed {scheme_label}, {mode_label}: n = {N}, {blocks} blocks, step circuit {} gates -> degree 2^{degree}, shape {:.1} s, deleg_cache {}; median: sign {:.2} ms, subproof {:.3} s, fold_prove {:.3} s (marginal +{:.3} s vs unsigned; build {:.2} s), p_meas {:.3} s, verify {:.1} ms; max: sign {:.2} ms, subproof {:.3} s, fold_prove {:.3} s, p_meas {:.3} s; proof {} KiB; keyless validate_deployed=ok",
+        fp.step_gates,
+        shape_dur.as_secs_f64(),
+        ev_builder.deleg_cache_len(),
+        ms(median(t_signs.clone())),
+        median(t_subs.clone()).as_secs_f64(),
+        fld_med.as_secs_f64(),
+        delta_s,
+        median(t_builds).as_secs_f64(),
+        median(t_pmeas.clone()).as_secs_f64(),
+        ms(median(t_vers)),
+        ms(max_dur(&t_signs)),
+        max_dur(&t_subs).as_secs_f64(),
+        max_dur(&t_flds).as_secs_f64(),
+        max_dur(&t_pmeas).as_secs_f64(),
+        tip_bytes / 1024,
+    );
+    Ok(())
+}
+
 /// The recursive (fold) certificate: one cyclic proof per block, each running
 /// the verified `cert_step_*_be` and verifying the previous proof. Prints a
-/// recursion-floor calibration row first, so the fold rows can be read against
-/// the published table on other hardware.
+/// recursion-floor calibration row first, followed by C4 delegation calibration,
+/// the three unsigned fold modes, and all six signed `(hot_scheme, mode)` pairs.
 fn fold_bench() -> Result<()> {
     use molt_petit_keyrot::fold_circuit::{demo_chain, exposed_state, native_step, FoldProver, Mode};
+    use molt_petit_keyrot::fold_crypto::SigScheme;
     use plonky2::gates::noop::NoopGate;
 
     println!("\nFold certificate (cyclic recursion, verified cert_step_*_be per block)");
@@ -329,8 +659,16 @@ fn fold_bench() -> Result<()> {
         median(v).as_secs_f64()
     );
 
+    deleg_calibration()?;
+
     let steps = 2 * N as u64 + 2;
-    for (label, mode) in [("mode 1 (K)", Mode::K), ("mode 2 (Sched, era = n)", Mode::Sched { era: N as u64 }), ("mode 3 (Lock)", Mode::Lock)] {
+    let modes = [
+        ("mode 1 (K)", Mode::K),
+        ("mode 2 (Sched, era = n)", Mode::Sched { era: N as u64 }),
+        ("mode 3 (Lock)", Mode::Lock),
+    ];
+    let mut unsigned_meds = Vec::with_capacity(modes.len());
+    for (label, mode) in modes {
         let (g, bs) = demo_chain(N, steps);
         let t = Instant::now();
         let mut fp = FoldProver::new(N, mode, &g, 12, None)?;
@@ -352,79 +690,39 @@ fn fold_bench() -> Result<()> {
             st = next;
             proof = Some(p);
         }
+        let tp_med = median(tp);
+        unsigned_meds.push(tp_med.as_secs_f64());
         let bytes = proof.as_ref().map(|p| p.to_bytes().len()).unwrap_or(0);
         println!(
             "   {label}: n = {N}, {steps} blocks, step circuit {} gates -> degree 2^{degree}; shape fixed in {:.1} s; \
              per block PROVE {:.2} s (median; circuit rebuild {:.2} s, a prototype artifact), verify {:.1} ms, proof {} KiB; state == native fold at every block",
             fp.step_gates,
             shape.as_secs_f64(),
-            median(tp).as_secs_f64(),
+            tp_med.as_secs_f64(),
             median(tb).as_secs_f64(),
             ms(median(tv)),
             bytes / 1024
         );
     }
-    // Signed: each step also verifies the block's SPHINCS+-128s subproof and
-    // its registry path (the table's signature).
-    {
-        use molt_petit_keyrot::fold_circuit::{BlockSig, KeyRegistry, SigBinding};
-        let p = Params::s128s();
-        let kbits = 2;
-        let blocks = 8u64;
-        let (g, bs) = demo_chain(N, blocks);
-        let used: std::collections::HashMap<(usize, u64), Key> = bs
-            .iter()
-            .map(|b| {
-                let k = ((b.slot % N as u64) as usize, b.key_index);
-                (k, Key::keygen(p.clone(), 1000 * k.0 as u64 + k.1))
-            })
-            .collect();
-        let reg = KeyRegistry::new(N, kbits, p.pk_fe(), |pr, ki| {
-            used.get(&(pr, ki)).map(|k| k.public_key()).unwrap_or_else(|| vec![F::ZERO; p.pk_fe()])
-        });
-        let vc = VerifierCircuit::build(p.clone());
-        let binding = SigBinding {
-            verifier: VerifierCircuit::build(p.clone()).data,
-            n_fe: p.pk_fe(),
-            root: reg.root(),
-            pbits: reg.pbits,
-            kbits,
-        };
-        let mode = Mode::Sched { era: N as u64 };
-        let mut fp = FoldProver::new(N, mode, &g, 13, Some(binding))?;
-        let mut st = fp.genesis_state().clone();
-        let mut proof: Option<Pf> = None;
-        let (mut ts, mut tp) = (vec![], vec![]);
-        let mut degree = 0;
-        for blk in &bs {
-            let pr = (blk.slot % N as u64) as usize;
-            let key = &used[&(pr, blk.key_index)];
-            let d = blk.id.map(F::from_canonical_u64);
-            let t = Instant::now();
-            let sig = key.sign(&d);
-            let sp = vc.prove(&key.public_key(), &d, &sig)?;
-            ts.push(t.elapsed());
-            let ev = BlockSig { proof: sp, path: reg.path(pr, blk.key_index) };
-            let next = native_step(N as u64, mode, &st, blk).expect("native accepts");
-            let (data, pf) = fp.step(&st, proof.as_ref(), blk, Some(&ev))?;
-            tp.push(fp.last_prove);
-            degree = data.common.degree_bits();
-            assert_eq!(exposed_state(N, mode, &pf)?, next);
-            st = next;
-            proof = Some(pf);
+
+    let hot_schemes = [
+        ("XMSS-128 h10", SigScheme::Xmss(Params::xmss("xmss-128 h10", 2, 10))),
+        ("SPHINCS+-128s", SigScheme::Sphincs(Params::s128s())),
+    ];
+    for (scheme_label, hot_scheme) in &hot_schemes {
+        for (mode_idx, (mode_label, mode)) in modes.iter().enumerate() {
+            bench_signed_fold_mode(
+                scheme_label,
+                hot_scheme,
+                mode_idx + 1,
+                mode_label,
+                *mode,
+                unsigned_meds[mode_idx],
+            )?;
         }
-        println!(
-            "   signed, mode 2: n = {N}, {blocks} blocks, SPHINCS+-128s subproof per block + registry path (2^{} leaves); \
-             step circuit {} gates -> degree 2^{degree}; per block: signer sign+subproof {:.2} s, fold step PROVE {:.2} s (median)",
-            reg.pbits + kbits,
-            fp.step_gates,
-            median(ts).as_secs_f64(),
-            median(tp).as_secs_f64()
-        );
     }
     Ok(())
 }
-
 fn main() -> Result<()> {
     // BENCH_FOLD=1 runs ONLY the fold-certificate section.
     if std::env::var("BENCH_FOLD").is_ok() {
