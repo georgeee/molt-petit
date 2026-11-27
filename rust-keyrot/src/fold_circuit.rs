@@ -12,10 +12,13 @@
 //! runs the verified step on one block, and exposes the next state.
 //!
 //! `n`, `q = quorum(n)` and `era` are circuit constants. With a
-//! [`SigBinding`], each step also verifies the block's signature subproof (a
-//! proof of the signature circuit, a constant), requires its digest to be the
-//! block id, and requires its public key to be the leaf of
-//! `(slot % n, key_index)` in a committed key registry (the root, a constant).
+//! [`SigBinding`], each step also verifies:
+//! - the block's hot signature subproof over `b.id` under `hot_pk`,
+//! - the producer's cold-root delegation subproof binding `(slot % n, key_index, hot_pk)`
+//!   under `cold_pk`, and
+//! - that `cold_pk` is leaf `slot % n` in the committed [`ColdRootRegistry`] (whose
+//!   root is a circuit constant),
+//! and constrains `b.sig` to be the full [`bundle_digest`].
 //! That is the `Signed b` premise of the fold statements.
 //!
 //! The block id is computed in-circuit via Poseidon hash from the block's
@@ -228,56 +231,116 @@ fn common_data_for_recursion(bits: usize) -> CommonCircuitData<F, D> {
     builder.build::<C>().common
 }
 
-/// The key registry: a Poseidon Merkle tree whose leaf at
-/// `producer << kbits | key_index` is that key's public key (the signature
-/// circuit's `pk` public input). Its root is a circuit constant, so the
-/// certificate is about this registry and no other.
-pub struct KeyRegistry {
-    pub tree: MerkleTree<F, PoseidonHash>,
-    pub pbits: usize,
-    pub kbits: usize,
+pub const DELEG_DOMAIN_TAG: u64 = 0x4445_4C45_4700_0001;
+pub const BUNDLE_DOMAIN_TAG: u64 = 0x4255_4E44_4C45_0001;
+pub const KEY_FOR_DOMAIN_TAG: u64 = 0x4B45_5946_4F52_0001;
+
+/// Domain-separated message signed by a producer's offline cold root to
+/// delegate `hot_pk` for `(producer, key_index)`. Matches the circuit wire
+/// layout in `FoldProver::build` bit-for-bit.
+pub fn deleg_digest(producer: u64, key_index: u64, hot_pk: &[F]) -> [F; 4] {
+    let mut inp = Vec::with_capacity(4 + hot_pk.len());
+    inp.push(F::from_canonical_u64(DELEG_DOMAIN_TAG));
+    inp.push(F::from_canonical_u64(producer));
+    inp.push(F::from_canonical_u64(key_index & 0xffff_ffff));
+    inp.push(F::from_canonical_u64(key_index >> 32));
+    inp.extend_from_slice(hot_pk);
+    PoseidonHash::hash_no_pad(&inp).elements
 }
 
-impl KeyRegistry {
-    /// `pk(p, ki)` for every producer `p < n` and key index `ki < 2^kbits`;
-    /// the unused leaves (`p >= n`) are unreachable, since the step proves
-    /// `p = slot % n < n`.
-    pub fn new(n: usize, kbits: usize, n_fe: usize, pk: impl Fn(usize, u64) -> Vec<F>) -> Self {
+/// Deterministic 256-bit handle committing to the delegation and block signature
+/// in a `SignatureBundle`, matching the in-circuit `sig_w` commitment.
+pub fn bundle_digest(
+    producer: u64,
+    key_index: u64,
+    hot_pk: &[F],
+    deleg_sig_dig: [u64; 4],
+    block_sig_dig: [u64; 4],
+) -> [u64; 4] {
+    let mut inp = Vec::with_capacity(12 + hot_pk.len());
+    inp.push(F::from_canonical_u64(BUNDLE_DOMAIN_TAG));
+    inp.push(F::from_canonical_u64(producer));
+    inp.push(F::from_canonical_u64(key_index & 0xffff_ffff));
+    inp.push(F::from_canonical_u64(key_index >> 32));
+    inp.extend_from_slice(hot_pk);
+    for limb in deleg_sig_dig {
+        inp.push(F::from_canonical_u64(limb));
+    }
+    for limb in block_sig_dig {
+        inp.push(F::from_canonical_u64(limb));
+    }
+    let d = PoseidonHash::hash_no_pad(&inp).elements;
+    [
+        d[0].to_canonical_u64(),
+        d[1].to_canonical_u64(),
+        d[2].to_canonical_u64(),
+        d[3].to_canonical_u64(),
+    ]
+}
+
+/// Ceremony cold-root registry: a Poseidon Merkle tree of depth `pbits` whose
+/// `n` leaves (`0..n`) are the validators' offline cold-root public keys
+/// (`cold_pks`). Unused leaves (`p >= n`) are zero-padded and unreachable
+/// because every fold step proves `p = slot % n < n`.
+pub struct ColdRootRegistry {
+    pub tree: MerkleTree<F, PoseidonHash>,
+    pub n: usize,
+    pub pbits: usize,
+    pub cold_pk_fe: usize,
+}
+
+impl ColdRootRegistry {
+    pub fn new(cold_pks: &[Vec<F>]) -> Self {
+        assert!(!cold_pks.is_empty(), "cold root registry must have n >= 1");
+        let n = cold_pks.len();
+        let cold_pk_fe = cold_pks[0].len();
+        assert!(
+            cold_pks.iter().all(|pk| pk.len() == cold_pk_fe),
+            "all cold public keys must have equal length"
+        );
         let pbits = (usize::BITS - (n.max(2) - 1).leading_zeros()) as usize;
-        let leaves = (0..1usize << (pbits + kbits))
+        let leaves = (0..1usize << pbits)
             .map(|i| {
-                let (p, ki) = (i >> kbits, (i & ((1 << kbits) - 1)) as u64);
-                if p < n { pk(p, ki) } else { vec![F::ZERO; n_fe] }
+                if i < n {
+                    cold_pks[i].clone()
+                } else {
+                    vec![F::ZERO; cold_pk_fe]
+                }
             })
             .collect();
-        Self { tree: MerkleTree::new(leaves, 0), pbits, kbits }
+        Self { tree: MerkleTree::new(leaves, 0), n, pbits, cold_pk_fe }
     }
 
     pub fn root(&self) -> HashOut<F> {
         self.tree.cap.0[0]
     }
 
-    pub fn path(&self, p: usize, ki: u64) -> MerkleProof<F, PoseidonHash> {
-        self.tree.prove((p << self.kbits) | ki as usize)
+    pub fn path(&self, p: usize) -> MerkleProof<F, PoseidonHash> {
+        assert!(p < self.n, "producer {p} out of range for registry size {}", self.n);
+        self.tree.prove(p)
     }
 }
 
-/// What binds a step to a signature: the signature circuit (public inputs
-/// `pk` then the 4-limb digest), its verifier data (a constant), and the
-/// registry root.
+/// What binds a fold step to block signatures and cold-root delegations:
+/// verifier data for both the hot block signature circuit and the cold-root
+/// delegation circuit, plus the ceremony's [`ColdRootRegistry`] Merkle root.
+#[derive(Clone)]
 pub struct SigBinding {
-    pub verifier: CircuitData<F, C, D>,
-    pub n_fe: usize,
-    pub root: HashOut<F>,
+    pub sig_verifier: VerifierCircuitData<F, C, D>,
+    pub deleg_verifier: VerifierCircuitData<F, C, D>,
+    pub hot_pk_fe: usize,
+    pub cold_pk_fe: usize,
+    pub cold_roots_root: HashOut<F>,
     pub pbits: usize,
-    pub kbits: usize,
 }
 
-/// One block's signature evidence: a proof of the signature circuit on
-/// `(pk, block id)`, and `pk`'s registry path.
+/// One block's signature evidence for the fold circuit: a hot signature subproof
+/// over `b.id`, a cold-root delegation subproof binding `(slot % n, key_index, hot_pk)`,
+/// and the Merkle authentication path for `cold_pk` at `slot % n`.
 pub struct BlockSig {
     pub proof: ProofWithPublicInputs<F, C, D>,
-    pub path: MerkleProof<F, PoseidonHash>,
+    pub deleg_proof: ProofWithPublicInputs<F, C, D>,
+    pub cold_path: MerkleProof<F, PoseidonHash>,
 }
 
 /// Drives the cyclic certificate: genesis, then one proof per block.
@@ -349,6 +412,10 @@ impl FoldProver {
 
     pub fn verifier_data(&self) -> &VerifierCircuitData<F, C, D> {
         self.verifier_data.as_ref().expect("verifier data initialized")
+    }
+
+    pub fn degree_bits(&self) -> usize {
+        self.common.degree_bits()
     }
 
     pub fn genesis_state(&self) -> &FoldState {
@@ -484,7 +551,7 @@ impl FoldProver {
         // step is built from these three, the hash limbs (compared only by
         // `eq`), small constants, and the previous step's outputs, which were
         // built the same way; so range-checking the block's scalars suffices.
-        let _ki_halves = {
+        let ki_halves = {
             let mut bl = be.b.borrow_mut();
             for x in [&bg.slot, &bg.height, &ki] {
                 bl.range_check(MpCircuit::target(x), CMP_BITS);
@@ -533,36 +600,72 @@ impl FoldProver {
         let n_m = be.constant(F::from_canonical_u64(n as u64));
         let q_m = be.constant(F::from_canonical_u64(molt_petit::quorum(n as u64)));
 
-        // (3b) The block's signature: a proof of the signature circuit whose
-        // digest is the block id and whose pk is the registry leaf of
-        // (slot % n, key_index).
+        // (3b) The block's signature + cold-root delegation:
+        // verify hot sig subproof over b.id, verify cold delegation subproof over
+        // deleg_digest(slot % n, key_index, hot_pk), check cold_pk against the
+        // ColdRootRegistry at slot % n, and bind b.sig to bundle_digest.
         if let Some(sb) = &self.sig {
             let p = MpBackendK::rem(&be, bg.slot, n_m);
             let mut bl = be.b.borrow_mut();
-            let st = bl.add_virtual_proof_with_pis(&sb.verifier.common);
-            let vd = bl.constant_verifier_data(&sb.verifier.verifier_only);
-            bl.verify_proof::<C>(&st, &vd, &sb.verifier.common);
-            let pk = st.public_inputs[..sb.n_fe].to_vec();
+
+            let st = bl.add_virtual_proof_with_pis(&sb.sig_verifier.common);
+            let sig_vd = bl.constant_verifier_data(&sb.sig_verifier.verifier_only);
+            bl.verify_proof::<C>(&st, &sig_vd, &sb.sig_verifier.common);
+            let hot_pk = st.public_inputs[..sb.hot_pk_fe].to_vec();
             for (i, x) in [&bg.id.a, &bg.id.b, &bg.id.c, &bg.id.d].into_iter().enumerate() {
-                bl.connect(st.public_inputs[sb.n_fe + i], MpCircuit::target(x));
+                bl.connect(st.public_inputs[sb.hot_pk_fe + i], MpCircuit::target(x));
             }
-            for (i, x) in sig_w.iter().enumerate() {
-                bl.connect(st.public_inputs[sb.n_fe + 4 + i], MpCircuit::target(x));
+            let block_sig_dig = &st.public_inputs[sb.hot_pk_fe + 4..sb.hot_pk_fe + 8];
+
+            let dt = bl.add_virtual_proof_with_pis(&sb.deleg_verifier.common);
+            let deleg_vd = bl.constant_verifier_data(&sb.deleg_verifier.verifier_only);
+            bl.verify_proof::<C>(&dt, &deleg_vd, &sb.deleg_verifier.common);
+            let cold_pk = dt.public_inputs[..sb.cold_pk_fe].to_vec();
+            let deleg_msg = &dt.public_inputs[sb.cold_pk_fe..sb.cold_pk_fe + 4];
+            let deleg_sig_dig = &dt.public_inputs[sb.cold_pk_fe + 4..sb.cold_pk_fe + 8];
+
+            let deleg_tag = bl.constant(F::from_canonical_u64(DELEG_DOMAIN_TAG));
+            let mut deleg_inp = Vec::with_capacity(4 + sb.hot_pk_fe);
+            deleg_inp.push(deleg_tag);
+            deleg_inp.push(MpCircuit::target(&p));
+            deleg_inp.push(ki_halves[0]);
+            deleg_inp.push(ki_halves[1]);
+            deleg_inp.extend_from_slice(&hot_pk);
+            let expected_deleg = bl.hash_n_to_hash_no_pad::<PoseidonHash>(deleg_inp);
+            for i in 0..4 {
+                bl.connect(deleg_msg[i], expected_deleg.elements[i]);
             }
-            bl.range_check(MpCircuit::target(&ki), sb.kbits);
-            let shift = bl.constant(F::from_canonical_u64(1 << sb.kbits));
-            let idx = bl.mul_add(MpCircuit::target(&p), shift, MpCircuit::target(&ki));
-            let bits = bl.split_le(idx, sb.pbits + sb.kbits);
-            let path = MerkleProofTarget {
-                siblings: (0..sb.pbits + sb.kbits).map(|_| bl.add_virtual_hash()).collect(),
+
+            let p_bits = bl.split_le(MpCircuit::target(&p), sb.pbits);
+            let cold_path = MerkleProofTarget {
+                siblings: (0..sb.pbits).map(|_| bl.add_virtual_hash()).collect(),
             };
-            let root = bl.constant_hash(sb.root);
-            bl.verify_merkle_proof::<PoseidonHash>(pk, &bits, root, &path);
+            let cold_root = bl.constant_hash(sb.cold_roots_root);
+            bl.verify_merkle_proof::<PoseidonHash>(cold_pk, &p_bits, cold_root, &cold_path);
+
+            let bundle_tag = bl.constant(F::from_canonical_u64(BUNDLE_DOMAIN_TAG));
+            let mut bundle_inp = Vec::with_capacity(12 + sb.hot_pk_fe);
+            bundle_inp.push(bundle_tag);
+            bundle_inp.push(MpCircuit::target(&p));
+            bundle_inp.push(ki_halves[0]);
+            bundle_inp.push(ki_halves[1]);
+            bundle_inp.extend_from_slice(&hot_pk);
+            bundle_inp.extend_from_slice(deleg_sig_dig);
+            bundle_inp.extend_from_slice(block_sig_dig);
+            let expected_bundle = bl.hash_n_to_hash_no_pad::<PoseidonHash>(bundle_inp);
+            for (i, x) in sig_w.iter().enumerate() {
+                bl.connect(expected_bundle.elements[i], MpCircuit::target(x));
+            }
+
             if let Some(w) = sig {
                 let mut pw = be.pw.borrow_mut();
                 pw.set_proof_with_pis_target(&st, &w.proof)?;
-                ensure!(w.path.siblings.len() == path.siblings.len(), "registry path length");
-                for (t, h) in path.siblings.iter().zip(&w.path.siblings) {
+                pw.set_proof_with_pis_target(&dt, &w.deleg_proof)?;
+                ensure!(
+                    w.cold_path.siblings.len() == cold_path.siblings.len(),
+                    "cold registry path length"
+                );
+                for (t, h) in cold_path.siblings.iter().zip(&w.cold_path.siblings) {
                     pw.set_hash_target(*t, *h)?;
                 }
             }
@@ -832,40 +935,90 @@ mod tests {
         assert!(fails(|| fp.step(&forged, Some(&p1), &b, None)));
     }
 
-    /// XMSS keys for every (producer, key index): small trees, one leaf per
-    /// signed block (each key signs one block in `demo_chain`).
+    /// Cold roots + hot keys per `(producer, key index)` using cold-root delegation.
     struct Keys {
-        keys: Vec<Vec<crate::xmss::Key>>,
+        cold_keys: Vec<crate::xmss::Key>,
+        hot_keys: std::collections::HashMap<(usize, u64), crate::xmss::Key>,
         vc: crate::xmss::VerifierCircuit,
-        reg: KeyRegistry,
+        reg: ColdRootRegistry,
+    }
+
+    fn keys_with_kis(n: usize, kis: &[u64]) -> Keys {
+        let p = crate::sphincs::Params::xmss("t", 2, 3);
+        let cold_keys: Vec<_> = (0..n)
+            .map(|pr| crate::xmss::Key::keygen(p.clone(), 50_000 + pr as u64))
+            .collect();
+        let cold_pks: Vec<Vec<F>> = cold_keys.iter().map(|k| k.public_key()).collect();
+        let reg = ColdRootRegistry::new(&cold_pks);
+        let mut hot_keys = std::collections::HashMap::new();
+        for pr in 0..n {
+            for &ki in kis {
+                hot_keys.insert(
+                    (pr, ki),
+                    crate::xmss::Key::keygen(p.clone(), 1000 * pr as u64 + ki),
+                );
+            }
+        }
+        let vc = crate::xmss::VerifierCircuit::build(p);
+        Keys { cold_keys, hot_keys, vc, reg }
     }
 
     fn keys(n: usize, kbits: usize) -> Keys {
-        let p = crate::sphincs::Params::xmss("t", 2, 3);
-        let keys: Vec<Vec<_>> = (0..n)
-            .map(|pr| (0..1u64 << kbits).map(|ki| crate::xmss::Key::keygen(p.clone(), 1000 * pr as u64 + ki)).collect())
-            .collect();
-        let reg = KeyRegistry::new(n, kbits, p.pk_fe(), |pr, ki| keys[pr][ki as usize].public_key());
-        let vc = crate::xmss::VerifierCircuit::build(p);
-        Keys { keys, vc, reg }
+        let kis: Vec<u64> = (0..(1u64 << kbits)).collect();
+        keys_with_kis(n, &kis)
     }
 
     fn dig(id: [u64; 4]) -> [F; 4] {
         id.map(F::from_canonical_u64)
     }
 
-    /// Signature evidence for `b`, signed by key `(pr, ki)` over `msg`.
-    fn evidence(k: &Keys, pr: usize, ki: u64, msg: [u64; 4]) -> (BlockSig, [u64; 4]) {
-        let key = &k.keys[pr][ki as usize];
-        let sig = key.sign(&dig(msg), 0);
-        let sdig = crate::xmss::sig_digest(&sig, &k.vc.p);
+    fn make_binding(k: &Keys) -> SigBinding {
+        SigBinding {
+            sig_verifier: k.vc.data.verifier_data(),
+            deleg_verifier: k.vc.data.verifier_data(),
+            hot_pk_fe: k.vc.p.pk_fe(),
+            cold_pk_fe: k.vc.p.pk_fe(),
+            cold_roots_root: k.reg.root(),
+            pbits: k.reg.pbits,
+        }
+    }
+
+    /// Signature + delegation evidence for `msg`, signed by hot key `(pr, ki)`
+    /// delegated by `cold_pr`'s cold root for version `deleg_ki`.
+    fn evidence_custom(
+        k: &Keys,
+        cold_pr: usize,
+        deleg_ki: u64,
+        hot_pr: usize,
+        hot_ki: u64,
+        msg: [u64; 4],
+    ) -> (BlockSig, [u64; 4]) {
+        let cold_key = &k.cold_keys[cold_pr];
+        let hot_key = &k.hot_keys[&(hot_pr, hot_ki)];
+        let hot_pk = hot_key.public_key();
+        let dmsg = deleg_digest(cold_pr as u64, deleg_ki, &hot_pk);
+        let dsig = cold_key.sign(&dmsg, deleg_ki % (1u64 << k.vc.p.sub_h));
+        let dsig_dig = crate::xmss::sig_digest(&dsig, &k.vc.p);
+        let deleg_proof = k.vc.prove(&cold_key.public_key(), &dmsg, &dsig).unwrap();
+
+        let bsig = hot_key.sign(&dig(msg), 0);
+        let bsig_dig = crate::xmss::sig_digest(&bsig, &k.vc.p);
+        let proof = k.vc.prove(&hot_pk, &dig(msg), &bsig).unwrap();
+
+        let bdig = bundle_digest(cold_pr as u64, deleg_ki, &hot_pk, dsig_dig, bsig_dig);
         (
             BlockSig {
-                proof: k.vc.prove(&key.public_key(), &dig(msg), &sig).unwrap(),
-                path: k.reg.path(pr, ki),
+                proof,
+                deleg_proof,
+                cold_path: k.reg.path(cold_pr),
             },
-            sdig,
+            bdig,
         )
+    }
+
+    /// Signature evidence for `b`, signed by key `(pr, ki)` over `msg`.
+    fn evidence(k: &Keys, pr: usize, ki: u64, msg: [u64; 4]) -> (BlockSig, [u64; 4]) {
+        evidence_custom(k, pr, ki, pr, ki, msg)
     }
 
     #[test]
@@ -907,14 +1060,7 @@ mod tests {
             bs.push(b);
             evs.push(ev);
         }
-        let binding = |k: &Keys| SigBinding {
-            verifier: crate::xmss::VerifierCircuit::build(crate::sphincs::Params::xmss("t", 2, 3)).data,
-            n_fe: k.vc.p.pk_fe(),
-            root: k.reg.root(),
-            pbits: k.reg.pbits,
-            kbits,
-        };
-        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(binding(&k))).unwrap();
+        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(make_binding(&k))).unwrap();
         let mut st = fp.genesis_state().clone();
         let mut proof = None;
         for (b, ev) in bs[..3].iter().zip(&evs[..3]) {
@@ -968,14 +1114,7 @@ mod tests {
             contents_hash: g_ch,
             key_index: 0,
         };
-        let binding = |k: &Keys| SigBinding {
-            verifier: crate::xmss::VerifierCircuit::build(crate::sphincs::Params::xmss("t", 2, 3)).data,
-            n_fe: k.vc.p.pk_fe(),
-            root: k.reg.root(),
-            pbits: k.reg.pbits,
-            kbits,
-        };
-        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(binding(&k))).unwrap();
+        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(make_binding(&k))).unwrap();
         let st0 = fp.genesis_state().clone();
 
         let honest_ki = 0;
@@ -1074,14 +1213,7 @@ mod tests {
             contents_hash: g_ch,
             key_index: 0,
         };
-        let binding = |k: &Keys| SigBinding {
-            verifier: crate::xmss::VerifierCircuit::build(crate::sphincs::Params::xmss("t", 2, 3)).data,
-            n_fe: k.vc.p.pk_fe(),
-            root: k.reg.root(),
-            pbits: k.reg.pbits,
-            kbits,
-        };
-        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(binding(&k))).unwrap();
+        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(make_binding(&k))).unwrap();
         let st0 = fp.genesis_state().clone();
 
         let ki = 0;
@@ -1124,14 +1256,7 @@ mod tests {
             contents_hash: g_ch,
             key_index: 0,
         };
-        let binding = SigBinding {
-            verifier: crate::xmss::VerifierCircuit::build(crate::sphincs::Params::xmss("t", 2, 3)).data,
-            n_fe: k.vc.p.pk_fe(),
-            root: k.reg.root(),
-            pbits: k.reg.pbits,
-            kbits,
-        };
-        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(binding)).unwrap();
+        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(make_binding(&k))).unwrap();
         let st0 = fp.genesis_state().clone();
 
         let declared_ki = 1u64;
@@ -1230,5 +1355,269 @@ mod tests {
         assert!(fails(|| fp.step(&st0, None, &aliased_b, None)));
         aliased_b.contents_hash = real_ch;
         fp.step(&st0, None, &aliased_b, None).expect("exact contents_hash proves");
+    }
+
+    #[test]
+    fn delegation_wrong_cold_root_fails_proving() {
+        let (n, kbits) = (3usize, 2usize);
+        let k = keys(n, kbits);
+        let mode = Mode::Sched { era: 3 };
+        let g_ch = [0u64; 4];
+        let g = FoldBlock {
+            slot: 0,
+            height: 0,
+            prev: [0; 4],
+            id: fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch, 0),
+            sig: [0; 4],
+            contents_hash: g_ch,
+            key_index: 0,
+        };
+        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(make_binding(&k))).unwrap();
+        let st0 = fp.genesis_state().clone();
+
+        let slot = 1u64;
+        let pr = (slot % n as u64) as usize;
+        let other_pr = (pr + 1) % n;
+        let ki = 0u64;
+        let id = fold_block_id(slot, 1, true, g.id, true, g.sig, g_ch, ki);
+
+        // Cold key of `other_pr` signs the delegation for `(pr, ki)` using `other_pr`'s path: fails!
+        let (bad_ev, bad_sdig) = evidence_custom(&k, other_pr, ki, pr, ki, id);
+        let bad_b = FoldBlock { slot, height: 1, prev: g.id, id, sig: bad_sdig, contents_hash: g_ch, key_index: ki };
+        assert!(fails(|| fp.step(&st0, None, &bad_b, Some(&bad_ev))));
+
+        // Unregistered cold key signs delegation for `pr` using `pr`'s path: fails!
+        let rogue_cold = crate::xmss::Key::keygen(k.vc.p.clone(), 999_999);
+        let hot_key = &k.hot_keys[&(pr, ki)];
+        let hot_pk = hot_key.public_key();
+        let dmsg = deleg_digest(pr as u64, ki, &hot_pk);
+        let dsig = rogue_cold.sign(&dmsg, 0);
+        let dsig_dig = crate::xmss::sig_digest(&dsig, &k.vc.p);
+        let rogue_deleg = k.vc.prove(&rogue_cold.public_key(), &dmsg, &dsig).unwrap();
+        let bsig = hot_key.sign(&dig(id), 0);
+        let bsig_dig = crate::xmss::sig_digest(&bsig, &k.vc.p);
+        let rogue_ev = BlockSig {
+            proof: k.vc.prove(&hot_pk, &dig(id), &bsig).unwrap(),
+            deleg_proof: rogue_deleg,
+            cold_path: k.reg.path(pr),
+        };
+        let rogue_sdig = bundle_digest(pr as u64, ki, &hot_pk, dsig_dig, bsig_dig);
+        let rogue_b = FoldBlock { slot, height: 1, prev: g.id, id, sig: rogue_sdig, contents_hash: g_ch, key_index: ki };
+        assert!(fails(|| fp.step(&st0, None, &rogue_b, Some(&rogue_ev))));
+
+        let (ok_ev, ok_sdig) = evidence(&k, pr, ki, id);
+        let ok_b = FoldBlock { slot, height: 1, prev: g.id, id, sig: ok_sdig, contents_hash: g_ch, key_index: ki };
+        fp.step(&st0, None, &ok_b, Some(&ok_ev)).expect("valid cold delegation proves");
+    }
+
+    #[test]
+    fn delegation_wrong_version_fails_proving() {
+        let (n, kbits) = (3usize, 2usize);
+        let k = keys(n, kbits);
+        let mode = Mode::Sched { era: 3 };
+        let g_ch = [0u64; 4];
+        let g = FoldBlock {
+            slot: 0,
+            height: 0,
+            prev: [0; 4],
+            id: fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch, 0),
+            sig: [0; 4],
+            contents_hash: g_ch,
+            key_index: 0,
+        };
+        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(make_binding(&k))).unwrap();
+        let st0 = fp.genesis_state().clone();
+
+        let slot = 1u64;
+        let pr = (slot % n as u64) as usize;
+        let declared_ki = 1u64;
+        let id = fold_block_id(slot, 1, true, g.id, true, g.sig, g_ch, declared_ki);
+
+        // Hot key (pr, 0) was delegated for version 0, but block declares version 1: fails!
+        let (wrong_ev, wrong_sdig) = evidence_custom(&k, pr, 0, pr, 0, id);
+        let bad_b = FoldBlock { slot, height: 1, prev: g.id, id, sig: wrong_sdig, contents_hash: g_ch, key_index: declared_ki };
+        assert!(fails(|| fp.step(&st0, None, &bad_b, Some(&wrong_ev))));
+    }
+
+    #[test]
+    fn delegation_wrong_hot_pk_fails_proving() {
+        let (n, kbits) = (3usize, 2usize);
+        let k = keys(n, kbits);
+        let mode = Mode::Sched { era: 3 };
+        let g_ch = [0u64; 4];
+        let g = FoldBlock {
+            slot: 0,
+            height: 0,
+            prev: [0; 4],
+            id: fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch, 0),
+            sig: [0; 4],
+            contents_hash: g_ch,
+            key_index: 0,
+        };
+        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(make_binding(&k))).unwrap();
+        let st0 = fp.genesis_state().clone();
+
+        let slot = 1u64;
+        let pr = (slot % n as u64) as usize;
+        let ki = 0u64;
+        let id = fold_block_id(slot, 1, true, g.id, true, g.sig, g_ch, ki);
+
+        // Cold key delegates hot key A (pr, 0), but block sig subproof is signed by hot key B (pr, 1): fails!
+        let hot_a = &k.hot_keys[&(pr, 0)];
+        let hot_b = &k.hot_keys[&(pr, 1)];
+        let dmsg = deleg_digest(pr as u64, ki, &hot_a.public_key());
+        let dsig = k.cold_keys[pr].sign(&dmsg, 0);
+        let dsig_dig = crate::xmss::sig_digest(&dsig, &k.vc.p);
+        let deleg_proof = k.vc.prove(&k.cold_keys[pr].public_key(), &dmsg, &dsig).unwrap();
+
+        let bsig = hot_b.sign(&dig(id), 0);
+        let bsig_dig = crate::xmss::sig_digest(&bsig, &k.vc.p);
+        let sig_proof = k.vc.prove(&hot_b.public_key(), &dig(id), &bsig).unwrap();
+
+        let mixed_ev = BlockSig { proof: sig_proof, deleg_proof, cold_path: k.reg.path(pr) };
+        let mixed_sdig = bundle_digest(pr as u64, ki, &hot_a.public_key(), dsig_dig, bsig_dig);
+        let mixed_b = FoldBlock { slot, height: 1, prev: g.id, id, sig: mixed_sdig, contents_hash: g_ch, key_index: ki };
+        assert!(fails(|| fp.step(&st0, None, &mixed_b, Some(&mixed_ev))));
+    }
+
+    #[test]
+    fn delegation_large_key_index_succeeds() {
+        let n = 3usize;
+        let big_ki = 1_000_000u64;
+        let k = keys_with_kis(n, &[big_ki]);
+        let mode = Mode::Sched { era: 3 };
+        let g_ch = [0u64; 4];
+        let g = FoldBlock {
+            slot: 0,
+            height: 0,
+            prev: [0; 4],
+            id: fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch, 0),
+            sig: [0; 4],
+            contents_hash: g_ch,
+            key_index: 0,
+        };
+        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(make_binding(&k))).unwrap();
+        let st0 = fp.genesis_state().clone();
+        let slot = 1u64;
+        let pr = (slot % n as u64) as usize;
+        let id = fold_block_id(slot, 1, true, g.id, true, g.sig, g_ch, big_ki);
+        let (ev, sdig) = evidence(&k, pr, big_ki, id);
+        let b = FoldBlock { slot, height: 1, prev: g.id, id, sig: sdig, contents_hash: g_ch, key_index: big_ki };
+        let next = native_step(n as u64, mode, &st0, &b).unwrap();
+        let (_, p1) = fp.step(&st0, None, &b, Some(&ev)).expect("large key_index delegates and proves");
+        assert_eq!(exposed_state(n, mode, &p1).unwrap(), next);
+    }
+
+    #[test]
+    fn delegation_sphincs_cold_root_xmss_hot_key() {
+        let n = 3usize;
+        let cold_p = crate::sphincs::Params::tiny();
+        let hot_p = crate::sphincs::Params::xmss("t", 2, 3);
+        let cold_keys: Vec<_> = (0..n)
+            .map(|pr| crate::sphincs::Key::keygen(cold_p.clone(), 8000 + pr as u64))
+            .collect();
+        let cold_pks: Vec<Vec<F>> = cold_keys.iter().map(|k| k.public_key()).collect();
+        let reg = ColdRootRegistry::new(&cold_pks);
+        let cold_vc = crate::sphincs::VerifierCircuit::build(cold_p.clone());
+        let hot_vc = crate::xmss::VerifierCircuit::build(hot_p.clone());
+
+        let binding = SigBinding {
+            sig_verifier: hot_vc.data.verifier_data(),
+            deleg_verifier: cold_vc.data.verifier_data(),
+            hot_pk_fe: hot_p.pk_fe(),
+            cold_pk_fe: cold_p.pk_fe(),
+            cold_roots_root: reg.root(),
+            pbits: reg.pbits,
+        };
+        let mode = Mode::K;
+        let g_ch = [0u64; 4];
+        let g = FoldBlock {
+            slot: 0,
+            height: 0,
+            prev: [0; 4],
+            id: fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch, 0),
+            sig: [0; 4],
+            contents_hash: g_ch,
+            key_index: 0,
+        };
+        let mut fp = FoldProver::new(n, mode, &g, BITS, Some(binding)).unwrap();
+        let st0 = fp.genesis_state().clone();
+
+        let pr = 1usize;
+        let ki = 5u64;
+        let hot_key = crate::xmss::Key::keygen(hot_p.clone(), 9001);
+        let hot_pk = hot_key.public_key();
+        let dmsg = deleg_digest(pr as u64, ki, &hot_pk);
+        let dsig = cold_keys[pr].sign(&dmsg);
+        let dsig_dig = crate::sphincs::sig_digest(&dsig);
+        let deleg_proof = cold_vc.prove(&cold_keys[pr].public_key(), &dmsg, &dsig).unwrap();
+
+        let id = fold_block_id(1, 1, true, g.id, true, g.sig, g_ch, ki);
+        let bsig = hot_key.sign(&dig(id), 0);
+        let bsig_dig = crate::xmss::sig_digest(&bsig, &hot_p);
+        let sig_proof = hot_vc.prove(&hot_pk, &dig(id), &bsig).unwrap();
+
+        let ev = BlockSig { proof: sig_proof, deleg_proof, cold_path: reg.path(pr) };
+        let sdig = bundle_digest(pr as u64, ki, &hot_pk, dsig_dig, bsig_dig);
+        let b = FoldBlock { slot: 1, height: 1, prev: g.id, id, sig: sdig, contents_hash: g_ch, key_index: ki };
+        let next = native_step(n as u64, mode, &st0, &b).unwrap();
+        let (_, p1) = fp.step(&st0, None, &b, Some(&ev)).expect("heterogeneous cold SPHINCS+ + hot XMSS proves");
+        assert_eq!(exposed_state(n, mode, &p1).unwrap(), next);
+    }
+
+    #[test]
+    fn report_fold_step_gates_n7() {
+        let n = 7usize;
+        let g_ch = [0u64; 4];
+        let g = FoldBlock {
+            slot: 0,
+            height: 0,
+            prev: [0; 4],
+            id: fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch, 0),
+            sig: [0; 4],
+            contents_hash: g_ch,
+            key_index: 0,
+        };
+        let modes = [
+            ("mode1-K", Mode::K),
+            ("mode2-Sched", Mode::Sched { era: n as u64 }),
+            ("mode3-Lock", Mode::Lock),
+        ];
+        for (mlabel, mode) in modes {
+            let fp = FoldProver::new(n, mode, &g, 12, None).unwrap();
+            println!("FOLD_GATES unsigned-{mlabel}: gates={} degree=2^{}", fp.step_gates, fp.degree_bits());
+        }
+
+        let cold_p = crate::sphincs::Params::s128s();
+        let cold_vc = crate::sphincs::VerifierCircuit::build(cold_p.clone());
+        let cold_pks: Vec<Vec<F>> = (0..n)
+            .map(|i| vec![F::from_canonical_u64(i as u64 + 1); cold_p.pk_fe()])
+            .collect();
+        let reg = ColdRootRegistry::new(&cold_pks);
+
+        let xmss_p = crate::sphincs::Params::xmss("xmss-128 h10", 2, 10);
+        let xmss_vc = crate::xmss::VerifierCircuit::build(xmss_p.clone());
+
+        for (hlabel, hot_vd, hot_pk_fe) in [
+            ("xmss128h10", xmss_vc.data.verifier_data(), xmss_p.pk_fe()),
+            ("sphincs128s", cold_vc.data.verifier_data(), cold_p.pk_fe()),
+        ] {
+            let binding = SigBinding {
+                sig_verifier: hot_vd,
+                deleg_verifier: cold_vc.data.verifier_data(),
+                hot_pk_fe,
+                cold_pk_fe: cold_p.pk_fe(),
+                cold_roots_root: reg.root(),
+                pbits: reg.pbits,
+            };
+            for (mlabel, mode) in modes {
+                let fp = FoldProver::new(n, mode, &g, 13, Some(binding.clone())).unwrap();
+                println!(
+                    "FOLD_GATES signed-{hlabel}-cold128s-{mlabel}: gates={} degree=2^{}",
+                    fp.step_gates,
+                    fp.degree_bits()
+                );
+            }
+        }
     }
 }
