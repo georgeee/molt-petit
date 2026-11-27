@@ -151,7 +151,7 @@ impl FoldCrypto {
         keys: Vec<Vec<xmss::Key>>,
         cert_vd: VerifierCircuitData<F, C, D>,
     ) -> Self {
-        let reg = KeyRegistry::new(n as usize, kbits, p.n_fe, |pr, ki| {
+        let reg = KeyRegistry::new(n as usize, kbits, p.pk_fe(), |pr, ki| {
             keys[pr][ki as usize].public_key()
         });
         let vc = xmss::VerifierCircuit::build(p.clone());
@@ -219,7 +219,7 @@ impl FoldCrypto {
     pub fn binding(&self) -> SigBinding {
         SigBinding {
             verifier: xmss::VerifierCircuit::build(self.p.clone()).data,
-            n_fe: self.p.n_fe,
+            n_fe: self.p.pk_fe(),
             root: self.reg.root(),
             pbits: self.reg.pbits,
             kbits: self.reg.kbits,
@@ -350,7 +350,7 @@ impl Crypto for FoldCrypto {
         let Some(sig_entry) = table.get(&hkey(sig)) else {
             return false;
         };
-        let Some(pk) = hash_to_pk(key, self.p.n_fe) else {
+        let Some(pk) = hash_to_pk(key, self.p.pk_fe()) else {
             return false;
         };
         let b_limbs = [b.id.a, b.id.b, b.id.c, b.id.d];
@@ -591,7 +591,7 @@ mod tests {
             for ki in 0..(1 << kbits) {
                 let pk = crypto.key_for(pr, ki);
                 let raw_pk = crypto.keys[pr as usize][ki as usize].public_key();
-                let decoded = hash_to_pk(&pk, crypto.p.n_fe).expect("canonical pk");
+                let decoded = hash_to_pk(&pk, crypto.p.pk_fe()).expect("canonical pk");
                 assert_eq!(decoded, raw_pk);
             }
         }
@@ -791,12 +791,12 @@ mod tests {
                     .collect()
             })
             .collect();
-        let reg = KeyRegistry::new(n as usize, kbits, p.n_fe, |pr, ki| {
+        let reg = KeyRegistry::new(n as usize, kbits, p.pk_fe(), |pr, ki| {
             keys[pr][ki as usize].public_key()
         });
         let binding = SigBinding {
             verifier: xmss::VerifierCircuit::build(p.clone()).data,
-            n_fe: p.n_fe,
+            n_fe: p.pk_fe(),
             root: reg.root(),
             pbits: reg.pbits,
             kbits: reg.kbits,

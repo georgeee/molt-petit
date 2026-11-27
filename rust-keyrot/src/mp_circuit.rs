@@ -337,7 +337,7 @@ pub fn prove_chain_with_inline_sphincs(
     for (pk, digest, sig) in sigs {
         let (pk_t, dg_t, st) = {
             let mut b = be.b.borrow_mut();
-            let pk_t = b.add_virtual_targets(p.n_fe);
+            let pk_t = b.add_virtual_targets(p.pk_fe());
             let dg_t = [
                 b.add_virtual_target(),
                 b.add_virtual_target(),
@@ -382,7 +382,7 @@ pub fn prove_chain_with_inline_xmss(
     for (pk, digest, sig) in sigs {
         let (pk_t, dg_t, st) = {
             let mut b = be.b.borrow_mut();
-            let pk_t = b.add_virtual_targets(p.n_fe);
+            let pk_t = b.add_virtual_targets(p.pk_fe());
             let dg_t = [
                 b.add_virtual_target(),
                 b.add_virtual_target(),

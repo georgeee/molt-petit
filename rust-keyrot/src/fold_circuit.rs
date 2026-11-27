@@ -841,7 +841,7 @@ mod tests {
         let keys: Vec<Vec<_>> = (0..n)
             .map(|pr| (0..1u64 << kbits).map(|ki| crate::xmss::Key::keygen(p.clone(), 1000 * pr as u64 + ki)).collect())
             .collect();
-        let reg = KeyRegistry::new(n, kbits, 2, |pr, ki| keys[pr][ki as usize].public_key());
+        let reg = KeyRegistry::new(n, kbits, p.pk_fe(), |pr, ki| keys[pr][ki as usize].public_key());
         let vc = crate::xmss::VerifierCircuit::build(p);
         Keys { keys, vc, reg }
     }
@@ -905,7 +905,7 @@ mod tests {
         }
         let binding = |k: &Keys| SigBinding {
             verifier: crate::xmss::VerifierCircuit::build(crate::sphincs::Params::xmss("t", 2, 3)).data,
-            n_fe: 2,
+            n_fe: k.vc.p.pk_fe(),
             root: k.reg.root(),
             pbits: k.reg.pbits,
             kbits,
@@ -966,7 +966,7 @@ mod tests {
         };
         let binding = |k: &Keys| SigBinding {
             verifier: crate::xmss::VerifierCircuit::build(crate::sphincs::Params::xmss("t", 2, 3)).data,
-            n_fe: 2,
+            n_fe: k.vc.p.pk_fe(),
             root: k.reg.root(),
             pbits: k.reg.pbits,
             kbits,
@@ -1072,7 +1072,7 @@ mod tests {
         };
         let binding = |k: &Keys| SigBinding {
             verifier: crate::xmss::VerifierCircuit::build(crate::sphincs::Params::xmss("t", 2, 3)).data,
-            n_fe: 2,
+            n_fe: k.vc.p.pk_fe(),
             root: k.reg.root(),
             pbits: k.reg.pbits,
             kbits,
@@ -1122,7 +1122,7 @@ mod tests {
         };
         let binding = SigBinding {
             verifier: crate::xmss::VerifierCircuit::build(crate::sphincs::Params::xmss("t", 2, 3)).data,
-            n_fe: 2,
+            n_fe: k.vc.p.pk_fe(),
             root: k.reg.root(),
             pbits: k.reg.pbits,
             kbits,

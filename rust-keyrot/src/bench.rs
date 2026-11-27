@@ -94,7 +94,7 @@ fn sig_table_row(p: Params) -> Result<()> {
     let sign = median(ts);
     let sig = key.sign(&d);
     assert!(sphincs::verify(&pk, &d, &sig, &p), "native verify");
-    let nfe: usize = sig.fors_sk.iter().map(|x| x.len()).sum::<usize>()
+    let nfe: usize = sig.r.len() + sig.fors_sk.iter().map(|x| x.len()).sum::<usize>()
         + sig.fors_auth.iter().flatten().map(|x| x.len()).sum::<usize>()
         + sig.wots_sig.iter().flatten().map(|x| x.len()).sum::<usize>()
         + sig.hyper_auth.iter().flatten().map(|x| x.len()).sum::<usize>();
@@ -139,7 +139,7 @@ fn xmss_table_row(label: &str, p: Params) -> Result<()> {
     let sign = median(ts);
     let sig = key.sign(&d, 0);
     assert!(xmss::verify(&pk, &d, &sig, &p), "native verify");
-    let nfe: usize = sig.wots_sig.iter().map(|x| x.len()).sum::<usize>()
+    let nfe: usize = sig.r.len() + sig.wots_sig.iter().map(|x| x.len()).sum::<usize>()
         + sig.auth.iter().map(|x| x.len()).sum::<usize>();
     let t = Instant::now();
     let vc = xmss::VerifierCircuit::build(p.clone());
@@ -379,13 +379,13 @@ fn fold_bench() -> Result<()> {
                 (k, Key::keygen(p.clone(), 1000 * k.0 as u64 + k.1))
             })
             .collect();
-        let reg = KeyRegistry::new(N, kbits, p.n_fe, |pr, ki| {
-            used.get(&(pr, ki)).map(|k| k.public_key()).unwrap_or_else(|| vec![F::ZERO; p.n_fe])
+        let reg = KeyRegistry::new(N, kbits, p.pk_fe(), |pr, ki| {
+            used.get(&(pr, ki)).map(|k| k.public_key()).unwrap_or_else(|| vec![F::ZERO; p.pk_fe()])
         });
         let vc = VerifierCircuit::build(p.clone());
         let binding = SigBinding {
             verifier: VerifierCircuit::build(p.clone()).data,
-            n_fe: p.n_fe,
+            n_fe: p.pk_fe(),
             root: reg.root(),
             pbits: reg.pbits,
             kbits,
