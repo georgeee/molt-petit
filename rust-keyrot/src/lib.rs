@@ -23,6 +23,7 @@ pub mod fold_circuit;
 pub mod fold_crypto;
 pub mod crypto;
 pub mod keyset;
+pub mod leaf_store;
 pub mod mp_circuit;
 pub mod pok;
 pub mod poseidon_util;

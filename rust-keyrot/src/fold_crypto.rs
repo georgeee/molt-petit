@@ -1,45 +1,51 @@
-//! `FoldCrypto` — production-grade [`molt_petit::CryptoD`] implementation
-//! backed by the recursive fold circuit and XMSS signature bindings.
+//! Production role-separated [`molt_petit::CryptoD`] implementation backed by
+//! the recursive fold circuit, cold-root delegation, persistent XMSS leaf
+//! counters ([`crate::leaf_store::FileLeafStore`]), and serialized signature bundles:
 //!
-//! This satisfies Review Finding 4 from Round 2:
-//! - Signatures are authentic XMSS signatures over the block's signing message;
-//! - The signature handle stored in a [`SignedChain`] is the 4-limb circuit
-//!   `sig_digest`;
-//! - Signature verification looks up the signature by its digest and runs native
-//!   XMSS verification;
-//! - Certificate queries (`cert_tip_sig`, `cert_state`, `cert_floors_state`,
-//!   `cert_gen`) decode the actual recursive fold proof's public inputs via
-//!   [`exposed_state`];
-//! - Deployed validation ([`molt_petit::validate_deployed`]) and block production
-//!   ([`molt_petit::produce_block_deployed`]) work out of the box against real
-//!   fold certificates.
+//! - [`ColdAuthority`]: offline per-validator cold root signing [`DelegationCert`]s.
+//! - [`ValidatorSigner`]: online single-validator signer holding only its own hot
+//!   key(s) + durable write-ahead leaf store (when hot scheme is XMSS).
+//! - [`FoldVerifier`]: keyless light client verifying serialized [`SignatureBundle`]s
+//!   and fold certificates under ceremony `cold_pks` and `cert_vd`.
+//! - [`FoldEvidenceBuilder`]: keyless fold witness builder proving hot/cold
+//!   signature subproofs (with per-era delegation proof caching) from serialized
+//!   or in-memory bundles.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
 
 use anyhow::{bail, ensure, Context, Result};
 use plonky2::field::types::{Field, PrimeField64};
+use plonky2::hash::poseidon::PoseidonHash;
 use plonky2::plonk::circuit_data::VerifierCircuitData;
+use plonky2::plonk::config::Hasher;
 use plonky2::plonk::proof::ProofWithPublicInputs;
 use plonky2::recursion::cyclic_recursion::check_cyclic_proof_verifier_data;
 
 use molt_petit::{
-    claim_of_state, Block, CertClaim, CertStateG, Crypto, CryptoD, CryptoK,
-    FloorList, FloorsG, Hash, HashG, TailG,
+    claim_of_state, hash_eq, Block, CertClaim, CertStateG, Crypto, CryptoD, CryptoK, FloorList,
+    FloorsG, Hash, HashG, TailG,
 };
 
 use crate::fold_circuit::{
-    exposed_state, BlockSig, FoldBlock, FoldProver, KeyRegistry, Mode, SigBinding,
+    bundle_digest, deleg_digest, exposed_state, BlockSig, ColdRootRegistry, FoldBlock, Mode,
+    SigBinding, KEY_FOR_DOMAIN_TAG,
 };
+use crate::leaf_store::{FileLeafStore, StatefulXmssKey};
 use crate::poseidon_util::fold_block_id;
-use crate::sphincs::Params;
+use crate::sphincs::{self, Params};
 use crate::types::{C, D, F};
-use crate::xmss::{self, Sig};
+use crate::xmss;
 
 /// A 256-bit hash key for internal lookup tables.
 pub type HKey = (u64, u64, u64, u64);
 
 pub const GOLDILOCKS_ORDER: u64 = 0xFFFF_FFFF_0000_0001;
+
+const BUNDLE_WIRE_MAGIC: &[u8; 6] = b"MPSB01";
+const DELEG_WIRE_MAGIC: &[u8; 6] = b"MPDC01";
 
 #[inline]
 pub fn hkey(h: &Hash) -> HKey {
@@ -51,7 +57,7 @@ pub fn hkey_raw(h: &[u64; 4]) -> HKey {
     (h[0], h[1], h[2], h[3])
 }
 
-/// Convert a 4-limb [`Hash`] into an `n_fe`-element field vector for public keys.
+/// Convert a 4-limb [`Hash`] into an `n_fe`-element field vector.
 /// Returns `None` if any limb is non-canonical (>= Goldilocks modulus).
 pub fn hash_to_pk(h: &Hash, n_fe: usize) -> Option<Vec<F>> {
     let limbs = [h.a, h.b, h.c, h.d];
@@ -65,7 +71,7 @@ pub fn hash_to_pk(h: &Hash, n_fe: usize) -> Option<Vec<F>> {
     Some(out)
 }
 
-/// Convert an `n_fe`-element field public key into a [`Hash`].
+/// Convert an `n_fe`-element field vector (up to 4 elements) into a [`Hash`].
 pub fn pk_to_hash(pk: &[F]) -> Hash {
     let mut limbs = [0u64; 4];
     for (i, f) in pk.iter().enumerate().take(4) {
@@ -105,99 +111,584 @@ pub fn floors_of_state(i: u64, fl: &FloorsG<u64>) -> FloorList {
     }
 }
 
-/// Production [`CryptoD`] dictionary backed by cyclic fold proofs and XMSS signatures.
-pub struct FoldCrypto {
-    n: u64,
-    mode: Mode,
-    kbits: usize,
-    p: Params,
-    keys: Vec<Vec<xmss::Key>>,
-    reg: KeyRegistry,
-    vc: xmss::VerifierCircuit,
-    /// Immutable authoritative fold verifier data.
-    cert_vd: VerifierCircuitData<F, C, D>,
-    /// State tracking for unused XMSS leaves per (producer, key_index).
-    leaf_counters: RefCell<HashMap<(usize, usize), u64>>,
-    sigs: RefCell<HashMap<HKey, Sig>>,
-    certs: RefCell<HashMap<HKey, ProofWithPublicInputs<F, C, D>>>,
+/// Supported signature schemes for hot block keys and offline cold roots.
+#[derive(Clone)]
+pub enum SigScheme {
+    Xmss(Params),
+    Sphincs(Params),
 }
 
-impl FoldCrypto {
-    /// Create a new `FoldCrypto` dictionary for committee size `n`, fold `mode`,
-    /// `kbits` key-rotation capacity, and authoritative immutable `cert_vd`.
-    pub fn new(
-        n: u64,
-        mode: Mode,
-        kbits: usize,
-        cert_vd: VerifierCircuitData<F, C, D>,
-    ) -> Self {
-        let p = Params::xmss("t", 2, 3);
-        let keys: Vec<Vec<_>> = (0..n as usize)
-            .map(|pr| {
-                (0..1u64 << kbits)
-                    .map(|ki| xmss::Key::keygen(p.clone(), 1000 * pr as u64 + ki))
-                    .collect()
-            })
-            .collect();
-        Self::with_keys(n, mode, kbits, p, keys, cert_vd)
-    }
-
-    /// Construct `FoldCrypto` with custom keys, parameters, and fixed `cert_vd`.
-    pub fn with_keys(
-        n: u64,
-        mode: Mode,
-        kbits: usize,
-        p: Params,
-        keys: Vec<Vec<xmss::Key>>,
-        cert_vd: VerifierCircuitData<F, C, D>,
-    ) -> Self {
-        let reg = KeyRegistry::new(n as usize, kbits, p.pk_fe(), |pr, ki| {
-            keys[pr][ki as usize].public_key()
-        });
-        let vc = xmss::VerifierCircuit::build(p.clone());
-        Self {
-            n,
-            mode,
-            kbits,
-            p,
-            keys,
-            reg,
-            vc,
-            cert_vd,
-            leaf_counters: RefCell::new(HashMap::new()),
-            sigs: RefCell::new(HashMap::new()),
-            certs: RefCell::new(HashMap::new()),
+impl SigScheme {
+    pub fn params(&self) -> &Params {
+        match self {
+            SigScheme::Xmss(p) | SigScheme::Sphincs(p) => p,
         }
     }
 
-    /// Construct `FoldCrypto` referencing an initialized [`FoldProver`].
-    pub fn from_prover(
-        fp: &FoldProver,
-        kbits: usize,
-        keys: Vec<Vec<xmss::Key>>,
-    ) -> Self {
-        Self::with_keys(
-            fp.n as u64,
-            fp.mode,
-            kbits,
-            Params::xmss("t", 2, 3),
-            keys,
-            fp.verifier_data().clone(),
-        )
+    pub fn n_fe(&self) -> usize {
+        self.params().n_fe
     }
 
-    /// The fixed fold verifier data this instance accepts.
+    pub fn pk_fe(&self) -> usize {
+        self.params().pk_fe()
+    }
+
+    fn tag(&self) -> u8 {
+        match self {
+            SigScheme::Xmss(_) => 0x01,
+            SigScheme::Sphincs(_) => 0x02,
+        }
+    }
+
+    pub fn verify_native(&self, pk: &[F], digest: &[F; 4], sig: &RawSig) -> bool {
+        match (self, sig) {
+            (SigScheme::Xmss(p), RawSig::Xmss(s)) => xmss::verify(pk, digest, s, p),
+            (SigScheme::Sphincs(p), RawSig::Sphincs(s)) => sphincs::verify(pk, digest, s, p),
+            _ => false,
+        }
+    }
+
+    pub fn build_verifier_circuit(&self) -> SchemeVerifierCircuit {
+        match self {
+            SigScheme::Xmss(p) => SchemeVerifierCircuit::Xmss(xmss::VerifierCircuit::build(p.clone())),
+            SigScheme::Sphincs(p) => {
+                SchemeVerifierCircuit::Sphincs(sphincs::VerifierCircuit::build(p.clone()))
+            }
+        }
+    }
+}
+
+/// Built plonky2 signature verifier circuit for either XMSS or SPHINCS+.
+pub enum SchemeVerifierCircuit {
+    Xmss(xmss::VerifierCircuit),
+    Sphincs(sphincs::VerifierCircuit),
+}
+
+impl SchemeVerifierCircuit {
+    pub fn verifier_data(&self) -> VerifierCircuitData<F, C, D> {
+        match self {
+            SchemeVerifierCircuit::Xmss(vc) => vc.data.verifier_data(),
+            SchemeVerifierCircuit::Sphincs(vc) => vc.data.verifier_data(),
+        }
+    }
+
+    pub fn prove(
+        &self,
+        pk: &[F],
+        digest: &[F; 4],
+        sig: &RawSig,
+    ) -> Result<ProofWithPublicInputs<F, C, D>> {
+        match (self, sig) {
+            (SchemeVerifierCircuit::Xmss(vc), RawSig::Xmss(s)) => vc.prove(pk, digest, s),
+            (SchemeVerifierCircuit::Sphincs(vc), RawSig::Sphincs(s)) => vc.prove(pk, digest, s),
+            _ => bail!("signature scheme mismatch while proving signature subproof"),
+        }
+    }
+}
+
+/// Raw concrete signature material (XMSS or SPHINCS+).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RawSig {
+    Xmss(xmss::Sig),
+    Sphincs(sphincs::Sig),
+}
+
+impl RawSig {
+    pub fn sig_digest(&self, scheme: &SigScheme) -> Result<[u64; 4]> {
+        match (self, scheme) {
+            (RawSig::Xmss(s), SigScheme::Xmss(p)) => Ok(xmss::sig_digest(s, p)),
+            (RawSig::Sphincs(s), SigScheme::Sphincs(_)) => Ok(sphincs::sig_digest(s)),
+            _ => bail!("signature does not match scheme"),
+        }
+    }
+
+    fn encode_into(&self, buf: &mut Vec<u8>) {
+        match self {
+            RawSig::Xmss(s) => {
+                buf.push(0x01);
+                write_dig(buf, &s.r);
+                buf.extend_from_slice(&s.leaf.to_le_bytes());
+                for d in &s.wots_sig {
+                    write_dig(buf, d);
+                }
+                for a in &s.auth {
+                    write_dig(buf, a);
+                }
+            }
+            RawSig::Sphincs(s) => {
+                buf.push(0x02);
+                write_dig(buf, &s.r);
+                for sk in &s.fors_sk {
+                    write_dig(buf, sk);
+                }
+                for tree in &s.fors_auth {
+                    for node in tree {
+                        write_dig(buf, node);
+                    }
+                }
+                for layer in &s.wots_sig {
+                    for d in layer {
+                        write_dig(buf, d);
+                    }
+                }
+                for layer in &s.hyper_auth {
+                    for node in layer {
+                        write_dig(buf, node);
+                    }
+                }
+            }
+        }
+    }
+
+    fn decode_from(r: &mut ByteReader<'_>, scheme: &SigScheme) -> Result<Self> {
+        let tag = r.read_u8()?;
+        ensure!(
+            tag == scheme.tag(),
+            "signature scheme tag mismatch: expected {}, got {tag}",
+            scheme.tag()
+        );
+        match scheme {
+            SigScheme::Xmss(p) => {
+                let rand = r.read_dig(p.n_fe)?;
+                let leaf = r.read_u64()?;
+                ensure!(
+                    leaf < (1u64 << p.sub_h),
+                    "XMSS leaf {leaf} out of range for h={}",
+                    p.sub_h
+                );
+                let mut wots_sig = Vec::with_capacity(p.len);
+                for _ in 0..p.len {
+                    wots_sig.push(r.read_dig(p.n_fe)?);
+                }
+                let mut auth = Vec::with_capacity(p.sub_h);
+                for _ in 0..p.sub_h {
+                    auth.push(r.read_dig(p.n_fe)?);
+                }
+                Ok(RawSig::Xmss(xmss::Sig {
+                    r: rand,
+                    wots_sig,
+                    auth,
+                    leaf,
+                }))
+            }
+            SigScheme::Sphincs(p) => {
+                let rand = r.read_dig(p.n_fe)?;
+                let mut fors_sk = Vec::with_capacity(p.k);
+                for _ in 0..p.k {
+                    fors_sk.push(r.read_dig(p.n_fe)?);
+                }
+                let mut fors_auth = Vec::with_capacity(p.k);
+                for _ in 0..p.k {
+                    let mut tree = Vec::with_capacity(p.a);
+                    for _ in 0..p.a {
+                        tree.push(r.read_dig(p.n_fe)?);
+                    }
+                    fors_auth.push(tree);
+                }
+                let mut wots_sig = Vec::with_capacity(p.d);
+                for _ in 0..p.d {
+                    let mut layer = Vec::with_capacity(p.len);
+                    for _ in 0..p.len {
+                        layer.push(r.read_dig(p.n_fe)?);
+                    }
+                    wots_sig.push(layer);
+                }
+                let mut hyper_auth = Vec::with_capacity(p.d);
+                for _ in 0..p.d {
+                    let mut layer = Vec::with_capacity(p.sub_h);
+                    for _ in 0..p.sub_h {
+                        layer.push(r.read_dig(p.n_fe)?);
+                    }
+                    hyper_auth.push(layer);
+                }
+                Ok(RawSig::Sphincs(sphincs::Sig {
+                    r: rand,
+                    fors_sk,
+                    fors_auth,
+                    wots_sig,
+                    hyper_auth,
+                }))
+            }
+        }
+    }
+}
+
+fn write_dig(buf: &mut Vec<u8>, dig: &[F]) {
+    for f in dig {
+        buf.extend_from_slice(&f.to_canonical_u64().to_le_bytes());
+    }
+}
+
+struct ByteReader<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> ByteReader<'a> {
+    fn new(bytes: &'a [u8]) -> Self {
+        Self { bytes, pos: 0 }
+    }
+
+    fn read_bytes(&mut self, n: usize) -> Result<&'a [u8]> {
+        let end = self
+            .pos
+            .checked_add(n)
+            .context("wire buffer length overflow")?;
+        ensure!(end <= self.bytes.len(), "unexpected EOF decoding wire bytes");
+        let slice = &self.bytes[self.pos..end];
+        self.pos = end;
+        Ok(slice)
+    }
+
+    fn read_u8(&mut self) -> Result<u8> {
+        Ok(self.read_bytes(1)?[0])
+    }
+
+    fn read_u64(&mut self) -> Result<u64> {
+        let mut arr = [0u8; 8];
+        arr.copy_from_slice(self.read_bytes(8)?);
+        Ok(u64::from_le_bytes(arr))
+    }
+
+    fn read_field(&mut self) -> Result<F> {
+        let v = self.read_u64()?;
+        ensure!(
+            v < GOLDILOCKS_ORDER,
+            "non-canonical Goldilocks element {v:#x} in wire bytes"
+        );
+        Ok(F::from_canonical_u64(v))
+    }
+
+    fn read_dig(&mut self, n: usize) -> Result<Vec<F>> {
+        let mut out = Vec::with_capacity(n);
+        for _ in 0..n {
+            out.push(self.read_field()?);
+        }
+        Ok(out)
+    }
+
+    fn finish(self) -> Result<()> {
+        ensure!(
+            self.pos == self.bytes.len(),
+            "trailing {} byte(s) in wire payload",
+            self.bytes.len() - self.pos
+        );
+        Ok(())
+    }
+}
+
+/// Cold-root delegation certificate binding `(producer, key_index, hot_pk)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DelegationCert {
+    pub producer: u64,
+    pub key_index: u64,
+    pub hot_pk: Vec<F>,
+    pub cold_sig: RawSig,
+}
+
+impl DelegationCert {
+    pub fn verify(&self, cold_pk: &[F], cold_scheme: &SigScheme, hot_scheme: &SigScheme) -> bool {
+        if self.hot_pk.len() != hot_scheme.pk_fe() || cold_pk.len() != cold_scheme.pk_fe() {
+            return false;
+        }
+        let dmsg = deleg_digest(self.producer, self.key_index, &self.hot_pk);
+        cold_scheme.verify_native(cold_pk, &dmsg, &self.cold_sig)
+    }
+
+    fn encode_into(&self, buf: &mut Vec<u8>) {
+        buf.extend_from_slice(&self.producer.to_le_bytes());
+        buf.extend_from_slice(&self.key_index.to_le_bytes());
+        write_dig(buf, &self.hot_pk);
+        self.cold_sig.encode_into(buf);
+    }
+
+    fn decode_from(
+        r: &mut ByteReader<'_>,
+        cold_scheme: &SigScheme,
+        hot_scheme: &SigScheme,
+    ) -> Result<Self> {
+        let producer = r.read_u64()?;
+        let key_index = r.read_u64()?;
+        let hot_pk = r.read_dig(hot_scheme.pk_fe())?;
+        let cold_sig = RawSig::decode_from(r, cold_scheme)?;
+        Ok(Self {
+            producer,
+            key_index,
+            hot_pk,
+            cold_sig,
+        })
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(DELEG_WIRE_MAGIC);
+        self.encode_into(&mut buf);
+        buf
+    }
+
+    pub fn from_bytes(bytes: &[u8], cold_scheme: &SigScheme, hot_scheme: &SigScheme) -> Result<Self> {
+        let mut r = ByteReader::new(bytes);
+        ensure!(r.read_bytes(6)? == DELEG_WIRE_MAGIC, "invalid DelegationCert magic");
+        let cert = Self::decode_from(&mut r, cold_scheme, hot_scheme)?;
+        r.finish()?;
+        Ok(cert)
+    }
+}
+
+/// Complete serialized block-signature bundle shipped across nodes/clients.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignatureBundle {
+    pub delegation: DelegationCert,
+    pub block_sig: RawSig,
+}
+
+impl SignatureBundle {
+    /// Deterministic 256-bit handle stored in `SignedChain` and `FoldState::tip_sig`.
+    pub fn handle(&self, cold_scheme: &SigScheme, hot_scheme: &SigScheme) -> Result<Hash> {
+        ensure!(
+            self.delegation.hot_pk.len() == hot_scheme.pk_fe(),
+            "hot_pk width mismatch"
+        );
+        let deleg_sig_dig = self.delegation.cold_sig.sig_digest(cold_scheme)?;
+        let block_sig_dig = self.block_sig.sig_digest(hot_scheme)?;
+        let d = bundle_digest(
+            self.delegation.producer,
+            self.delegation.key_index,
+            &self.delegation.hot_pk,
+            deleg_sig_dig,
+            block_sig_dig,
+        );
+        Ok(Hash {
+            a: d[0],
+            b: d[1],
+            c: d[2],
+            d: d[3],
+        })
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(BUNDLE_WIRE_MAGIC);
+        self.delegation.encode_into(&mut buf);
+        self.block_sig.encode_into(&mut buf);
+        buf
+    }
+
+    pub fn from_bytes(bytes: &[u8], cold_scheme: &SigScheme, hot_scheme: &SigScheme) -> Result<Self> {
+        let mut r = ByteReader::new(bytes);
+        ensure!(
+            r.read_bytes(6)? == BUNDLE_WIRE_MAGIC,
+            "invalid SignatureBundle magic"
+        );
+        let delegation = DelegationCert::decode_from(&mut r, cold_scheme, hot_scheme)?;
+        let block_sig = RawSig::decode_from(&mut r, hot_scheme)?;
+        r.finish()?;
+        Ok(Self {
+            delegation,
+            block_sig,
+        })
+    }
+}
+
+/// Secret signing key for either XMSS or SPHINCS+.
+pub enum SignKey {
+    Xmss(xmss::Key),
+    Sphincs(sphincs::Key),
+}
+
+impl SignKey {
+    pub fn public_key(&self) -> Vec<F> {
+        match self {
+            SignKey::Xmss(k) => k.public_key(),
+            SignKey::Sphincs(k) => k.public_key(),
+        }
+    }
+}
+
+enum ColdKeyInner {
+    Sphincs(sphincs::Key),
+    Xmss(StatefulXmssKey),
+}
+
+/// Offline per-validator cold-root authority (holds ONLY one validator's cold key).
+pub struct ColdAuthority {
+    producer: u64,
+    cold_key: ColdKeyInner,
+    cold_scheme: SigScheme,
+    hot_scheme: SigScheme,
+}
+
+impl ColdAuthority {
+    pub fn new_sphincs(producer: u64, key: sphincs::Key, hot_scheme: SigScheme) -> Self {
+        let cold_scheme = SigScheme::Sphincs(key.p.clone());
+        Self {
+            producer,
+            cold_key: ColdKeyInner::Sphincs(key),
+            cold_scheme,
+            hot_scheme,
+        }
+    }
+
+    pub fn new_xmss(
+        producer: u64,
+        key: xmss::Key,
+        hot_scheme: SigScheme,
+        state_path: impl AsRef<Path>,
+    ) -> Result<Self> {
+        let cold_scheme = SigScheme::Xmss(key.p.clone());
+        let store = FileLeafStore::open(state_path, producer)?;
+        let stateful = StatefulXmssKey::new(key, u64::MAX, store)?;
+        Ok(Self {
+            producer,
+            cold_key: ColdKeyInner::Xmss(stateful),
+            cold_scheme,
+            hot_scheme,
+        })
+    }
+
+    pub fn producer(&self) -> u64 {
+        self.producer
+    }
+
+    pub fn cold_scheme(&self) -> &SigScheme {
+        &self.cold_scheme
+    }
+
+    pub fn hot_scheme(&self) -> &SigScheme {
+        &self.hot_scheme
+    }
+
+    pub fn public_key(&self) -> Vec<F> {
+        match &self.cold_key {
+            ColdKeyInner::Sphincs(k) => k.public_key(),
+            ColdKeyInner::Xmss(k) => k.public_key(),
+        }
+    }
+
+    pub fn delegate(&self, key_index: u64, hot_pk: &[F]) -> Result<DelegationCert> {
+        ensure!(
+            hot_pk.len() == self.hot_scheme.pk_fe(),
+            "hot_pk length {} != expected {}",
+            hot_pk.len(),
+            self.hot_scheme.pk_fe()
+        );
+        let dmsg = deleg_digest(self.producer, key_index, hot_pk);
+        let cold_sig = match &self.cold_key {
+            ColdKeyInner::Sphincs(k) => RawSig::Sphincs(k.sign(&dmsg)),
+            ColdKeyInner::Xmss(k) => RawSig::Xmss(k.sign(&dmsg)?),
+        };
+        Ok(DelegationCert {
+            producer: self.producer,
+            key_index,
+            hot_pk: hot_pk.to_vec(),
+            cold_sig,
+        })
+    }
+}
+
+/// Verifier-only [`CryptoD`] light client holding ZERO secret keys.
+pub struct FoldVerifier {
+    n: u64,
+    mode: Mode,
+    cold_scheme: SigScheme,
+    hot_scheme: SigScheme,
+    cold_pks: Vec<Vec<F>>,
+    /// Immutable authoritative fold verifier data.
+    pub cert_vd: VerifierCircuitData<F, C, D>,
+    sigs: RefCell<HashMap<HKey, SignatureBundle>>,
+    certs: RefCell<HashMap<HKey, ProofWithPublicInputs<F, C, D>>>,
+}
+
+impl FoldVerifier {
+    pub fn new(
+        n: u64,
+        mode: Mode,
+        cold_scheme: SigScheme,
+        hot_scheme: SigScheme,
+        cold_pks: Vec<Vec<F>>,
+        cert_vd: VerifierCircuitData<F, C, D>,
+    ) -> Result<Self> {
+        ensure!(cold_pks.len() == n as usize, "cold_pks length must equal committee size n");
+        for (i, pk) in cold_pks.iter().enumerate() {
+            ensure!(
+                pk.len() == cold_scheme.pk_fe(),
+                "cold_pks[{i}] length {} != expected {}",
+                pk.len(),
+                cold_scheme.pk_fe()
+            );
+        }
+        Ok(Self {
+            n,
+            mode,
+            cold_scheme,
+            hot_scheme,
+            cold_pks,
+            cert_vd,
+            sigs: RefCell::new(HashMap::new()),
+            certs: RefCell::new(HashMap::new()),
+        })
+    }
+
+    pub fn n(&self) -> u64 {
+        self.n
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    pub fn cold_scheme(&self) -> &SigScheme {
+        &self.cold_scheme
+    }
+
+    pub fn hot_scheme(&self) -> &SigScheme {
+        &self.hot_scheme
+    }
+
+    pub fn cold_pks(&self) -> &[Vec<F>] {
+        &self.cold_pks
+    }
+
     pub fn verifier_data(&self) -> &VerifierCircuitData<F, C, D> {
         &self.cert_vd
     }
 
-    /// Register a fold proof under a given `Hash` handle. Takes only (handle, proof).
+    /// Deserialize a received [`SignatureBundle`], recompute its handle, store it,
+    /// and return the computed handle.
+    pub fn import_sig_bytes(&self, bytes: &[u8]) -> Result<Hash> {
+        let bundle = SignatureBundle::from_bytes(bytes, &self.cold_scheme, &self.hot_scheme)?;
+        let handle = bundle.handle(&self.cold_scheme, &self.hot_scheme)?;
+        self.sigs.borrow_mut().insert(hkey(&handle), bundle);
+        Ok(handle)
+    }
+
+    /// Deserialize a received [`SignatureBundle`], assert its recomputed handle
+    /// equals `expected`, and store it.
+    pub fn import_sig_bytes_for_handle(&self, expected: &Hash, bytes: &[u8]) -> Result<()> {
+        let bundle = SignatureBundle::from_bytes(bytes, &self.cold_scheme, &self.hot_scheme)?;
+        let actual = bundle.handle(&self.cold_scheme, &self.hot_scheme)?;
+        ensure!(
+            hash_eq(&actual, expected),
+            "signature bundle digest mismatch: received handle differs from expected"
+        );
+        self.sigs.borrow_mut().insert(hkey(&actual), bundle);
+        Ok(())
+    }
+
+    /// Import a serialized fold certificate proof under `handle`.
+    pub fn import_cert_bytes(&self, handle: Hash, bytes: &[u8]) -> Result<()> {
+        let proof =
+            ProofWithPublicInputs::<F, C, D>::from_bytes(bytes.to_vec(), &self.cert_vd.common)?;
+        self.register_cert(handle, proof);
+        Ok(())
+    }
+
+    /// Register a fold proof under a given `Hash` handle.
     pub fn register_cert(&self, handle: Hash, proof: ProofWithPublicInputs<F, C, D>) {
         self.certs.borrow_mut().insert(hkey(&handle), proof);
     }
 
-    /// Register a fold proof with explicit verifier data check: rejects any vd
-    /// that does not match this dictionary's fixed verifier data.
+    /// Register a fold proof with explicit verifier data check.
     pub fn register_cert_with_vd(
         &self,
         handle: Hash,
@@ -206,7 +697,8 @@ impl FoldCrypto {
     ) -> Result<()> {
         ensure!(
             self.cert_vd.verifier_only.circuit_digest == vd.verifier_only.circuit_digest
-                && self.cert_vd.verifier_only.constants_sigmas_cap == vd.verifier_only.constants_sigmas_cap
+                && self.cert_vd.verifier_only.constants_sigmas_cap
+                    == vd.verifier_only.constants_sigmas_cap
                 && self.cert_vd.common == vd.common,
             "verifier data substitution rejected: vd does not match fixed fold circuit"
         );
@@ -214,57 +706,12 @@ impl FoldCrypto {
         Ok(())
     }
 
-    /// Construct a [`SigBinding`] configured to match this dictionary's key registry
-    /// and verifier circuit.
-    pub fn binding(&self) -> SigBinding {
-        SigBinding {
-            verifier: xmss::VerifierCircuit::build(self.p.clone()).data,
-            n_fe: self.p.pk_fe(),
-            root: self.reg.root(),
-            pbits: self.reg.pbits,
-            kbits: self.reg.kbits,
-        }
+    pub fn get_sig(&self, handle: &Hash) -> Option<SignatureBundle> {
+        self.sigs.borrow().get(&hkey(handle)).cloned()
     }
 
-    /// Generate [`BlockSig`] evidence for a block previously signed under this dictionary.
-    pub fn block_sig(&self, b: &Block, sig_digest: &Hash) -> Result<BlockSig> {
-        let pr = (b.slot % self.n) as usize;
-        let ki = b.key_index;
-        if pr >= self.keys.len() || ki as usize >= self.keys[pr].len() {
-            bail!("key index out of range for block");
-        }
-        let key = &self.keys[pr][ki as usize];
-        let b_dig = [
-            F::from_canonical_u64(b.id.a),
-            F::from_canonical_u64(b.id.b),
-            F::from_canonical_u64(b.id.c),
-            F::from_canonical_u64(b.id.d),
-        ];
-        let sigs = self.sigs.borrow();
-        let sig = sigs
-            .get(&hkey(sig_digest))
-            .context("signature not found in sigs table")?;
-        let proof = self.vc.prove(&key.public_key(), &b_dig, sig)?;
-        let path = self.reg.path(pr, ki);
-        Ok(BlockSig { proof, path })
-    }
-
-    /// Generate [`BlockSig`] evidence directly for a [`FoldBlock`].
-    pub fn fold_block_sig(&self, b: &FoldBlock) -> Result<BlockSig> {
-        let pr = (b.slot % self.n) as usize;
-        let ki = b.key_index;
-        if pr >= self.keys.len() || ki as usize >= self.keys[pr].len() {
-            bail!("key index out of range for fold block");
-        }
-        let key = &self.keys[pr][ki as usize];
-        let b_dig = b.id.map(F::from_canonical_u64);
-        let sigs = self.sigs.borrow();
-        let sig = sigs
-            .get(&hkey_raw(&b.sig))
-            .context("signature not found in sigs table")?;
-        let proof = self.vc.prove(&key.public_key(), &b_dig, sig)?;
-        let path = self.reg.path(pr, ki);
-        Ok(BlockSig { proof, path })
+    pub fn get_cert(&self, handle: &Hash) -> Option<ProofWithPublicInputs<F, C, D>> {
+        self.certs.borrow().get(&hkey(handle)).cloned()
     }
 
     /// Convert a consensus [`Block`] and its signature [`Hash`] to a [`FoldBlock`].
@@ -287,142 +734,66 @@ impl FoldCrypto {
             key_index: b.key_index,
         }
     }
-
-    /// Format a producer secret-key handle for signing.
-    pub fn sk_for(&self, producer: u64) -> Hash {
-        Hash {
-            a: producer,
-            b: 0,
-            c: 0,
-            d: 0,
-        }
-    }
-
-    /// Committee size.
-    pub fn n(&self) -> u64 {
-        self.n
-    }
-
-    /// Fold mode.
-    pub fn mode(&self) -> Mode {
-        self.mode
-    }
-
-    /// Key-rotation capacity in bits.
-    pub fn kbits(&self) -> usize {
-        self.kbits
-    }
-
-    /// Signature scheme parameters.
-    pub fn params(&self) -> &Params {
-        &self.p
-    }
-
-    /// Underlying XMSS keys.
-    pub fn keys(&self) -> &[Vec<xmss::Key>] {
-        &self.keys
-    }
-
-    /// Key registry Merkle tree.
-    pub fn reg(&self) -> &KeyRegistry {
-        &self.reg
-    }
-
-    /// Verifier circuit instance.
-    pub fn vc(&self) -> &xmss::VerifierCircuit {
-        &self.vc
-    }
-
-    /// Retrieve stored signature by its digest handle.
-    pub fn get_sig(&self, handle: &Hash) -> Option<Sig> {
-        self.sigs.borrow().get(&hkey(handle)).cloned()
-    }
-
-    /// Retrieve stored certificate proof by its handle.
-    pub fn get_cert(&self, handle: &Hash) -> Option<ProofWithPublicInputs<F, C, D>> {
-        self.certs.borrow().get(&hkey(handle)).cloned()
-    }
 }
 
-impl Crypto for FoldCrypto {
+impl Crypto for FoldVerifier {
     fn verify(&self, key: &Hash, b: &Block, sig: &Hash) -> bool {
         let table = self.sigs.borrow();
-        let Some(sig_entry) = table.get(&hkey(sig)) else {
+        let Some(bundle) = table.get(&hkey(sig)) else {
             return false;
         };
-        let Some(pk) = hash_to_pk(key, self.p.pk_fe()) else {
+        let Ok(recomputed) = bundle.handle(&self.cold_scheme, &self.hot_scheme) else {
             return false;
         };
+        if !hash_eq(&recomputed, sig) {
+            return false;
+        }
+        if bundle.delegation.producer >= self.n || bundle.delegation.key_index != b.key_index {
+            return false;
+        }
+        let expected_key = self.key_for(bundle.delegation.producer, bundle.delegation.key_index);
+        if !hash_eq(key, &expected_key) {
+            return false;
+        }
         let b_limbs = [b.id.a, b.id.b, b.id.c, b.id.d];
         if b_limbs.iter().any(|&x| x >= GOLDILOCKS_ORDER) {
             return false;
         }
-        let msg: [F; 4] = [
-            F::from_canonical_u64(b.id.a),
-            F::from_canonical_u64(b.id.b),
-            F::from_canonical_u64(b.id.c),
-            F::from_canonical_u64(b.id.d),
-        ];
-        xmss::verify(&pk, &msg, sig_entry, &self.p)
+        let cold_pk = &self.cold_pks[bundle.delegation.producer as usize];
+        if !bundle
+            .delegation
+            .verify(cold_pk, &self.cold_scheme, &self.hot_scheme)
+        {
+            return false;
+        }
+        let msg = b_limbs.map(F::from_canonical_u64);
+        self.hot_scheme
+            .verify_native(&bundle.delegation.hot_pk, &msg, &bundle.block_sig)
     }
 
     fn key_for(&self, i: u64, j: u64) -> Hash {
         let pr = i as usize;
-        let ki = j as usize;
-        if pr < self.keys.len() && ki < self.keys[pr].len() {
-            pk_to_hash(&self.keys[pr][ki].public_key())
+        if pr < self.cold_pks.len() {
+            let mut inp = Vec::with_capacity(4 + self.cold_pks[pr].len());
+            inp.push(F::from_canonical_u64(KEY_FOR_DOMAIN_TAG));
+            inp.push(F::from_canonical_u64(i));
+            inp.push(F::from_canonical_u64(j & 0xffff_ffff));
+            inp.push(F::from_canonical_u64(j >> 32));
+            inp.extend_from_slice(&self.cold_pks[pr]);
+            let d = PoseidonHash::hash_no_pad(&inp).elements;
+            Hash {
+                a: d[0].to_canonical_u64(),
+                b: d[1].to_canonical_u64(),
+                c: d[2].to_canonical_u64(),
+                d: d[3].to_canonical_u64(),
+            }
         } else {
             Hash { a: 0, b: 0, c: 0, d: 0 }
         }
     }
 
-    fn sign(&self, sk: &Hash, b: &Block) -> Hash {
-        let pr = sk.a as usize;
-        assert!(
-            pr < self.keys.len(),
-            "producer index {} in sk.a out of range (committee size {})",
-            pr,
-            self.keys.len()
-        );
-        let ki = b.key_index as usize;
-        assert!(
-            ki < self.keys[pr].len(),
-            "key index {} out of range for producer {}",
-            ki,
-            pr
-        );
-        let key = &self.keys[pr][ki];
-        let leaf = {
-            let mut counters = self.leaf_counters.borrow_mut();
-            let counter = counters.entry((pr, ki)).or_insert(0);
-            let max_leaves = 1u64 << self.p.sub_h;
-            assert!(
-                *counter < max_leaves,
-                "XMSS key leaves exhausted for producer {} at key index {} (max {} leaves; key must be rotated)",
-                pr,
-                ki,
-                max_leaves
-            );
-            let current = *counter;
-            *counter += 1;
-            current
-        };
-        let msg: [F; 4] = [
-            F::from_canonical_u64(b.id.a),
-            F::from_canonical_u64(b.id.b),
-            F::from_canonical_u64(b.id.c),
-            F::from_canonical_u64(b.id.d),
-        ];
-        let sig = key.sign(&msg, leaf);
-        let sdig = xmss::sig_digest(&sig, &self.p);
-        let handle = Hash {
-            a: sdig[0],
-            b: sdig[1],
-            c: sdig[2],
-            d: sdig[3],
-        };
-        self.sigs.borrow_mut().insert(hkey(&handle), sig);
-        handle
+    fn sign(&self, _sk: &Hash, _b: &Block) -> Hash {
+        panic!("FoldVerifier holds no secret keys and cannot sign");
     }
 
     fn cert_verify(&self, cert: &Hash) -> bool {
@@ -430,7 +801,12 @@ impl Crypto for FoldCrypto {
         let Some(proof) = certs.get(&hkey(cert)) else {
             return false;
         };
-        check_cyclic_proof_verifier_data(proof, &self.cert_vd.verifier_only, &self.cert_vd.common).is_ok()
+        check_cyclic_proof_verifier_data(
+            proof,
+            &self.cert_vd.verifier_only,
+            &self.cert_vd.common,
+        )
+        .is_ok()
             && self.cert_vd.verify(proof.clone()).is_ok()
     }
 
@@ -440,13 +816,13 @@ impl Crypto for FoldCrypto {
     }
 }
 
-impl CryptoK for FoldCrypto {
+impl CryptoK for FoldVerifier {
     fn cert_floors(&self, cert: &Hash) -> FloorList {
         floors_of_state(0, &self.cert_floors_state(cert))
     }
 }
 
-impl CryptoD for FoldCrypto {
+impl CryptoD for FoldVerifier {
     fn block_id(
         &self,
         slot: u64,
@@ -564,6 +940,387 @@ impl CryptoD for FoldCrypto {
     }
 }
 
+enum HotSignerKey {
+    Xmss(StatefulXmssKey),
+    Sphincs(sphincs::Key),
+}
+
+struct HotKeyEntry {
+    key: HotSignerKey,
+    deleg: DelegationCert,
+}
+
+/// Single-validator online signer holding ONLY its own hot key(s) and
+/// durable XMSS leaf counter store.
+pub struct ValidatorSigner {
+    my_producer: u64,
+    verifier: FoldVerifier,
+    leaf_store: Option<Arc<FileLeafStore>>,
+    hot_keys: HashMap<u64, HotKeyEntry>,
+}
+
+impl ValidatorSigner {
+    /// Construct an XMSS-based validator signer with mandatory persistent leaf store.
+    pub fn new_xmss(
+        my_producer: u64,
+        verifier: FoldVerifier,
+        state_path: impl AsRef<Path>,
+    ) -> Result<Self> {
+        ensure!(
+            my_producer < verifier.n(),
+            "producer index {} out of range (committee size {})",
+            my_producer,
+            verifier.n()
+        );
+        ensure!(
+            matches!(verifier.hot_scheme(), SigScheme::Xmss(_)),
+            "ValidatorSigner::new_xmss requires SigScheme::Xmss hot scheme"
+        );
+        let leaf_store = Some(FileLeafStore::open(state_path, my_producer)?);
+        Ok(Self {
+            my_producer,
+            verifier,
+            leaf_store,
+            hot_keys: HashMap::new(),
+        })
+    }
+
+    /// Construct a stateless SPHINCS+-based validator signer.
+    pub fn new_sphincs(my_producer: u64, verifier: FoldVerifier) -> Result<Self> {
+        ensure!(
+            my_producer < verifier.n(),
+            "producer index {} out of range (committee size {})",
+            my_producer,
+            verifier.n()
+        );
+        ensure!(
+            matches!(verifier.hot_scheme(), SigScheme::Sphincs(_)),
+            "ValidatorSigner::new_sphincs requires SigScheme::Sphincs hot scheme"
+        );
+        Ok(Self {
+            my_producer,
+            verifier,
+            leaf_store: None,
+            hot_keys: HashMap::new(),
+        })
+    }
+
+    /// Install a hot key and its cold-root [`DelegationCert`] after validating
+    /// delegation authenticity and key binding.
+    pub fn install_hot_key(&mut self, key_index: u64, key: SignKey, deleg: DelegationCert) -> Result<()> {
+        ensure!(
+            deleg.producer == self.my_producer,
+            "delegation producer {} != signer producer {}",
+            deleg.producer,
+            self.my_producer
+        );
+        ensure!(
+            deleg.key_index == key_index,
+            "delegation key_index {} != installed {}",
+            deleg.key_index,
+            key_index
+        );
+        ensure!(
+            deleg.hot_pk == key.public_key(),
+            "delegation hot_pk does not match signing key"
+        );
+        let cold_pk = &self.verifier.cold_pks()[self.my_producer as usize];
+        ensure!(
+            deleg.verify(cold_pk, self.verifier.cold_scheme(), self.verifier.hot_scheme()),
+            "delegation certificate failed verification under producer cold root"
+        );
+        let hot_key = match (key, self.verifier.hot_scheme()) {
+            (SignKey::Xmss(k), SigScheme::Xmss(_)) => {
+                let store = self
+                    .leaf_store
+                    .as_ref()
+                    .context("XMSS signer missing persistent FileLeafStore")?;
+                HotSignerKey::Xmss(StatefulXmssKey::new(k, key_index, store.clone())?)
+            }
+            (SignKey::Sphincs(k), SigScheme::Sphincs(_)) => HotSignerKey::Sphincs(k),
+            _ => bail!("hot signing key scheme does not match verifier hot_scheme"),
+        };
+        self.hot_keys.insert(
+            key_index,
+            HotKeyEntry {
+                key: hot_key,
+                deleg,
+            },
+        );
+        Ok(())
+    }
+
+    pub fn producer(&self) -> u64 {
+        self.my_producer
+    }
+
+    pub fn verifier(&self) -> &FoldVerifier {
+        &self.verifier
+    }
+
+    pub fn verifier_mut(&mut self) -> &mut FoldVerifier {
+        &mut self.verifier
+    }
+
+    pub fn sk_for(&self, producer: u64) -> Hash {
+        Hash {
+            a: producer,
+            b: 0,
+            c: 0,
+            d: 0,
+        }
+    }
+
+    pub fn export_sig_bytes(&self, handle: &Hash) -> Option<Vec<u8>> {
+        self.verifier.get_sig(handle).map(|b| b.to_bytes())
+    }
+
+    pub fn get_sig(&self, handle: &Hash) -> Option<SignatureBundle> {
+        self.verifier.get_sig(handle)
+    }
+
+    pub fn register_cert(&self, handle: Hash, proof: ProofWithPublicInputs<F, C, D>) {
+        self.verifier.register_cert(handle, proof);
+    }
+
+    pub fn import_sig_bytes(&self, bytes: &[u8]) -> Result<Hash> {
+        self.verifier.import_sig_bytes(bytes)
+    }
+
+    pub fn import_cert_bytes(&self, handle: Hash, bytes: &[u8]) -> Result<()> {
+        self.verifier.import_cert_bytes(handle, bytes)
+    }
+}
+
+impl Crypto for ValidatorSigner {
+    fn verify(&self, key: &Hash, b: &Block, sig: &Hash) -> bool {
+        self.verifier.verify(key, b, sig)
+    }
+
+    fn key_for(&self, i: u64, j: u64) -> Hash {
+        self.verifier.key_for(i, j)
+    }
+
+    fn sign(&self, sk: &Hash, b: &Block) -> Hash {
+        assert_eq!(
+            sk.a, self.my_producer,
+            "producer index {} in sk.a does not match signer producer {}",
+            sk.a, self.my_producer
+        );
+        let entry = self
+            .hot_keys
+            .get(&b.key_index)
+            .unwrap_or_else(|| {
+                panic!(
+                    "no hot key installed for producer {} at key_index {}",
+                    self.my_producer, b.key_index
+                )
+            });
+        let b_limbs = [b.id.a, b.id.b, b.id.c, b.id.d];
+        assert!(
+            b_limbs.iter().all(|&x| x < GOLDILOCKS_ORDER),
+            "block id contains non-canonical limb >= GOLDILOCKS_ORDER"
+        );
+        let msg = b_limbs.map(F::from_canonical_u64);
+        let block_sig = match &entry.key {
+            HotSignerKey::Xmss(sk) => {
+                RawSig::Xmss(sk.sign(&msg).expect("persist XMSS leaf and sign"))
+            }
+            HotSignerKey::Sphincs(sk) => RawSig::Sphincs(sk.sign(&msg)),
+        };
+        let bundle = SignatureBundle {
+            delegation: entry.deleg.clone(),
+            block_sig,
+        };
+        let handle = bundle
+            .handle(self.verifier.cold_scheme(), self.verifier.hot_scheme())
+            .expect("compute bundle handle");
+        self.verifier
+            .sigs
+            .borrow_mut()
+            .insert(hkey(&handle), bundle);
+        handle
+    }
+
+    fn cert_verify(&self, cert: &Hash) -> bool {
+        self.verifier.cert_verify(cert)
+    }
+
+    fn cert_claim(&self, cert: &Hash) -> CertClaim {
+        self.verifier.cert_claim(cert)
+    }
+}
+
+impl CryptoK for ValidatorSigner {
+    fn cert_floors(&self, cert: &Hash) -> FloorList {
+        self.verifier.cert_floors(cert)
+    }
+}
+
+impl CryptoD for ValidatorSigner {
+    fn block_id(
+        &self,
+        slot: u64,
+        height: u64,
+        prev: Option<Hash>,
+        parent_sig: Option<Hash>,
+        contents_hash: &Hash,
+        key_index: u64,
+    ) -> Hash {
+        self.verifier
+            .block_id(slot, height, prev, parent_sig, contents_hash, key_index)
+    }
+
+    fn cert_tip_sig(&self, cert: &Hash) -> Hash {
+        self.verifier.cert_tip_sig(cert)
+    }
+
+    fn cert_state(&self, cert: &Hash) -> CertStateG<u64> {
+        self.verifier.cert_state(cert)
+    }
+
+    fn cert_floors_state(&self, cert: &Hash) -> FloorsG<u64> {
+        self.verifier.cert_floors_state(cert)
+    }
+
+    fn cert_gen(&self, cert: &Hash) -> u64 {
+        self.verifier.cert_gen(cert)
+    }
+}
+
+/// Keyless builder of [`BlockSig`] fold evidence from received [`SignatureBundle`]s.
+/// Caches each `(producer, key_index, deleg_sig_digest)` cold delegation subproof.
+pub struct FoldEvidenceBuilder {
+    cold_registry: ColdRootRegistry,
+    cold_pks: Vec<Vec<F>>,
+    cold_scheme: SigScheme,
+    hot_scheme: SigScheme,
+    hot_vc: SchemeVerifierCircuit,
+    cold_vc: SchemeVerifierCircuit,
+    deleg_cache: RefCell<HashMap<(u64, u64, HKey), ProofWithPublicInputs<F, C, D>>>,
+}
+
+impl FoldEvidenceBuilder {
+    pub fn new(cold_scheme: SigScheme, hot_scheme: SigScheme, cold_pks: Vec<Vec<F>>) -> Result<Self> {
+        ensure!(!cold_pks.is_empty(), "committee cannot be empty");
+        for (i, pk) in cold_pks.iter().enumerate() {
+            ensure!(
+                pk.len() == cold_scheme.pk_fe(),
+                "cold_pks[{i}] length {} != expected {}",
+                pk.len(),
+                cold_scheme.pk_fe()
+            );
+        }
+        let cold_registry = ColdRootRegistry::new(&cold_pks);
+        let hot_vc = hot_scheme.build_verifier_circuit();
+        let cold_vc = cold_scheme.build_verifier_circuit();
+        Ok(Self {
+            cold_registry,
+            cold_pks,
+            cold_scheme,
+            hot_scheme,
+            hot_vc,
+            cold_vc,
+            deleg_cache: RefCell::new(HashMap::new()),
+        })
+    }
+
+    pub fn sig_binding(&self) -> SigBinding {
+        SigBinding {
+            sig_verifier: self.hot_vc.verifier_data(),
+            deleg_verifier: self.cold_vc.verifier_data(),
+            hot_pk_fe: self.hot_scheme.pk_fe(),
+            cold_pk_fe: self.cold_scheme.pk_fe(),
+            cold_roots_root: self.cold_registry.root(),
+            pbits: self.cold_registry.pbits,
+        }
+    }
+
+    pub fn cold_registry(&self) -> &ColdRootRegistry {
+        &self.cold_registry
+    }
+
+    pub fn deleg_cache_len(&self) -> usize {
+        self.deleg_cache.borrow().len()
+    }
+
+    pub fn deleg_proof_for(&self, deleg: &DelegationCert) -> Result<ProofWithPublicInputs<F, C, D>> {
+        let pr = deleg.producer as usize;
+        ensure!(pr < self.cold_pks.len(), "delegation producer {} out of range", deleg.producer);
+        let cold_pk = &self.cold_pks[pr];
+        ensure!(
+            deleg.verify(cold_pk, &self.cold_scheme, &self.hot_scheme),
+            "delegation failed native verification"
+        );
+        let dsig_dig = deleg.cold_sig.sig_digest(&self.cold_scheme)?;
+        let cache_key = (deleg.producer, deleg.key_index, hkey_raw(&dsig_dig));
+        if let Some(cached) = self.deleg_cache.borrow().get(&cache_key) {
+            return Ok(cached.clone());
+        }
+        let dmsg = deleg_digest(deleg.producer, deleg.key_index, &deleg.hot_pk);
+        let proof = self.cold_vc.prove(cold_pk, &dmsg, &deleg.cold_sig)?;
+        self.deleg_cache.borrow_mut().insert(cache_key, proof.clone());
+        Ok(proof)
+    }
+
+    pub fn block_sig(&self, b: &Block, bundle: &SignatureBundle) -> Result<BlockSig> {
+        let n = self.cold_pks.len() as u64;
+        let expected_pr = b.slot % n;
+        ensure!(
+            bundle.delegation.producer == expected_pr,
+            "bundle producer {} != slot % n ({})",
+            bundle.delegation.producer,
+            expected_pr
+        );
+        ensure!(
+            bundle.delegation.key_index == b.key_index,
+            "bundle key_index {} != block key_index {}",
+            bundle.delegation.key_index,
+            b.key_index
+        );
+        let b_limbs = [b.id.a, b.id.b, b.id.c, b.id.d];
+        ensure!(
+            b_limbs.iter().all(|&x| x < GOLDILOCKS_ORDER),
+            "block id contains non-canonical limb"
+        );
+        let msg = b_limbs.map(F::from_canonical_u64);
+        let proof = self
+            .hot_vc
+            .prove(&bundle.delegation.hot_pk, &msg, &bundle.block_sig)?;
+        let deleg_proof = self.deleg_proof_for(&bundle.delegation)?;
+        let cold_path = self.cold_registry.path(expected_pr as usize);
+        Ok(BlockSig {
+            proof,
+            deleg_proof,
+            cold_path,
+        })
+    }
+
+    pub fn block_sig_from_bytes(&self, b: &Block, bytes: &[u8]) -> Result<BlockSig> {
+        let bundle = SignatureBundle::from_bytes(bytes, &self.cold_scheme, &self.hot_scheme)?;
+        self.block_sig(b, &bundle)
+    }
+
+    pub fn fold_block_sig(&self, b: &FoldBlock, bundle: &SignatureBundle) -> Result<BlockSig> {
+        let n = self.cold_pks.len() as u64;
+        let expected_pr = b.slot % n;
+        ensure!(bundle.delegation.producer == expected_pr);
+        ensure!(bundle.delegation.key_index == b.key_index);
+        ensure!(b.id.iter().all(|&x| x < GOLDILOCKS_ORDER));
+        let msg = b.id.map(F::from_canonical_u64);
+        let proof = self
+            .hot_vc
+            .prove(&bundle.delegation.hot_pk, &msg, &bundle.block_sig)?;
+        let deleg_proof = self.deleg_proof_for(&bundle.delegation)?;
+        let cold_path = self.cold_registry.path(expected_pr as usize);
+        Ok(BlockSig {
+            proof,
+            deleg_proof,
+            cold_path,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -571,32 +1328,107 @@ mod tests {
     use molt_petit::{producer_for_slot, CertifiedChain, SignedChain};
     use plonky2::plonk::circuit_builder::CircuitBuilder;
     use plonky2::plonk::circuit_data::CircuitConfig;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     const BITS: usize = 13;
+    static TEST_SEQ: AtomicU64 = AtomicU64::new(0);
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let seq = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "molt_petit_fold_crypto_{}_{}_{}",
+            tag,
+            std::process::id(),
+            seq
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
 
     fn dummy_vd() -> VerifierCircuitData<F, C, D> {
         let builder = CircuitBuilder::<F, D>::new(CircuitConfig::standard_recursion_config());
         builder.build::<C>().verifier_data()
     }
 
+    struct Cluster {
+        _dir: PathBuf,
+        cold_scheme: SigScheme,
+        hot_scheme: SigScheme,
+        cold_auths: Vec<ColdAuthority>,
+        cold_pks: Vec<Vec<F>>,
+        signers: Vec<ValidatorSigner>,
+    }
+
+    fn make_xmss_cluster(
+        tag: &str,
+        n: u64,
+        mode: Mode,
+        kis: &[u64],
+        cert_vd: VerifierCircuitData<F, C, D>,
+    ) -> Cluster {
+        let dir = temp_dir(tag);
+        let p = Params::xmss("t", 2, 3);
+        let cold_scheme = SigScheme::Xmss(p.clone());
+        let hot_scheme = SigScheme::Xmss(p.clone());
+        let cold_auths: Vec<ColdAuthority> = (0..n)
+            .map(|pr| {
+                let k = xmss::Key::keygen(p.clone(), 50_000 + pr);
+                ColdAuthority::new_xmss(
+                    pr,
+                    k,
+                    hot_scheme.clone(),
+                    dir.join(format!("cold_{pr}.bin")),
+                )
+                .unwrap()
+            })
+            .collect();
+        let cold_pks: Vec<Vec<F>> = cold_auths.iter().map(|a| a.public_key()).collect();
+        let mut signers = Vec::with_capacity(n as usize);
+        for pr in 0..n {
+            let v = FoldVerifier::new(
+                n,
+                mode,
+                cold_scheme.clone(),
+                hot_scheme.clone(),
+                cold_pks.clone(),
+                cert_vd.clone(),
+            )
+            .unwrap();
+            let mut signer =
+                ValidatorSigner::new_xmss(pr, v, dir.join(format!("hot_{pr}.bin"))).unwrap();
+            for &ki in kis {
+                let hk = xmss::Key::keygen(p.clone(), 1000 * pr + ki);
+                let deleg = cold_auths[pr as usize].delegate(ki, &hk.public_key()).unwrap();
+                signer.install_hot_key(ki, SignKey::Xmss(hk), deleg).unwrap();
+            }
+            signers.push(signer);
+        }
+        Cluster {
+            _dir: dir,
+            cold_scheme,
+            hot_scheme,
+            cold_auths,
+            cold_pks,
+            signers,
+        }
+    }
+
     #[test]
     fn test_fold_crypto_keys_and_sigs() {
         let n = 3u64;
-        let kbits = 2usize;
         let mode = Mode::Sched { era: 3 };
-        let crypto = FoldCrypto::new(n, mode, kbits, dummy_vd());
+        let cl = make_xmss_cluster("keys_sigs", n, mode, &[0, 1, 2, 3], dummy_vd());
+        let verifier = FoldVerifier::new(
+            n,
+            mode,
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            dummy_vd(),
+        )
+        .unwrap();
 
-        // Verify key_for returns valid public keys
-        for pr in 0..n {
-            for ki in 0..(1 << kbits) {
-                let pk = crypto.key_for(pr, ki);
-                let raw_pk = crypto.keys[pr as usize][ki as usize].public_key();
-                let decoded = hash_to_pk(&pk, crypto.p.pk_fe()).expect("canonical pk");
-                assert_eq!(decoded, raw_pk);
-            }
-        }
-
-        // Test sign and verify
         let b = Block {
             slot: 1,
             height: 1,
@@ -606,11 +1438,17 @@ mod tests {
             key_index: 0,
         };
         let pr = producer_for_slot(n, b.slot);
-        let key = crypto.key_for(pr, b.key_index);
-        let sig = crypto.sign(&crypto.sk_for(pr), &b);
+        let key = verifier.key_for(pr, b.key_index);
+        let signer = &cl.signers[pr as usize];
+        let sig = signer.sign(&signer.sk_for(pr), &b);
 
-        // Valid signature verifies
-        assert!(crypto.verify(&key, &b, &sig));
+        // Ship serialized signature to the keyless verifier
+        let sig_bytes = signer.export_sig_bytes(&sig).unwrap();
+        verifier.import_sig_bytes_for_handle(&sig, &sig_bytes).unwrap();
+
+        // Valid signature verifies on both signer and keyless verifier
+        assert!(signer.verify(&key, &b, &sig));
+        assert!(verifier.verify(&key, &b, &sig));
 
         // Wrong block fails
         let b_bad = Block {
@@ -621,31 +1459,44 @@ mod tests {
             contents_hash: Hash { a: 1, b: 2, c: 3, d: 4 },
             key_index: 0,
         };
-        assert!(!crypto.verify(&key, &b_bad, &sig));
+        assert!(!verifier.verify(&key, &b_bad, &sig));
 
         // Wrong key fails
-        let wrong_key = crypto.key_for((pr + 1) % n, b.key_index);
-        assert!(!crypto.verify(&wrong_key, &b, &sig));
+        let wrong_key = verifier.key_for((pr + 1) % n, b.key_index);
+        assert!(!verifier.verify(&wrong_key, &b, &sig));
 
         // Unknown signature handle fails
         let unknown_sig = Hash { a: 0xbad, b: 0xbad, c: 0, d: 0 };
-        assert!(!crypto.verify(&key, &b, &unknown_sig));
+        assert!(!verifier.verify(&key, &b, &unknown_sig));
+
+        let _ = std::fs::remove_dir_all(&cl._dir);
     }
 
     #[test]
     fn test_fold_crypto_block_id() {
-        let crypto = FoldCrypto::new(3, Mode::Sched { era: 3 }, 2, dummy_vd());
+        let dir = temp_dir("block_id");
+        let p = Params::xmss("t", 2, 3);
+        let cold_pks: Vec<Vec<F>> = (0..3)
+            .map(|i| vec![F::from_canonical_u64(i + 1); p.pk_fe()])
+            .collect();
+        let verifier = FoldVerifier::new(
+            3,
+            Mode::Sched { era: 3 },
+            SigScheme::Xmss(p.clone()),
+            SigScheme::Xmss(p),
+            cold_pks,
+            dummy_vd(),
+        )
+        .unwrap();
         let ch = Hash { a: 1, b: 2, c: 3, d: 4 };
         let prev = Hash { a: 10, b: 20, c: 30, d: 40 };
         let psig = Hash { a: 100, b: 200, c: 300, d: 400 };
 
-        // Test genesis block id (no prev, no parent_sig)
-        let id_genesis = crypto.block_id(0, 0, None, None, &ch, 0);
+        let id_genesis = verifier.block_id(0, 0, None, None, &ch, 0);
         let expected_genesis = fold_block_id(0, 0, false, [0; 4], false, [0; 4], [1, 2, 3, 4], 0);
         assert_eq!([id_genesis.a, id_genesis.b, id_genesis.c, id_genesis.d], expected_genesis);
 
-        // Test successor block id (with prev and parent_sig)
-        let id_succ = crypto.block_id(1, 1, Some(prev), Some(psig), &ch, 1);
+        let id_succ = verifier.block_id(1, 1, Some(prev), Some(psig), &ch, 1);
         let expected_succ = fold_block_id(
             1,
             1,
@@ -657,12 +1508,13 @@ mod tests {
             1,
         );
         assert_eq!([id_succ.a, id_succ.b, id_succ.c, id_succ.d], expected_succ);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    #[should_panic(expected = "producer index 99 in sk.a out of range")]
+    #[should_panic(expected = "does not match signer producer")]
     fn test_sign_out_of_range_sk_panics() {
-        let crypto = FoldCrypto::new(3, Mode::Sched { era: 3 }, 2, dummy_vd());
+        let cl = make_xmss_cluster("bad_sk", 3, Mode::Sched { era: 3 }, &[0], dummy_vd());
         let b = Block {
             slot: 1,
             height: 1,
@@ -672,42 +1524,44 @@ mod tests {
             key_index: 0,
         };
         let bad_sk = Hash { a: 99, b: 0, c: 0, d: 0 };
-        crypto.sign(&bad_sk, &b);
+        cl.signers[0].sign(&bad_sk, &b);
     }
 
     #[test]
     fn test_xmss_leaf_counter_increments_and_panics_on_exhaustion() {
-        let crypto = FoldCrypto::new(3, Mode::Sched { era: 3 }, 2, dummy_vd());
+        let cl = make_xmss_cluster("exhaust", 3, Mode::Sched { era: 3 }, &[0], dummy_vd());
         let pr = 0u64;
         let ki = 0u64;
-        let sk = crypto.sk_for(pr);
-        let max_leaves = 1u64 << crypto.p.sub_h; // 8 for ("t", 2, 3)
+        let signer = &cl.signers[pr as usize];
+        let sk = signer.sk_for(pr);
+        let max_leaves = 1u64 << cl.hot_scheme.params().sub_h;
 
         let mut sig_handles = Vec::new();
         for i in 0..max_leaves {
             let b = Block {
-                slot: i * 3, // slot % 3 == 0 (producer 0)
+                slot: i * 3,
                 height: i + 1,
                 prev: None,
                 id: Hash { a: i + 1, b: 0, c: 0, d: 0 },
                 contents_hash: Hash { a: 0, b: 0, c: 0, d: 0 },
                 key_index: ki,
             };
-            let sig = crypto.sign(&sk, &b);
-            let raw_sig = crypto.get_sig(&sig).expect("signature stored");
+            let sig = signer.sign(&sk, &b);
+            let bundle = signer.get_sig(&sig).expect("signature stored");
+            let RawSig::Xmss(raw_sig) = bundle.block_sig else {
+                panic!("expected XMSS sig");
+            };
             assert_eq!(raw_sig.leaf, i);
-            assert!(crypto.verify(&crypto.key_for(pr, ki), &b, &sig));
+            assert!(signer.verify(&signer.key_for(pr, ki), &b, &sig));
             sig_handles.push(sig);
         }
 
-        // Distinct leaf indices produce distinct signature digests
         for i in 0..sig_handles.len() {
             for j in (i + 1)..sig_handles.len() {
-                assert!(!molt_petit::hash_eq(&sig_handles[i], &sig_handles[j]));
+                assert!(!hash_eq(&sig_handles[i], &sig_handles[j]));
             }
         }
 
-        // Exhaustion: signing the 9th block under the same key must panic
         let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let b = Block {
                 slot: max_leaves * 3,
@@ -717,14 +1571,15 @@ mod tests {
                 contents_hash: Hash { a: 0, b: 0, c: 0, d: 0 },
                 key_index: ki,
             };
-            crypto.sign(&sk, &b);
+            signer.sign(&sk, &b);
         }));
         assert!(res.is_err(), "signing after leaf exhaustion must panic");
+        let _ = std::fs::remove_dir_all(&cl._dir);
     }
 
     #[test]
     fn test_hash_to_pk_rejects_non_canonical() {
-        let crypto = FoldCrypto::new(3, Mode::Sched { era: 3 }, 2, dummy_vd());
+        let cl = make_xmss_cluster("noncanon", 3, Mode::Sched { era: 3 }, &[0], dummy_vd());
         let b = Block {
             slot: 1,
             height: 1,
@@ -734,16 +1589,18 @@ mod tests {
             key_index: 0,
         };
         let pr = producer_for_slot(3, b.slot);
-        let sig = crypto.sign(&crypto.sk_for(pr), &b);
+        let signer = &cl.signers[pr as usize];
+        let sig = signer.sign(&signer.sk_for(pr), &b);
 
-        // Non-canonical key limbs: >= GOLDILOCKS_ORDER
+        assert!(hash_to_pk(&Hash { a: GOLDILOCKS_ORDER, b: 0, c: 0, d: 0 }, 4).is_none());
+
         let non_canonical_key = Hash {
             a: GOLDILOCKS_ORDER,
             b: 0,
             c: 0,
             d: 0,
         };
-        assert!(!crypto.verify(&non_canonical_key, &b, &sig));
+        assert!(!signer.verify(&non_canonical_key, &b, &sig));
 
         let non_canonical_key2 = Hash {
             a: u64::MAX,
@@ -751,9 +1608,8 @@ mod tests {
             c: 0,
             d: 0,
         };
-        assert!(!crypto.verify(&non_canonical_key2, &b, &sig));
+        assert!(!signer.verify(&non_canonical_key2, &b, &sig));
 
-        // Non-canonical block ID limbs: >= GOLDILOCKS_ORDER
         let b_non_canonical = Block {
             slot: 1,
             height: 1,
@@ -762,16 +1618,23 @@ mod tests {
             contents_hash: Hash { a: 1, b: 2, c: 3, d: 4 },
             key_index: 0,
         };
-        assert!(!crypto.verify(&crypto.key_for(pr, 0), &b_non_canonical, &sig));
+        assert!(!signer.verify(&signer.key_for(pr, 0), &b_non_canonical, &sig));
+        let _ = std::fs::remove_dir_all(&cl._dir);
     }
 
     #[test]
     fn test_cert_verify_rejects_proof_from_different_circuit() {
         let n = 3u64;
-        let kbits = 2usize;
         let mode = Mode::Sched { era: 3 };
+        let mut cl = make_xmss_cluster("diff_circ", n, mode, &[0], dummy_vd());
+        let ev_builder = FoldEvidenceBuilder::new(
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+        )
+        .unwrap();
+        let binding = ev_builder.sig_binding();
 
-        // 1. Honest circuit setup
         let g_ch = [1u64, 2, 3, 4];
         let g_id = fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch, 0);
         let g_fold = FoldBlock {
@@ -783,28 +1646,17 @@ mod tests {
             contents_hash: g_ch,
             key_index: 0,
         };
-        let p = Params::xmss("t", 2, 3);
-        let keys: Vec<Vec<_>> = (0..n as usize)
-            .map(|pr| {
-                (0..1u64 << kbits)
-                    .map(|ki| xmss::Key::keygen(p.clone(), 1000 * pr as u64 + ki))
-                    .collect()
-            })
-            .collect();
-        let reg = KeyRegistry::new(n as usize, kbits, p.pk_fe(), |pr, ki| {
-            keys[pr][ki as usize].public_key()
-        });
-        let binding = SigBinding {
-            verifier: xmss::VerifierCircuit::build(p.clone()).data,
-            n_fe: p.pk_fe(),
-            root: reg.root(),
-            pbits: reg.pbits,
-            kbits: reg.kbits,
-        };
-        let fp_honest = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(binding)).unwrap();
-        let crypto = FoldCrypto::from_prover(&fp_honest, kbits, keys);
+        let fp_honest = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(binding.clone())).unwrap();
+        let verifier = FoldVerifier::new(
+            n,
+            mode,
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            fp_honest.verifier_data().clone(),
+        )
+        .unwrap();
 
-        // 2. Dishonest circuit setup with different genesis block ID (g_ch differs)
         let g_ch_bad = [9999u64, 2, 3, 4];
         let g_id_bad = fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch_bad, 0);
         let g_fold_bad = FoldBlock {
@@ -816,11 +1668,9 @@ mod tests {
             contents_hash: g_ch_bad,
             key_index: 0,
         };
-        let binding_bad = crypto.binding();
-        let mut fp_bad = FoldProver::new(n as usize, mode, &g_fold_bad, BITS, Some(binding_bad)).unwrap();
+        let mut fp_bad = FoldProver::new(n as usize, mode, &g_fold_bad, BITS, Some(binding)).unwrap();
         let st0_bad = fp_bad.genesis_state().clone();
 
-        // Build block 1 under bad prover
         let b1_bad_id = fold_block_id(1, 1, true, g_id_bad, true, [100, 200, 300, 400], [11, 22, 33, 44], 0);
         let b1_bad = Block {
             slot: 1,
@@ -830,45 +1680,42 @@ mod tests {
             contents_hash: Hash { a: 11, b: 22, c: 33, d: 44 },
             key_index: 0,
         };
-        let b1_sig = crypto.sign(&crypto.sk_for(producer_for_slot(n, 1)), &b1_bad);
-        let b1_bad_fold = crypto.to_fold_block(&b1_bad, &b1_sig);
-        let b1_ev = crypto.block_sig(&b1_bad, &b1_sig).unwrap();
+        let pr1 = producer_for_slot(n, 1) as usize;
+        let b1_sig = cl.signers[pr1].sign(&cl.signers[pr1].sk_for(pr1 as u64), &b1_bad);
+        let b1_bytes = cl.signers[pr1].export_sig_bytes(&b1_sig).unwrap();
+        let b1_bad_fold = verifier.to_fold_block(&b1_bad, &b1_sig);
+        let b1_ev = ev_builder.block_sig_from_bytes(&b1_bad, &b1_bytes).unwrap();
         let (bad_data, bad_proof) = fp_bad.step(&st0_bad, None, &b1_bad_fold, Some(&b1_ev)).unwrap();
 
-        // 3. Register the bad proof in honest crypto (takes only handle and proof)
         let bad_handle = Hash { a: 0xbad, b: 0xbad, c: 0, d: 0 };
-        crypto.register_cert(bad_handle, bad_proof.clone());
+        verifier.import_cert_bytes(bad_handle, &bad_proof.to_bytes()).unwrap();
+        assert!(!verifier.cert_verify(&bad_handle));
+        assert!(verifier
+            .register_cert_with_vd(bad_handle, bad_proof, &bad_data.verifier_data())
+            .is_err());
 
-        // cert_verify MUST fail because bad_proof was proven against a different circuit
-        assert!(!crypto.cert_verify(&bad_handle));
-
-        // register_cert_with_vd MUST also reject bad_data.verifier_data()
-        assert!(crypto.register_cert_with_vd(bad_handle, bad_proof, &bad_data.verifier_data()).is_err());
+        // Avoid unused mut warning
+        cl.signers[0].verifier_mut();
+        let _ = std::fs::remove_dir_all(&cl._dir);
     }
 
     #[test]
     fn fold_crypto_end_to_end() {
         let n = 3u64;
-        let kbits = 2usize;
         let mode = Mode::Sched { era: 3 };
+        let mut cl = make_xmss_cluster("e2e", n, mode, &[0], dummy_vd());
+        let ev_builder = FoldEvidenceBuilder::new(
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+        )
+        .unwrap();
+        let binding = ev_builder.sig_binding();
 
-        // Setup keys and crypto dictionary (cert_vd will be bound once FoldProver builds)
-        let p = Params::xmss("t", 2, 3);
-        let keys: Vec<Vec<_>> = (0..n as usize)
-            .map(|pr| {
-                (0..1u64 << kbits)
-                    .map(|ki| xmss::Key::keygen(p.clone(), 1000 * pr as u64 + ki))
-                    .collect()
-            })
-            .collect();
-        let mut crypto = FoldCrypto::with_keys(n, mode, kbits, p, keys, dummy_vd());
-        let binding = crypto.binding();
-
-        // 1. Build a chain of a few blocks with XMSS signatures:
-        // Genesis block (slot 0, height 0), signed by validator 0 at key index 0.
+        // Genesis signed by producer 0
         let g_ch = Hash { a: 1, b: 2, c: 3, d: 4 };
         let g_ki = 0u64;
-        let g_id = crypto.block_id(0, 0, None, None, &g_ch, g_ki);
+        let g_id = cl.signers[0].block_id(0, 0, None, None, &g_ch, g_ki);
         let g = Block {
             slot: 0,
             height: 0,
@@ -877,119 +1724,99 @@ mod tests {
             contents_hash: g_ch,
             key_index: g_ki,
         };
-        let g_pr = producer_for_slot(n, 0);
-        let g_sig = crypto.sign(&crypto.sk_for(g_pr), &g);
-        assert!(crypto.verify(&crypto.key_for(g_pr, g_ki), &g, &g_sig));
-        let g_fold = crypto.to_fold_block(&g, &g_sig);
+        let g_pr = producer_for_slot(n, 0) as usize;
+        let g_sig = cl.signers[g_pr].sign(&cl.signers[g_pr].sk_for(g_pr as u64), &g);
+        assert!(cl.signers[g_pr].verify(&cl.signers[g_pr].key_for(g_pr as u64, g_ki), &g, &g_sig));
+        let g_fold = cl.signers[g_pr].verifier().to_fold_block(&g, &g_sig);
 
-        // Construct FoldProver and bind crypto's fixed verifier data to fp
         let mut fp = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(binding)).unwrap();
-        crypto.cert_vd = fp.verifier_data().clone();
+        let cert_vd = fp.verifier_data().clone();
+        for s in &mut cl.signers {
+            s.verifier_mut().cert_vd = cert_vd.clone();
+        }
+        // Keyless client verifier holding NO secret keys
+        let client = FoldVerifier::new(
+            n,
+            mode,
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            cert_vd,
+        )
+        .unwrap();
 
-        // Block 1: slot 1, height 1
-        let b1_ch = Hash { a: 11, b: 22, c: 33, d: 44 };
-        let b1_ki = 0u64;
-        let b1_id = crypto.block_id(1, 1, Some(g_id), Some(g_sig), &b1_ch, b1_ki);
-        let b1 = Block {
-            slot: 1,
-            height: 1,
-            prev: Some(g_id),
-            id: b1_id,
-            contents_hash: b1_ch,
-            key_index: b1_ki,
+        let make_block = |slot: u64, prev: Hash, prev_sig: Hash, ch: Hash, signers: &[ValidatorSigner]| -> (Block, Hash, Vec<u8>) {
+            let id = signers[0].block_id(slot, slot, Some(prev), Some(prev_sig), &ch, 0);
+            let b = Block { slot, height: slot, prev: Some(prev), id, contents_hash: ch, key_index: 0 };
+            let pr = producer_for_slot(n, slot) as usize;
+            let sig = signers[pr].sign(&signers[pr].sk_for(pr as u64), &b);
+            let bytes = signers[pr].export_sig_bytes(&sig).unwrap();
+            (b, sig, bytes)
         };
-        let b1_pr = producer_for_slot(n, 1);
-        let b1_sig = crypto.sign(&crypto.sk_for(b1_pr), &b1);
-        let b1_fold = crypto.to_fold_block(&b1, &b1_sig);
 
-        // Block 2: slot 2, height 2
-        let b2_ch = Hash { a: 55, b: 66, c: 77, d: 88 };
-        let b2_ki = 0u64;
-        let b2_id = crypto.block_id(2, 2, Some(b1_id), Some(b1_sig), &b2_ch, b2_ki);
-        let b2 = Block {
-            slot: 2,
-            height: 2,
-            prev: Some(b1_id),
-            id: b2_id,
-            contents_hash: b2_ch,
-            key_index: b2_ki,
-        };
-        let b2_pr = producer_for_slot(n, 2);
-        let b2_sig = crypto.sign(&crypto.sk_for(b2_pr), &b2);
-        let b2_fold = crypto.to_fold_block(&b2, &b2_sig);
+        let (b1, b1_sig, b1_bytes) = make_block(1, g_id, g_sig, Hash { a: 11, b: 22, c: 33, d: 44 }, &cl.signers);
+        let (b2, b2_sig, b2_bytes) = make_block(2, b1.id, b1_sig, Hash { a: 55, b: 66, c: 77, d: 88 }, &cl.signers);
+        let (b3, b3_sig, b3_bytes) = make_block(3, b2.id, b2_sig, Hash { a: 99, b: 88, c: 77, d: 66 }, &cl.signers);
 
-        // Block 3: slot 3, height 3
-        let b3_ch = Hash { a: 99, b: 88, c: 77, d: 66 };
-        let b3_ki = 0u64;
-        let b3_id = crypto.block_id(3, 3, Some(b2_id), Some(b2_sig), &b3_ch, b3_ki);
-        let b3 = Block {
-            slot: 3,
-            height: 3,
-            prev: Some(b2_id),
-            id: b3_id,
-            contents_hash: b3_ch,
-            key_index: b3_ki,
-        };
-        let b3_pr = producer_for_slot(n, 3); // 3 % 3 = 0
-        let b3_sig = crypto.sign(&crypto.sk_for(b3_pr), &b3);
-
-        // 2. Fold the first k-1 blocks (blocks 1 and 2) into a certificate and register it.
         let st0 = fp.genesis_state().clone();
-        let b1_ev = crypto.block_sig(&b1, &b1_sig).expect("b1 sig evidence");
-        let (_cdata1, p1) = fp.step(&st0, None, &b1_fold, Some(&b1_ev)).expect("step 1 fold");
+        let b1_ev = ev_builder.block_sig_from_bytes(&b1, &b1_bytes).unwrap();
+        let (_, p1) = fp.step(&st0, None, &client.to_fold_block(&b1, &b1_sig), Some(&b1_ev)).unwrap();
         let st1 = exposed_state(n as usize, mode, &p1).unwrap();
 
-        let b2_ev = crypto.block_sig(&b2, &b2_sig).expect("b2 sig evidence");
-        let (cdata2, p2) = fp.step(&st1, Some(&p1), &b2_fold, Some(&b2_ev)).expect("step 2 fold");
+        let b2_ev = ev_builder.block_sig_from_bytes(&b2, &b2_bytes).unwrap();
+        let (cdata2, p2) = fp.step(&st1, Some(&p1), &client.to_fold_block(&b2, &b2_sig), Some(&b2_ev)).unwrap();
 
         let cert_handle = Hash { a: 0xfeed, b: 0xbeef, c: 1, d: 2 };
-        // register_cert takes ONLY (handle, proof):
-        crypto.register_cert(cert_handle, p2.clone());
+        let cert_bytes = p2.to_bytes();
+        client.import_cert_bytes(cert_handle, &cert_bytes).unwrap();
+        assert!(client.register_cert_with_vd(cert_handle, p2.clone(), &cdata2.verifier_data()).is_ok());
 
-        // register_cert_with_vd succeeds with matching verifier data:
-        assert!(crypto.register_cert_with_vd(cert_handle, p2, &cdata2.verifier_data()).is_ok());
+        // Ship ONLY serialized b3 signature to keyless client
+        client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
 
-        // Verify certificate methods exposed by CryptoD
-        let cert_tip_sig = crypto.cert_tip_sig(&cert_handle);
-        assert!(molt_petit::hash_eq(&cert_tip_sig, &b2_sig));
-        let cert_st = crypto.cert_state(&cert_handle);
+        assert!(hash_eq(&client.cert_tip_sig(&cert_handle), &b2_sig));
+        let cert_st = client.cert_state(&cert_handle);
         assert_eq!(cert_st.tip_slot, 2);
         assert_eq!(cert_st.tip_height, 2);
         assert_eq!(
             [cert_st.tip_id.a, cert_st.tip_id.b, cert_st.tip_id.c, cert_st.tip_id.d],
-            [b2_id.a, b2_id.b, b2_id.c, b2_id.d]
+            [b2.id.a, b2.id.b, b2.id.c, b2.id.d]
         );
-        assert!(crypto.cert_verify(&cert_handle));
+        assert!(client.cert_verify(&cert_handle));
 
-        // 3. Take the last block as a SignedChain suffix. Check validate_deployed returns true.
-        let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
+        let suffix = SignedChain::SCons(b3.clone(), b3_sig, Box::new(SignedChain::SNil));
         let now = 3u64;
         let delta = 10u64;
-        assert!(molt_petit::validate_deployed(n, now, delta, &crypto, &cert_handle, &suffix));
+        assert!(molt_petit::validate_deployed(n, now, delta, &client, &cert_handle, &suffix));
+        assert!(molt_petit::validate_deployed_sched(n, 3, now, delta, &client, &cert_handle, &suffix));
 
-        // 4. Negative checks:
+        // Negative checks on keyless client:
         // 4a. Wrong parent_sig on suffix block
         let wrong_psig = Hash { a: 9999, b: 8888, c: 7777, d: 6666 };
-        let bad_b3_id = crypto.block_id(3, 3, Some(b2_id), Some(wrong_psig), &b3_ch, b3_ki);
+        let b3_pr = producer_for_slot(n, 3) as usize;
+        let bad_b3_id = client.block_id(3, 3, Some(b2.id), Some(wrong_psig), &b3.contents_hash, 0);
         let bad_b3 = Block {
             slot: 3,
             height: 3,
-            prev: Some(b2_id),
+            prev: Some(b2.id),
             id: bad_b3_id,
-            contents_hash: b3_ch,
-            key_index: b3_ki,
+            contents_hash: b3.contents_hash,
+            key_index: 0,
         };
-        let bad_b3_sig = crypto.sign(&crypto.sk_for(b3_pr), &bad_b3);
+        let bad_b3_sig = cl.signers[b3_pr].sign(&cl.signers[b3_pr].sk_for(b3_pr as u64), &bad_b3);
+        let bad_b3_bytes = cl.signers[b3_pr].export_sig_bytes(&bad_b3_sig).unwrap();
+        client.import_sig_bytes_for_handle(&bad_b3_sig, &bad_b3_bytes).unwrap();
         let bad_suffix = SignedChain::SCons(bad_b3, bad_b3_sig, Box::new(SignedChain::SNil));
-        assert!(!molt_petit::validate_deployed(n, now, delta, &crypto, &cert_handle, &bad_suffix));
+        assert!(!molt_petit::validate_deployed(n, now, delta, &client, &cert_handle, &bad_suffix));
 
-        // 4b. Late now: tip is slot 3, delta is 10, so now = 100 is too late
-        let late_now = 100u64;
-        assert!(!molt_petit::validate_deployed(n, late_now, delta, &crypto, &cert_handle, &suffix));
+        // 4b. Late now
+        assert!(!molt_petit::validate_deployed(n, 100, delta, &client, &cert_handle, &suffix));
 
-        // 5. Call produce_block_deployed and validate its output
+        // 5. Call produce_block_deployed on producer 1's own ValidatorSigner, then verify on keyless client!
         let at_slot = 4u64;
-        let me = producer_for_slot(n, at_slot); // 4 % 3 = 1
+        let me = producer_for_slot(n, at_slot); // 1
+        cl.signers[me as usize].import_cert_bytes(cert_handle, &cert_bytes).unwrap();
+        cl.signers[me as usize].import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
         let b4_ch = Hash { a: 111, b: 222, c: 333, d: 444 };
         let cc = molt_petit::produce_block_deployed(
             n,
@@ -997,18 +1824,215 @@ mod tests {
             at_slot,
             delta,
             b4_ch,
-            0, // key_index
-            crypto.sk_for(me),
-            &crypto,
+            0,
+            cl.signers[me as usize].sk_for(me),
+            &cl.signers[me as usize],
             cert_handle,
             suffix,
         );
         match cc {
             CertifiedChain::CC(c, s) => {
-                assert!(molt_petit::hash_eq(&c, &cert_handle));
-                assert!(molt_petit::validate_deployed(n, at_slot, delta, &crypto, &c, &s));
+                assert!(hash_eq(&c, &cert_handle));
+                if let SignedChain::SCons(_, b4_sig, _) = &s {
+                    let b4_bytes = cl.signers[me as usize].export_sig_bytes(b4_sig).unwrap();
+                    client.import_sig_bytes_for_handle(b4_sig, &b4_bytes).unwrap();
+                }
+                assert!(molt_petit::validate_deployed(n, at_slot, delta, &client, &c, &s));
             }
             CertifiedChain::Invalid => panic!("produce_block_deployed produced Invalid"),
         }
+        let _ = std::fs::remove_dir_all(&cl._dir);
+    }
+
+    #[test]
+    fn keyless_verifier_rejects_tampered_serialized_sig() {
+        let n = 3u64;
+        let mode = Mode::K;
+        let cl = make_xmss_cluster("tamper", n, mode, &[0], dummy_vd());
+        let client = FoldVerifier::new(
+            n,
+            mode,
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            dummy_vd(),
+        )
+        .unwrap();
+
+        let b = Block {
+            slot: 1,
+            height: 1,
+            prev: None,
+            id: Hash { a: 12, b: 34, c: 56, d: 78 },
+            contents_hash: Hash { a: 9, b: 8, c: 7, d: 6 },
+            key_index: 0,
+        };
+        let pr = producer_for_slot(n, b.slot);
+        let key = client.key_for(pr, 0);
+        let sig = cl.signers[pr as usize].sign(&cl.signers[pr as usize].sk_for(pr), &b);
+        let orig_bytes = cl.signers[pr as usize].export_sig_bytes(&sig).unwrap();
+
+        // Tamper a signature payload field element (XOR bit inside WOTS+ area)
+        let mut tampered = orig_bytes.clone();
+        let idx = orig_bytes.len() - 16;
+        tampered[idx] ^= 0x01;
+
+        assert!(client.import_sig_bytes_for_handle(&sig, &tampered).is_err());
+
+        // Even if imported without checking handle, original sig handle fails lookup
+        // and tampered handle fails cryptographic verification!
+        if let Ok(tampered_handle) = client.import_sig_bytes(&tampered) {
+            assert!(!hash_eq(&tampered_handle, &sig));
+            assert!(!client.verify(&key, &b, &sig));
+            assert!(!client.verify(&key, &b, &tampered_handle));
+        }
+
+        // Importing authentic bytes succeeds and verifies
+        let imported = client.import_sig_bytes(&orig_bytes).unwrap();
+        assert!(hash_eq(&imported, &sig));
+        assert!(client.verify(&key, &b, &imported));
+        let _ = std::fs::remove_dir_all(&cl._dir);
+    }
+
+    #[test]
+    #[should_panic(expected = "FoldVerifier holds no secret keys")]
+    fn keyless_verifier_sign_panics() {
+        let cl = make_xmss_cluster("ver_nopanic", 3, Mode::K, &[0], dummy_vd());
+        let client = FoldVerifier::new(
+            3,
+            Mode::K,
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            dummy_vd(),
+        )
+        .unwrap();
+        let b = Block {
+            slot: 0,
+            height: 0,
+            prev: None,
+            id: Hash { a: 1, b: 2, c: 3, d: 4 },
+            contents_hash: Hash { a: 0, b: 0, c: 0, d: 0 },
+            key_index: 0,
+        };
+        let _ = std::fs::remove_dir_all(&cl._dir);
+        client.sign(&Hash { a: 0, b: 0, c: 0, d: 0 }, &b);
+    }
+
+    #[test]
+    fn e2e_contents_hash_ge_prime_verifies() {
+        const P: u64 = GOLDILOCKS_ORDER;
+        let n = 3u64;
+        let mode = Mode::K;
+        let mut cl = make_xmss_cluster("ge_prime", n, mode, &[0], dummy_vd());
+        let ev_builder = FoldEvidenceBuilder::new(
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+        )
+        .unwrap();
+
+        let big_ch = Hash {
+            a: P,
+            b: P + 1,
+            c: u64::MAX,
+            d: 0xFFFF_FFFF_FFFF_0000,
+        };
+        let g_id = cl.signers[0].block_id(0, 0, None, None, &big_ch, 0);
+        let g = Block { slot: 0, height: 0, prev: None, id: g_id, contents_hash: big_ch, key_index: 0 };
+        let g_sig = cl.signers[0].sign(&cl.signers[0].sk_for(0), &g);
+        let g_fold = cl.signers[0].verifier().to_fold_block(&g, &g_sig);
+
+        let mut fp = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(ev_builder.sig_binding())).unwrap();
+        let client = FoldVerifier::new(
+            n,
+            mode,
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            fp.verifier_data().clone(),
+        )
+        .unwrap();
+
+        let b1_id = client.block_id(1, 1, Some(g.id), Some(g_sig), &big_ch, 0);
+        let b1 = Block { slot: 1, height: 1, prev: Some(g.id), id: b1_id, contents_hash: big_ch, key_index: 0 };
+        let b1_sig = cl.signers[1].sign(&cl.signers[1].sk_for(1), &b1);
+        let b1_bytes = cl.signers[1].export_sig_bytes(&b1_sig).unwrap();
+        let b1_ev = ev_builder.block_sig_from_bytes(&b1, &b1_bytes).unwrap();
+        let (_, p1) = fp.step(fp.genesis_state(), None, &client.to_fold_block(&b1, &b1_sig), Some(&b1_ev)).unwrap();
+
+        let b2_id = client.block_id(2, 2, Some(b1.id), Some(b1_sig), &big_ch, 0);
+        let b2 = Block { slot: 2, height: 2, prev: Some(b1.id), id: b2_id, contents_hash: big_ch, key_index: 0 };
+        let b2_sig = cl.signers[2].sign(&cl.signers[2].sk_for(2), &b2);
+        let b2_bytes = cl.signers[2].export_sig_bytes(&b2_sig).unwrap();
+
+        let cert_handle = Hash { a: 42, b: 43, c: 44, d: 45 };
+        client.import_cert_bytes(cert_handle, &p1.to_bytes()).unwrap();
+        client.import_sig_bytes_for_handle(&b2_sig, &b2_bytes).unwrap();
+        let suffix = SignedChain::SCons(b2, b2_sig, Box::new(SignedChain::SNil));
+        assert!(molt_petit::validate_deployed_k(n, 2, 10, &client, &cert_handle, &suffix));
+
+        cl.signers[0].verifier_mut();
+        let _ = std::fs::remove_dir_all(&cl._dir);
+    }
+
+    #[test]
+    fn validator_restart_never_reuses_xmss_leaf() {
+        let dir = temp_dir("restart_xmss");
+        let state_path = dir.join("hot_0.bin");
+        let p = Params::xmss("t", 2, 3);
+        let cold_scheme = SigScheme::Xmss(p.clone());
+        let hot_scheme = SigScheme::Xmss(p.clone());
+        let cold_auth = ColdAuthority::new_xmss(
+            0,
+            xmss::Key::keygen(p.clone(), 555),
+            hot_scheme.clone(),
+            dir.join("cold_0.bin"),
+        )
+        .unwrap();
+        let cold_pks = vec![cold_auth.public_key()];
+        let hot_pk = xmss::Key::keygen(p.clone(), 666).public_key();
+        let deleg = cold_auth.delegate(0, &hot_pk).unwrap();
+
+        let b = |slot: u64| Block {
+            slot,
+            height: slot,
+            prev: None,
+            id: Hash { a: slot + 1, b: 0, c: 0, d: 0 },
+            contents_hash: Hash { a: 0, b: 0, c: 0, d: 0 },
+            key_index: 0,
+        };
+
+        let mut exported = Vec::new();
+        {
+            let v = FoldVerifier::new(1, Mode::K, cold_scheme.clone(), hot_scheme.clone(), cold_pks.clone(), dummy_vd()).unwrap();
+            let mut signer = ValidatorSigner::new_xmss(0, v, &state_path).unwrap();
+            signer.install_hot_key(0, SignKey::Xmss(xmss::Key::keygen(p.clone(), 666)), deleg.clone()).unwrap();
+            for s in 0..3u64 {
+                let h = signer.sign(&signer.sk_for(0), &b(s));
+                let RawSig::Xmss(xs) = signer.get_sig(&h).unwrap().block_sig else { panic!() };
+                assert_eq!(xs.leaf, s);
+                exported.push((s, h, signer.export_sig_bytes(&h).unwrap()));
+            }
+        }
+        {
+            let v = FoldVerifier::new(1, Mode::K, cold_scheme.clone(), hot_scheme.clone(), cold_pks.clone(), dummy_vd()).unwrap();
+            let mut signer = ValidatorSigner::new_xmss(0, v, &state_path).unwrap();
+            signer.install_hot_key(0, SignKey::Xmss(xmss::Key::keygen(p.clone(), 666)), deleg).unwrap();
+            for s in 3..5u64 {
+                let h = signer.sign(&signer.sk_for(0), &b(s));
+                let RawSig::Xmss(xs) = signer.get_sig(&h).unwrap().block_sig else { panic!() };
+                assert_eq!(xs.leaf, s);
+                exported.push((s, h, signer.export_sig_bytes(&h).unwrap()));
+            }
+        }
+
+        let client = FoldVerifier::new(1, Mode::K, cold_scheme, hot_scheme, cold_pks, dummy_vd()).unwrap();
+        let pk_h = client.key_for(0, 0);
+        for (s, h, bytes) in exported {
+            client.import_sig_bytes_for_handle(&h, &bytes).unwrap();
+            assert!(client.verify(&pk_h, &b(s), &h));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
