@@ -32,7 +32,7 @@ def thm_badSched_single_key_safe_not_enough : Prop :=
     ¬ rented s ∧ ¬ Stolen (producerForSlot n s) j ∧
     badSched n schedule rented Stolen s
 
-/-- Paper: cited in sec:lc, sec:limitations. -/
+/-- Paper: cited in sec:lc. -/
 def thm_exposure_agreement_ever_on : Prop :=
   ∀ {n φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -208,7 +208,7 @@ def thm_liveness_produce_blockK : Prop :=
     = some (nextBlock slot newId contentsHash keyIndex tip) ∧
     validChainK n (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true
 
-/-- Paper: cited in sec:opmodel, sec:rules, sec:rotation. -/
+/-- Paper: cited in sec:rotation. -/
 def thm_lockstepGen_recent_certified_suffix_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
@@ -281,7 +281,7 @@ def thm_lockstep_declares_rosterGen : Prop :=
     (∃ D ∈ stripSigs sc, W * n + n ≤ D.slot + 1) →
     B.keyIndex = rosterGen W
 
-/-- Paper: cited in sec:opmodel, sec:rotation. -/
+/-- Paper: cited in sec:rotation. -/
 def thm_lockstep_loss_agreement : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -310,7 +310,7 @@ def thm_lockstep_loss_agreement : Prop :=
     (hDeep' : h + n < (stripSigs sc').length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
-/-- Paper: cited in sec:opmodel, sec:rotation. -/
+/-- Paper: cited in sec:rotation. -/
 def thm_lockstep_recent_certified_suffix_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
@@ -493,7 +493,7 @@ def thm_sched_exposure_certified_agreement : Prop :=
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
 
-/-- Paper: cited in sec:opmodel, sec:rotation. -/
+/-- Paper: cited in sec:rotation. -/
 def thm_sched_loss_agreement : Prop :=
   ∀ {n σ ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
     {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -533,7 +533,7 @@ def thm_sched_oldkey_fork_stale : Prop :=
     (hJt : t.keyIndex ≤ J),
     ¬ now ≤ t.slot + Δ
 
-/-- Paper: cited in sec:intro, sec:results, sec:impl. -/
+/-- Paper: cited in sec:impl. -/
 def thm_ts_timed_certified_agreement : Prop :=
   ∀ {σ ℓ φ : Nat}
     {n : Nat} (hn : 1 ≤ n)
@@ -679,14 +679,14 @@ def thm_groundedCertK_history : Prop :=
     (h : GroundedCertK n Signed G cl fl),
     ∃ c : Chain, GroundedHistoryK n Signed G cl fl c
 
-/-- Paper: cited in sec:rotation. The mode-2 twin of `groundedCert_history`. -/
+/-- Paper: cited in sec:assumptions. The mode-2 twin of `groundedCert_history`. -/
 def thm_groundedCertSched_history : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
     {Signed : Block → Prop} {G : Block} {cl : CertClaim}
     (h : GroundedCertSched n schedule Signed G cl),
     ∃ c : Chain, GroundedHistorySched n schedule Signed G cl c
 
-/-- Paper: cited in sec:rotation. The mode-3 twin of `groundedCert_history`. -/
+/-- Paper: cited in sec:assumptions. The mode-3 twin of `groundedCert_history`. -/
 def thm_groundedCertLock_history : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {Signed : Block → Prop}
     {G : Block} {cl : CertClaim} {g : Nat}
@@ -1035,7 +1035,7 @@ end
 section
 open Aeneas Std Result Rust molt_petit
 
-/-- Paper: cited in sec:impl, sec:limitations. -/
+/-- Paper: cited in sec:impl. -/
 def thm_valid_chain_be_validChain : Prop :=
   ∀ {n q : U64} {c : Chain}
     (hq : quorum n = ok q)
@@ -1143,7 +1143,7 @@ def thm_liveness_produce_signed_block : Prop :=
       some ⟨nextBlock slot newId contentsHash keyIndex tip,
             ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩
 
-/-- Paper: sec:liveness. Mode 1, signed: with a correct signature scheme and
+/-- Paper: sec:rotation, sec:liveness. Mode 1, signed: with a correct signature scheme and
 a version at least the producer's floor, the signed block is produced and the
 signed extension passes mode 1's signed validator. -/
 def thm_liveness_produce_signed_blockK : Prop :=
@@ -1273,7 +1273,7 @@ def thm_cert_fold_k_sound : Prop :=
     MoltPetit.Model.GroundedCertK n.val Signed (toModelBlock G)
       (modelClaimOf n.val (toModelBlock G) (bs.map toModelBlock)) (floorsFun out)
 
-/-- Paper: cited in sec:impl, sec:rotation. Pass 26 (N5): the mode-2 fold
+/-- Paper: cited in sec:impl. Pass 26 (N5): the mode-2 fold
 step, under the schedule `slot / era`, yields a `GroundedCertSched` claim. -/
 def thm_cert_fold_sched_sound : Prop :=
   ∀ {n q era : U64} {G : Block} {bs : List Block}
@@ -1286,7 +1286,7 @@ def thm_cert_fold_sched_sound : Prop :=
     MoltPetit.Model.GroundedCertSched n.val (fun s => s / era.val) Signed
       (toModelBlock G) (modelClaimOf n.val (toModelBlock G) (bs.map toModelBlock))
 
-/-- Paper: cited in sec:impl, sec:rotation. Pass 26 (N5): the mode-3 fold
+/-- Paper: cited in sec:impl. Pass 26 (N5): the mode-3 fold
 step yields a `GroundedCertLock` claim at the tip's key index. -/
 def thm_cert_fold_lock_sound : Prop :=
   ∀ {n q : U64} {G : Block} {bs : List Block}
@@ -1553,7 +1553,7 @@ def thm_rust_deployed_lock_agreement : Prop :=
     (hDeep' : h + 2 * n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: cited in sec:rotation. Mode 3 deployed client under timed erasure
+/-- Paper: cited in sec:rotation, sec:impl. Mode 3 deployed client under timed erasure
 (`LockstepPackageTimed`): two clients that accept with `validate_deployed_lock`
 agree on every block `2n` deep in their full chains. -/
 def thm_rust_deployed_lock_timed_agreement : Prop :=
@@ -1584,7 +1584,7 @@ def thm_rust_deployed_lock_timed_agreement : Prop :=
     (hDeep' : h + 2 * n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: cited in sec:rotation. Mode 3 deployed client under the lifetime theft
+/-- Paper: cited in sec:rotation, sec:impl. Mode 3 deployed client under the lifetime theft
 budget (`LockstepPackage`, Theorem thm:lock): two clients that accept with
 `validate_deployed_lock` agree on every block `n` deep in their full chains. -/
 def thm_rust_deployed_lock_lifetime_agreement : Prop :=
@@ -1615,7 +1615,7 @@ def thm_rust_deployed_lock_lifetime_agreement : Prop :=
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: cited in sec:rotation. Mode 2 deployed client under key loss only
+/-- Paper: cited in sec:rotation, sec:impl. Mode 2 deployed client under key loss only
 (no theft): two clients that accept with `validate_deployed_sched` agree on
 every block `n` deep in their full chains. -/
 def thm_rust_deployed_sched_loss_agreement : Prop :=
@@ -1648,7 +1648,7 @@ def thm_rust_deployed_sched_loss_agreement : Prop :=
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: cited in sec:rotation. Mode 3 deployed client under key loss only
+/-- Paper: cited in sec:rotation, sec:impl. Mode 3 deployed client under key loss only
 (no theft): two clients that accept with `validate_deployed_lock` agree on
 every block `n` deep in their full chains. -/
 def thm_rust_deployed_lock_loss_agreement : Prop :=
@@ -2096,7 +2096,7 @@ def thm_ts_deployed_agreement : Prop :=
     (hDeep' : k + n < (c' ++ stripSigs sc').length),
     blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k
 
-/-- Paper: cited in sec:impl (Theorem thm:lc for TS `validateDeployedState`).
+/-- Paper: cited in sec:intro, sec:assumptions, sec:impl (Theorem thm:lc for TS `validateDeployedState`).
 TS light-client safety rooted in Rust's `AttestsCore`: per-certificate Rust
 fold-circuit attestations (`hA`, `hA'`) replace `hUnf`/`hUnf'` via
 `hAttest`/`hAttest'` (supplying certificate-state and tip-signature links
@@ -2248,7 +2248,7 @@ def thm_exposure_certified_agreement_ever_on : Prop :=
 
 end
 
-/-- Paper: sec:verifier-rule. The reference definitions in
+/-- Paper: sec:rules. The reference definitions in
 `Spec/Reference.lean` that re-state model functions are those functions. -/
 def thm_reference_eq_model : Prop :=
   @Molt.quorum = @MoltPetit.Model.quorum ∧
