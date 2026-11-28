@@ -15,8 +15,9 @@
 # that .cargo/config.toml (RUSTC_BOOTSTRAP=1, needed by plonky2) applies.
 # Measure on an otherwise idle machine. The load average lags by about a
 # minute, so each benchmark run first waits for it to settle (this also lets
-# our own previous run decay); the load at the start and end of every run is
-# recorded, and a run that started or ended at or above LOAD_MAX is flagged.
+# our own previous run decay). The load at the start and end of every run is
+# recorded; a run is flagged if it started at or above LOAD_MAX, or ended at
+# or above THREADS + LOAD_MAX (its own worker threads count towards the load).
 set -euo pipefail
 export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
@@ -25,7 +26,7 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 cd "$here"
 reps=${REPS:-3}
-case $reps in ''|*[!0-9]*|0) echo "REPS must be a positive integer" >&2; exit 1;; esac
+case $reps in ''|*[!0-9]*|0*) echo "REPS must be a positive integer" >&2; exit 1;; esac
 threads=${THREADS:-$( { lscpu -p=core,socket 2>/dev/null || true; } | awk '!/^#/' | sort -u | wc -l)}
 [ "$threads" -ge 1 ] 2>/dev/null || threads=$(nproc)
 load_max=${LOAD_MAX:-2}; settle_max=${SETTLE_MAX:-1800}; loaded=0
@@ -40,7 +41,7 @@ fail() { log "FAILED: $1 (see $2)"; exit 1; }
 # one read of /proc/loadavg per record; prints load1 for the caller
 load() { local l1 l5 l15 rest; read -r l1 l5 l15 rest < /proc/loadavg
   echo "$1 $(date -u +%FT%TZ) $l1 $l5 $l15" >> "$out/load.txt"; echo "$l1"; }
-high() { awk -v a="$1" -v m="$load_max" 'BEGIN{exit !(a >= m)}'; }
+high() { awk -v a="$1" -v m="${2:-$load_max}" 'BEGIN{exit !(a >= m)}'; }
 med() { sort -g | awk '{a[NR]=$1} END{if(!NR){print "-";exit}
   print (NR%2)?a[(NR+1)/2]:(a[NR/2]+a[NR/2+1])/2}'; }
 mx() { sort -g | awk 'END{print NR?$1:"-"}'; }
@@ -51,8 +52,9 @@ settle() { # wait for load1 < LOAD_MAX (at most SETTLE_MAX s), then record it
   l1=$(load "$1-start (waited ${t}s)")
   if high "$l1"; then loaded=$((loaded + 1)); echo "$1 start load1=$l1 LOADED" >> "$out/load.txt"; fi
 }
-ended() { local l1; l1=$(load "$1-end")
-  if high "$l1"; then loaded=$((loaded + 1)); echo "$1 end load1=$l1 LOADED" >> "$out/load.txt"; fi; }
+ended() { # our own THREADS workers are still in the average: flag only the excess
+  local l1 lim; l1=$(load "$1-end"); lim=$(awk -v t="$threads" -v m="$load_max" 'BEGIN{print t + m}')
+  if high "$l1" "$lim"; then loaded=$((loaded + 1)); echo "$1 end load1=$l1 >= $lim LOADED" >> "$out/load.txt"; fi; }
 
 : > "$out/summary.txt"; : > "$out/load.txt"
 rm -f "$out"/table2-r*.log "$out"/fold-r*.log
@@ -88,13 +90,13 @@ log ""; log "== Table 2 rows (median of $reps runs)"
 row "validator alone, 8 blocks (ms)" "$(for f in "${t2logs[@]}"; do awk '/^4b\. Verified consensus/{f=1} f&&/build\+PROVE/{match($0,/PROVE [0-9.]+/); print substr($0,RSTART+6,RLENGTH-6); exit}' "$f"; done | med)"
 row "one signature subproof, PROVE (ms)" "$(for f in "${t2logs[@]}"; do awk '/^2\. One signature SUBPROOF/{f=1} f&&/PROVE/{match($0,/PROVE [0-9.]+/); print substr($0,RSTART+6,RLENGTH-6); exit}' "$f"; done | med)"
 row "recursion floor, PROVE (ms)" "$(for f in "${t2logs[@]}"; do awk '/^3\. Verify ONE/{f=1} f&&/PROVE/{match($0,/PROVE [0-9.]+/); print substr($0,RSTART+6,RLENGTH-6); exit}' "$f"; done | med)"
-row "certificate, 8 inline (s)" "$(for f in "${t2logs[@]}"; do num '.*2 sig/block \(8 total\): build\+PROVE ([0-9.]+) s.*' < "$f" | head -1; done | med)"
-row "certificate, 8 recursive (s)" "$(for f in "${t2logs[@]}"; do num '.*\(secret keys NOT shared\) build\+PROVE ([0-9.]+) s.*' < "$f" | head -1; done | med)"
+row "certificate, 8 inline (s)" "$(for f in "${t2logs[@]}"; do num '.*2 sig/block \(8 total\): build\+PROVE ([0-9.]+) s.*' < "$f" | awk 'NR==1'; done | med)"
+row "certificate, 8 recursive (s)" "$(for f in "${t2logs[@]}"; do num '.*\(secret keys NOT shared\) build\+PROVE ([0-9.]+) s.*' < "$f" | awk 'NR==1'; done | med)"
 row "2048 subproofs, tree critical path (s)" "$(for f in "${t2logs[@]}"; do num '.*PARALLEL critical path.* ([0-9.]+) s$' < "$f" | tail -1; done | med)"
 
 log ""; log "== fold certificate, unsigned per-block PROVE (s, median of $reps runs)"
 for m in "mode 1 (K)" "mode 2 (Sched, era = n)" "mode 3 (Lock)"; do
-  row "$m" "$(cat "${foldlogs[@]}" | grep -F "   $m:" | num '.*per block PROVE ([0-9.]+) s.*' | med)"
+  row "$m" "$(cat "${foldlogs[@]}" | { grep -F "   $m:" || true; } | num '.*per block PROVE ([0-9.]+) s.*' | med)"
 done
 log ""; log "== fold certificate, signed: per-block cost p = sign + subproof + fold step"
 log "$(printf '%-40s %5s %9s %10s %10s %9s %9s' scheme/mode steps sign_ms subproof_s fold_prv_s p_med_s p_max_s)"
@@ -108,4 +110,4 @@ echo "$steps" | sed -nE 's/.*scheme="([^"]*)" mode="([^"]*)".*/\1 | \2/p' | sort
 done
 log ""; log "== load averages (1/5/15 min) at the start and end of each run: $out/load.txt"
 awk '{print "   "$0}' "$out/load.txt" | tee -a "$out/summary.txt"
-[ "$loaded" -eq 0 ] || log "WARNING: $loaded benchmark start/end reading(s) had load1 >= $load_max (marked LOADED)"
+[ "$loaded" -eq 0 ] || log "WARNING: $loaded benchmark start/end reading(s) marked LOADED (start load1 >= $load_max, or end load1 >= THREADS + $load_max)"
