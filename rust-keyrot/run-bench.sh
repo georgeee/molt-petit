@@ -7,12 +7,16 @@
 #   env: REPS=3            repetitions of each benchmark
 #        THREADS=<cores>   RAYON_NUM_THREADS (default: physical cores)
 #        SKIP_TESTS=1      skip `cargo test --release`
+#        LOAD_MAX=2        before each benchmark run, wait until the 1-minute
+#        SETTLE_MAX=1800   load average is below LOAD_MAX (at most SETTLE_MAX s)
 #
 # Toolchain: the repository's nix devshell if `nix` is available (pinned),
 # else `cargo` on PATH. Run from anywhere; it works inside rust-keyrot/ so
 # that .cargo/config.toml (RUSTC_BOOTSTRAP=1, needed by plonky2) applies.
-# Measure on an otherwise idle machine: load averages are recorded around
-# every run so a loaded run can be recognised.
+# Measure on an otherwise idle machine. The load average lags by about a
+# minute, so each benchmark run first waits for it to settle (this also lets
+# our own previous run decay); the value at the start of every run is
+# recorded, and a run that started at or above LOAD_MAX is flagged.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here"
@@ -31,6 +35,14 @@ load() { echo "$1 $(date -u +%FT%TZ) $(cut -d' ' -f1-3 /proc/loadavg)" >> "$out/
 med() { sort -g | awk '{a[NR]=$1} END{if(!NR){print "-";exit}
   print (NR%2)?a[(NR+1)/2]:(a[NR/2]+a[NR/2+1])/2}'; }
 mx() { sort -g | tail -1; }
+load_max=${LOAD_MAX:-2}; settle_max=${SETTLE_MAX:-1800}; loaded=0
+settle() { # wait for load1 < LOAD_MAX, then record the start-of-run line
+  local t=0
+  while awk -v m="$load_max" '{exit !($1 >= m)}' /proc/loadavg && [ "$t" -lt "$settle_max" ]; do
+    sleep 10; t=$((t + 10)); done
+  if awk -v m="$load_max" '{exit !($1 >= m)}' /proc/loadavg; then
+    loaded=$((loaded + 1)); load "$1 LOADED(waited ${t}s)"; else load "$1 (waited ${t}s)"; fi
+}
 
 : > "$out/summary.txt"; : > "$out/load.txt"
 log "== host"
@@ -47,10 +59,10 @@ if [ "${SKIP_TESTS:-0}" != 1 ]; then
   log "tests    $(grep -E '^test result' "$out/tests.log" | awk '{p+=$4; f+=$6; i+=$8} END{print p" passed, "f" failed, "i" ignored"}')"
 fi
 
-bin=$here/target/release/bench
-for r in $(seq 1 "$reps"); do
-  load "table2-r$r"; RAYON_NUM_THREADS=$threads "$bin" > "$out/table2-r$r.log" 2>&1
-  load "fold-r$r";   BENCH_FOLD=1 RAYON_NUM_THREADS=$threads "$bin" > "$out/fold-r$r.log" 2>&1
+bin=$here/target/release/bench   # run through the toolchain wrapper: a nix-linked
+for r in $(seq 1 "$reps"); do    # binary may not start outside it
+  settle "table2-r$r"; RAYON_NUM_THREADS=$threads "${tc[@]}" "$bin" > "$out/table2-r$r.log" 2>&1
+  settle "fold-r$r";   BENCH_FOLD=1 RAYON_NUM_THREADS=$threads "${tc[@]}" "$bin" > "$out/fold-r$r.log" 2>&1
 done
 load end
 
@@ -78,5 +90,6 @@ grep -h 'FOLD_STEP' "$out"/fold-r*.log | sed -E 's/.*scheme="([^"]*)" mode="([^"
   f() { echo "$rows" | sed -E "s/.* $1=([0-9.]+).*/\1/"; }
   log "$(printf '%-40s %5s %9s %9s %9s %9s %9s' "$s / $m" "$(echo "$rows" | wc -l)" "$(f sign_ms | med)" "$(f subproof_s | med)" "$(f fold_prove_s | med)" "$(f p_meas_s | med)" "$(f p_meas_s | mx)")"
 done
-log ""; log "== load averages (1/5/15 min) around each run: $out/load.txt"
+log ""; log "== load averages (1/5/15 min) at the start of each run: $out/load.txt"
+[ "$loaded" -eq 0 ] || log "WARNING: $loaded benchmark run(s) started with load1 >= $load_max (marked LOADED)"
 awk '{print "   "$0}' "$out/load.txt" | tee -a "$out/summary.txt"
