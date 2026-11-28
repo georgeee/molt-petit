@@ -1392,13 +1392,13 @@ step from the verified crate on one block (\code{cert\_step\_k\_be} and its
 twins): links, windows completed (against a buffer of the last $n-1$ blocks'
 slots), and the mode's key rule. It computes the block's id as a Poseidon
 hash of its fields and the previous tip signature, splitting 64-bit values
-into canonical 32-bit halves (plonky2's Goldilocks prime $2^{64}-2^{32}+1$
-is narrower than 64~bits). It verifies the block's \emph{signature
-subproof} (a separate ZK proof that one signature verifies), requiring its
+into canonical 32-bit halves (plonky2's field prime
+is below $2^{64}$). It verifies the block's \emph{signature
+subproof} (a separate ZK proof of one signature), requiring its
 message to equal that id, and a \emph{delegation subproof}: the
 producer's cold root, a leaf of a committed Merkle root of the $n$ cold
-roots, signed the pair of hashed version and key. The signature digest
-becomes the new tip signature, and the public inputs expose the fold state:
+roots, signed the producer, key version and hot key. The signature bundle's digest
+becomes the tip signature; the public inputs expose the fold state:
 tip, tip signature, slot buffer, and floors (mode~1) or generation (mode~3).
 
 \emph{Soundness, completeness, and composition.} Steps are proved to build
@@ -1426,7 +1426,7 @@ length~$E$ is sound only for divisors below $2^{20}$, so the circuit
 accepts a valid chain only with slots, heights, and key versions below
 $2^{40}$ and the prover refuses unless $0 < n, E < 2^{20}$. Three trust
 assumptions remain: gadget faithfulness (arithmetic, comparison,
-division, id-hash, registry and signature circuits match native Rust)
+division, id-hash, cold-root Merkle and signature circuits match native Rust)
 and witness routing (block fields, prior state and signature checks
 wire to the right step and public inputs), both tested, not proved;
 and the proof system's knowledge soundness (fold and signature subproofs).
@@ -1523,8 +1523,8 @@ balanced tree keeps latency logarithmic in the subproof count.}
 
 The fold certificate (\code{BENCH\_FOLD=1}, $n = 7$) was
 measured on a shared AMD Ryzen~5 5600X (6 cores, no other heavy job running),
-where Table~\ref{tab:bench}'s rows run $1.7$--$2.3\times$ slower (the floor
-varies most, $\pm 10\%$ between runs).
+where Table~\ref{tab:bench}'s rows run $1.7$--$2.3\times$ slower (the short rows
+vary by up to $14\%$ between runs).
 Unsigned, a step has $2^{13}$ rows and proves in $0.69$--$0.73$\,s; signed,
 it also verifies the signature and delegation subproofs ($2^{14}$ rows,
 $+0.7$--$0.8$\,s). A fold proof verifies in about 5\,ms and is
@@ -1534,7 +1534,7 @@ of it: it records the commit, processor and load, builds with the pinned
 toolchain, tests, then runs both benchmarks three times (each once
 the load settles, flagging outside load) and reports medians. Times are
 wall-clock, one prover thread per physical core. A signed block's cost is
-the producer's signature, its subproof and the fold proof (not circuit construction, which the prototype redoes per step); over each mode's 27
+the producer's signature, its subproof and the fold proof (not circuit construction, which the prototype redoes per step, nor the delegation proof, made once per key); over each mode's 27
 steps (three 9-block chains across a key era) it is $2.8$--$2.9$\,s with
 SPHINCS+ ($3.5$\,s at most) and $1.6$\,s with XMSS ($2.0$\,s).
 
@@ -1545,14 +1545,14 @@ the per-block cost one subproof plus its check ($p = 0.36 + 0.19 =
 0.55$\,s) and, conservatively, the whole certificate as the fixed part
 ($F = 3.0$\,s). At $n = 7$ the threshold $p + 2F/n$ is $1.41$\,s, rounded
 up. A fold certificate has no fixed part ($F = 0$), so its threshold is
-its per-block cost: $0.76$--$1.16$\,s (subproof and fold step) on the
+its per-block cost: an estimated $0.76$--$1.16$\,s (subproof and fold step, scaled by the floor) on the
 faster, unloaded i5-13500; at most $3.5$\,s with signing and delegation on
-the 5600X, within a $\tau = 4$\,s slot (half of it with XMSS). We give no inline threshold: we
-did not measure an inline per-block cost.
+the 5600X, within a $\tau = 4$\,s slot (half a slot with XMSS). We give no inline threshold, having
+not measured its per-block cost.
 If stateful signatures
 are acceptable, XMSS~\cite{xmssrfc} over the same gadgets shrinks the
 in-circuit verifier from $2^{13}$ to $2^{10}$ rows and makes certificates
-about $10\times$ faster, at the price of signer state: a key of
+about $10\times$ faster, but needs signer state: a key of
 height $h$ has $2^{h}$ one-time leaves.
 
 \section{Related work}
