@@ -1545,9 +1545,8 @@ the per-block cost one subproof plus its check ($p = 0.36 + 0.19 =
 0.55$\,s) and, conservatively, the whole certificate as the fixed part
 ($F = 3.0$\,s). At $n = 7$ the threshold $p + 2F/n$ is $1.41$\,s, rounded
 up. A fold certificate has no fixed part ($F = 0$), so its threshold is
-its per-block cost: an estimated $0.76$--$1.16$\,s (subproof and fold step, scaled by the floor) on the
-faster, unloaded i5-13500; at most $3.5$\,s with signing and delegation on
-the 5600X, within a $\tau = 4$\,s slot (half a slot with XMSS). We give no inline threshold, having
+its per-block cost: at most $3.5$\,s measured on the 5600X with signing
+and delegation, within a $\tau = 4$\,s slot (half a slot with XMSS). We give no inline threshold, having
 not measured its per-block cost.
 If stateful signatures
 are acceptable, XMSS~\cite{xmssrfc} over the same gadgets shrinks the
