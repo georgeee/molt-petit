@@ -91,6 +91,20 @@ cargo run --release      # the demo (native + circuit, n=7, 3 rotations)
 cargo test --release     # native-verify + recursive roundtrip tests
 ```
 
+## Reproducing the paper's measurements
+
+```bash
+rust-keyrot/run-bench.sh            # REPS=3, THREADS=<physical cores>, SKIP_TESTS=1 to skip tests
+```
+
+It records the host (commit, CPU, memory, rustc), builds with the repository's
+nix devshell (or `cargo` on `PATH`), runs `cargo test --release`, then runs
+`bench` (Table 2) and `BENCH_FOLD=1 bench` (fold certificate) `REPS` times each,
+logging load averages around every run. `bench-out/<UTC time>/summary.txt` holds
+the medians: the Table 2 rows, the unsigned fold step per mode, and the signed
+fold step's per-block cost `p = sign + subproof + fold step` (median and max over
+all steps) for each signature scheme and mode. Run it on an idle machine.
+
 ## Notes / where to extend
 
 - Signatures are Lamport-over-Poseidon for now (isolated in
