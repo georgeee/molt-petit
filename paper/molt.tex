@@ -1477,7 +1477,7 @@ recorded compiler bugs by hand (\code{tools/thales-reemission/}); those
 corrections are part of the trusted base. One, a match binder that
 shadowed the producer's \code{contentsHash} parameter, was found only by
 outside review; no theorem covered that function. The TypeScript
-\code{verify} receives slot, height, parent and id, so key version and contents hash are bound only through the id.
+\code{verify} receives slot, height, parent and id, checked under the key \code{keyFor} picks for the block's version, so the contents hash is bound only through the id.
 
 \paragraph{Measurements.} The prototype (\code{rust-keyrot/}) pairs the
 consensus rule with a minimal application, a committed key set that
