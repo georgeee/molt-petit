@@ -109,6 +109,6 @@ Build, check and reproduction instructions, and the repository layout, are in
 
 ## Status
 
-This is active research by [Yak Software](https://yak.finance) (Andorra). The
+This is active research by [Yak Software](https://yak.ad) (Andorra). The
 paper is a draft and the certificate code is a research prototype, not a
 production system.
