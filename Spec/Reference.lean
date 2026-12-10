@@ -363,8 +363,8 @@ def validSignedChainLock {σ sk pk : Type} (n : Nat)
   sigsOk n ops registry sc && validChainK n (stripSigs sc)
     && noMixing n (stripSigs sc)
 
-/-- Mode 3's hypothesis package: the roster counter (behavioural, monotone,
-declared by honest signatures), the unforgeability surface, and the
+/-- Mode 3's hypothesis package: the roster counter (behavioural, declared
+by honest signatures and by the genesis), the unforgeability surface, and the
 budget. -/
 abbrev LockstepPackage := @MoltPetit.Model.LockstepPackage
 

@@ -145,14 +145,14 @@ def thm_global_liveness : Prop :=
     validChain n (buildChain g ss) = true ∧
     (buildChain g ss).length = ss.length + 1
 
-/-- Paper: cited in sec:rotation. -/
+/-- Paper: not cited by name; related results in sec:rotation. -/
 def thm_groundedCertLock_gen_of_tail : Prop :=
   ∀ {n : Nat} (hn2 : 2 ≤ n) {Signed : Block → Prop}
     {G : Block} {cl : CertClaim} {g : Nat}
     (h : GroundedCertLock n Signed G cl g),
     ∃ t ∈ cl.tail, t.slot = cl.tipSlot ∧ t.keyIndex = g
 
-/-- Paper: cited in sec:rotation. -/
+/-- Paper: not cited by name; related results in sec:rotation. -/
 def thm_groundedCertLock_gen_unique : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {Signed : Block → Prop}
     {G : Block} {cl : CertClaim} {g : Nat}
@@ -208,7 +208,7 @@ def thm_liveness_produce_blockK : Prop :=
     = some (nextBlock slot newId contentsHash keyIndex tip) ∧
     validChainK n (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true
 
-/-- Paper: cited in sec:rotation. -/
+/-- Paper: not cited by name; related results in sec:rotation. -/
 def thm_lockstepGen_recent_certified_suffix_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
@@ -246,7 +246,7 @@ def thm_lockstepGen_recent_certified_suffix_agreement : Prop :=
     (hDeep' : i' + 2 * n < (s₁' :: srest').length),
     B = B'
 
-/-- Paper: cited in sec:rotation. -/
+/-- Paper: not cited by name; related results in sec:rotation. -/
 def thm_lockstep_cert_gen_pinned : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
@@ -310,7 +310,7 @@ def thm_lockstep_loss_agreement : Prop :=
     (hDeep' : h + n < (stripSigs sc').length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
-/-- Paper: cited in sec:rotation. -/
+/-- Paper: not cited by name; related results in sec:rotation. -/
 def thm_lockstep_recent_certified_suffix_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
@@ -372,7 +372,7 @@ def thm_lockstep_recent_tip_ancestor_mem : Prop :=
     (hB : blockAt? (stripSigs sc) ((stripSigs sc).length - 1 - n) = some B),
     ∃ i', i' + n < (stripSigs sc').length ∧ blockAt? (stripSigs sc') i' = some B
 
-/-- Paper: thm:forge. -/
+/-- Paper: lem:forge. -/
 def thm_no_early_signing : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -590,7 +590,7 @@ def thm_window_shared_prefix : Prop :=
     {k : Nat} {B : Block} (hB : blockAt? c k = some B) (hBu : B.slot < u),
     ∃ P : Block, blockAt? c k = some P ∧ blockAt? c' k = some P
 
-/-- Paper: cited in sec:rotation. Like `lockstep_recent_certified_suffix_agreement`, but for any histories
+/-- Paper: not cited by name; related results in sec:rotation. Like `lockstep_recent_certified_suffix_agreement`, but for any histories
 behind the two certificates: every block at least n below the tip of the
 full chain, certified prefix included. -/
 def thm_lockstep_recent_certified_history_agreement : Prop :=
@@ -1678,7 +1678,7 @@ def thm_rust_deployed_lock_loss_agreement : Prop :=
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: cited in thm:forge (sec:timed). No admissible block on a chain
+/-- Paper: cited in lem:forge (sec:timed). No admissible block on a chain
 accepted by `validate_deployed` is signed more than `ℓ` slots ahead of real time. -/
 def thm_rust_deployed_no_early_signing : Prop :=
   ∀ {σ ℓ φ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
