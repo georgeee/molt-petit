@@ -65,7 +65,8 @@ newest block is recent, and then trusts every block at least
 $n$ blocks deep ($2n$ in one rotation mode under its per-generation theft
 budget). A chain is valid only if, in every past window of $n$
 slots, at least two thirds of the validators produced a block. There
-are no voting rounds, and finality is at a fixed depth.
+are no voting rounds, and finality is at a fixed depth: chains that are
+recent at the same time agree on every block that deep.
 
 All safety claims are machine-checked in Lean~4, under the assumptions
 listed in Section~\ref{sec:assumptions} (plus, for one rotation mode,
@@ -115,7 +116,7 @@ If the certificate verifies, at least one signed block follows it, and
 the newest block is recent, the client can act on everything at least
 $n$ blocks below that newest block. Two clients that follow this rule at
 the same time never act on conflicting blocks; Section~\ref{sec:lc}
-covers clients checking at different times.
+says what holds for clients checking at different times.
 
 This guarantee is a machine-checked theorem about the Rust validator
 code that actually ships (\code{rust\_deployed\_agreement}), under the
@@ -134,8 +135,9 @@ producing blocks, one per time slot, in a public order, with no votes and
 no view changes. A chain is valid only if every past window of $n$ slots
 holds blocks from at least two thirds of the validators, the
 \emph{density} rule (Section~\ref{sec:protocol}). While the fault budget
-holds, this makes deep forks impossible: a block $n$ deep is final, at a
-fixed depth, not a probability, and fork choice matters only for
+holds, this makes deep forks between recent chains impossible: they
+agree on every block $n$ deep, a fixed depth, not a probability, and
+fork choice matters only for
 liveness. A node keeps no history, only a recursive proof that the chain
 so far is valid plus a suffix of signed blocks (Section~\ref{sec:holds}).
 Over a deployment's life keys leak, and old leaked keys can sign a fake
@@ -1595,8 +1597,8 @@ $\tau = 4$\,s slot (half a slot with XMSS).
 We give no inline threshold, having not measured its per-block cost. If
 stateful signatures are acceptable, XMSS~\cite{xmssrfc} over the same
 gadgets shrinks the in-circuit verifier from $2^{13}$ to $2^{10}$ rows and
-would make certificates an estimated $10\times$ faster (our benchmarks use
-SPHINCS+), but needs signer state: a key of height $h$ has $2^{h}$ one-time
+would make certificates an estimated $10\times$ faster (Table~\ref{tab:bench}
+uses SPHINCS+), but needs signer state: a key of height $h$ has $2^{h}$ one-time
 leaves.
 
 \section{Related work}
@@ -1609,7 +1611,7 @@ Mina's consensus, carries a constant-size summary of minimum window
 density, the closest earlier pairing of density with succinct proofs.
 In every Ouroboros variant density decides \emph{fork choice}, so
 finality is probabilistic; in Molt Petit it is a \emph{validity rule},
-so finality is certain at depth $n$ ($2n$ in mode~3 per generation). Ouroboros is also
+so recent chains agree with certainty at depth $n$ ($2n$ in mode~3 per generation). Ouroboros is also
 stake-weighted, with private VRF leaders from
 Praos~\cite{praos,ouroboros} on, and argued by hand.
 
