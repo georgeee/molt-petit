@@ -166,7 +166,8 @@ the certificate's claims rather than prove the circuit.
   it does not check s < n, R != infinity or that Q is on the curve.
 - The demo `MembershipProofCircuit` (src/chain.rs) accepts member = 0 against
   an empty slot.
-- Negative tests are thin: apart from the division regression tests, the only
+- Negative tests for the fold circuit (`src/fold_circuit.rs`) are thin: apart
+  from the division regression tests, the only
   key-rule rejection test is the mode-3 one; there is none for the mode-1
   floor, the mode-2 pin, density, slot order, parent id or the 2^40 range.
 

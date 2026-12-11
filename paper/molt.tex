@@ -718,11 +718,9 @@ assumption, adding its key-version check to each step
 
 In the deployed Rust implementation (Section~\ref{sec:impl}), a recursive
 fold circuit checks one verified step per block so that
-Assumption~\ref{ass:cert} (and 4-m1--4-m3) reduces to the proof system's
-knowledge soundness (a verifying proof means the prover knew a witness
-passing every step), gadget faithfulness (the sub-circuits compute what
-the Rust code does) and witness routing (each step is fed the right block,
-prior state and signature check; Section~\ref{sec:impl}); the model's
+Assumption~\ref{ass:cert} (and 4-m1--4-m3) reduces to the soundness of
+the proof system and the fold circuit, which are outside the formal
+verification (Section~\ref{sec:impl}); the model's
 certificate theorems take the grounded history that
 Assumption~\ref{ass:cert}, 4-m2 or 4-m3 yields; the deployed theorems
 take the fold attestation (\code{AttestsCore}, or the mode's) in its
@@ -1312,8 +1310,8 @@ thefts while the generation is live should count. The \emph{timed form}
 captures this. It records when each theft happens and assumes:
 
 \begin{assumption}[Erasure at the switch, mode~3 timed form]\label{ass:erasure}
-No key of generation $j$ is stolen at a real slot $r$ whose grid
-window the roster has already moved past $j$:
+No key of generation $j$ is stolen at a real slot $r$ in a grid
+window where the roster has already moved past $j$:
 $\mathit{rosterGen}(\lfloor r/n \rfloor) \le j$ for every theft of a
 generation-$j$ key at real slot~$r$.
 \quad\textit{(Lean: \code{ErasureTimedLock}, the \code{notAfter} field
@@ -1504,7 +1502,12 @@ wrapping.
 \code{rust-keyrot/src/fold\_crypto.rs} instantiates the client's
 cryptography with the fold certificate: each validator signs in its own
 \code{ValidatorSigner}, and a keyless \code{FoldVerifier} checks
-signatures and certificates received as bytes. A test runs that client
+signatures and certificates received as bytes. It keeps the imported
+signatures in an in-memory table keyed by their handles, and checks a
+block's signature natively, in its own process: it recomputes the handle,
+checks the producer index and key version, verifies the producer's
+delegation against its cold key, and verifies the block signature over
+the block id. A test runs that client
 end to end on a folded chain whose genesis is signed by validator~0, as
 the theorems' genesis hypotheses require.
 
