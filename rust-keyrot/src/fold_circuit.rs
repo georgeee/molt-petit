@@ -964,6 +964,38 @@ mod tests {
     }
 
     #[test]
+    fn dishonest_division_sched_has_no_proof() {
+        // Mode 2, n = 3, era 2: slot 2 (generation 1) under version 2 is
+        // accepted. The dishonest pair raises the generation to 2, which version
+        // 2 still meets, so only the remainder range check can refuse it.
+        use crate::mp_circuit::DIVMOD_TAMPER;
+        let (n, mode) = (3usize, Mode::Sched { era: 2 });
+        let (g, bs) = chain(&[0, 2]);
+        let (good, last) = bs.split_at(bs.len() - 1);
+        let blk = &last[0];
+        let mut fp = FoldProver::new(n, mode, &g, BITS, None).unwrap();
+        let mut st = fp.genesis_state().clone();
+        let mut proof = None;
+        for b in good {
+            let next = native_step(n as u64, mode, &st, b).expect("native fold accepts");
+            let (_, p) = fp.step(&st, proof.as_ref(), b, None).expect("circuit step");
+            st = next;
+            proof = Some(p);
+        }
+        assert!(native_step(n as u64, mode, &st, blk).is_some(), "native fold accepts the last block");
+        DIVMOD_TAMPER.with(|c| c.set((None, 0)));
+        assert!(!fails(|| fp.step(&st, proof.as_ref(), blk, None)), "honest witness does not prove an accepted block");
+        let calls = DIVMOD_TAMPER.with(|c| c.get().1);
+        assert!(calls > 0, "the Sched step makes no divmod call");
+        for k in 0..calls {
+            DIVMOD_TAMPER.with(|c| c.set((Some(k), 0)));
+            let proved = !fails(|| fp.step(&st, proof.as_ref(), blk, None));
+            DIVMOD_TAMPER.with(|c| c.set((None, 0)));
+            assert!(!proved, "dishonest divmod witness at call {} of {} proves a Sched block", k, calls);
+        }
+    }
+
+    #[test]
     fn forged_previous_state_has_no_proof() {
         let (g, bs) = chain(&[0, 0]);
         let mode = Mode::Sched { era: 4 };

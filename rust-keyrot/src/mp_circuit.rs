@@ -179,7 +179,7 @@ thread_local! {
 }
 
 impl MpCircuit {
-    /// Witnessed floor division: `a = q * d + r`, `r < d`, with `q` and `r` range-checked below `2^CMP_BITS` (without the check on `r`, `(q + k, r - k * d)` also satisfies the rest).
+    /// Witnessed floor division: `a = q * d + r`, `r < d`, with `q` and `r` range-checked below `2^CMP_BITS` (without the check on `r`, `(q + 1, r - d)` also satisfies the rest when `q + 1` is below `2^CMP_BITS`).
     /// Sound for `a < 2^CMP_BITS` and `0 < d < 2^20` (so `q * d + r` does not
     /// wrap the Goldilocks field); the fold step only divides by `n` and `era`.
     fn divmod(&self, a: MNum, d: MNum) -> (MNum, MNum) {
