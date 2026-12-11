@@ -68,10 +68,12 @@ moltPetit.ts     ──Thales───────────▶  Spec/TS.lean 
   and the development proves that translation agrees with the protocol model.
   The safety theorem, in every rotation mode, therefore holds for the code that
   runs (`rust_deployed_agreement`).
-- **The same Rust runs inside the certificate.** The recursive certificate's
-  per-block step is the same verified function, run in-circuit by the
-  [`rust-keyrot/`](rust-keyrot/) prototype. It is proved to produce exactly the
-  claims the theorems assume.
+- **The same Rust step runs inside the certificate.** The recursive
+  certificate's per-block step is the same verified function, run in-circuit by
+  the [`rust-keyrot/`](rust-keyrot/) prototype, and it is proved to produce
+  exactly the claims the theorems assume. The circuit around it and the proof
+  system are outside the formal verification: the prototype demonstrates the
+  algorithm and its cost, and is not production grade.
 - **TypeScript.** A second, independent client, [`moltPetit.ts`](moltPetit.ts),
   reaches Lean through a different compiler, Thales
   ([`Spec/TS.lean`](Spec/TS.lean)). It has its own, weaker theorems for the base
@@ -93,8 +95,9 @@ about 35,000 lines of Lean with over 900 theorems.
 
 The paper states the trusted base precisely. In short: the Lean kernel; the
 pinned translators (including recorded hand corrections to the Thales output);
-the proof system and the circuit's gadgets (sub-circuits for arithmetic,
-hashing and signature checks); and a short list of named deployment
+the proof system and every circuit built on it (sub-circuits for arithmetic,
+hashing and signature checks, and how witnesses are wired between them), which
+are outside the formal verification; and a short list of named deployment
 assumptions, such as bounded clock error and ideal signatures. The paper names
 every assumption.
 
@@ -110,5 +113,8 @@ Build, check and reproduction instructions, and the repository layout, are in
 ## Status
 
 This is active research by [Yak Software](https://yak.ad) (Andorra). The
-paper is a draft and the certificate code is a research prototype, not a
-production system.
+paper is a draft. The certificate code is a research prototype that
+demonstrates the algorithm and its cost: its circuits are unverified and
+unaudited, with known issues listed in
+[`rust-keyrot/README.md`](rust-keyrot/README.md). It is not a production
+system.
