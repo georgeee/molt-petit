@@ -170,13 +170,35 @@ impl MpBackend for MpCircuit {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test hook for `divmod`: `(Some(k), _)` makes the `k`-th call since the
+    /// counter was last reset witness the dishonest pair `(q + 1, r - d)`; the
+    /// second field counts calls. The circuit's constraints are unchanged.
+    pub(crate) static DIVMOD_TAMPER: std::cell::Cell<(Option<usize>, usize)> = std::cell::Cell::new((None, 0));
+}
+
 impl MpCircuit {
-    /// Witnessed floor division: `a = q * d + r`, `r < d`, `q < 2^CMP_BITS`.
+    /// Witnessed floor division: `a = q * d + r`, `r < d`, with `q` and `r` range-checked below `2^CMP_BITS` (without the check on `r`, `(q + k, r - k * d)` also satisfies the rest).
     /// Sound for `a < 2^CMP_BITS` and `0 < d < 2^20` (so `q * d + r` does not
     /// wrap the Goldilocks field); the fold step only divides by `n` and `era`.
     fn divmod(&self, a: MNum, d: MNum) -> (MNum, MNum) {
         let (av, dv) = (a.v.to_canonical_u64(), d.v.to_canonical_u64());
         let (qv, rv) = if dv == 0 { (0, 0) } else { (av / dv, av % dv) };
+        // `lt_a` is only the advice value for the `r < d` check below; it is `r`
+        // unless the test hook fires.
+        #[allow(unused_mut)]
+        let (mut qf, mut rf, mut lt_a) = (F::from_canonical_u64(qv), F::from_canonical_u64(rv), F::from_canonical_u64(rv));
+        #[cfg(test)]
+        DIVMOD_TAMPER.with(|c| {
+            let (k, i) = c.get();
+            if k == Some(i) {
+                qf = qf + F::ONE;
+                rf = rf - d.v;
+                lt_a = F::ZERO;
+            }
+            c.set((k, i + 1));
+        });
         let (q, r) = {
             let mut b = self.b.borrow_mut();
             let q = b.add_virtual_target();
@@ -185,14 +207,15 @@ impl MpCircuit {
             let s = b.add(qd, r);
             b.connect(s, a.t);
             b.range_check(q, CMP_BITS);
+            b.range_check(r, CMP_BITS);
             (q, r)
         };
-        self.pw.borrow_mut().set_target(q, F::from_canonical_u64(qv)).expect("set q");
-        self.pw.borrow_mut().set_target(r, F::from_canonical_u64(rv)).expect("set r");
-        let rq = MNum { t: r, v: F::from_canonical_u64(rv) };
-        let below = self.lt(rq, d);
+        self.pw.borrow_mut().set_target(q, qf).expect("set q");
+        self.pw.borrow_mut().set_target(r, rf).expect("set r");
+        let rq = MNum { t: r, v: rf };
+        let below = self.lt(MNum { t: r, v: lt_a }, d);
         self.assert(below);
-        (MNum { t: q, v: F::from_canonical_u64(qv) }, rq)
+        (MNum { t: q, v: qf }, rq)
     }
 }
 

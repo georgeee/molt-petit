@@ -918,6 +918,51 @@ mod tests {
         assert!(fails(|| fp.step(&st1, Some(&p1), &bs[1], None)));
     }
 
+    /// Fold `kis` up to its last block, which the native fold rejects. Then make
+    /// each `divmod` call in that block's step dishonest in turn, with the witness
+    /// `(q + 1, r - d)` and every other constraint as built: proving must fail
+    /// every time.
+    fn dishonest_division_has_no_proof(n: usize, mode: Mode, kis: &[u64]) {
+        use crate::mp_circuit::DIVMOD_TAMPER;
+        let (g, bs) = chain(kis);
+        let (good, last) = bs.split_at(bs.len() - 1);
+        let bad = &last[0];
+        let mut fp = FoldProver::new(n, mode, &g, BITS, None).unwrap();
+        eprintln!("FOLD_SIZE n={} degree_bits={} step_gates={}", n, fp.degree_bits(), fp.step_gates);
+        let mut st = fp.genesis_state().clone();
+        let mut proof = None;
+        for b in good {
+            let next = native_step(n as u64, mode, &st, b).expect("native fold accepts");
+            let (_, p) = fp.step(&st, proof.as_ref(), b, None).expect("circuit step");
+            st = next;
+            proof = Some(p);
+        }
+        assert!(native_step(n as u64, mode, &st, bad).is_none(), "native fold rejects the last block");
+        DIVMOD_TAMPER.with(|c| c.set((None, 0)));
+        assert!(fails(|| fp.step(&st, proof.as_ref(), bad, None)), "honest witness proves a rejected block");
+        let calls = DIVMOD_TAMPER.with(|c| c.get().1);
+        assert!(calls > 0, "the rejected block's step makes no divmod call");
+        for k in 0..calls {
+            DIVMOD_TAMPER.with(|c| c.set((Some(k), 0)));
+            let proved = !fails(|| fp.step(&st, proof.as_ref(), bad, None));
+            DIVMOD_TAMPER.with(|c| c.set((None, 0)));
+            assert!(!proved, "dishonest divmod witness at call {} of {} proves a rejected block", k, calls);
+        }
+    }
+
+    #[test]
+    fn dishonest_division_k_has_no_proof() {
+        // Mode 1, n = 3: slot 1 (producer 1) raises its floor to 1; slot 4
+        // (producer 1 again) signs under version 0, below that floor.
+        dishonest_division_has_no_proof(3, Mode::K, &[1, 0, 0, 0]);
+    }
+
+    #[test]
+    fn dishonest_division_lock_has_no_proof() {
+        // Mode 3, n = 3: versions 0 then 1 inside one grid window (slots 1, 2).
+        dishonest_division_has_no_proof(3, Mode::Lock, &[0, 1]);
+    }
+
     #[test]
     fn forged_previous_state_has_no_proof() {
         let (g, bs) = chain(&[0, 0]);
