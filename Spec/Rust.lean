@@ -1444,8 +1444,18 @@ def recent_ok
   else let i ← now - tip
        ok (i <= delta)
 
+/-- [molt_petit::future_ok]:
+    Source: 'src/lib.rs', lines 1239:0-1245:1
+    Visibility: public -/
+def future_ok
+  (now : Std.U64) (lead : Std.U64) (tip : Std.U64) : Result Bool := do
+  if tip <= now
+  then ok true
+  else let i ← tip - now
+       ok (i <= lead)
+
 /-- [molt_petit::tail_of_buffer]:
-    Source: 'src/lib.rs', lines 1240:0-1261:1 -/
+    Source: 'src/lib.rs', lines 1249:0-1270:1 -/
 def tail_of_buffer (t : TailG Std.U64) (lo : Std.U64) : Result Chain := do
   match t with
   | TailG.TNil => ok Chain.Nil
@@ -1469,7 +1479,7 @@ def tail_of_buffer (t : TailG Std.U64) (lo : Std.U64) : Result Chain := do
 partial_fixpoint
 
 /-- [molt_petit::claim_of_state]:
-    Source: 'src/lib.rs', lines 1264:0-1273:1
+    Source: 'src/lib.rs', lines 1273:0-1282:1
     Visibility: public -/
 def claim_of_state
   (n : Std.U64) (st : CertStateG Std.U64) : Result CertClaim := do
@@ -1490,7 +1500,7 @@ def claim_of_state
     }
 
 /-- [molt_petit::floors_of_state]:
-    Source: 'src/lib.rs', lines 1276:0-1281:1 -/
+    Source: 'src/lib.rs', lines 1285:0-1290:1 -/
 def floors_of_state
   (i : Std.U64) (fl : FloorsG Std.U64) : Result FloorList := do
   match fl with
@@ -1502,7 +1512,7 @@ def floors_of_state
 partial_fixpoint
 
 /-- [molt_petit::sched_pin_ok]:
-    Source: 'src/lib.rs', lines 1284:0-1289:1
+    Source: 'src/lib.rs', lines 1293:0-1298:1
     Visibility: public -/
 def sched_pin_ok (era : Std.U64) (c : Chain) : Result Bool := do
   match c with
@@ -1518,7 +1528,7 @@ def sched_pin_ok (era : Std.U64) (c : Chain) : Result Bool := do
 partial_fixpoint
 
 /-- [molt_petit::lockstep_from]:
-    Source: 'src/lib.rs', lines 1294:0-1303:1
+    Source: 'src/lib.rs', lines 1303:0-1312:1
     Visibility: public -/
 def lockstep_from
   (n : Std.U64) (ts : Std.U64) (g : Std.U64) (c : Chain) : Result Bool := do
@@ -1539,11 +1549,12 @@ def lockstep_from
 partial_fixpoint
 
 /-- [molt_petit::validate_deployed]:
-    Source: 'src/lib.rs', lines 1308:0-1320:1
+    Source: 'src/lib.rs', lines 1317:0-1330:1
     Visibility: public -/
 def validate_deployed
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (now : Std.U64)
-  (delta : Std.U64) (crypto : C) (cert : Hash) (suffix : SignedChain) :
+  (delta : Std.U64) (lead : Std.U64) (crypto : C) (cert : Hash)
+  (suffix : SignedChain) :
   Result Bool
   := do
   let st ← CryptoDInst.cert_state crypto cert
@@ -1565,7 +1576,11 @@ def validate_deployed
         then
           let b4 ← validate_suffix n cl stripped
           if b4
-          then recent_ok now delta tip
+          then
+            let b5 ← recent_ok now delta tip
+            if b5
+            then future_ok now lead tip
+            else ok false
           else ok false
         else ok false
       else ok false
@@ -1573,17 +1588,18 @@ def validate_deployed
   else ok false
 
 /-- [molt_petit::validate_deployed_k]:
-    Source: 'src/lib.rs', lines 1324:0-1330:1
+    Source: 'src/lib.rs', lines 1334:0-1340:1
     Visibility: public -/
 def validate_deployed_k
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (now : Std.U64)
-  (delta : Std.U64) (crypto : C) (cert : Hash) (suffix : SignedChain) :
+  (delta : Std.U64) (lead : Std.U64) (crypto : C) (cert : Hash)
+  (suffix : SignedChain) :
   Result Bool
   := do
   let fg ← CryptoDInst.cert_floors_state crypto cert
   let fl ← floors_of_state 0#u64 fg
   let stripped ← strip_sigs suffix
-  let b ← validate_deployed CryptoDInst n now delta crypto cert suffix
+  let b ← validate_deployed CryptoDInst n now delta lead crypto cert suffix
   if b
   then
     let b1 ← floors_shape_ok n fl
@@ -1593,44 +1609,45 @@ def validate_deployed_k
   else ok false
 
 /-- [molt_petit::validate_deployed_sched]:
-    Source: 'src/lib.rs', lines 1333:0-1336:1
+    Source: 'src/lib.rs', lines 1343:0-1346:1
     Visibility: public -/
 def validate_deployed_sched
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (era : Std.U64)
-  (now : Std.U64) (delta : Std.U64) (crypto : C) (cert : Hash)
-  (suffix : SignedChain) :
+  (now : Std.U64) (delta : Std.U64) (lead : Std.U64) (crypto : C)
+  (cert : Hash) (suffix : SignedChain) :
   Result Bool
   := do
   let stripped ← strip_sigs suffix
-  let b ← validate_deployed CryptoDInst n now delta crypto cert suffix
+  let b ← validate_deployed CryptoDInst n now delta lead crypto cert suffix
   if b
   then sched_pin_ok era stripped
   else ok false
 
 /-- [molt_petit::validate_deployed_lock]:
-    Source: 'src/lib.rs', lines 1340:0-1345:1
+    Source: 'src/lib.rs', lines 1350:0-1355:1
     Visibility: public -/
 def validate_deployed_lock
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (now : Std.U64)
-  (delta : Std.U64) (crypto : C) (cert : Hash) (suffix : SignedChain) :
+  (delta : Std.U64) (lead : Std.U64) (crypto : C) (cert : Hash)
+  (suffix : SignedChain) :
   Result Bool
   := do
   let st ← CryptoDInst.cert_state crypto cert
   let g ← CryptoDInst.cert_gen crypto cert
   let stripped ← strip_sigs suffix
-  let b ← validate_deployed CryptoDInst n now delta crypto cert suffix
+  let b ← validate_deployed CryptoDInst n now delta lead crypto cert suffix
   if b
   then lockstep_from n st.tip_slot g stripped
   else ok false
 
 /-- [molt_petit::produce_block_deployed]:
-    Source: 'src/lib.rs', lines 1350:0-1386:1
+    Source: 'src/lib.rs', lines 1360:0-1397:1
     Visibility: public -/
 def produce_block_deployed
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (me : Std.U64)
-  (at_slot : Std.U64) (delta : Std.U64) (contents_hash : Hash)
-  (key_index : Std.U64) (sk : Hash) (crypto : C) (cert : Hash)
-  (suffix : SignedChain) :
+  (at_slot : Std.U64) (delta : Std.U64) (lead : Std.U64)
+  (contents_hash : Hash) (key_index : Std.U64) (sk : Hash) (crypto : C)
+  (cert : Hash) (suffix : SignedChain) :
   Result CertifiedChain
   := do
   let i ← producer_for_slot n at_slot
@@ -1668,7 +1685,7 @@ def produce_block_deployed
           key_index
         } sig
     let b ←
-      validate_deployed CryptoDInst n at_slot delta crypto cert new_suffix
+      validate_deployed CryptoDInst n at_slot delta lead crypto cert new_suffix
     if b
     then ok (CertifiedChain.CC cert new_suffix)
     else ok CertifiedChain.Invalid

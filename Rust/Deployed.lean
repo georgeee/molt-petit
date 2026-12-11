@@ -2671,10 +2671,10 @@ theorem is_nil_false {c : molt_petit.Chain} (h : molt_petit.is_nil c = ok false)
   - a verifying certificate state `st`
   - a decoded claim `cl`
   - a non-empty stripped tail `s1 :: tl`
-  - passing signatures, ids, suffix validation, and recency check against `tip`. -/
-theorem validate_deployed_sound {C} {I : CryptoD C} {n now delta : U64} {crypto : C}
+  - passing signatures, ids, suffix validation, recency and future checks against `tip`. -/
+theorem validate_deployed_sound {C} {I : CryptoD C} {n now delta lead : U64} {crypto : C}
     {cert : Hash} {suffix : molt_petit.SignedChain}
-    (h : molt_petit.validate_deployed I n now delta crypto cert suffix = ok true) :
+    (h : molt_petit.validate_deployed I n now delta lead crypto cert suffix = ok true) :
     ∃ (st : CertStateG U64) (cl : molt_petit.CertClaim) (stripped : molt_petit.Chain)
       (tip : U64) (s1 : molt_petit.Block) (tl : molt_petit.Chain) (ts : Hash),
       I.cert_state crypto cert = ok st ∧
@@ -2687,7 +2687,8 @@ theorem validate_deployed_sound {C} {I : CryptoD C} {n now delta : U64} {crypto 
       I.cert_tip_sig crypto cert = ok ts ∧
       molt_petit.ids_ok I crypto (some ts) suffix = ok true ∧
       molt_petit.validate_suffix n cl stripped = ok true ∧
-      molt_petit.recent_ok now delta tip = ok true := by
+      molt_petit.recent_ok now delta tip = ok true ∧
+      molt_petit.future_ok now lead tip = ok true := by
   rw [molt_petit.validate_deployed] at h
   obtain ⟨st, hst, h⟩ := molt_petit.bind_inv h
   obtain ⟨cl, hcl, h⟩ := molt_petit.bind_inv h
@@ -2712,8 +2713,12 @@ theorem validate_deployed_sound {C} {I : CryptoD C} {n now delta : U64} {crypto 
           obtain ⟨b4, hb4, h⟩ := molt_petit.bind_inv h
           split at h
           · rename_i hb4t; rw [hb4t] at hb4
-            exact ⟨st, cl, stripped, tip, s1, tl, ts,
-                   hst, hcl, hstrip, hcons, htip, hb1, hb2, hts, hb3, hb4, h⟩
+            obtain ⟨b5, hb5, h⟩ := molt_petit.bind_inv h
+            split at h
+            · rename_i hb5t; rw [hb5t] at hb5
+              exact ⟨st, cl, stripped, tip, s1, tl, ts,
+                     hst, hcl, hstrip, hcons, htip, hb1, hb2, hts, hb3, hb4, hb5, h⟩
+            · simp at h
           · simp at h
         · simp at h
       · simp at h
@@ -2722,10 +2727,10 @@ theorem validate_deployed_sound {C} {I : CryptoD C} {n now delta : U64} {crypto 
 
 /-- **Mode 1 deployed validator decomposition**: splits `validate_deployed_k` into
 `validate_deployed` and the key-monotonicity checks. -/
-theorem validate_deployed_k_sound {C} {I : CryptoD C} {n now delta : U64} {crypto : C}
+theorem validate_deployed_k_sound {C} {I : CryptoD C} {n now delta lead : U64} {crypto : C}
     {cert : Hash} {suffix : molt_petit.SignedChain}
-    (h : molt_petit.validate_deployed_k I n now delta crypto cert suffix = ok true) :
-    molt_petit.validate_deployed I n now delta crypto cert suffix = ok true ∧
+    (h : molt_petit.validate_deployed_k I n now delta lead crypto cert suffix = ok true) :
+    molt_petit.validate_deployed I n now delta lead crypto cert suffix = ok true ∧
     ∃ (fg : FloorsG U64) (fl : FloorList) (stripped : molt_petit.Chain),
       I.cert_floors_state crypto cert = ok fg ∧
       molt_petit.floors_of_state 0#u64 fg = ok fl ∧
@@ -2748,10 +2753,10 @@ theorem validate_deployed_k_sound {C} {I : CryptoD C} {n now delta : U64} {crypt
 
 /-- **Mode 2 deployed validator decomposition**: splits `validate_deployed_sched` into
 `validate_deployed` and `sched_pin_ok`. -/
-theorem validate_deployed_sched_sound {C} {I : CryptoD C} {n era now delta : U64} {crypto : C}
+theorem validate_deployed_sched_sound {C} {I : CryptoD C} {n era now delta lead : U64} {crypto : C}
     {cert : Hash} {suffix : molt_petit.SignedChain}
-    (h : molt_petit.validate_deployed_sched I n era now delta crypto cert suffix = ok true) :
-    molt_petit.validate_deployed I n now delta crypto cert suffix = ok true ∧
+    (h : molt_petit.validate_deployed_sched I n era now delta lead crypto cert suffix = ok true) :
+    molt_petit.validate_deployed I n now delta lead crypto cert suffix = ok true ∧
     ∃ (stripped : molt_petit.Chain),
       molt_petit.strip_sigs suffix = ok stripped ∧
       molt_petit.sched_pin_ok era stripped = ok true := by
@@ -2765,10 +2770,10 @@ theorem validate_deployed_sched_sound {C} {I : CryptoD C} {n era now delta : U64
 
 /-- **Mode 3 deployed validator decomposition**: splits `validate_deployed_lock` into
 `validate_deployed` and `lockstep_from`. -/
-theorem validate_deployed_lock_sound {C} {I : CryptoD C} {n now delta : U64} {crypto : C}
+theorem validate_deployed_lock_sound {C} {I : CryptoD C} {n now delta lead : U64} {crypto : C}
     {cert : Hash} {suffix : molt_petit.SignedChain}
-    (h : molt_petit.validate_deployed_lock I n now delta crypto cert suffix = ok true) :
-    molt_petit.validate_deployed I n now delta crypto cert suffix = ok true ∧
+    (h : molt_petit.validate_deployed_lock I n now delta lead crypto cert suffix = ok true) :
+    molt_petit.validate_deployed I n now delta lead crypto cert suffix = ok true ∧
     ∃ (st : CertStateG U64) (g : U64) (stripped : molt_petit.Chain),
       I.cert_state crypto cert = ok st ∧
       I.cert_gen crypto cert = ok g ∧
@@ -3655,7 +3660,7 @@ lemma attestsLock_history {C} {I : CryptoD C} {crypto : C} {n q : U64} {G : Bloc
   exact ⟨hcertLock, hhistLock, hhist, hview⟩
 
 private theorem rust_deployed_agreement_one_time :
-  ∀ {σ ℓ φ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
     {G : Block} {R : Nat}
@@ -3669,8 +3674,8 @@ private theorem rust_deployed_agreement_one_time :
     {now now' : U64}
     (hClk : R + Δ.val ≤ now.val + φ) (hClk' : R + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed I n now  Δ crypto cert  suffix  = ok true)
-    (hval' : validate_deployed I n now' Δ crypto cert' suffix' = ok true)
+    (hval  : validate_deployed I n now  Δ lead crypto cert  suffix  = ok true)
+    (hval' : validate_deployed I n now' Δ lead crypto cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
@@ -3682,14 +3687,14 @@ private theorem rust_deployed_agreement_one_time :
     (hDeep  : h + n.val < (fullChain G bs  tl ).length)
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h := by
-  intro σ ℓ φ n q Δ hn hq C I crypto exposed log G R hG sG hSigG hexec hClock hBudget hL'
+  intro σ ℓ φ n q Δ lead hn hq C I crypto exposed log G R hG sG hSigG hexec hClock hBudget hL'
         hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
   obtain ⟨st, cl, stripped, tip, s1, tl_sub, ts0,
-          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent⟩ :=
+          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent, _⟩ :=
     validate_deployed_sound hval
   obtain ⟨st', cl', stripped', tip', s1', tl_sub', ts0',
-          hst_val', hcl', hstrip', hcons', htip', hverify', hsig', hts_sig', hids', hsuf', hrecent'⟩ :=
+          hst_val', hcl', hstrip', hcons', htip', hverify', hsig', hts_sig', hids', hsuf', hrecent', _⟩ :=
     validate_deployed_sound hval'
   rw [hstr] at hstrip
   injection hstrip with hstrip
@@ -3768,10 +3773,10 @@ private theorem rust_deployed_agreement_one_time :
 /-- **Theorem 1 (deployed agreement)**: two clients that accept with `validate_deployed`
 at clock readings `now`, `now'` agree on every block `n` deep in their full chains. -/
 theorem rust_deployed_agreement : MoltPaper.thm_rust_deployed_agreement := by
-  intro σ ℓ φ n q Δ hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL'
+  intro σ ℓ φ n q Δ lead hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL'
         hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
-  exact @rust_deployed_agreement_one_time σ ℓ φ n q Δ hn hq C I crypto exposed log G (max R R')
+  exact @rust_deployed_agreement_one_time σ ℓ φ n q Δ lead hn hq C I crypto exposed log G (max R R')
     hG sG hSigG hexec hClock hBudget hL'
     hbridge now now' hClk hClk'
     cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
@@ -3825,12 +3830,12 @@ lemma floorLookup_floors_of_state (fg : FloorsG U64) :
       rw [hrewr]
       exact ih k1 fl1 hfl1 off'
 
-lemma rust_deployed_k_mono {C} (I : CryptoD C) (crypto : C) {n q Δ : U64}
+lemma rust_deployed_k_mono {C} (I : CryptoD C) (crypto : C) {n q Δ lead : U64}
     (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {G : Block} (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     {now : U64} {cert : Hash} {suffix : SignedChain}
-    (hval : validate_deployed_k I n now Δ crypto cert suffix = ok true)
+    (hval : validate_deployed_k I n now Δ lead crypto cert suffix = ok true)
     {tl : Chain} (hstr : strip_sigs suffix = ok tl)
     {bs : List (Block × Hash)} {ts : Hash} {stO : CertStateG U64} {out : FloorsG U64}
     (hfl : I.cert_floors_state crypto cert = ok out)
@@ -3879,7 +3884,7 @@ lemma rust_deployed_k_mono {C} (I : CryptoD C) (crypto : C) {n q Δ : U64}
 
 /-- **Theorem (deployed K agreement)**: mode 1 deployed agreement with monotone key indices. -/
 theorem rust_deployed_k_agreement : MoltPaper.thm_rust_deployed_k_agreement := by
-  intro σ ℓ φ n q Δ hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL'
+  intro σ ℓ φ n q Δ lead hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL'
         hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' out out' hst hst' hfl hfl' hA hA' h hDeep hDeep'
   obtain ⟨hval_dep, _⟩ := validate_deployed_k_sound hval
@@ -3895,7 +3900,7 @@ theorem rust_deployed_k_agreement : MoltPaper.thm_rust_deployed_k_agreement := b
 
 
 private theorem rust_deployed_sched_agreement_one_time :
-  ∀ {σ ℓ φ : Nat} {n q era Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     (hera : 0 < era.val)
     {C} (I : CryptoD C) (crypto : C)
     {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
@@ -3916,8 +3921,8 @@ private theorem rust_deployed_sched_agreement_one_time :
     {now now' : U64}
     (hClk : R + Δ.val ≤ now.val + φ) (hClk' : R + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_sched I n era now  Δ crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_sched I n era now' Δ crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
@@ -3931,7 +3936,7 @@ private theorem rust_deployed_sched_agreement_one_time :
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h ∧
     (∀ B ∈ fullChain G bs tl, B.slot / era.val ≤ B.keyIndex) ∧
     (∀ B ∈ fullChain G bs' tl', B.slot / era.val ≤ B.keyIndex) := by
-  intro σ ℓ φ n q era Δ hn hq hera C I crypto Controlled Stolen log G R hG sG hSigG hexec hClock hBudget hL'
+  intro σ ℓ φ n q era Δ lead hn hq hera C I crypto Controlled Stolen log G R hG sG hSigG hexec hClock hBudget hL'
         hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
   obtain ⟨hval_dep, stripped, hstrip_sched, hpin⟩ := validate_deployed_sched_sound hval
@@ -3943,10 +3948,10 @@ private theorem rust_deployed_sched_agreement_one_time :
   injection hstrip_sched' with hstrip_sched'
   subst hstrip_sched'
   obtain ⟨st, cl, stripped_dep, tip, s1, tl_sub, ts0,
-          hst_val, hcl, hstrip_dep, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent⟩ :=
+          hst_val, hcl, hstrip_dep, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent, _⟩ :=
     validate_deployed_sound hval_dep
   obtain ⟨st', cl', stripped_dep', tip', s1', tl_sub', ts0',
-          hst_val', hcl', hstrip_dep', hcons', htip', hverify', hsig', hts_sig', hids', hsuf', hrecent'⟩ :=
+          hst_val', hcl', hstrip_dep', hcons', htip', hverify', hsig', hts_sig', hids', hsuf', hrecent', _⟩ :=
     validate_deployed_sound hval'_dep
   rw [hstr] at hstrip_dep
   injection hstrip_dep with hstrip_dep
@@ -4057,10 +4062,10 @@ private theorem rust_deployed_sched_agreement_one_time :
 
 /-- **Theorem (deployed schedule agreement)**: mode 2 deployed agreement with schedule pin. -/
 theorem rust_deployed_sched_agreement : MoltPaper.thm_rust_deployed_sched_agreement := by
-  intro σ ℓ φ n q era Δ hn hq hera C I crypto Controlled Stolen log G R R' hG sG hSigG hexec hClock hBudget hL'
+  intro σ ℓ φ n q era Δ lead hn hq hera C I crypto Controlled Stolen log G R R' hG sG hSigG hexec hClock hBudget hL'
         hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
-  exact @rust_deployed_sched_agreement_one_time σ ℓ φ n q era Δ hn hq hera C I crypto
+  exact @rust_deployed_sched_agreement_one_time σ ℓ φ n q era Δ lead hn hq hera C I crypto
     Controlled Stolen log G (max R R') hG sG hSigG hexec hClock hBudget hL'
     hbridge now now' hClk hClk'
     cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
@@ -4139,7 +4144,7 @@ lemma groundedHistoryLock_mono {n : Nat} {Signed Signed' : MoltPetit.Model.Block
 /-- **Theorem (mode 3 deployed lock agreement)**: two clients accepted by `validate_deployed_lock`
 agree on every block `2n` deep in their full chains. -/
 theorem rust_deployed_lock_agreement : MoltPaper.thm_rust_deployed_lock_agreement := by
-  intro n q Δ hn hq C I crypto rosterGen rented Stolen honestSigned G now now'
+  intro n q Δ lead hn hq C I crypto rosterGen rented Stolen honestSigned G now now'
         hP hG sG hSigG cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' hIds h hDeep hDeep'
   obtain ⟨hval_dep, st1, g1, str1, hst1, hg1, hstr1, hlock1⟩ :=
@@ -4153,10 +4158,10 @@ theorem rust_deployed_lock_agreement : MoltPaper.thm_rust_deployed_lock_agreemen
   rw [hstr] at hstr1; injection hstr1 with hstr1; subst hstr1
   rw [hstr'] at hstr1'; injection hstr1' with hstr1'; subst hstr1'
   obtain ⟨st, cl, stripped, tip, s1, tl_sub, ts0,
-          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent⟩ :=
+          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent, _⟩ :=
     validate_deployed_sound hval_dep
   obtain ⟨st', cl', stripped', tip', s1', tl_sub', ts0',
-          hst_val', hcl', hstrip', hcons', htip', hverify', hsig', hts_sig', hids', hsuf', hrecent'⟩ :=
+          hst_val', hcl', hstrip', hcons', htip', hverify', hsig', hts_sig', hids', hsuf', hrecent', _⟩ :=
     validate_deployed_sound hval'_dep
   rw [hstr] at hstrip; injection hstrip with hstrip; subst hstrip; subst hcons
   rw [hstr'] at hstrip'; injection hstrip' with hstrip'; subst hstrip'; subst hcons'
@@ -4255,7 +4260,7 @@ theorem rust_deployed_lock_agreement : MoltPaper.thm_rust_deployed_lock_agreemen
 accepted by `validate_deployed_lock` agree on every block `2n` deep in their
 full chains under `LockstepPackageTimed`. -/
 theorem rust_deployed_lock_timed_agreement : MoltPaper.thm_rust_deployed_lock_timed_agreement := by
-  intro n q Δ hn hq C I crypto rosterGen rented stolenAt honestSigned G now now'
+  intro n q Δ lead hn hq C I crypto rosterGen rented stolenAt honestSigned G now now'
         hP hG sG hSigG cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' hIds h hDeep hDeep'
   exact rust_deployed_lock_agreement hn hq I crypto (MoltPetit.Model.LockstepPackageTimed.toGen hP)
@@ -4267,7 +4272,7 @@ theorem rust_deployed_lock_timed_agreement : MoltPaper.thm_rust_deployed_lock_ti
 accepted by `validate_deployed_lock` agree on every block `n` deep in their
 full chains under `LockstepPackage`. -/
 theorem rust_deployed_lock_lifetime_agreement : MoltPaper.thm_rust_deployed_lock_lifetime_agreement := by
-  intro n q Δ hn hq C I crypto rosterGen rented Stolen honestSigned G now now' R T
+  intro n q Δ lead hn hq C I crypto rosterGen rented Stolen honestSigned G now now' R T
         hP hG sG hSigG cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' hIds h hDeep hDeep'
   obtain ⟨hval_dep, st1, g1, str1, hst1, hg1, hstr1, hlock1⟩ :=
@@ -4281,10 +4286,10 @@ theorem rust_deployed_lock_lifetime_agreement : MoltPaper.thm_rust_deployed_lock
   rw [hstr] at hstr1; injection hstr1 with hstr1; subst hstr1
   rw [hstr'] at hstr1'; injection hstr1' with hstr1'; subst hstr1'
   obtain ⟨st, cl, stripped, tip, s1, tl_sub, ts0,
-          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent⟩ :=
+          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent, _⟩ :=
     validate_deployed_sound hval_dep
   obtain ⟨st', cl', stripped', tip', s1', tl_sub', ts0',
-          hst_val', hcl', hstrip', hcons', htip', hverify', hsig', hts_sig', hids', hsuf', hrecent'⟩ :=
+          hst_val', hcl', hstrip', hcons', htip', hverify', hsig', hts_sig', hids', hsuf', hrecent', _⟩ :=
     validate_deployed_sound hval'_dep
   rw [hstr] at hstrip; injection hstrip with hstrip; subst hstrip; subst hcons
   rw [hstr'] at hstrip'; injection hstrip' with hstrip'; subst hstrip'; subst hcons'
@@ -4382,7 +4387,7 @@ theorem rust_deployed_lock_lifetime_agreement : MoltPaper.thm_rust_deployed_lock
 /-- **Theorem (deployed schedule key-loss agreement)**: mode 2 deployed agreement
 under key loss only (no theft). -/
 theorem rust_deployed_sched_loss_agreement : MoltPaper.thm_rust_deployed_sched_loss_agreement := by
-  intro σ ℓ φ n q era Δ hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL'
+  intro σ ℓ φ n q era Δ lead hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL'
         hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
   obtain ⟨hval_dep, _⟩ := validate_deployed_sched_sound hval
@@ -4398,7 +4403,7 @@ theorem rust_deployed_sched_loss_agreement : MoltPaper.thm_rust_deployed_sched_l
 /-- **Theorem (deployed lockstep key-loss agreement)**: mode 3 deployed agreement
 under key loss only (no theft). -/
 theorem rust_deployed_lock_loss_agreement : MoltPaper.thm_rust_deployed_lock_loss_agreement := by
-  intro σ ℓ φ n q Δ hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL'
+  intro σ ℓ φ n q Δ lead hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL'
         hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
         bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' h hDeep hDeep'
   obtain ⟨hval_dep, _⟩ := validate_deployed_lock_sound hval
@@ -4414,10 +4419,10 @@ theorem rust_deployed_lock_loss_agreement : MoltPaper.thm_rust_deployed_lock_los
 /-- **Theorem 2 (deployed no early signing)**: no admissible block on a chain
 accepted by `validate_deployed` is signed more than `ℓ` slots ahead of real time. -/
 theorem rust_deployed_no_early_signing : MoltPaper.thm_rust_deployed_no_early_signing := by
-  intro σ ℓ φ n q Δ hn hq C I crypto exposed log G R hG sG hSigG hexec hClock hBudget hL hL'
+  intro σ ℓ φ n q Δ lead hn hq C I crypto exposed log G R hG sG hSigG hexec hClock hBudget hL hL'
         hbridge now cert suffix hval tl hstr bs ts hts stO hst hA B hB hBG r hr
   obtain ⟨st, cl, stripped, tip, s1, tl_sub, ts0,
-          hst_val, hcl, hstrip, hcons, htip, _, hsig, hts_sig, hids, hsuf, _⟩ :=
+          hst_val, hcl, hstrip, hcons, htip, _, hsig, hts_sig, hids, hsuf, _, _⟩ :=
     validate_deployed_sound hval
   rw [hstr] at hstrip; injection hstrip with hstrip; subst hstrip; subst hcons
   rw [hst] at hst_val; injection hst_val with hst_val; subst hst_val
@@ -4496,9 +4501,9 @@ theorem attestsLock_core : MoltPaper.thm_attestsLock_core := by
 /-- **Theorem (deployed mode-free knowledge soundness)**:
 knowledge soundness supplies an `AttestsCore` history for `validate_deployed`. -/
 theorem rust_deployed_core_ks : MoltPaper.thm_rust_deployed_core_ks := by
-  intro n q C I crypto G sG hFold now Δ cert suffix hval
+  intro n q C I crypto G sG hFold now Δ lead cert suffix hval
   obtain ⟨st, cl, stripped, tip, s1, tl, ts,
-          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent⟩ :=
+          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent, _⟩ :=
     validate_deployed_sound hval
   exact hFold cert hverify
 
@@ -4506,13 +4511,13 @@ theorem rust_deployed_core_ks : MoltPaper.thm_rust_deployed_core_ks := by
 
 /-- **Theorem (deployed knowledge soundness)**: knowledge soundness supplies an attested history. -/
 theorem rust_deployed_ks : MoltPaper.thm_rust_deployed_ks := by
-  intro n q C I crypto G sG hFold now Δ cert suffix hval
-  have hdep : validate_deployed I n now Δ crypto cert suffix = ok true := by
+  intro n q C I crypto G sG hFold now Δ lead cert suffix hval
+  have hdep : validate_deployed I n now Δ lead crypto cert suffix = ok true := by
     cases hval with
     | inl h => exact h
     | inr h => exact (validate_deployed_k_sound h).left
   obtain ⟨st, cl, stripped, tip, s1, tl, ts,
-          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent⟩ :=
+          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent, _⟩ :=
     validate_deployed_sound hdep
   exact hFold cert hverify
 
@@ -4521,10 +4526,10 @@ theorem rust_deployed_ks : MoltPaper.thm_rust_deployed_ks := by
 /-- **Theorem (deployed schedule knowledge soundness)**:
 knowledge soundness supplies an attested history for mode 2. -/
 theorem rust_deployed_sched_ks : MoltPaper.thm_rust_deployed_sched_ks := by
-  intro n q era C I crypto G sG hFold now Δ cert suffix hval
+  intro n q era C I crypto G sG hFold now Δ lead cert suffix hval
   obtain ⟨hval_dep, _⟩ := validate_deployed_sched_sound hval
   obtain ⟨st, cl, stripped, tip, s1, tl, ts,
-          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent⟩ :=
+          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent, _⟩ :=
     validate_deployed_sound hval_dep
   exact hFold cert hverify
 
@@ -4533,10 +4538,10 @@ theorem rust_deployed_sched_ks : MoltPaper.thm_rust_deployed_sched_ks := by
 /-- **Theorem (deployed lockstep knowledge soundness)**:
 knowledge soundness supplies an attested history for mode 3. -/
 theorem rust_deployed_lock_ks : MoltPaper.thm_rust_deployed_lock_ks := by
-  intro n q C I crypto G sG hFold now Δ cert suffix hval
+  intro n q C I crypto G sG hFold now Δ lead cert suffix hval
   obtain ⟨hval_dep, _⟩ := validate_deployed_lock_sound hval
   obtain ⟨st, cl, stripped, tip, s1, tl, ts,
-          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent⟩ :=
+          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent, _⟩ :=
     validate_deployed_sound hval_dep
   exact hFold cert hverify
 
@@ -5312,8 +5317,33 @@ theorem recent_ok_self (now delta : U64) :
   · exfalso
     exact hle (by scalar_tac)
 
+theorem future_ok_self (now lead : U64) :
+    future_ok now lead now = ok true := by
+  rw [future_ok]
+  split_ifs with hle
+  · rfl
+  · exfalso
+    exact hle (by scalar_tac)
+
+/-- A passing `future_ok` gives `tip ≤ now + lead`. -/
+theorem future_ok_sound {now lead tip : U64}
+    (h : future_ok now lead tip = ok true) :
+    tip.val ≤ now.val + lead.val := by
+  rw [future_ok] at h
+  split_ifs at h with hle
+  · have hle_val : tip.val ≤ now.val := by scalar_tac
+    omega
+  · obtain ⟨i, hi, h⟩ := molt_petit.bind_inv h
+    have hsub := UScalar.sub_equiv tip now
+    rw [hi] at hsub
+    have hiv : i.val = tip.val - now.val := by omega
+    clear hsub
+    injection h with h
+    have hle_lead : i.val ≤ lead.val := of_decide_eq_true h
+    omega
+
 theorem rust_produce_block_deployed_live_explicit :
-  ∀ {n me at_slot Δ key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
+  ∀ {n me at_slot Δ lead key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
     {C} (I : CryptoD C) (crypto : C)
     {st : CertStateG U64} {cl : CertClaim} {tl : Chain} {tipS tipH : U64} {ts : Hash}
     (hn : 1 ≤ n.val)
@@ -5333,7 +5363,9 @@ theorem rust_produce_block_deployed_live_explicit :
     (hsmall : n.val < 2 ^ 62) (hS : at_slot.val < 2 ^ 62)
     (htail : ∀ B ∈ toModelChain cl.tail, B.slot ≤ cl.tip_slot.val)
     (hlen : (toModelChain cl.tail).length + (toModelChain tl).length < 2 ^ 62)
-    (hSign : ∀ b : Block, ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
+    (hSign : ∀ b : Block, b.key_index = key_index →
+      (∃ s0 h0 p0 ps0 c0, I.block_id crypto s0 h0 p0 ps0 c0 key_index = ok b.id) →
+      ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
       I.CryptoInst.sign crypto sk b = ok s ∧ I.CryptoInst.verify crypto key b s = ok true)
     (hId : ∀ s h p ps c k, ∃ id, I.block_id crypto s h p ps c k = ok id)
     (hDense : ∀ u : Nat, tipS.val + 2 ≤ u + n.val → u + n.val ≤ at_slot.val + 1 →
@@ -5341,13 +5373,13 @@ theorem rust_produce_block_deployed_live_explicit :
         ((toModelClaim cl).tail ++ toModelChain tl ++
           [{ slot := at_slot.val, height := 0, prev := none, id := 0, contentsHash := 0, keyIndex := 0 }]) u n.val),
     ∃ (new_suffix : SignedChain) (nb : Block),
-      produce_block_deployed I n me at_slot Δ contents key_index sk crypto cert suffix =
+      produce_block_deployed I n me at_slot Δ lead contents key_index sk crypto cert suffix =
         ok (CertifiedChain.CC cert new_suffix) ∧
-      validate_deployed I n at_slot Δ crypto cert new_suffix = ok true ∧
+      validate_deployed I n at_slot Δ lead crypto cert new_suffix = ok true ∧
       strip_sigs new_suffix = ok (chain_append tl nb) ∧
       toModelChain (chain_append tl nb) = toModelChain tl ++ [toModelBlock nb] ∧
       nb.slot = at_slot ∧ nb.key_index = key_index ∧ nb.contents_hash = contents := by
-  intro n me at_slot Δ key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
+  intro n me at_slot Δ lead key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
     hn hst hts hcl hcv hstr hsig hids hsuf hMine htipS htipH hLt hH hsmall hS htail hlen hSign hId hDense
   obtain ⟨tipI, htipI⟩ := signed_tip_id_from_total cl.tip_id suffix
   obtain ⟨h1, hh1⟩ := signed_tip_sig_from_total ts suffix
@@ -5362,7 +5394,7 @@ theorem rust_produce_block_deployed_live_explicit :
     contents_hash := contents,
     key_index := key_index
   }
-  obtain ⟨key, s, hkey, hsign, hver⟩ := hSign nb
+  obtain ⟨key, s, hkey, hsign, hver⟩ := hSign nb rfl ⟨at_slot, succ, some tipI, some h1, contents, hid⟩
   obtain ⟨new_suffix, happ⟩ := append_signed_total suffix nb s
   have hstrip' : strip_sigs new_suffix = ok (chain_append tl nb) :=
     strip_sigs_append_signed_eq suffix nb s tl new_suffix hstr happ
@@ -5380,11 +5412,14 @@ theorem rust_produce_block_deployed_live_explicit :
   have hrec : recent_ok at_slot Δ nb.slot = ok true := by
     show recent_ok at_slot Δ at_slot = ok true
     exact recent_ok_self at_slot Δ
-  have hval : validate_deployed I n at_slot Δ crypto cert new_suffix = ok true := by
+  have hfut : future_ok at_slot lead nb.slot = ok true := by
+    show future_ok at_slot lead at_slot = ok true
+    exact future_ok_self at_slot lead
+  have hval : validate_deployed I n at_slot Δ lead crypto cert new_suffix = ok true := by
     rw [validate_deployed]
-    simp only [bind_tc_ok, hst, hcl, hstrip', his_nil, htip_app, hcv, ite_true, hsigs_app, hts, hids_app, hsuf_app, hrec]
+    simp only [bind_tc_ok, hst, hcl, hstrip', his_nil, htip_app, hcv, ite_true, hsigs_app, hts, hids_app, hsuf_app, hrec, hfut]
     rfl
-  have hprod : produce_block_deployed I n me at_slot Δ contents key_index sk crypto cert suffix =
+  have hprod : produce_block_deployed I n me at_slot Δ lead contents key_index sk crypto cert suffix =
       ok (CertifiedChain.CC cert new_suffix) := by
     rw [produce_block_deployed]
     simp only [bind_tc_ok, hMine]
@@ -5393,7 +5428,7 @@ theorem rust_produce_block_deployed_live_explicit :
     change (do
       let sig ← I.CryptoInst.sign crypto sk nb
       let new_suffix' ← append_signed suffix nb sig
-      let b ← validate_deployed I n at_slot Δ crypto cert new_suffix'
+      let b ← validate_deployed I n at_slot Δ lead crypto cert new_suffix'
       if b then ok (CertifiedChain.CC cert new_suffix') else ok CertifiedChain.Invalid) =
       ok (CertifiedChain.CC cert new_suffix)
     rw [hsign]
@@ -5403,7 +5438,7 @@ theorem rust_produce_block_deployed_live_explicit :
   refine ⟨new_suffix, nb, hprod, hval, hstrip', hmodel', rfl, rfl, rfl⟩
 
 theorem rust_produce_block_deployed_live : MoltPaper.thm_rust_produce_block_deployed_live := by
-  intro n me at_slot Δ key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
+  intro n me at_slot Δ lead key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
     hn hst hts hcl hcv hstr hsig hids hsuf hMine htipS htipH hLt hH hsmall hS htail hlen hSign hId hDense
   obtain ⟨new_suffix, nb, hprod, hval, hstrip', hmodel', hslot, hkey, hcont⟩ :=
     rust_produce_block_deployed_live_explicit I crypto hn hst hts hcl hcv hstr hsig hids hsuf hMine htipS htipH hLt hH
@@ -5486,7 +5521,7 @@ lemma window_dense_of_budget_cover
 /-- **Theorem (deployed producer live with budget)**: mode 0 deployed block production succeeds
 given the Byzantine budget and honest slot coverage. -/
 theorem rust_produce_block_deployed_live_budget_explicit :
-  ∀ {n me at_slot Δ key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
+  ∀ {n me at_slot Δ lead key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
     {C} (I : CryptoD C) (crypto : C)
     {st : CertStateG U64} {cl : CertClaim} {tl : Chain} {tipS tipH : U64} {ts : Hash}
     (hn : 1 ≤ n.val)
@@ -5506,7 +5541,9 @@ theorem rust_produce_block_deployed_live_budget_explicit :
     (hsmall : n.val < 2 ^ 62) (hS : at_slot.val < 2 ^ 62)
     (htail : ∀ B ∈ toModelChain cl.tail, B.slot ≤ cl.tip_slot.val)
     (hlen : (toModelChain cl.tail).length + (toModelChain tl).length < 2 ^ 62)
-    (hSign : ∀ b : Block, ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
+    (hSign : ∀ b : Block, b.key_index = key_index →
+      (∃ s0 h0 p0 ps0 c0, I.block_id crypto s0 h0 p0 ps0 c0 key_index = ok b.id) →
+      ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
       I.CryptoInst.sign crypto sk b = ok s ∧ I.CryptoInst.verify crypto key b s = ok true)
     (hId : ∀ s h p ps c k, ∃ id, I.block_id crypto s h p ps c k = ok id)
     {bad : MoltPetit.Model.ByzantineSlots}
@@ -5515,13 +5552,13 @@ theorem rust_produce_block_deployed_live_budget_explicit :
       ∀ s, ¬ bad s → u ≤ s → s < u + n.val →
         s = at_slot.val ∨ ∃ B ∈ (toModelClaim cl).tail ++ toModelChain tl, B.slot = s),
     ∃ (new_suffix : SignedChain) (nb : Block),
-      produce_block_deployed I n me at_slot Δ contents key_index sk crypto cert suffix =
+      produce_block_deployed I n me at_slot Δ lead contents key_index sk crypto cert suffix =
         ok (CertifiedChain.CC cert new_suffix) ∧
-      validate_deployed I n at_slot Δ crypto cert new_suffix = ok true ∧
+      validate_deployed I n at_slot Δ lead crypto cert new_suffix = ok true ∧
       strip_sigs new_suffix = ok (chain_append tl nb) ∧
       toModelChain (chain_append tl nb) = toModelChain tl ++ [toModelBlock nb] ∧
       nb.slot = at_slot ∧ nb.key_index = key_index ∧ nb.contents_hash = contents := by
-  intro n me at_slot Δ key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
+  intro n me at_slot Δ lead key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
     hn hst hts hcl hcv hstr hsig hids hsuf hMine htipS htipH hLt hH hsmall hS htail hlen hSign hId bad hBudget hCover
   have hDense : ∀ u : Nat, tipS.val + 2 ≤ u + n.val → u + n.val ≤ at_slot.val + 1 →
       MoltPetit.Model.quorum n.val ≤ MoltPetit.Model.windowCount
@@ -5534,7 +5571,7 @@ theorem rust_produce_block_deployed_live_budget_explicit :
     hsmall hS htail hlen hSign hId hDense
 
 theorem rust_produce_block_deployed_live_budget : MoltPaper.thm_rust_produce_block_deployed_live_budget := by
-  intro n me at_slot Δ key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
+  intro n me at_slot Δ lead key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
     hn hst hts hcl hcv hstr hsig hids hsuf hMine htipS htipH hLt hH hsmall hS htail hlen hSign hId bad hBudget hCover
   obtain ⟨new_suffix, nb, hprod, hval, hstrip', hmodel', hslot, hkey, hcont⟩ :=
     rust_produce_block_deployed_live_budget_explicit I crypto hn hst hts hcl hcv hstr hsig hids hsuf hMine htipS htipH hLt hH
@@ -5586,7 +5623,7 @@ theorem sched_pin_ok_chain_append {era : U64} (hera : 0 < era.val) :
 /-- **Theorem (deployed producer live, schedule mode)**: mode 2 deployed block production
 succeeds given the Byzantine budget, honest slot coverage, and schedule pin rule. -/
 theorem rust_produce_block_deployed_sched_live : MoltPaper.thm_rust_produce_block_deployed_sched_live := by
-  intro n me at_slot Δ key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
+  intro n me at_slot Δ lead key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
     hn hst hts hcl hcv hstr hsig hids hsuf hMine htipS htipH hLt hH hsmall hS htail hlen hSign hId bad hBudget hCover
     era hera hPinOld hPinNew
   obtain ⟨new_suffix, nb, hprod, hval, hstrip', hmodel', hslot, hkey, hcont⟩ :=
@@ -5676,7 +5713,7 @@ theorem lockstep_from_chain_append {n : U64} (hn : 1 ≤ n.val) :
 succeeds given the Byzantine budget, honest slot coverage, and lockstep rule. -/
 theorem rust_produce_block_deployed_lock_live :
     MoltPaper.thm_rust_produce_block_deployed_lock_live := by
-  intro n me at_slot Δ key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
+  intro n me at_slot Δ lead key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
     hn hst hts hcl hcv hstr hsig hids hsuf hMine htipS htipH hLt hH
     hsmall hS htail hlen hSign hId bad hBudget hCover
     g hgen hLockOld hLockNew
@@ -5866,7 +5903,7 @@ theorem key_mono_from_chain_append {n : U64} (hn : 1 ≤ n.val) :
 succeeds given the Byzantine budget, honest slot coverage, and key monotonicity rule. -/
 theorem rust_produce_block_deployed_k_live :
     MoltPaper.thm_rust_produce_block_deployed_k_live := by
-  intro n me at_slot Δ key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
+  intro n me at_slot Δ lead key_index contents sk cert suffix C I crypto st cl tl tipS tipH ts
     hn hst hts hcl hcv hstr hsig hids hsuf hMine htipS htipH hLt hH
     hsmall hS htail hlen hSign hId bad hBudget hCover
     fg fl f hfg hfl hshape hKOld hf hKNew

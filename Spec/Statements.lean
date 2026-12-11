@@ -1409,7 +1409,7 @@ reading plus `Δ` within `φ` of the latest real time `max R R'` either reads at
 agree on every block `n` deep in the full chains: the attested history, then the
 tail. -/
 def thm_rust_deployed_agreement : Prop :=
-  ∀ {σ ℓ φ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
     {G : Block} {R R' : Nat}
@@ -1424,8 +1424,8 @@ def thm_rust_deployed_agreement : Prop :=
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed I n now  Δ crypto cert  suffix  = ok true)
-    (hval' : validate_deployed I n now' Δ crypto cert' suffix' = ok true)
+    (hval  : validate_deployed I n now  Δ lead crypto cert  suffix  = ok true)
+    (hval' : validate_deployed I n now' Δ lead crypto cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
@@ -1442,7 +1442,7 @@ def thm_rust_deployed_agreement : Prop :=
 validator, whose floors come from the certificate; in addition each full
 chain satisfies the monotone key rule. -/
 def thm_rust_deployed_k_agreement : Prop :=
-  ∀ {σ ℓ φ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
     {G : Block} {R R' : Nat}
@@ -1457,8 +1457,8 @@ def thm_rust_deployed_k_agreement : Prop :=
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_k I n now  Δ crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_k I n now' Δ crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_k I n now  Δ lead crypto cert  suffix  = ok true)
+    (hval' : validate_deployed_k I n now' Δ lead crypto cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
@@ -1479,7 +1479,7 @@ def thm_rust_deployed_k_agreement : Prop :=
 Exposure is read at the schedule `slot / era`; the per-block test is `DSigned`
 plus the pin. Each full chain is pinned. -/
 def thm_rust_deployed_sched_agreement : Prop :=
-  ∀ {σ ℓ φ : Nat} {n q era Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     (hera : 0 < era.val)
     {C} (I : CryptoD C) (crypto : C)
     {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
@@ -1501,8 +1501,8 @@ def thm_rust_deployed_sched_agreement : Prop :=
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_sched I n era now  Δ crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_sched I n era now' Δ crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
@@ -1522,7 +1522,7 @@ The package is over the Rust signature check (`rustOps`, `rustRegistry`) at
 the earlier of the two clock readings. Agreement at depth `2n` in the full
 chains. -/
 def thm_rust_deployed_lock_agreement : Prop :=
-  ∀ {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {rosterGen : Nat → Nat} {rented : MoltPetit.Model.ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
@@ -1533,8 +1533,8 @@ def thm_rust_deployed_lock_agreement : Prop :=
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_lock I n now  Δ crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_lock I n now' Δ crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_lock I n now  Δ lead crypto cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ lead crypto cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
@@ -1553,7 +1553,7 @@ def thm_rust_deployed_lock_agreement : Prop :=
 (`LockstepPackageTimed`): two clients that accept with `validate_deployed_lock`
 agree on every block `2n` deep in their full chains. -/
 def thm_rust_deployed_lock_timed_agreement : Prop :=
-  ∀ {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {rosterGen : Nat → Nat} {rented : MoltPetit.Model.ByzantineSlots}
     {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
@@ -1564,8 +1564,8 @@ def thm_rust_deployed_lock_timed_agreement : Prop :=
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_lock I n now  Δ crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_lock I n now' Δ crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_lock I n now  Δ lead crypto cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ lead crypto cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
@@ -1584,7 +1584,7 @@ def thm_rust_deployed_lock_timed_agreement : Prop :=
 budget (`LockstepPackage`, Theorem thm:lock): two clients that accept with
 `validate_deployed_lock` agree on every block `n` deep in their full chains. -/
 def thm_rust_deployed_lock_lifetime_agreement : Prop :=
-  ∀ {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {rosterGen : Nat → Nat} {rented : MoltPetit.Model.ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
@@ -1595,8 +1595,8 @@ def thm_rust_deployed_lock_lifetime_agreement : Prop :=
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_lock I n now  Δ crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_lock I n now' Δ crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_lock I n now  Δ lead crypto cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ lead crypto cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
@@ -1615,7 +1615,7 @@ def thm_rust_deployed_lock_lifetime_agreement : Prop :=
 (no theft): two clients that accept with `validate_deployed_sched` agree on
 every block `n` deep in their full chains. -/
 def thm_rust_deployed_sched_loss_agreement : Prop :=
-  ∀ {σ ℓ φ : Nat} {n q era Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
     {G : Block} {R R' : Nat}
@@ -1630,8 +1630,8 @@ def thm_rust_deployed_sched_loss_agreement : Prop :=
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_sched I n era now  Δ crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_sched I n era now' Δ crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
@@ -1648,7 +1648,7 @@ def thm_rust_deployed_sched_loss_agreement : Prop :=
 (no theft): two clients that accept with `validate_deployed_lock` agree on
 every block `n` deep in their full chains. -/
 def thm_rust_deployed_lock_loss_agreement : Prop :=
-  ∀ {σ ℓ φ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
     {G : Block} {R R' : Nat}
@@ -1663,8 +1663,8 @@ def thm_rust_deployed_lock_loss_agreement : Prop :=
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_lock I n now  Δ crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_lock I n now' Δ crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_lock I n now  Δ lead crypto cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ lead crypto cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
@@ -1681,7 +1681,7 @@ def thm_rust_deployed_lock_loss_agreement : Prop :=
 /-- Paper: cited in lem:forge (sec:timed). No admissible block on a chain
 accepted by `validate_deployed` is signed more than `ℓ` slots ahead of real time. -/
 def thm_rust_deployed_no_early_signing : Prop :=
-  ∀ {σ ℓ φ : Nat} {n q Δ : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+  ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
     {G : Block} {R : Nat}
@@ -1694,7 +1694,7 @@ def thm_rust_deployed_no_early_signing : Prop :=
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ R, B ∈ log r)
     {now : U64} {cert : Hash} {suffix : SignedChain}
-    (hval : validate_deployed I n now Δ crypto cert suffix = ok true)
+    (hval : validate_deployed I n now Δ lead crypto cert suffix = ok true)
     {tl : Chain} (hstr : strip_sigs suffix = ok tl)
     {bs : List (Block × Hash)} {ts : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts)
@@ -1740,8 +1740,8 @@ def thm_rust_deployed_core_ks : Prop :=
       ∃ (bs : List (Block × Hash)) (stO : CertStateG U64) (ts : Hash),
         AttestsCore I crypto n q G sG bs stO ts ∧ I.cert_state crypto cert = ok stO ∧
         I.cert_tip_sig crypto cert = ok ts)
-    {now Δ : U64} {cert : Hash} {suffix : SignedChain}
-    (hval : validate_deployed I n now Δ crypto cert suffix = ok true),
+    {now Δ lead : U64} {cert : Hash} {suffix : SignedChain}
+    (hval : validate_deployed I n now Δ lead crypto cert suffix = ok true),
     ∃ (bs : List (Block × Hash)) (stO : CertStateG U64) (ts : Hash),
       AttestsCore I crypto n q G sG bs stO ts ∧ I.cert_state crypto cert = ok stO ∧
       I.cert_tip_sig crypto cert = ok ts
@@ -1757,9 +1757,9 @@ def thm_rust_deployed_ks : Prop :=
       ∃ (bs : List (Block × Hash)) (stO : CertStateG U64) (out : FloorsG U64) (ts : Hash),
         AttestsK I crypto n q G sG bs stO out ts ∧ I.cert_state crypto cert = ok stO ∧
         I.cert_floors_state crypto cert = ok out ∧ I.cert_tip_sig crypto cert = ok ts)
-    {now Δ : U64} {cert : Hash} {suffix : SignedChain}
-    (hval : validate_deployed I n now Δ crypto cert suffix = ok true ∨
-      validate_deployed_k I n now Δ crypto cert suffix = ok true),
+    {now Δ lead : U64} {cert : Hash} {suffix : SignedChain}
+    (hval : validate_deployed I n now Δ lead crypto cert suffix = ok true ∨
+      validate_deployed_k I n now Δ lead crypto cert suffix = ok true),
     ∃ (bs : List (Block × Hash)) (stO : CertStateG U64) (out : FloorsG U64) (ts : Hash),
       AttestsK I crypto n q G sG bs stO out ts ∧ I.cert_state crypto cert = ok stO ∧
       I.cert_floors_state crypto cert = ok out ∧ I.cert_tip_sig crypto cert = ok ts
@@ -1771,8 +1771,8 @@ def thm_rust_deployed_sched_ks : Prop :=
       ∃ (bs : List (Block × Hash)) (stO : CertStateG U64) (ts : Hash),
         AttestsSched I crypto n q era G sG bs stO ts ∧ I.cert_state crypto cert = ok stO ∧
         I.cert_tip_sig crypto cert = ok ts)
-    {now Δ : U64} {cert : Hash} {suffix : SignedChain}
-    (hval : validate_deployed_sched I n era now Δ crypto cert suffix = ok true),
+    {now Δ lead : U64} {cert : Hash} {suffix : SignedChain}
+    (hval : validate_deployed_sched I n era now Δ lead crypto cert suffix = ok true),
     ∃ (bs : List (Block × Hash)) (stO : CertStateG U64) (ts : Hash),
       AttestsSched I crypto n q era G sG bs stO ts ∧ I.cert_state crypto cert = ok stO ∧
       I.cert_tip_sig crypto cert = ok ts
@@ -1784,8 +1784,8 @@ def thm_rust_deployed_lock_ks : Prop :=
       ∃ (bs : List (Block × Hash)) (stO : CertStateG U64) (gO : U64) (ts : Hash),
         AttestsLock I crypto n q G sG bs stO gO ts ∧ I.cert_state crypto cert = ok stO ∧
         I.cert_gen crypto cert = ok gO ∧ I.cert_tip_sig crypto cert = ok ts)
-    {now Δ : U64} {cert : Hash} {suffix : SignedChain}
-    (hval : validate_deployed_lock I n now Δ crypto cert suffix = ok true),
+    {now Δ lead : U64} {cert : Hash} {suffix : SignedChain}
+    (hval : validate_deployed_lock I n now Δ lead crypto cert suffix = ok true),
     ∃ (bs : List (Block × Hash)) (stO : CertStateG U64) (gO : U64) (ts : Hash),
       AttestsLock I crypto n q G sG bs stO gO ts ∧ I.cert_state crypto cert = ok stO ∧
       I.cert_gen crypto cert = ok gO ∧ I.cert_tip_sig crypto cert = ok ts
@@ -1796,7 +1796,7 @@ id hash, and every window its block completes dense, it ships a certified
 chain that `validate_deployed` accepts at the new slot, whose tail is the old
 tail plus its block. -/
 def thm_rust_produce_block_deployed_live : Prop :=
-  ∀ {n me at_slot Δ key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
+  ∀ {n me at_slot Δ lead key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
     {C} (I : CryptoD C) (crypto : C)
     {st : CertStateG U64} {cl : CertClaim} {tl : Chain} {tipS tipH : U64} {ts : Hash}
     (hn : 1 ≤ n.val)
@@ -1816,7 +1816,9 @@ def thm_rust_produce_block_deployed_live : Prop :=
     (hsmall : n.val < 2 ^ 62) (hS : at_slot.val < 2 ^ 62)
     (htail : ∀ B ∈ toModelChain cl.tail, B.slot ≤ cl.tip_slot.val)
     (hlen : (toModelChain cl.tail).length + (toModelChain tl).length < 2 ^ 62)
-    (hSign : ∀ b : Block, ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
+    (hSign : ∀ b : Block, b.key_index = key_index →
+      (∃ s0 h0 p0 ps0 c0, I.block_id crypto s0 h0 p0 ps0 c0 key_index = ok b.id) →
+      ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
       I.CryptoInst.sign crypto sk b = ok s ∧ I.CryptoInst.verify crypto key b s = ok true)
     (hId : ∀ s h p ps c k, ∃ id, I.block_id crypto s h p ps c k = ok id)
     (hDense : ∀ u : Nat, tipS.val + 2 ≤ u + n.val → u + n.val ≤ at_slot.val + 1 →
@@ -1825,9 +1827,9 @@ def thm_rust_produce_block_deployed_live : Prop :=
           [{ slot := at_slot.val, height := 0, prev := none, id := 0, contentsHash := 0,
              keyIndex := 0 }]) u n.val),
     ∃ (suffix' : SignedChain) (tl' : Chain) (nb : Block),
-      produce_block_deployed I n me at_slot Δ contents key_index sk crypto cert suffix =
+      produce_block_deployed I n me at_slot Δ lead contents key_index sk crypto cert suffix =
         ok (CertifiedChain.CC cert suffix') ∧
-      validate_deployed I n at_slot Δ crypto cert suffix' = ok true ∧
+      validate_deployed I n at_slot Δ lead crypto cert suffix' = ok true ∧
       strip_sigs suffix' = ok tl' ∧
       toModelChain tl' = toModelChain tl ++ [toModelBlock nb] ∧
       nb.slot = at_slot ∧ nb.key_index = key_index ∧ nb.contents_hash = contents
@@ -1837,7 +1839,7 @@ derived: at most `maxByzantine n` bad slots in any `n` (`hBudget`), and every
 honest slot of each window the new block completes holds a block of the chain
 the producer has, or is the new slot (`hCover`, Assumption ass:delivery). -/
 def thm_rust_produce_block_deployed_live_budget : Prop :=
-  ∀ {n me at_slot Δ key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
+  ∀ {n me at_slot Δ lead key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
     {C} (I : CryptoD C) (crypto : C)
     {st : CertStateG U64} {cl : CertClaim} {tl : Chain} {tipS tipH : U64} {ts : Hash}
     (hn : 1 ≤ n.val)
@@ -1857,7 +1859,9 @@ def thm_rust_produce_block_deployed_live_budget : Prop :=
     (hsmall : n.val < 2 ^ 62) (hS : at_slot.val < 2 ^ 62)
     (htail : ∀ B ∈ toModelChain cl.tail, B.slot ≤ cl.tip_slot.val)
     (hlen : (toModelChain cl.tail).length + (toModelChain tl).length < 2 ^ 62)
-    (hSign : ∀ b : Block, ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
+    (hSign : ∀ b : Block, b.key_index = key_index →
+      (∃ s0 h0 p0 ps0 c0, I.block_id crypto s0 h0 p0 ps0 c0 key_index = ok b.id) →
+      ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
       I.CryptoInst.sign crypto sk b = ok s ∧ I.CryptoInst.verify crypto key b s = ok true)
     (hId : ∀ s h p ps c k, ∃ id, I.block_id crypto s h p ps c k = ok id)
     {bad : MoltPetit.Model.ByzantineSlots}
@@ -1866,9 +1870,9 @@ def thm_rust_produce_block_deployed_live_budget : Prop :=
       ∀ s, ¬ bad s → u ≤ s → s < u + n.val →
         s = at_slot.val ∨ ∃ B ∈ (toModelClaim cl).tail ++ toModelChain tl, B.slot = s),
     ∃ (suffix' : SignedChain) (tl' : Chain) (nb : Block),
-      produce_block_deployed I n me at_slot Δ contents key_index sk crypto cert suffix =
+      produce_block_deployed I n me at_slot Δ lead contents key_index sk crypto cert suffix =
         ok (CertifiedChain.CC cert suffix') ∧
-      validate_deployed I n at_slot Δ crypto cert suffix' = ok true ∧
+      validate_deployed I n at_slot Δ lead crypto cert suffix' = ok true ∧
       strip_sigs suffix' = ok tl' ∧
       toModelChain tl' = toModelChain tl ++ [toModelBlock nb] ∧
       nb.slot = at_slot ∧ nb.key_index = key_index ∧ nb.contents_hash = contents
@@ -1877,7 +1881,7 @@ def thm_rust_produce_block_deployed_live_budget : Prop :=
 with the schedule pin on the tail and on the new version, its output passes
 `validate_deployed_sched`. -/
 def thm_rust_produce_block_deployed_sched_live : Prop :=
-  ∀ {n me at_slot Δ key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
+  ∀ {n me at_slot Δ lead key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
     {C} (I : CryptoD C) (crypto : C)
     {st : CertStateG U64} {cl : CertClaim} {tl : Chain} {tipS tipH : U64} {ts : Hash}
     (hn : 1 ≤ n.val)
@@ -1897,7 +1901,9 @@ def thm_rust_produce_block_deployed_sched_live : Prop :=
     (hsmall : n.val < 2 ^ 62) (hS : at_slot.val < 2 ^ 62)
     (htail : ∀ B ∈ toModelChain cl.tail, B.slot ≤ cl.tip_slot.val)
     (hlen : (toModelChain cl.tail).length + (toModelChain tl).length < 2 ^ 62)
-    (hSign : ∀ b : Block, ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
+    (hSign : ∀ b : Block, b.key_index = key_index →
+      (∃ s0 h0 p0 ps0 c0, I.block_id crypto s0 h0 p0 ps0 c0 key_index = ok b.id) →
+      ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
       I.CryptoInst.sign crypto sk b = ok s ∧ I.CryptoInst.verify crypto key b s = ok true)
     (hId : ∀ s h p ps c k, ∃ id, I.block_id crypto s h p ps c k = ok id)
     {bad : MoltPetit.Model.ByzantineSlots}
@@ -1909,15 +1915,15 @@ def thm_rust_produce_block_deployed_sched_live : Prop :=
     (hPinOld : sched_pin_ok era tl = ok true)
     (hPinNew : at_slot.val / era.val ≤ key_index.val),
     ∃ suffix' : SignedChain,
-      produce_block_deployed I n me at_slot Δ contents key_index sk crypto cert suffix =
+      produce_block_deployed I n me at_slot Δ lead contents key_index sk crypto cert suffix =
         ok (CertifiedChain.CC cert suffix') ∧
-      validate_deployed_sched I n era at_slot Δ crypto cert suffix' = ok true
+      validate_deployed_sched I n era at_slot Δ lead crypto cert suffix' = ok true
 
 /-- Paper: sec:impl. Mode 3: with the lockstep rule on the tail, and the new
 version at least the certificate's generation and every tail version, and equal
 to those in its own grid window, the output passes `validate_deployed_lock`. -/
 def thm_rust_produce_block_deployed_lock_live : Prop :=
-  ∀ {n me at_slot Δ key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
+  ∀ {n me at_slot Δ lead key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
     {C} (I : CryptoD C) (crypto : C)
     {st : CertStateG U64} {cl : CertClaim} {tl : Chain} {tipS tipH : U64} {ts : Hash}
     (hn : 1 ≤ n.val)
@@ -1937,7 +1943,9 @@ def thm_rust_produce_block_deployed_lock_live : Prop :=
     (hsmall : n.val < 2 ^ 62) (hS : at_slot.val < 2 ^ 62)
     (htail : ∀ B ∈ toModelChain cl.tail, B.slot ≤ cl.tip_slot.val)
     (hlen : (toModelChain cl.tail).length + (toModelChain tl).length < 2 ^ 62)
-    (hSign : ∀ b : Block, ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
+    (hSign : ∀ b : Block, b.key_index = key_index →
+      (∃ s0 h0 p0 ps0 c0, I.block_id crypto s0 h0 p0 ps0 c0 key_index = ok b.id) →
+      ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
       I.CryptoInst.sign crypto sk b = ok s ∧ I.CryptoInst.verify crypto key b s = ok true)
     (hId : ∀ s h p ps c k, ∃ id, I.block_id crypto s h p ps c k = ok id)
     {bad : MoltPetit.Model.ByzantineSlots}
@@ -1952,15 +1960,15 @@ def thm_rust_produce_block_deployed_lock_live : Prop :=
       ∀ B ∈ toModelChain tl, B.keyIndex ≤ key_index.val ∧
         (B.slot / n.val = at_slot.val / n.val → B.keyIndex = key_index.val)),
     ∃ suffix' : SignedChain,
-      produce_block_deployed I n me at_slot Δ contents key_index sk crypto cert suffix =
+      produce_block_deployed I n me at_slot Δ lead contents key_index sk crypto cert suffix =
         ok (CertifiedChain.CC cert suffix') ∧
-      validate_deployed_lock I n at_slot Δ crypto cert suffix' = ok true
+      validate_deployed_lock I n at_slot Δ lead crypto cert suffix' = ok true
 
 /-- Paper: sec:impl. Mode 1: with the certificate's floors well shaped and the
 monotone rule on the tail, and the new version at least the producer's floor
 and every version it stated on the tail, the output passes `validate_deployed_k`. -/
 def thm_rust_produce_block_deployed_k_live : Prop :=
-  ∀ {n me at_slot Δ key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
+  ∀ {n me at_slot Δ lead key_index : U64} {contents sk cert : Hash} {suffix : SignedChain}
     {C} (I : CryptoD C) (crypto : C)
     {st : CertStateG U64} {cl : CertClaim} {tl : Chain} {tipS tipH : U64} {ts : Hash}
     (hn : 1 ≤ n.val)
@@ -1980,7 +1988,9 @@ def thm_rust_produce_block_deployed_k_live : Prop :=
     (hsmall : n.val < 2 ^ 62) (hS : at_slot.val < 2 ^ 62)
     (htail : ∀ B ∈ toModelChain cl.tail, B.slot ≤ cl.tip_slot.val)
     (hlen : (toModelChain cl.tail).length + (toModelChain tl).length < 2 ^ 62)
-    (hSign : ∀ b : Block, ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
+    (hSign : ∀ b : Block, b.key_index = key_index →
+      (∃ s0 h0 p0 ps0 c0, I.block_id crypto s0 h0 p0 ps0 c0 key_index = ok b.id) →
+      ∃ key s, I.CryptoInst.key_for crypto me key_index = ok key ∧
       I.CryptoInst.sign crypto sk b = ok s ∧ I.CryptoInst.verify crypto key b s = ok true)
     (hId : ∀ s h p ps c k, ∃ id, I.block_id crypto s h p ps c k = ok id)
     {bad : MoltPetit.Model.ByzantineSlots}
@@ -1998,9 +2008,9 @@ def thm_rust_produce_block_deployed_k_live : Prop :=
       ∀ B ∈ toModelChain tl, MoltPetit.Model.producerForSlot n.val B.slot = me.val →
         B.keyIndex ≤ key_index.val),
     ∃ suffix' : SignedChain,
-      produce_block_deployed I n me at_slot Δ contents key_index sk crypto cert suffix =
+      produce_block_deployed I n me at_slot Δ lead contents key_index sk crypto cert suffix =
         ok (CertifiedChain.CC cert suffix') ∧
-      validate_deployed_k I n at_slot Δ crypto cert suffix' = ok true
+      validate_deployed_k I n at_slot Δ lead crypto cert suffix' = ok true
 
 /-- Paper: sec:impl. Completeness of the whole-chain circuit's validator: a
 chain the model accepts, with small slots and heights, is accepted. -/
