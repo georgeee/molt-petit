@@ -591,9 +591,9 @@ fn bench_signed_fold_mode(
     anyhow::ensure!(client.cert_verify(&cert_handle), "keyless cert_verify failed");
     let suffix = SignedChain::SCons(last_b, last_s, Box::new(SignedChain::SNil));
     let deployed_ok = match mode {
-        Mode::K => validate_deployed_k(n, blocks, 10, &client, &cert_handle, &suffix),
-        Mode::Sched { era } => validate_deployed_sched(n, era, blocks, 10, &client, &cert_handle, &suffix),
-        Mode::Lock => validate_deployed_lock(n, blocks, 10, &client, &cert_handle, &suffix),
+        Mode::K => validate_deployed_k(n, blocks, 10, 10, &client, &cert_handle, &suffix),
+        Mode::Sched { era } => validate_deployed_sched(n, era, blocks, 10, 10, &client, &cert_handle, &suffix),
+        Mode::Lock => validate_deployed_lock(n, blocks, 10, 10, &client, &cert_handle, &suffix),
     };
     anyhow::ensure!(deployed_ok, "keyless validate_deployed failed for {scheme_label} {mode_label}");
 

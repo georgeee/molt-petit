@@ -1235,6 +1235,15 @@ pub fn recent_ok(now: u64, delta: u64, tip: u64) -> bool {
     }
 }
 
+/// The verifier rule's future check: `tip <= now + lead`, without overflow.
+pub fn future_ok(now: u64, lead: u64, tip: u64) -> bool {
+    if tip <= now {
+        true
+    } else {
+        tip - now <= lead
+    }
+}
+
 /// The claim's tail decoded from the buffer: one block per present entry at
 /// or above `lo`, carrying only its slot (the validator reads nothing else).
 fn tail_of_buffer(t: &TailG<u64>, lo: u64) -> Chain {
@@ -1304,8 +1313,8 @@ pub fn lockstep_from(n: u64, ts: u64, g: u64, c: &Chain) -> bool {
 
 /// The checks every mode runs: the certificate verifies, the tail is
 /// non-empty, signed, with recomputed ids, valid against the decoded claim,
-/// and its newest block is recent at `now`.
-pub fn validate_deployed<C: CryptoD>(n: u64, now: u64, delta: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
+/// and its newest block is recent at `now` and not more than `lead` slots ahead of it.
+pub fn validate_deployed<C: CryptoD>(n: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
     let st = crypto.cert_state(cert);
     let cl = claim_of_state(n, &st);
     let stripped = strip_sigs(suffix);
@@ -1317,31 +1326,32 @@ pub fn validate_deployed<C: CryptoD>(n: u64, now: u64, delta: u64, crypto: &C, c
         && ids_ok(crypto, Some(crypto.cert_tip_sig(cert)), suffix)
         && validate_suffix(n, &cl, &stripped)
         && recent_ok(now, delta, tip)
+        && future_ok(now, lead, tip)
 }
 
 /// Mode 1: the deployed checks plus the monotone rule from the certificate's
 /// floors.
-pub fn validate_deployed_k<C: CryptoD>(n: u64, now: u64, delta: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
+pub fn validate_deployed_k<C: CryptoD>(n: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
     let fl = floors_of_state(0, &crypto.cert_floors_state(cert));
     let stripped = strip_sigs(suffix);
-    validate_deployed(n, now, delta, crypto, cert, suffix)
+    validate_deployed(n, now, delta, lead, crypto, cert, suffix)
         && floors_shape_ok(n, &fl)
         && key_mono_from(n, &fl, &stripped)
 }
 
 /// Mode 2: the deployed checks plus the schedule pin on the tail.
-pub fn validate_deployed_sched<C: CryptoD>(n: u64, era: u64, now: u64, delta: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
+pub fn validate_deployed_sched<C: CryptoD>(n: u64, era: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
     let stripped = strip_sigs(suffix);
-    validate_deployed(n, now, delta, crypto, cert, suffix) && sched_pin_ok(era, &stripped)
+    validate_deployed(n, now, delta, lead, crypto, cert, suffix) && sched_pin_ok(era, &stripped)
 }
 
 /// Mode 3: the deployed checks plus the lockstep rule on the tail, from the
 /// certificate's tip slot and generation.
-pub fn validate_deployed_lock<C: CryptoD>(n: u64, now: u64, delta: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
+pub fn validate_deployed_lock<C: CryptoD>(n: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
     let st = crypto.cert_state(cert);
     let g = crypto.cert_gen(cert);
     let stripped = strip_sigs(suffix);
-    validate_deployed(n, now, delta, crypto, cert, suffix) && lockstep_from(n, st.tip_slot, g, &stripped)
+    validate_deployed(n, now, delta, lead, crypto, cert, suffix) && lockstep_from(n, st.tip_slot, g, &stripped)
 }
 
 /// Honest production for the deployed client: only in the caller's own slot,
@@ -1352,6 +1362,7 @@ pub fn produce_block_deployed<C: CryptoD>(
     me: u64,
     at_slot: u64,
     delta: u64,
+    lead: u64,
     contents_hash: Hash,
     key_index: u64,
     sk: Hash,
@@ -1378,7 +1389,7 @@ pub fn produce_block_deployed<C: CryptoD>(
     };
     let sig = crypto.sign(&sk, &nb);
     let new_suffix = append_signed(suffix, nb, sig);
-    if validate_deployed(n, at_slot, delta, crypto, &cert, &new_suffix) {
+    if validate_deployed(n, at_slot, delta, lead, crypto, &cert, &new_suffix) {
         CertifiedChain::CC(cert, new_suffix)
     } else {
         CertifiedChain::Invalid

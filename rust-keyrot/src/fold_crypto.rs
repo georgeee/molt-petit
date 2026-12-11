@@ -409,6 +409,8 @@ impl DelegationCert {
     ) -> Result<Self> {
         let producer = r.read_u64()?;
         let key_index = r.read_u64()?;
+        ensure!(producer < GOLDILOCKS_ORDER, "non-canonical producer index {producer:#x} in DelegationCert");
+        ensure!(key_index < GOLDILOCKS_ORDER, "non-canonical key index {key_index:#x} in DelegationCert");
         let hot_pk = r.read_dig(hot_scheme.pk_fe())?;
         let cold_sig = RawSig::decode_from(r, cold_scheme)?;
         Ok(Self {
@@ -1902,7 +1904,7 @@ mod tests {
         let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
         let now = 3u64;
         let delta = 10u64;
-        assert!(molt_petit::validate_deployed(n, now, delta, &client, &cert_handle, &suffix));
+        assert!(molt_petit::validate_deployed(n, now, delta, delta, &client, &cert_handle, &suffix));
 
         // Negative checks on keyless client:
         // 4a. Wrong parent_sig on suffix block
@@ -1921,10 +1923,10 @@ mod tests {
         let bad_b3_bytes = cl.signers[b3_pr].export_sig_bytes(&bad_b3_sig).unwrap();
         client.import_sig_bytes_for_handle(&bad_b3_sig, &bad_b3_bytes).unwrap();
         let bad_suffix = SignedChain::SCons(bad_b3, bad_b3_sig, Box::new(SignedChain::SNil));
-        assert!(!molt_petit::validate_deployed(n, now, delta, &client, &cert_handle, &bad_suffix));
+        assert!(!molt_petit::validate_deployed(n, now, delta, delta, &client, &cert_handle, &bad_suffix));
 
         // 4b. Late now
-        assert!(!molt_petit::validate_deployed(n, 100, delta, &client, &cert_handle, &suffix));
+        assert!(!molt_petit::validate_deployed(n, 100, delta, delta, &client, &cert_handle, &suffix));
 
         // 5. Call produce_block_deployed on producer 1's own ValidatorSigner, then verify on keyless client!
         let at_slot = 4u64;
@@ -1936,6 +1938,7 @@ mod tests {
             n,
             me,
             at_slot,
+            delta,
             delta,
             b4_ch,
             0,
@@ -1954,7 +1957,7 @@ mod tests {
                     }
                     cur = tl;
                 }
-                assert!(molt_petit::validate_deployed(n, at_slot, delta, &client, &c, &s));
+                assert!(molt_petit::validate_deployed(n, at_slot, delta, delta, &client, &c, &s));
             }
             CertifiedChain::Invalid => panic!("produce_block_deployed produced Invalid"),
         }
@@ -2023,15 +2026,15 @@ mod tests {
         client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
 
         let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
-        assert!(molt_petit::validate_deployed_sched(n, era, 3, 10, &client, &cert_handle, &suffix));
+        assert!(molt_petit::validate_deployed_sched(n, era, 3, 10, 10, &client, &cert_handle, &suffix));
 
         // Negative: same b3 at slot 3 signed with ki = 0 (< 3 / 3 = 1) passes mode-free
         // validate_deployed but MUST fail validate_deployed_sched.
         let (b3_stale, b3_stale_sig, b3_stale_bytes) = make_block(3, 0, b2.id, b2_sig, b3_ch, &cl.signers);
         client.import_sig_bytes_for_handle(&b3_stale_sig, &b3_stale_bytes).unwrap();
         let stale_suffix = SignedChain::SCons(b3_stale, b3_stale_sig, Box::new(SignedChain::SNil));
-        assert!(molt_petit::validate_deployed(n, 3, 10, &client, &cert_handle, &stale_suffix));
-        assert!(!molt_petit::validate_deployed_sched(n, era, 3, 10, &client, &cert_handle, &stale_suffix));
+        assert!(molt_petit::validate_deployed(n, 3, 10, 10, &client, &cert_handle, &stale_suffix));
+        assert!(!molt_petit::validate_deployed_sched(n, era, 3, 10, 10, &client, &cert_handle, &stale_suffix));
 
         let _ = std::fs::remove_dir_all(&cl._dir);
     }
@@ -2163,7 +2166,7 @@ mod tests {
         client.import_cert_bytes(cert_handle, &p1.to_bytes()).unwrap();
         client.import_sig_bytes_for_handle(&b2_sig, &b2_bytes).unwrap();
         let suffix = SignedChain::SCons(b2, b2_sig, Box::new(SignedChain::SNil));
-        assert!(molt_petit::validate_deployed_k(n, 2, 10, &client, &cert_handle, &suffix));
+        assert!(molt_petit::validate_deployed_k(n, 2, 10, 10, &client, &cert_handle, &suffix));
 
         cl.signers[0].verifier_mut();
         let _ = std::fs::remove_dir_all(&cl._dir);
@@ -2227,5 +2230,294 @@ mod tests {
             assert!(client.verify(&pk_h, &b(s), &h));
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn future_ok_boundaries() {
+        assert!(molt_petit::future_ok(5, 2, 3));
+        assert!(molt_petit::future_ok(5, 2, 5));
+        assert!(molt_petit::future_ok(5, 2, 7));
+        assert!(!molt_petit::future_ok(5, 2, 8));
+        assert!(molt_petit::future_ok(0, u64::MAX, u64::MAX));
+        assert!(molt_petit::future_ok(u64::MAX, 0, u64::MAX));
+        assert!(!molt_petit::future_ok(0, 0, u64::MAX));
+    }
+
+    #[test]
+    fn future_tip_rejected_mode_free() {
+        let n = 3u64;
+        let mode = Mode::Sched { era: 3 };
+        let mut cl = make_xmss_cluster("future_mf", n, mode, &[0], dummy_vd());
+        let ev_builder = FoldEvidenceBuilder::new(
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+        )
+        .unwrap();
+        let binding = ev_builder.sig_binding();
+
+        let g_ch = Hash { a: 1, b: 2, c: 3, d: 4 };
+        let g_id = cl.signers[0].block_id(0, 0, None, None, &g_ch, 0);
+        let g = Block { slot: 0, height: 0, prev: None, id: g_id, contents_hash: g_ch, key_index: 0 };
+        let g_sig = cl.signers[0].sign(&cl.signers[0].sk_for(0), &g);
+        let g_fold = cl.signers[0].verifier().to_fold_block(&g, &g_sig);
+
+        let mut fp = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(binding)).unwrap();
+        let cert_vd = fp.verifier_data().clone();
+        for s in &mut cl.signers {
+            s.verifier_mut().cert_vd = cert_vd.clone();
+        }
+        let client = FoldVerifier::new(
+            n,
+            mode,
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            cert_vd,
+        )
+        .unwrap();
+
+        let make_block = |slot: u64, prev: Hash, prev_sig: Hash, ch: Hash, signers: &[ValidatorSigner]| -> (Block, Hash, Vec<u8>) {
+            let id = signers[0].block_id(slot, slot, Some(prev), Some(prev_sig), &ch, 0);
+            let b = Block { slot, height: slot, prev: Some(prev), id, contents_hash: ch, key_index: 0 };
+            let pr = producer_for_slot(n, slot) as usize;
+            let sig = signers[pr].sign(&signers[pr].sk_for(pr as u64), &b);
+            let bytes = signers[pr].export_sig_bytes(&sig).unwrap();
+            (b, sig, bytes)
+        };
+
+        let (b1, b1_sig, b1_bytes) = make_block(1, g_id, g_sig, Hash { a: 11, b: 22, c: 33, d: 44 }, &cl.signers);
+        let (b2, b2_sig, b2_bytes) = make_block(2, b1.id, b1_sig, Hash { a: 55, b: 66, c: 77, d: 88 }, &cl.signers);
+        let (b3, b3_sig, b3_bytes) = make_block(3, b2.id, b2_sig, Hash { a: 99, b: 88, c: 77, d: 66 }, &cl.signers);
+
+        let st0 = fp.genesis_state().clone();
+        let b1_ev = ev_builder.block_sig_from_bytes(&b1, &b1_bytes).unwrap();
+        let (_, p1) = fp.step(&st0, None, &client.to_fold_block(&b1, &b1_sig), Some(&b1_ev)).unwrap();
+        let st1 = exposed_state(n as usize, mode, &p1).unwrap();
+        let b2_ev = ev_builder.block_sig_from_bytes(&b2, &b2_bytes).unwrap();
+        let (_, p2) = fp.step(&st1, Some(&p1), &client.to_fold_block(&b2, &b2_sig), Some(&b2_ev)).unwrap();
+
+        let cert_handle = Hash { a: 0xfeed, b: 0xbeef, c: 1, d: 3 };
+        client.import_cert_bytes(cert_handle, &p2.to_bytes()).unwrap();
+        client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
+
+        let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
+        assert!(molt_petit::validate_deployed(n, 3, 10, 1, &client, &cert_handle, &suffix));
+        assert!(molt_petit::validate_deployed(n, 2, 10, 1, &client, &cert_handle, &suffix));
+        assert!(!molt_petit::validate_deployed(n, 1, 10, 1, &client, &cert_handle, &suffix));
+
+        let _ = std::fs::remove_dir_all(&cl._dir);
+    }
+
+    #[test]
+    fn future_tip_rejected_k() {
+        let n = 3u64;
+        let mode = Mode::K;
+        let cl = make_xmss_cluster("future_k", n, mode, &[0], dummy_vd());
+        let ev_builder = FoldEvidenceBuilder::new(
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+        )
+        .unwrap();
+
+        let ch = Hash { a: 1, b: 2, c: 3, d: 4 };
+        let g_id = cl.signers[0].block_id(0, 0, None, None, &ch, 0);
+        let g = Block { slot: 0, height: 0, prev: None, id: g_id, contents_hash: ch, key_index: 0 };
+        let g_sig = cl.signers[0].sign(&cl.signers[0].sk_for(0), &g);
+        let g_fold = cl.signers[0].verifier().to_fold_block(&g, &g_sig);
+
+        let mut fp = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(ev_builder.sig_binding())).unwrap();
+        let client = FoldVerifier::new(
+            n,
+            mode,
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            fp.verifier_data().clone(),
+        )
+        .unwrap();
+
+        let b1_id = client.block_id(1, 1, Some(g.id), Some(g_sig), &ch, 0);
+        let b1 = Block { slot: 1, height: 1, prev: Some(g.id), id: b1_id, contents_hash: ch, key_index: 0 };
+        let b1_sig = cl.signers[1].sign(&cl.signers[1].sk_for(1), &b1);
+        let b1_bytes = cl.signers[1].export_sig_bytes(&b1_sig).unwrap();
+        let b1_ev = ev_builder.block_sig_from_bytes(&b1, &b1_bytes).unwrap();
+        let st0 = fp.genesis_state().clone();
+        let (_, p1) = fp.step(&st0, None, &client.to_fold_block(&b1, &b1_sig), Some(&b1_ev)).unwrap();
+
+        let b2_id = client.block_id(2, 2, Some(b1.id), Some(b1_sig), &ch, 0);
+        let b2 = Block { slot: 2, height: 2, prev: Some(b1.id), id: b2_id, contents_hash: ch, key_index: 0 };
+        let b2_sig = cl.signers[2].sign(&cl.signers[2].sk_for(2), &b2);
+        let b2_bytes = cl.signers[2].export_sig_bytes(&b2_sig).unwrap();
+
+        let cert_handle = Hash { a: 42, b: 43, c: 44, d: 46 };
+        client.import_cert_bytes(cert_handle, &p1.to_bytes()).unwrap();
+        client.import_sig_bytes_for_handle(&b2_sig, &b2_bytes).unwrap();
+        let suffix = SignedChain::SCons(b2, b2_sig, Box::new(SignedChain::SNil));
+
+        assert!(molt_petit::validate_deployed_k(n, 2, 10, 1, &client, &cert_handle, &suffix));
+        assert!(molt_petit::validate_deployed_k(n, 1, 10, 1, &client, &cert_handle, &suffix));
+        assert!(!molt_petit::validate_deployed_k(n, 0, 10, 1, &client, &cert_handle, &suffix));
+
+        let _ = std::fs::remove_dir_all(&cl._dir);
+    }
+
+    #[test]
+    fn future_tip_rejected_sched() {
+        let n = 3u64;
+        let era = 3u64;
+        let mode = Mode::Sched { era };
+        let mut cl = make_xmss_cluster("future_sched", n, mode, &[0, 1], dummy_vd());
+        let ev_builder = FoldEvidenceBuilder::new(
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+        )
+        .unwrap();
+        let binding = ev_builder.sig_binding();
+
+        let g_ch = Hash { a: 1, b: 2, c: 3, d: 4 };
+        let g_id = cl.signers[0].block_id(0, 0, None, None, &g_ch, 0);
+        let g = Block { slot: 0, height: 0, prev: None, id: g_id, contents_hash: g_ch, key_index: 0 };
+        let g_sig = cl.signers[0].sign(&cl.signers[0].sk_for(0), &g);
+        let g_fold = cl.signers[0].verifier().to_fold_block(&g, &g_sig);
+
+        let mut fp = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(binding)).unwrap();
+        let cert_vd = fp.verifier_data().clone();
+        for s in &mut cl.signers {
+            s.verifier_mut().cert_vd = cert_vd.clone();
+        }
+        let client = FoldVerifier::new(
+            n,
+            mode,
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            cert_vd,
+        )
+        .unwrap();
+
+        let make_block = |slot: u64, ki: u64, prev: Hash, prev_sig: Hash, ch: Hash, signers: &[ValidatorSigner]| -> (Block, Hash, Vec<u8>) {
+            let id = signers[0].block_id(slot, slot, Some(prev), Some(prev_sig), &ch, ki);
+            let b = Block { slot, height: slot, prev: Some(prev), id, contents_hash: ch, key_index: ki };
+            let pr = producer_for_slot(n, slot) as usize;
+            let sig = signers[pr].sign(&signers[pr].sk_for(pr as u64), &b);
+            let bytes = signers[pr].export_sig_bytes(&sig).unwrap();
+            (b, sig, bytes)
+        };
+
+        let (b1, b1_sig, b1_bytes) = make_block(1, 1 / era, g_id, g_sig, Hash { a: 11, b: 22, c: 33, d: 44 }, &cl.signers);
+        let (b2, b2_sig, b2_bytes) = make_block(2, 2 / era, b1.id, b1_sig, Hash { a: 55, b: 66, c: 77, d: 88 }, &cl.signers);
+        let (b3, b3_sig, b3_bytes) = make_block(3, 3 / era, b2.id, b2_sig, Hash { a: 99, b: 88, c: 77, d: 66 }, &cl.signers);
+
+        let st0 = fp.genesis_state().clone();
+        let b1_ev = ev_builder.block_sig_from_bytes(&b1, &b1_bytes).unwrap();
+        let (_, p1) = fp.step(&st0, None, &client.to_fold_block(&b1, &b1_sig), Some(&b1_ev)).unwrap();
+        let st1 = exposed_state(n as usize, mode, &p1).unwrap();
+        let b2_ev = ev_builder.block_sig_from_bytes(&b2, &b2_bytes).unwrap();
+        let (_, p2) = fp.step(&st1, Some(&p1), &client.to_fold_block(&b2, &b2_sig), Some(&b2_ev)).unwrap();
+
+        let cert_handle = Hash { a: 0x5c4e, b: 0xd001, c: 1, d: 3 };
+        client.import_cert_bytes(cert_handle, &p2.to_bytes()).unwrap();
+        client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
+
+        let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
+        assert!(molt_petit::validate_deployed_sched(n, era, 3, 10, 1, &client, &cert_handle, &suffix));
+        assert!(molt_petit::validate_deployed_sched(n, era, 2, 10, 1, &client, &cert_handle, &suffix));
+        assert!(!molt_petit::validate_deployed_sched(n, era, 1, 10, 1, &client, &cert_handle, &suffix));
+
+        let _ = std::fs::remove_dir_all(&cl._dir);
+    }
+
+    #[test]
+    fn future_tip_rejected_lock() {
+        let n = 3u64;
+        let mode = Mode::Lock;
+        let mut cl = make_xmss_cluster("future_lock", n, mode, &[0], dummy_vd());
+        let ev_builder = FoldEvidenceBuilder::new(
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+        )
+        .unwrap();
+        let binding = ev_builder.sig_binding();
+
+        let g_ch = Hash { a: 1, b: 2, c: 3, d: 4 };
+        let g_id = cl.signers[0].block_id(0, 0, None, None, &g_ch, 0);
+        let g = Block { slot: 0, height: 0, prev: None, id: g_id, contents_hash: g_ch, key_index: 0 };
+        let g_sig = cl.signers[0].sign(&cl.signers[0].sk_for(0), &g);
+        let g_fold = cl.signers[0].verifier().to_fold_block(&g, &g_sig);
+
+        let mut fp = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(binding)).unwrap();
+        let cert_vd = fp.verifier_data().clone();
+        for s in &mut cl.signers {
+            s.verifier_mut().cert_vd = cert_vd.clone();
+        }
+        let client = FoldVerifier::new(
+            n,
+            mode,
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            cert_vd,
+        )
+        .unwrap();
+
+        let make_block = |slot: u64, prev: Hash, prev_sig: Hash, ch: Hash, signers: &[ValidatorSigner]| -> (Block, Hash, Vec<u8>) {
+            let id = signers[0].block_id(slot, slot, Some(prev), Some(prev_sig), &ch, 0);
+            let b = Block { slot, height: slot, prev: Some(prev), id, contents_hash: ch, key_index: 0 };
+            let pr = producer_for_slot(n, slot) as usize;
+            let sig = signers[pr].sign(&signers[pr].sk_for(pr as u64), &b);
+            let bytes = signers[pr].export_sig_bytes(&sig).unwrap();
+            (b, sig, bytes)
+        };
+
+        let (b1, b1_sig, b1_bytes) = make_block(1, g_id, g_sig, Hash { a: 11, b: 22, c: 33, d: 44 }, &cl.signers);
+        let (b2, b2_sig, b2_bytes) = make_block(2, b1.id, b1_sig, Hash { a: 55, b: 66, c: 77, d: 88 }, &cl.signers);
+        let (b3, b3_sig, b3_bytes) = make_block(3, b2.id, b2_sig, Hash { a: 99, b: 88, c: 77, d: 66 }, &cl.signers);
+
+        let st0 = fp.genesis_state().clone();
+        let b1_ev = ev_builder.block_sig_from_bytes(&b1, &b1_bytes).unwrap();
+        let (_, p1) = fp.step(&st0, None, &client.to_fold_block(&b1, &b1_sig), Some(&b1_ev)).unwrap();
+        let st1 = exposed_state(n as usize, mode, &p1).unwrap();
+        let b2_ev = ev_builder.block_sig_from_bytes(&b2, &b2_bytes).unwrap();
+        let (_, p2) = fp.step(&st1, Some(&p1), &client.to_fold_block(&b2, &b2_sig), Some(&b2_ev)).unwrap();
+
+        let cert_handle = Hash { a: 0x10cc, b: 0xd001, c: 1, d: 3 };
+        client.import_cert_bytes(cert_handle, &p2.to_bytes()).unwrap();
+        client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
+
+        let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
+        assert!(molt_petit::validate_deployed_lock(n, 3, 10, 1, &client, &cert_handle, &suffix));
+        assert!(molt_petit::validate_deployed_lock(n, 2, 10, 1, &client, &cert_handle, &suffix));
+        assert!(!molt_petit::validate_deployed_lock(n, 1, 10, 1, &client, &cert_handle, &suffix));
+
+        let _ = std::fs::remove_dir_all(&cl._dir);
+    }
+
+    #[test]
+    fn deleg_decode_rejects_non_canonical() {
+        let cl = make_xmss_cluster("deleg_canon", 1, Mode::K, &[0], dummy_vd());
+        let hk = xmss::Key::keygen(Params::xmss("t", 2, 3), 999);
+        let valid = cl.cold_auths[0].delegate(0, &hk.public_key()).unwrap();
+
+        let mut bad_producer = valid.clone();
+        bad_producer.producer = GOLDILOCKS_ORDER;
+        assert!(DelegationCert::from_bytes(&bad_producer.to_bytes(), &cl.cold_scheme, &cl.hot_scheme).is_err());
+
+        let mut bad_ki = valid.clone();
+        bad_ki.key_index = GOLDILOCKS_ORDER;
+        assert!(DelegationCert::from_bytes(&bad_ki.to_bytes(), &cl.cold_scheme, &cl.hot_scheme).is_err());
+
+        let mut max_producer = valid.clone();
+        max_producer.producer = GOLDILOCKS_ORDER - 1;
+        assert!(DelegationCert::from_bytes(&max_producer.to_bytes(), &cl.cold_scheme, &cl.hot_scheme).is_ok());
+
+        let mut max_ki = valid;
+        max_ki.key_index = GOLDILOCKS_ORDER - 1;
+        assert!(DelegationCert::from_bytes(&max_ki.to_bytes(), &cl.cold_scheme, &cl.hot_scheme).is_ok());
+
+        let _ = std::fs::remove_dir_all(&cl._dir);
     }
 }

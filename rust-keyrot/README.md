@@ -156,9 +156,11 @@ the certificate's claims rather than prove the circuit.
   remainder, skipping the mode-1 floor check and the mode-3 same-generation
   check. Regression tests now feed a dishonest division witness to the fold
   step in modes 1, 2 and 3.
-- `DelegationCert::decode_from` (src/fold_crypto.rs) reads the producer index
-  without a range check; a value at or above the field prime can overwrite an
-  honest signature handle in the light client (denial of service).
+- Fixed: `DelegationCert::decode_from` (src/fold_crypto.rs) previously read the
+  producer index and key index without a range check, allowing values at or
+  above the field prime to alias honest signature handles in the light client.
+  Both indices are now range-checked against the field prime on decode; a
+  regression test covers both.
 - The demo certificate (`spec::run`, src/spec.rs) does not range-check slots,
   and the whole-chain bench circuits (`build_chaing`, src/mp_circuit.rs) do not
   range-check slots or heights; they are demonstration and cost-only circuits.
