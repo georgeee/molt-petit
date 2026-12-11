@@ -69,7 +69,7 @@ are no voting rounds, and finality is at a fixed depth: chains that are
 recent at the same time agree on every block that deep.
 
 All safety claims are machine-checked in Lean~4, under the assumptions
-listed in Section~\ref{sec:assumptions} (plus, for one rotation mode,
+listed in Section~\ref{sec:assumptions} (plus, under key theft,
 those of Section~\ref{sec:rotation}) and a few implementation
 assumptions named in Section~\ref{sec:impl}. The main safety theorem
 and its form for each rotation mode cover the Rust client that ships,
@@ -767,7 +767,14 @@ theorems in Sections~\ref{sec:liveness} and~\ref{sec:impl}.)}
 
 Operationally, this means the honest validators in those windows were
 online, delivered their blocks in time, and converged on one chain; we do
-not model the network or fork choice.
+not model the network or fork choice. It is not implied by honest
+validators being online and on time: $\fmax$ validators inside the
+budget can make it false (one suffices at $n = 4$). One of them releases
+its block late, so that the next honest block is orphaned on a height
+tie (a node switches only to a strictly higher tip), and then skips its
+own next slot while the others stay silent; a window between the two then
+holds fewer than $\quorum$ blocks on every chain, and the chain halts for
+good. Liveness is proved only for runs without such interference.
 
 \section{What the theorems guarantee}
 \label{sec:results}
@@ -1338,11 +1345,18 @@ the schedule (\code{sched\_liveness\_produce\_signed\_block}); mode~3 at
 a version at least as high as every version on the chain and equal to the
 version of any block already in the producer's grid window
 (\code{lockstep\_liveness\_produce\_signed\_block}). An attacker
-can still slow a mode down through these conditions (in modes 1 and 3,
-a stolen key used at a higher version raises the floor), but not break safety.
+can still interfere through these conditions, without breaking safety.
+In mode~1 a validator, or a thief of its key, raises only that
+validator's own floor. In mode~3 the first block of a grid window sets
+the generation for the whole roster, and the rule bounds it only from
+below: one validator inside the budget can state an arbitrarily high
+generation, after which honest blocks at the agreed generation are
+invalid on that chain, and the chain halts unless every operator
+follows.
 
 The global form is a density fact about one chain in the unsigned
-model; reading it as liveness of a synchronous run is ours, since the
+model; reading it as liveness of a synchronous run in which no validator
+times its blocks adversarially (Assumption~\ref{ass:delivery}) is ours, since the
 theorem models no network, delivery or adversary.
 
 \paragraph{The slot time.} The slot length $\tau$ is set by prover cost,
@@ -1661,9 +1675,11 @@ $\tau = 4$\,s slot (half a slot with XMSS).
 We give no inline threshold, having not measured its per-block cost. If
 stateful signatures are acceptable, XMSS~\cite{xmssrfc} over the same
 gadgets shrinks the in-circuit verifier from $2^{13}$ to $2^{10}$ rows and
-would make certificates an estimated $10\times$ faster (Table~\ref{tab:bench}
-uses SPHINCS+), but needs signer state: a key of height $h$ has $2^{h}$ one-time
-leaves.
+would make the inline certificate of Table~\ref{tab:bench} (row~4; that
+table uses SPHINCS+) an estimated $10\times$ faster. The fold
+certificate gains less, $2.8$--$2.9$\,s to $1.6$\,s per block as
+measured above, because the fold step itself does not shrink. XMSS
+needs signer state: a key of height $h$ has $2^{h}$ one-time leaves.
 
 \section{Related work}
 \label{sec:related}
@@ -1717,7 +1733,11 @@ proves a vote-free density consensus with a recursive certificate and
 \paragraph{What the design gives up.} The roster is fixed and closed
 (keys rotate, validators do not change). Validators have equal weight and
 a public schedule: a predictable leader is easier to censor, but no
-randomness beacon is needed. If a complete window ever has fewer
+randomness beacon is needed. Nodes also adopt blocks for slots that have
+not started (a tip ahead of the clock counts as recent), so a validator
+inside the budget can sign its block up to $\fmax$ slots early and
+pre-empt the producers in between, every round; the chain then runs with
+no slack. If a complete window ever has fewer
 than $\quorum$ blocks, the chain halts for good, with no recovery (at
 $n = 7$, three missed slots in one window). Safety reads a clock
 (Assumption~\ref{ass:clock}), but never a synchronous network.
@@ -1748,6 +1768,11 @@ key rotation without the client's tip-recency check does not: mode~2
 does not erase retired keys, and mode~3 erases only retired generations,
 leaving the live generation and older grid windows outside
 Theorem~\ref{thm:lock-gen}'s recent-window budget open to stale forks.
+The budget is also all-or-nothing in time: if it is exceeded even once,
+the attacker can sign at that moment a fork for all future slots, and
+later clients accept it. Modes~1 and~3 never expire such a fork, because
+their version rules are read off the chain; mode~2 does once the stolen
+versions' eras end. Recovery is a new genesis.
 
 \paragraph{Artifact.} \code{tools/check.sh} builds every Lean library,
 rejects any \texttt{sorry} or axiom declaration, and checks that every
