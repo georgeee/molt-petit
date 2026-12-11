@@ -79,7 +79,8 @@ certificate runs a verified step per block, written in the same source
 and proved to build exactly the claims the theorems assume; we trust the
 proof system's knowledge soundness, and the circuit's gadgets
 (sub-circuits such as arithmetic, hashing and signature checks) and the
-routing of witnesses between them, which are tested, not proved.
+routing of witnesses between them, which are tested with honestly
+generated witnesses, not proved.
 
 The attacker may obtain validators' signing keys at any time --- by
 theft or by a temporary break-in --- and sign anything with them. Safety
@@ -165,8 +166,8 @@ holds the recursive certificate's step: per block, it checks links,
 density and the mode's key rule, and is proved to build exactly the
 claims the theorems assume; the circuit around it recomputes the block's
 id and verifies its signature. We trust the proof system's knowledge
-soundness, and the circuit's gadgets and witness routing (tested, not
-proved). A TypeScript client, proved
+soundness, and the circuit's gadgets and witness routing (tested with
+honestly generated witnesses, not proved). A TypeScript client, proved
 for the base rule without key-rotation checks (once with the
 certificate's soundness taken as given, once assuming its decoded state
 matches the Rust fold circuit's output),
@@ -542,7 +543,7 @@ the budget, like a stolen key.
 if it is valid and its newest block is strictly higher. Selection never
 affects safety: the theorems of Section~\ref{sec:results} hold for
 \emph{any} two chains a verifier accepts, however they were chosen.
-Selection matters only for liveness. In a mode deployment, `valid' here
+Selection matters only for liveness. In a mode deployment, ``valid'' here
 and in Produce must mean the mode's validator. \code{selectChain} and
 \code{produce\_block\_deployed} as specified check the mode-free rule
 only; a node that runs them unchanged adopts and extends a block that
@@ -1769,7 +1770,8 @@ $n = 7$, three missed slots in one window). Safety reads a clock
 \paragraph{What is trusted.} The Lean kernel; the pinned translators
 (Charon + Aeneas, Thales with its compiler patch and hand corrections);
 for the recursive certificate, the circuit gadgets and witness routing
-(both tested, not proved) and the proof system's knowledge soundness
+(both tested with honestly generated witnesses, not proved) and the proof
+system's knowledge soundness
 (Section~\ref{sec:impl}); both Rust crates (\code{rust/} and \code{rust-keyrot/})
 built with overflow checks on in every profile; the node's
 signing loop (the once-per-slot record, the clock); and that the named
