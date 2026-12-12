@@ -145,7 +145,8 @@ def thm_global_liveness : Prop :=
     validChain n (buildChain g ss) = true ∧
     (buildChain g ss).length = ss.length + 1
 
-/-- Paper: thm:live. Synchronous counterpart of `thm_global_liveness`, alongside
+/-- Paper: not cited by name; synchronous counterpart of thm:live and of
+`thm_global_liveness`, alongside
 it: in a synchronous execution under the budget `livenessBudget n`, every honest
 slot `t ≥ 1` produces, every honest node's chain validates, and its length is at
 least `1 + honestSlotsIn bad 1 t`. -/
@@ -438,10 +439,11 @@ def thm_production_liveness : Prop :=
     produceBlock? n me slot newId contentsHash keyIndex c
     = some (nextBlock slot newId contentsHash keyIndex tip)
 
-/-- Paper: thm:live. Synchronous counterpart of `thm_production_liveness`,
-alongside it: `hCover` and the `maxByzantine n` budget are replaced by a
-synchronous execution `exec` under the budget `livenessBudget n`, with the chain
-tied to the honest producer's pre-slot chain (`hChain`). -/
+/-- Paper: not cited by name; synchronous counterpart of thm:live and of
+`thm_production_liveness`, alongside it: `hCover` and the `maxByzantine n` budget are
+replaced by a synchronous execution `exec` under the budget `livenessBudget n`, with
+the chain tied to the honest producer's pre-slot chain (`hChain`). `hValid` is
+dropped: `hChain` implies it (`exec.pre_step`). -/
 def thm_production_liveness_sync : Prop :=
   ∀ {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {bad : ByzantineSlots}
@@ -1298,7 +1300,8 @@ def thm_liveness_produce_signed_blockK : Prop :=
       (sc ++ [⟨nextBlock slot newId contentsHash keyIndex tip,
               ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩]) = true
 
-/-- Paper: sec:rotation, sec:liveness. Synchronous counterpart of
+/-- Paper: not cited by name; related results in sec:rotation, sec:liveness.
+Synchronous counterpart of
 `thm_liveness_produce_signed_blockK`, alongside it. -/
 def thm_liveness_produce_signed_blockK_sync : Prop :=
   ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
@@ -1352,7 +1355,7 @@ def thm_sched_liveness_produce_signed_block : Prop :=
       (sc ++ [⟨nextBlock slot newId contentsHash keyIndex tip,
               ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩]) = true
 
-/-- Paper: sec:liveness. Synchronous counterpart of
+/-- Paper: not cited by name; related results in sec:liveness. Synchronous counterpart of
 `thm_sched_liveness_produce_signed_block`, alongside it. -/
 def thm_sched_liveness_produce_signed_block_sync : Prop :=
   ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
@@ -1408,7 +1411,7 @@ def thm_lockstep_liveness_produce_signed_block : Prop :=
       (sc ++ [⟨nextBlock slot newId contentsHash keyIndex tip,
               ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩]) = true
 
-/-- Paper: sec:liveness. Synchronous counterpart of
+/-- Paper: not cited by name; related results in sec:liveness. Synchronous counterpart of
 `thm_lockstep_liveness_produce_signed_block`, alongside it. -/
 def thm_lockstep_liveness_produce_signed_block_sync : Prop :=
   ∀ {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
