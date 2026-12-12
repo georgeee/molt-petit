@@ -31,6 +31,7 @@ These are known red. They are not edited, skipped or re-pinned:
 - `ts-deviation-sites`:
   - the same header count;
   - `futureOk` is a top-level name the golden lacks.
+- `tsc` (`checks.x86_64-linux.tsc`): not run in P2, because the offline dry run needs 1352 derivations (`out/pts/dry.log`). It is not known to be red. Run it here.
 
 ## Procedure
 
