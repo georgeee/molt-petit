@@ -1431,10 +1431,17 @@ certificate's public state. It checks the suffix's signatures, its links
 and the density of the windows it completes. It recomputes every suffix
 block's id, with each parent's signature threaded in, starting from the
 certificate's tip signature. And it checks that the newest block is at
-most $\Delta$ slots old at the client's clock reading. Its fixed state,
+most $\Delta$ slots old at the client's clock reading, and at most
+$\mathit{lead}$ slots ahead of it
+($\mathit{tip.slot} \le \mathit{now} + \mathit{lead}$). A chain whose tip
+is further ahead is not adopted yet rather than invalid: the client
+checks it again at later readings. The intended setting is
+$\mathit{lead} = \sigma + \delta$, so that a block from an honest
+producer whose clock runs ahead still passes a verifier whose clock
+runs behind; the prototype's benchmark passes $\mathit{lead} = 10$. Its fixed state,
 set up once and never looked up on the network, is the fold circuit's
 verifier data (with the genesis built in), the $n$ cold public keys,
-$n$, the mode (and $E$ in mode~2), $\Delta$, and a clock; the prototype
+$n$, the mode (and $E$ in mode~2), $\Delta$, $\mathit{lead}$, and a clock; the prototype
 checks only the number of cold keys, not that they match the circuit's
 commitment, so whoever supplies this setup is trusted. Its per-mode forms
 add the mode's key rule on the suffix: the floors decoded from the
@@ -1577,8 +1584,8 @@ cold roots for the once-per-key delegation in both).
 \emph{A TypeScript twin.} \code{moltPetit.ts} is translated to Lean by an
 independent compiler, Thales, and proved sound against the model
 (\code{ts\_timed\_certified\_agreement}). Its deployed form
-\code{validateDeployed} recomputes ids and checks recency like the Rust
-client, but checks no key rule. Its theorem
+\code{validateDeployed} recomputes ids and checks recency and the
+future-tip bound like the Rust client, but checks no key rule. Its theorem
 (\code{ts\_deployed\_agreement}) is weaker than
 \code{rust\_deployed\_agreement}: it assumes that every certificate
 the TypeScript verifier accepts carries a grounded claim and a signed
