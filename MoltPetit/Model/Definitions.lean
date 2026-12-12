@@ -44,9 +44,6 @@ namespace MoltPetit.Model
 def tipHeight (c : Chain) : Option Nat :=
   c.getLast?.map Block.height
 
-def tipSlotD (c : Chain) : Nat :=
-  c.getLast?.map Block.slot |>.getD 0
-
 /--
 Chain selection: adopt `candidate` over `cur` only if it validates, its tip
 slot is at most `now`, and it is lexicographically greater on `(length, tipSlotD)`.
@@ -58,11 +55,6 @@ def selectChain (n now : Nat) (cur candidate : Chain) : Chain :=
      (candidate.length > cur.length ∨
       (candidate.length = cur.length ∧ tipSlotD candidate > tipSlotD cur))
   then candidate else cur
-
-/-- The genesis block for a fresh deployment: slot 0, height 0, no parent,
-key index 0 (producer 0's initial delegate key). -/
-def genesisBlock (id : Nat) : Block :=
-  { slot := 0, height := 0, prev := none, id, contentsHash := 0, keyIndex := 0 }
 
 -- ---------------------------------------------------------------------------
 -- Signature layer
@@ -146,11 +138,6 @@ def trivialGenesisCertChain (genesisId : Nat) : CertifiedChain TrivialCert Unit 
 -- ===========================================================================
 -- 3. Semantic predicates of the safety proof
 -- ===========================================================================
-
-/-- An honest slot contains at most one produced block. -/
-def HonestSlotsUnique (bad : ByzantineSlots) (record : SlotRecord) : Prop :=
-  ∀ s, ¬ bad s →
-    ∀ ⦃B B' : Block⦄, B ∈ record s → B' ∈ record s → B = B'
 
 /-- The two chains agree at every height up to `h`. -/
 def CommonPrefixUpTo (c c' : Chain) (h : Nat) : Prop :=

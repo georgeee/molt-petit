@@ -693,6 +693,105 @@ to keep its chain within certificate + `n` slots' worth of blocks. -/
 def recommendedSlot (n baseline perBlock : ℚ) : ℚ :=
   perBlock + 2 * baseline / n
 end ProverTiming
+
+def tipSlotD (c : Chain) : Nat :=
+  c.getLast?.map Block.slot |>.getD 0
+
+/-- The genesis block for a fresh deployment: slot 0, height 0, no parent,
+key index 0 (producer 0's initial delegate key). -/
+def genesisBlock (id : Nat) : Block :=
+  { slot := 0, height := 0, prev := none, id, contentsHash := 0, keyIndex := 0 }
+
+/-- An honest slot contains at most one produced block. -/
+def HonestSlotsUnique (bad : ByzantineSlots) (record : SlotRecord) : Prop :=
+  ∀ s, ¬ bad s →
+    ∀ ⦃B B' : Block⦄, B ∈ record s → B' ∈ record s → B = B'
+
+def livenessBudget (n : Nat) : Nat := min (maxByzantine n) ((n + 3) / 6)
+
+def ByzantineBoundedG (g n : Nat) (bad : ByzantineSlots) : Prop :=
+  ∀ u, (badSlotsIn bad u n).card ≤ g
+
+open Classical in
+noncomputable def honestSlotsIn (bad : ByzantineSlots) (u len : Nat) : Nat :=
+  ((Finset.Ico u (u + len)).filter fun s => ¬ bad s).card
+
+noncomputable def minHonestHeight (Honest : Type) [Nonempty Honest]
+    (postChain : Honest → Nat → Chain) (t : Nat) : Nat :=
+  sInf { h : Nat | ∃ v : Honest, (postChain v t).length = h }
+
+structure SyncExecution (n : Nat) (bad : ByzantineSlots) where
+  Honest         : Type
+  honestNonempty : Nonempty Honest
+  /-- Maps `producerForSlot n s` to its honest node handle when `¬ bad s`. -/
+  honestOf       : Nat → Option Honest
+  honest_mapped  : ∀ s, 1 ≤ s → ¬ bad s → ∃ p : Honest, honestOf (producerForSlot n s) = some p
+  genesisId      : Nat
+  preChain       : Honest → Nat → Chain
+  postChain      : Honest → Nat → Chain
+  record         : SlotRecord
+  /-- Slot 0 genesis pin: every honest node starts valid at slot 0 with length ≥ 1. -/
+  init_post      : ∀ v : Honest,
+    validChain n (postChain v 0) = true ∧ tipSlotD (postChain v 0) ≤ 0 ∧
+    1 ≤ (postChain v 0).length ∧ ChainInRecord record (postChain v 0)
+  genesis_rec    : genesisBlock genesisId ∈ record 0
+  /-- Every honest chain is rooted at this execution's genesis block. -/
+  head_genesis   : ∀ (v : Honest) (t : Nat),
+    (postChain v t).head? = some (genesisBlock genesisId) ∧
+    (preChain v (t + 1)).head? = some (genesisBlock genesisId)
+  /-- Validity, timeliness, and record membership at end of every slot `t`. -/
+  post_valid     : ∀ (v : Honest) (t : Nat),
+    validChain n (postChain v t) = true ∧ tipSlotD (postChain v t) ≤ t ∧
+    ChainInRecord record (postChain v t)
+  /-- Transition `postChain v t → preChain v (t + 1)` preserves validity, `tipSlotD ≤ t + 1`,
+      record membership, and lexicographic `(length, tipSlotD)` monotonicity. -/
+  pre_step       : ∀ (v : Honest) (t : Nat),
+    validChain n (preChain v (t + 1)) = true ∧ tipSlotD (preChain v (t + 1)) ≤ t + 1 ∧
+    ChainInRecord record (preChain v (t + 1)) ∧
+    ((postChain v t).length < (preChain v (t + 1)).length ∨
+     ((preChain v (t + 1)).length = (postChain v t).length ∧
+      tipSlotD (postChain v t) ≤ tipSlotD (preChain v (t + 1))))
+  /-- Transition `preChain v s → postChain v s` (`1 ≤ s`) is `(length, tipSlotD)`-monotone. -/
+  pre_to_post    : ∀ (v : Honest) (s : Nat), 1 ≤ s →
+    (preChain v s).length < (postChain v s).length ∨
+    ((postChain v s).length = (preChain v s).length ∧
+     tipSlotD (preChain v s) ≤ tipSlotD (postChain v s))
+  /-- Sub-slot honest delivery (`1 ≤ s`): if honest `p` produces `b` at slot `s`, every
+      honest node ends slot `s` with
+      `(length, tipSlotD) ≥_lex ((preChain p s ++ [b]).length, s)`. -/
+  honest_delivery : ∀ (s : Nat) (p : Honest) (b : Block) (newId ch ki : Nat),
+    1 ≤ s → ¬ bad s → honestOf (producerForSlot n s) = some p →
+    produceBlock? n (producerForSlot n s) s newId ch ki (preChain p s) = some b →
+    ∀ v : Honest,
+      (postChain v s).length > (preChain p s ++ [b]).length ∨
+      ((postChain v s).length = (preChain p s ++ [b]).length ∧
+       s ≤ tipSlotD (postChain v s))
+  /-- Honest-height invariant: every block recorded in an honest slot `s` has height + 1
+      at most the minimum honest chain length at end of slot `s`. -/
+  honest_height_invariant : ∀ s, ¬ bad s → ∀ B ∈ record s,
+    B.height + 1 ≤ @minHonestHeight Honest honestNonempty postChain s
+  honestSlotsUnique : HonestSlotsUnique bad record
+  idInjective       : IdInjective record
+  /-- Before an honest slot `t + 1`, no honest chain has a tip at `t + 1`. -/
+  pre_honest_strict : ∀ (v : Honest) (t : Nat), ¬ bad (t + 1) →
+    tipSlotD (preChain v (t + 1)) ≤ t
+  /-- Every block recorded in an honest slot `s ≥ 1` is the honest
+      producer's own extension of its pre-slot chain (no forged honest-slot blocks). -/
+  honest_record_from_pre : ∀ (s : Nat) (p : Honest) (B : Block), 1 ≤ s → ¬ bad s →
+    honestOf (producerForSlot n s) = some p → B ∈ record s →
+    ∃ newId ch ki, produceBlock? n (producerForSlot n s) s newId ch ki (preChain p s) = some B
+
+/-- Genesis as a def on `genesisId`. -/
+def SyncExecution.genesis {n : Nat} {bad : ByzantineSlots} (exec : SyncExecution n bad) : Block :=
+  genesisBlock exec.genesisId
+
+attribute [instance] SyncExecution.honestNonempty
+
+def ProdSucceeds {n : Nat} {bad : ByzantineSlots} (exec : SyncExecution n bad) (s : Nat) : Prop :=
+  ∃ (p : exec.Honest) (b : Block) (newId ch ki : Nat),
+    exec.honestOf (producerForSlot n s) = some p ∧
+    produceBlock? n (producerForSlot n s) s newId ch ki (exec.preChain p s) = some b
+
 end MoltPetit.Model
 
 /-! ### From `MoltPetit.Model.KeyIndex` -/
