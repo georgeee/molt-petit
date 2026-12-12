@@ -64,6 +64,11 @@ the claim's. -/
 def tipHeight {α σ : Type} (ops : CertOps α) (cc : CertifiedChain α σ) : Nat :=
   cc.suffix.getLast?.map (·.block.height) |>.getD (ops.claim cc.cert).tipHeight
 
+/-- Effective tip slot: the suffix tip's if the suffix is nonempty, else
+the claim's. -/
+def tipSlot {α σ : Type} (ops : CertOps α) (cc : CertifiedChain α σ) : Nat :=
+  cc.suffix.getLast?.map (·.block.slot) |>.getD (ops.claim cc.cert).tipSlot
+
 /-- Validate a signed suffix as a continuation of a certified prefix:
 signatures; the structural link from claim tip to first suffix block; links
 within the suffix; density of every window maturing inside the suffix,
@@ -121,15 +126,19 @@ def produceBlock? {α σ sk pk : Type} (n me slot newId : Nat)
       some (sb, { cert := cc.cert, suffix := newSuffix })
     else none
 
-/-- **Select**: adopt a candidate only if it validates and its tip is
-strictly higher. Safety never depends on this rule (the theorems quantify
-over arbitrary accepted chains); only liveness does. -/
-def selectChain {α σ sk pk : Type} (n : Nat)
+/-- **Select**: adopt a candidate only if it validates, its tip slot is at most
+`now`, and it is lexicographically greater on `(tipHeight, tipSlot)`. Safety
+never depends on this rule (the theorems quantify over arbitrary accepted chains);
+only liveness does. -/
+def selectChain {α σ sk pk : Type} (n now : Nat)
     (sigOps : SigOps σ sk pk) (registry : KeyRegistry pk)
     (certOps : CertOps α) (current candidate : CertifiedChain α σ) :
     CertifiedChain α σ :=
   if validCertifiedChain n sigOps registry certOps candidate &&
-     tipHeight certOps candidate > tipHeight certOps current
+     decide (tipSlot certOps candidate ≤ now) &&
+     (tipHeight certOps candidate > tipHeight certOps current ∨
+      (tipHeight certOps candidate = tipHeight certOps current ∧
+       tipSlot certOps candidate > tipSlot certOps current))
   then candidate
   else current
 
@@ -162,6 +171,9 @@ theorem validSignedChain_eq_core {σ sk pk : Type} :
 theorem tipHeight_eq_core {α σ : Type} :
     (tipHeight (α := α) (σ := σ)) = MoltPetit.Model.certTipHeight := rfl
 
+theorem tipSlot_eq_core {α σ : Type} :
+    (tipSlot (α := α) (σ := σ)) = MoltPetit.Model.certTipSlot := rfl
+
 theorem validSuffix_eq_core {α σ sk pk : Type} :
     (validSuffix (α := α) (σ := σ) (sk := sk) (pk := pk))
       = MoltPetit.Model.validateSuffix := by
@@ -192,9 +204,9 @@ theorem produceBlock?_eq_core {α σ sk pk : Type} :
 theorem selectChain_eq_core {α σ sk pk : Type} :
     (selectChain (α := α) (σ := σ) (sk := sk) (pk := pk))
       = MoltPetit.Model.selectCertifiedChain := by
-  funext n sigOps registry certOps current candidate
+  funext n now sigOps registry certOps current candidate
   simp only [selectChain, MoltPetit.Model.selectCertifiedChain,
-    validCertifiedChain_eq_core, tipHeight_eq_core]
+    validCertifiedChain_eq_core, tipHeight_eq_core, tipSlot_eq_core]
   rfl
 
 end Molt

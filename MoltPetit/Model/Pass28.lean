@@ -210,6 +210,8 @@ theorem windowDense_eq : @Molt.windowDense = @MoltPetit.Model.windowDense := rfl
 
 theorem tipHeight_eq : @Molt.tipHeight = @MoltPetit.Model.certTipHeight := rfl
 
+theorem tipSlot_eq : @Molt.tipSlot = @MoltPetit.Model.certTipSlot := rfl
+
 theorem validSuffix_eq :
     @Molt.validSuffix = @MoltPetit.Model.validateSuffix := by
   funext α σ sk pk n sigOps registry certOps cert suffix
@@ -230,9 +232,9 @@ theorem validCertifiedChain_eq :
 
 theorem selectChain_eq :
     @Molt.selectChain = @MoltPetit.Model.selectCertifiedChain := by
-  funext α σ sk pk n sigOps registry certOps current candidate
+  funext α σ sk pk n now sigOps registry certOps current candidate
   simp only [Molt.selectChain, MoltPetit.Model.selectCertifiedChain,
-    validCertifiedChain_eq, tipHeight_eq]
+    validCertifiedChain_eq, tipHeight_eq, tipSlot_eq]
   rfl
 
 theorem exposure_certified_agreement_ever_on : MoltPaper.thm_exposure_certified_agreement_ever_on := by

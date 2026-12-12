@@ -266,6 +266,10 @@ structure CertifiedChain (α σ : Type) where
 def certTipHeight {α σ : Type} (ops : CertOps α) (cc : CertifiedChain α σ) : Nat :=
   cc.suffix.getLast?.map (·.block.height) |>.getD (ops.claim cc.cert).tipHeight
 
+/-- Effective tip slot of a certified chain. -/
+def certTipSlot {α σ : Type} (ops : CertOps α) (cc : CertifiedChain α σ) : Nat :=
+  cc.suffix.getLast?.map (·.block.slot) |>.getD (ops.claim cc.cert).tipSlot
+
 /--
 Validate a signed suffix as a continuation of a certified prefix.
 
@@ -306,12 +310,15 @@ def validateCertifiedChain {α σ sk pk : Type} (n : Nat)
   validateSuffix n sigOps registry certOps cc.cert cc.suffix
 
 /-- Certified chain selection. -/
-def selectCertifiedChain {α σ sk pk : Type} (n : Nat)
+def selectCertifiedChain {α σ sk pk : Type} (n now : Nat)
     (sigOps : SigOps σ sk pk) (registry : KeyRegistry pk)
     (certOps : CertOps α) (current candidate : CertifiedChain α σ) :
     CertifiedChain α σ :=
   if validateCertifiedChain n sigOps registry certOps candidate &&
-     certTipHeight certOps candidate > certTipHeight certOps current
+     decide (certTipSlot certOps candidate ≤ now) &&
+     (certTipHeight certOps candidate > certTipHeight certOps current ∨
+      (certTipHeight certOps candidate = certTipHeight certOps current ∧
+       certTipSlot certOps candidate > certTipSlot certOps current))
   then candidate
   else current
 

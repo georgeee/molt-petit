@@ -4,6 +4,7 @@ import MoltPetit.Model.Model
 import MoltPetit.Model.Safety
 import MoltPetit.Model.Soundness
 import MoltPetit.Model.Liveness
+import MoltPetit.Model.LivenessSync
 import MoltPetit.TS.Bridge
 import MoltPetit.Model.Grounded
 import MoltPetit.Results.Results

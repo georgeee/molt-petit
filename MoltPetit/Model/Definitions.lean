@@ -44,14 +44,20 @@ namespace MoltPetit.Model
 def tipHeight (c : Chain) : Option Nat :=
   c.getLast?.map Block.height
 
+def tipSlotD (c : Chain) : Nat :=
+  c.getLast?.map Block.slot |>.getD 0
+
 /--
-Chain selection: adopt `candidate` over `cur` only if it validates and is
-strictly higher. Safety does not depend on this rule (the safety theorem
-quantifies over arbitrary valid chains); it only affects liveness.
+Chain selection: adopt `candidate` over `cur` only if it validates, its tip
+slot is at most `now`, and it is lexicographically greater on `(length, tipSlotD)`.
+Safety does not depend on this rule (the safety theorem quantifies over
+arbitrary valid chains); it only affects liveness.
 -/
-def selectChain (n : Nat) (cur candidate : Chain) : Chain :=
-  if validChain n candidate && candidate.length > cur.length then candidate
-  else cur
+def selectChain (n now : Nat) (cur candidate : Chain) : Chain :=
+  if validChain n candidate && decide (tipSlotD candidate ≤ now) &&
+     (candidate.length > cur.length ∨
+      (candidate.length = cur.length ∧ tipSlotD candidate > tipSlotD cur))
+  then candidate else cur
 
 /-- The genesis block for a fresh deployment: slot 0, height 0, no parent,
 key index 0 (producer 0's initial delegate key). -/
@@ -63,11 +69,16 @@ def genesisBlock (id : Nat) : Block :=
 -- ---------------------------------------------------------------------------
 
 /--
-Signed chain selection: adopt `candidate` if it is valid and strictly longer.
+Signed chain selection: adopt `candidate` if it is valid, its tip slot is at
+most `now`, and it is lexicographically greater on `(length, tipSlotD ∘ stripSigs)`.
 -/
-def selectSignedChain {σ sk pk : Type} (n : Nat) (ops : SigOps σ sk pk)
+def selectSignedChain {σ sk pk : Type} (n now : Nat) (ops : SigOps σ sk pk)
     (registry : KeyRegistry pk) (cur candidate : SignedChain σ) : SignedChain σ :=
-  if validSignedChain n ops registry candidate && candidate.length > cur.length
+  if validSignedChain n ops registry candidate &&
+     decide (tipSlotD (stripSigs candidate) ≤ now) &&
+     (candidate.length > cur.length ∨
+      (candidate.length = cur.length ∧
+       tipSlotD (stripSigs candidate) > tipSlotD (stripSigs cur)))
   then candidate else cur
 
 -- ---------------------------------------------------------------------------
@@ -100,16 +111,12 @@ def produceBlockExport (n me slot newId : Nat) (contentsHash keyIndex : Nat) (c 
   produceBlock? n me slot newId contentsHash keyIndex c
 
 @[export mcv2_select_chain]
-def selectChainExport (n : Nat) (cur candidate : Chain) : Chain :=
-  selectChain n cur candidate
+def selectChainExport (n now : Nat) (cur candidate : Chain) : Chain :=
+  selectChain n now cur candidate
 
 -- ===========================================================================
 -- Certified chains at the model level
 -- ===========================================================================
-
-/-- Effective tip slot. -/
-def certTipSlot {α σ : Type} (ops : CertOps α) (cc : CertifiedChain α σ) : Nat :=
-  cc.suffix.getLast?.map (·.block.slot) |>.getD (ops.claim cc.cert).tipSlot
 
 /-- Effective tip id. -/
 def certTipId {α σ : Type} (ops : CertOps α) (cc : CertifiedChain α σ) : Nat :=
