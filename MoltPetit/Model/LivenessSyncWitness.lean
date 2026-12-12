@@ -1,5 +1,6 @@
 import MoltPetit.Model.LivenessSync
 import MoltPetit.Results.Results
+import MoltPetit.Model.KeyRotationLiveness
 
 /-!
 # A synchronous execution exists: the `_sync` liveness results are not vacuous
@@ -15,9 +16,11 @@ and one block in every slot. The chain at the end of slot `t` is `blk 0, …, bl
 `W`, slot 1, so its hypotheses `hn`, `exec`, `hBudget`, `hSlot`, `hHon`, `hp`, `hChain`,
 `hTipEq` and `hMine` hold together.
 
-What this file does NOT show: the side hypotheses of the signed, key-rotation, schedule and
-lockstep `_sync` forms (`hSig`, `hValidK`, `hFloor`, `hSched`, `hGen`) together with
-`hChain`. That is a separate question (T6), not settled here.
+The side hypotheses of the signed, key-rotation, schedule and lockstep `_sync` forms
+(`hSig`, `hValid`, `hValidK`, `hFloor`, `hSched`, `hGen`) are instantiated too, at slot 1,
+together with `hChain` (the `_nonvacuous` theorems at the end of this file). They use a
+correct-only signature scheme (`verify` is always true; `SigCorrect` has no unforgeability
+field), and every key index is 0, so key rotation is not exercised.
 -/
 
 namespace MoltPetit.Model
@@ -256,6 +259,132 @@ theorem production_liveness_sync_nonvacuous :
   production_liveness_sync (n := 4) (me := 1) (slot := 1) (newId := 1) (contentsHash := 0)
     (keyIndex := 0) (bad := fun _ => False) (c := [blk 0]) (tip := blk 0)
     (by decide) W budgetW (le_refl 1) (fun h => h) (p := ()) rfl rfl rfl rfl
+
+/-- A correct-only signature scheme: `verify` always accepts. -/
+def opsT : SigOps Unit Unit Unit where
+  sign _ _ := ()
+  verify _ _ _ := true
+
+/-- The witness key registry: every public key is `()`. -/
+def regT : KeyRegistry Unit := fun _ _ => ()
+
+/-- The witness key pairs: every secret key is `()`. -/
+def kpT : Nat → Nat → Unit := fun _ _ => ()
+
+/-- `opsT` is correct for `regT` and `kpT`, outright. -/
+def sigCorrectT : SigCorrect 4 opsT regT kpT := ⟨fun _ _ _ _ _ => rfl⟩
+
+/-- The signed chain before slot 1: `blk 0` with the unit signature. -/
+def sc0 : SignedChain Unit := [⟨blk 0, ()⟩]
+
+/-- `liveness_produce_blockK_sync` applies at `W`, slot 1, key index 0. -/
+theorem liveness_produce_blockK_sync_nonvacuous :
+    produceBlock? 4 1 1 1 0 0 [blk 0] = some (nextBlock 1 1 0 0 (blk 0)) ∧
+    validChainK 4 ([blk 0] ++ [nextBlock 1 1 0 0 (blk 0)]) = true :=
+  liveness_produce_blockK_sync (n := 4) (me := 1) (slot := 1) (newId := 1) (contentsHash := 0)
+    (keyIndex := 0) (bad := fun _ => False) (c := [blk 0]) (tip := blk 0)
+    (by decide) W budgetW
+    (by
+      rw [validChainK, Bool.and_eq_true]
+      exact ⟨chainOf_valid 0, rfl⟩)
+    (le_refl 1) (fun h => h) (p := ()) rfl rfl rfl rfl (by decide)
+
+/-- `liveness_produce_signed_blockK_sync` applies at `W`, slot 1, with `opsT`. -/
+theorem liveness_produce_signed_blockK_sync_nonvacuous :
+    produceSignedBlock? 4 1 1 1 0 0 opsT regT (kpT 1 0) sc0 =
+      some ⟨nextBlock 1 1 0 0 (blk 0), opsT.sign (kpT 1 0) (nextBlock 1 1 0 0 (blk 0))⟩ ∧
+    validSignedChainK 4 opsT regT
+      (sc0 ++ [⟨nextBlock 1 1 0 0 (blk 0), opsT.sign (kpT 1 0) (nextBlock 1 1 0 0 (blk 0))⟩])
+        = true :=
+  liveness_produce_signed_blockK_sync (n := 4) (me := 1) (slot := 1) (newId := 1)
+    (contentsHash := 0) (keyIndex := 0) (ops := opsT) (registry := regT) (keyPair := kpT)
+    (bad := fun _ => False) (sc := sc0) (tip := blk 0)
+    (by decide) W sigCorrectT budgetW
+    (by
+      rw [validSignedChainK, Bool.and_eq_true, validChainK, Bool.and_eq_true]
+      exact ⟨rfl, chainOf_valid 0, rfl⟩)
+    (le_refl 1) (fun h => h) (p := ()) rfl rfl rfl rfl (by decide)
+
+/-- `sched_liveness_produce_block_sync` applies at `W`, slot 1, schedule 0. -/
+theorem sched_liveness_produce_block_sync_nonvacuous :
+    produceBlock? 4 1 1 1 0 0 (stripSigs sc0) = some (nextBlock 1 1 0 0 (blk 0)) ∧
+    validSignedChainSched 4 (fun _ => 0) opsT regT
+      (sc0 ++ [⟨nextBlock 1 1 0 0 (blk 0), ()⟩]) = true :=
+  sched_liveness_produce_block_sync (n := 4) (me := 1) (slot := 1) (newId := 1)
+    (contentsHash := 0) (keyIndex := 0) (schedule := fun _ => 0) (ops := opsT)
+    (registry := regT) (sig := ()) (bad := fun _ => False) (sc := sc0) (tip := blk 0)
+    (by decide) W budgetW
+    (by
+      rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true]
+      exact ⟨⟨rfl, chainOf_valid 0⟩, rfl⟩)
+    (le_refl 1) (fun h => h) (p := ()) rfl rfl rfl rfl (le_refl 0) rfl
+
+/-- `sched_liveness_produce_signed_block_sync` applies at `W`, slot 1, schedule 0. -/
+theorem sched_liveness_produce_signed_block_sync_nonvacuous :
+    produceSignedBlock? 4 1 1 1 0 0 opsT regT (kpT 1 0) sc0 =
+      some ⟨nextBlock 1 1 0 0 (blk 0), opsT.sign (kpT 1 0) (nextBlock 1 1 0 0 (blk 0))⟩ ∧
+    validSignedChainSched 4 (fun _ => 0) opsT regT
+      (sc0 ++ [⟨nextBlock 1 1 0 0 (blk 0), opsT.sign (kpT 1 0) (nextBlock 1 1 0 0 (blk 0))⟩])
+        = true :=
+  sched_liveness_produce_signed_block_sync (n := 4) (me := 1) (slot := 1) (newId := 1)
+    (contentsHash := 0) (keyIndex := 0) (schedule := fun _ => 0) (ops := opsT)
+    (registry := regT) (keyPair := kpT) (bad := fun _ => False) (sc := sc0) (tip := blk 0)
+    (by decide) W sigCorrectT budgetW
+    (by
+      rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true]
+      exact ⟨⟨rfl, chainOf_valid 0⟩, rfl⟩)
+    (le_refl 1) (fun h => h) (p := ()) rfl rfl rfl rfl (le_refl 0)
+
+/-- `lockstep_liveness_produce_block_sync` applies at `W`, slot 1, key index 0. -/
+theorem lockstep_liveness_produce_block_sync_nonvacuous :
+    produceBlock? 4 1 1 1 0 0 (stripSigs sc0) = some (nextBlock 1 1 0 0 (blk 0)) ∧
+    validSignedChainLock 4 opsT regT (sc0 ++ [⟨nextBlock 1 1 0 0 (blk 0), ()⟩]) = true :=
+  lockstep_liveness_produce_block_sync (n := 4) (me := 1) (slot := 1) (newId := 1)
+    (contentsHash := 0) (keyIndex := 0) (ops := opsT) (registry := regT) (sig := ())
+    (bad := fun _ => False) (sc := sc0) (tip := blk 0)
+    (by decide) W budgetW
+    (by
+      rw [validSignedChainLock, Bool.and_eq_true, Bool.and_eq_true, validChainK, Bool.and_eq_true]
+      exact ⟨⟨rfl, chainOf_valid 0, rfl⟩, rfl⟩)
+    (le_refl 1) (fun h => h) (p := ()) rfl rfl rfl rfl
+    (fun b hb => by
+      simp only [sc0, stripSigs, List.map_cons, List.map_nil, List.mem_singleton] at hb
+      subst hb
+      exact ⟨le_refl 0, fun _ => rfl⟩)
+    rfl
+
+/-- `lockstep_liveness_produce_signed_block_sync` applies at `W`, slot 1, with `opsT`. -/
+theorem lockstep_liveness_produce_signed_block_sync_nonvacuous :
+    produceSignedBlock? 4 1 1 1 0 0 opsT regT (kpT 1 0) sc0 =
+      some ⟨nextBlock 1 1 0 0 (blk 0), opsT.sign (kpT 1 0) (nextBlock 1 1 0 0 (blk 0))⟩ ∧
+    validSignedChainLock 4 opsT regT
+      (sc0 ++ [⟨nextBlock 1 1 0 0 (blk 0), opsT.sign (kpT 1 0) (nextBlock 1 1 0 0 (blk 0))⟩])
+        = true :=
+  lockstep_liveness_produce_signed_block_sync (n := 4) (me := 1) (slot := 1) (newId := 1)
+    (contentsHash := 0) (keyIndex := 0) (ops := opsT) (registry := regT) (keyPair := kpT)
+    (bad := fun _ => False) (sc := sc0) (tip := blk 0)
+    (by decide) W sigCorrectT budgetW
+    (by
+      rw [validSignedChainLock, Bool.and_eq_true, Bool.and_eq_true, validChainK, Bool.and_eq_true]
+      exact ⟨⟨rfl, chainOf_valid 0, rfl⟩, rfl⟩)
+    (le_refl 1) (fun h => h) (p := ()) rfl rfl rfl rfl
+    (fun b hb => by
+      simp only [sc0, stripSigs, List.map_cons, List.map_nil, List.mem_singleton] at hb
+      subst hb
+      exact ⟨le_refl 0, fun _ => rfl⟩)
+
+/-- `liveness_produce_signed_block_sync` applies at `W`, slot 1, with `opsT`. -/
+theorem liveness_produce_signed_block_sync_nonvacuous :
+    produceSignedBlock? 4 1 1 1 0 0 opsT regT (kpT 1 0) sc0 =
+      some ⟨nextBlock 1 1 0 0 (blk 0), opsT.sign (kpT 1 0) (nextBlock 1 1 0 0 (blk 0))⟩ :=
+  liveness_produce_signed_block_sync (n := 4) (me := 1) (slot := 1) (newId := 1)
+    (contentsHash := 0) (keyIndex := 0) (ops := opsT) (registry := regT) (keyPair := kpT)
+    (bad := fun _ => False) (sc := sc0) (tip := blk 0)
+    (by decide) W sigCorrectT budgetW
+    (by
+      rw [validSignedChain, Bool.and_eq_true]
+      exact ⟨rfl, chainOf_valid 0⟩)
+    (le_refl 1) (fun h => h) (p := ()) rfl rfl rfl rfl
 
 end LivenessSyncWitness
 end MoltPetit.Model

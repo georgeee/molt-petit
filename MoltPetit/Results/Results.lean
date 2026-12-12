@@ -180,7 +180,8 @@ theorem liveness_valid_extension_sync
 `liveness_produce_block`, alongside it: the delivery assumption `hCover` and
 the `maxByzantine n` budget are replaced by a synchronous execution `exec`
 under the budget `livenessBudget n`, with the chain tied to the honest
-producer's pre-slot chain (`hChain`). Same conclusion.
+producer's pre-slot chain (`hChain`). `hValid` is dropped: `hChain` and `hSlot` imply it
+(`exec.pre_step`). Same conclusion.
 -/
 theorem production_liveness_sync
     {n me slot newId : Nat} {contentsHash keyIndex : Nat}

@@ -443,7 +443,7 @@ def thm_production_liveness : Prop :=
 `thm_production_liveness`, alongside it: `hCover` and the `maxByzantine n` budget are
 replaced by a synchronous execution `exec` under the budget `livenessBudget n`, with
 the chain tied to the honest producer's pre-slot chain (`hChain`). `hValid` is
-dropped: `hChain` implies it (`exec.pre_step`). -/
+dropped: `hChain` and `hSlot` imply it (`exec.pre_step`). -/
 def thm_production_liveness_sync : Prop :=
   ∀ {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {bad : ByzantineSlots}
