@@ -234,6 +234,7 @@ private theorem ts_deployed_agreement_one_time :
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     (hbridge : ∀ ⦃B : Block⦄, TSSigned n sigOps B → TSFormed n sigOps G B → ∃ r ≤ R, B ∈ log r)
     {Δ now now' : Int}
+    {lead : Int}
     (hClk : (R : Int) + Δ ≤ now + φ) (hClk' : (R : Int) + Δ ≤ now' + φ)
     {certOps certOps' : MoltPetit.CertOps}
     (hUnf : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
@@ -245,9 +246,9 @@ private theorem ts_deployed_agreement_one_time :
     GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
     TSTipSigned n sigOps G cl (certOps'.tipSig hc))
     {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
-    (hval : MoltPetit.validateDeployed n now Δ sigOps certOps
+    (hval : MoltPetit.validateDeployed n now Δ lead sigOps certOps
     (.cc h (toTSSigned sc)) = true)
-    (hval' : MoltPetit.validateDeployed n now' Δ sigOps certOps'
+    (hval' : MoltPetit.validateDeployed n now' Δ lead sigOps certOps'
     (.cc h' (toTSSigned sc')) = true)
     {cl cl' : CertClaim}
     (hcl : certOps.claim h = toTSClaim cl)
@@ -260,12 +261,12 @@ private theorem ts_deployed_agreement_one_time :
     (hDeep' : k + n < (c' ++ stripSigs sc').length),
     blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k := by
   intro σ ℓ φ n hn exposed log G R sigOps hexec hClock hBudget hL' hbridge
-        Δ now now' hClk hClk' certOps certOps' hUnf hUnf' h h' sc sc'
+        Δ now now' lead hClk hClk' certOps certOps' hUnf hUnf' h h' sc sc'
         hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
   dsimp [MoltPetit.validateDeployed] at hval hval'
   simp only [Bool.and_eq_true] at hval hval'
-  obtain ⟨⟨⟨hvalCC, hlen⟩, hids⟩, hrec⟩ := hval
-  obtain ⟨⟨⟨hvalCC', hlen'⟩, hids'⟩, hrec'⟩ := hval'
+  obtain ⟨⟨⟨⟨hvalCC, hlen⟩, hids⟩, hrec⟩, -⟩ := hval
+  obtain ⟨⟨⟨⟨hvalCC', hlen'⟩, hids'⟩, hrec'⟩, -⟩ := hval'
   have hlen_int : 0 < MoltPetit.lengthOfSigned (toTSSigned sc) := of_decide_eq_true hlen
   rw [lengthOfSigned_toTSSigned] at hlen_int
   have hlen_sc : 0 < sc.length := by omega
@@ -369,11 +370,11 @@ private theorem ts_deployed_agreement_one_time :
 /-- **Deployed certified light-client safety, TypeScript validator.** -/
 theorem ts_deployed_agreement : MoltPaper.thm_ts_deployed_agreement := by
   intro σ ℓ φ n hn exposed log G R R' sigOps hexec hClock hBudget hL' hbridge
-        Δ now now' hClk hClk' certOps certOps' hUnf hUnf' h h' sc sc'
+        Δ now now' lead hClk hClk' certOps certOps' hUnf hUnf' h h' sc sc'
         hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
   exact @ts_deployed_agreement_one_time σ ℓ φ n hn exposed log G (max R R')
     sigOps hexec hClock hBudget hL'
-    hbridge Δ now now' (by rw [Nat.cast_max]; exact hClk) (by rw [Nat.cast_max]; exact hClk')
+    hbridge Δ now now' lead (by rw [Nat.cast_max]; exact hClk) (by rw [Nat.cast_max]; exact hClk')
     certOps certOps' hUnf hUnf' h h' sc sc'
     hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
 

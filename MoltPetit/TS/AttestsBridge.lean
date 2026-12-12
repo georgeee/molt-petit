@@ -267,7 +267,7 @@ required; proves `MoltPaper.thm_ts_deployed_state_agreement`.
 -- `ts_deployed_state_agreement_of_cert`; binder order matches `Spec/Statements.lean`.
 theorem ts_deployed_attests_agreement : MoltPaper.thm_ts_deployed_state_agreement := by
   intro σ ℓ φ n q hn hq C I crypto exposed log G R R' hG sG hSigG sigOps
-    hexec hClock hBudget hL' hbridge Δ now now' hClk hClk'
+    hexec hClock hBudget hL' hbridge Δ now now' lead hClk hClk'
     certOps certOps' stateOf stateOf' h h' sc sc' hval hval'
     bs bs' stO stO' ts ts' hA hA' hAttest hAttest' hSameVerifier k hDeep hDeep'
   rcases hAttest with ⟨hid, hslot, hheight, hview, htip⟩

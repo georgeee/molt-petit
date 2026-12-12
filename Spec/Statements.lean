@@ -2075,6 +2075,7 @@ def thm_ts_deployed_agreement : Prop :=
     (hbridge : ∀ ⦃B : Block⦄, TSSigned n sigOps B → TSFormed n sigOps G B →
       ∃ r ≤ max R R', B ∈ log r)
     {Δ now now' : Int}
+    {lead : Int}
     (hClk : (max R R' : Int) + Δ ≤ now + φ)
     (hClk' : (max R R' : Int) + Δ ≤ now' + φ)
     {certOps certOps' : MoltPetit.CertOps}
@@ -2087,9 +2088,9 @@ def thm_ts_deployed_agreement : Prop :=
     GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
     TSTipSigned n sigOps G cl (certOps'.tipSig hc))
     {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
-    (hval : MoltPetit.validateDeployed n now Δ sigOps certOps
+    (hval : MoltPetit.validateDeployed n now Δ lead sigOps certOps
     (.cc h (toTSSigned sc)) = true)
-    (hval' : MoltPetit.validateDeployed n now' Δ sigOps certOps'
+    (hval' : MoltPetit.validateDeployed n now' Δ lead sigOps certOps'
     (.cc h' (toTSSigned sc')) = true)
     {cl cl' : CertClaim}
     (hcl : certOps.claim h = toTSClaim cl)
@@ -2129,15 +2130,16 @@ def thm_ts_deployed_state_agreement : Prop :=
     (hbridge : ∀ ⦃B : Block⦄, TSSigned n.val sigOps B →
       TSFormed n.val sigOps (Rust.toModelBlock G) B → ∃ r ≤ max R R', B ∈ log r)
     {Δ now now' : Int}
+    {lead : Int}
     (hClk : (max R R' : Int) + Δ ≤ now + φ)
     (hClk' : (max R R' : Int) + Δ ≤ now' + φ)
     {certOps certOps' : MoltPetit.CertOps}
     {stateOf stateOf' : MoltPetit.RawCertificate → MoltPetit.CertState}
     {h h' : MoltPetit.RawCertificate}
     {sc sc' : SignedChain MoltPetit.RawSignature}
-    (hval : MoltPetit.validateDeployedState (n.val : Int) now Δ sigOps certOps stateOf
+    (hval : MoltPetit.validateDeployedState (n.val : Int) now Δ lead sigOps certOps stateOf
       (.cc h (toTSSigned sc)) = true)
-    (hval' : MoltPetit.validateDeployedState (n.val : Int) now' Δ sigOps certOps' stateOf'
+    (hval' : MoltPetit.validateDeployedState (n.val : Int) now' Δ lead sigOps certOps' stateOf'
       (.cc h' (toTSSigned sc')) = true)
     {bs bs' : List (molt_petit.Block × molt_petit.Hash)}
     {stO stO' : molt_petit.CertStateG Aeneas.Std.U64} {ts ts' : molt_petit.Hash}

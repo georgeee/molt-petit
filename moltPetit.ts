@@ -776,18 +776,28 @@ function recentOk(now: bigint, delta: bigint, tip: bigint): boolean {
 }
 
 /**
- * The deployed client: the certified-chain checks, a non-empty suffix,
- * recomputed block ids and recency of the newest block.
+ * The newest block's slot is at most `lead` slots ahead of the reading `now`
+ * (the verifier rule's future check, as Rust's `future_ok`).
  * @total
  */
-function validateDeployed(n: bigint, now: bigint, delta: bigint, sigOps: SigOps, certOps: CertOps, cc: CertifiedChain): boolean {
+function futureOk(now: bigint, lead: bigint, tip: bigint): boolean {
+  return tip <= now + lead;
+}
+
+/**
+ * The deployed client: the certified-chain checks, a non-empty suffix,
+ * recomputed block ids, recency of the newest block, and a newest block
+ * at most `lead` slots ahead of `now`.
+ * @total
+ */
+function validateDeployed(n: bigint, now: bigint, delta: bigint, lead: bigint, sigOps: SigOps, certOps: CertOps, cc: CertifiedChain): boolean {
   switch (cc.kind) {
     case 'invalid':
       return false;
     case 'cc': {
       const stripped = stripSigs(cc.suffix);
       const cl = certOps.claim(cc.cert);
-      return validateCertifiedChain(n, sigOps, certOps, cc) && 0n < lengthOfSigned(cc.suffix) && idsOk(sigOps, certOps.tipSig(cc.cert), cc.suffix) && recentOk(now, delta, tipSlotFrom(cl.tipSlot, stripped));
+      return validateCertifiedChain(n, sigOps, certOps, cc) && 0n < lengthOfSigned(cc.suffix) && idsOk(sigOps, certOps.tipSig(cc.cert), cc.suffix) && recentOk(now, delta, tipSlotFrom(cl.tipSlot, stripped)) && futureOk(now, lead, tipSlotFrom(cl.tipSlot, stripped));
     }
   }
 }
@@ -1027,7 +1037,7 @@ function claimOfState(n: bigint, st: CertState): CertClaim {
  * verifies.
  * @total
  */
-function validateDeployedState(n: bigint, now: bigint, delta: bigint, sigOps: SigOps, certOps: CertOps, stateOf: (cert: RawCertificate) => CertState, cc: CertifiedChain): boolean {
+function validateDeployedState(n: bigint, now: bigint, delta: bigint, lead: bigint, sigOps: SigOps, certOps: CertOps, stateOf: (cert: RawCertificate) => CertState, cc: CertifiedChain): boolean {
   switch (cc.kind) {
     case 'invalid':
       return false;
@@ -1041,7 +1051,8 @@ function validateDeployedState(n: bigint, now: bigint, delta: bigint, sigOps: Si
         validateSuffix(n, cl, stripped) &&
         0n < lengthOfSigned(cc.suffix) &&
         idsOk(sigOps, certOps.tipSig(cc.cert), cc.suffix) &&
-        recentOk(now, delta, tipSlotFrom(cl.tipSlot, stripped));
+        recentOk(now, delta, tipSlotFrom(cl.tipSlot, stripped)) &&
+        futureOk(now, lead, tipSlotFrom(cl.tipSlot, stripped));
       return ok;
     }
   }

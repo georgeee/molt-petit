@@ -222,15 +222,15 @@ Replacing `certOps.claim` with `fun c => MoltPetit.claimOfState n (stateOf c)`
 makes `MoltPetit.validateDeployed` equal `MoltPetit.validateDeployedState`
 for every `CertifiedChain`.
 -/
--- CONFIDENCE: high — `validateDeployedState` (`moltPetit.ts:1030-1048`) has the
--- exact same 6 conjuncts in the exact same order as `validateDeployed` expanded
+-- CONFIDENCE: high — `validateDeployedState` (`moltPetit.ts:1040-1059`) has the
+-- exact same 7 conjuncts in the exact same order as `validateDeployed` expanded
 -- with `validateCertifiedChain`; `simp only` closes `.invalid` and `dsimp only` closes `.cc`.
-theorem ts_validate_deployed_state_eq (n now delta : Int)
+theorem ts_validate_deployed_state_eq (n now delta lead : Int)
     (sigOps : MoltPetit.SigOps) (certOps : MoltPetit.CertOps)
     (stateOf : MoltPetit.RawCertificate → MoltPetit.CertState)
     (cc : MoltPetit.CertifiedChain) :
-    MoltPetit.validateDeployedState n now delta sigOps certOps stateOf cc =
-      MoltPetit.validateDeployed n now delta sigOps
+    MoltPetit.validateDeployedState n now delta lead sigOps certOps stateOf cc =
+      MoltPetit.validateDeployed n now delta lead sigOps
         { certOps with claim := fun c => MoltPetit.claimOfState n (stateOf c) } cc := by
   cases cc with
   | invalid =>
@@ -245,7 +245,7 @@ Same agreement conclusion as `ts_deployed_state_agreement_hUnf`, without requiri
 universal `∀ hc, certOps.verify hc = true → ...` premise: takes only the view
 match and `TSTipSigned` witness for the two validated certificates `h` and `h'`.
 -/
--- CONFIDENCE: medium — mirrors `ts_deployed_agreement_one_time` (`TS/TimedResults.lean:226-367`),
+-- CONFIDENCE: medium — mirrors `ts_deployed_agreement_one_time` (`TS/TimedResults.lean:226-368`),
 -- substituting `ts_validateSuffix_sound_view` for `ts_validateSuffix_sound`; needs build check on `dsimp`/`omega`.
 theorem ts_deployed_state_agreement_of_cert
     {σ ℓ φ : Nat}
@@ -259,14 +259,15 @@ theorem ts_deployed_state_agreement_of_cert
     (hbridge : ∀ ⦃B : Block⦄, TSSigned n sigOps B → TSFormed n sigOps G B →
       ∃ r ≤ max R R', B ∈ log r)
     {Δ now now' : Int}
+    {lead : Int}
     (hClk : (max R R' : Int) + Δ ≤ now + φ)
     (hClk' : (max R R' : Int) + Δ ≤ now' + φ)
     {certOps certOps' : MoltPetit.CertOps}
     {stateOf stateOf' : MoltPetit.RawCertificate → MoltPetit.CertState}
     {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
-    (hval : MoltPetit.validateDeployedState n now Δ sigOps certOps stateOf
+    (hval : MoltPetit.validateDeployedState n now Δ lead sigOps certOps stateOf
       (.cc h (toTSSigned sc)) = true)
-    (hval' : MoltPetit.validateDeployedState n now' Δ sigOps certOps' stateOf'
+    (hval' : MoltPetit.validateDeployedState n now' Δ lead sigOps certOps' stateOf'
       (.cc h' (toTSSigned sc')) = true)
     {cl₀ cl₀' mcl mcl' : CertClaim}
     (hcl : MoltPetit.claimOfState (n : Int) (stateOf h) = toTSClaim mcl)
@@ -286,18 +287,18 @@ theorem ts_deployed_state_agreement_of_cert
     { certOps with claim := fun c => MoltPetit.claimOfState (n : Int) (stateOf c) }
   let decCertOps' : MoltPetit.CertOps :=
     { certOps' with claim := fun c => MoltPetit.claimOfState (n : Int) (stateOf' c) }
-  have hval_old : MoltPetit.validateDeployed n now Δ sigOps decCertOps
+  have hval_old : MoltPetit.validateDeployed n now Δ lead sigOps decCertOps
       (.cc h (toTSSigned sc)) = true :=
-    (ts_validate_deployed_state_eq n now Δ sigOps certOps stateOf
+    (ts_validate_deployed_state_eq n now Δ lead sigOps certOps stateOf
       (.cc h (toTSSigned sc))).symm.trans hval
-  have hval'_old : MoltPetit.validateDeployed n now' Δ sigOps decCertOps'
+  have hval'_old : MoltPetit.validateDeployed n now' Δ lead sigOps decCertOps'
       (.cc h' (toTSSigned sc')) = true :=
-    (ts_validate_deployed_state_eq n now' Δ sigOps certOps' stateOf'
+    (ts_validate_deployed_state_eq n now' Δ lead sigOps certOps' stateOf'
       (.cc h' (toTSSigned sc'))).symm.trans hval'
   dsimp [MoltPetit.validateDeployed] at hval_old hval'_old
   simp only [Bool.and_eq_true] at hval_old hval'_old
-  obtain ⟨⟨⟨hvalCC, hlen⟩, hids⟩, hrec⟩ := hval_old
-  obtain ⟨⟨⟨hvalCC', hlen'⟩, hids'⟩, hrec'⟩ := hval'_old
+  obtain ⟨⟨⟨⟨hvalCC, hlen⟩, hids⟩, hrec⟩, -⟩ := hval_old
+  obtain ⟨⟨⟨⟨hvalCC', hlen'⟩, hids'⟩, hrec'⟩, -⟩ := hval'_old
   have hlen_int : 0 < MoltPetit.lengthOfSigned (toTSSigned sc) := of_decide_eq_true hlen
   rw [lengthOfSigned_toTSSigned] at hlen_int
   have hlen_sc : 0 < sc.length := by omega
@@ -418,6 +419,7 @@ theorem ts_deployed_state_agreement_hUnf
     (hbridge : ∀ ⦃B : Block⦄, TSSigned n sigOps B → TSFormed n sigOps G B →
       ∃ r ≤ max R R', B ∈ log r)
     {Δ now now' : Int}
+    {lead : Int}
     (hClk : (max R R' : Int) + Δ ≤ now + φ)
     (hClk' : (max R R' : Int) + Δ ≤ now' + φ)
     {certOps certOps' : MoltPetit.CertOps}
@@ -435,9 +437,9 @@ theorem ts_deployed_state_agreement_hUnf
         GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl₀ ∧
         TSTipSigned n sigOps G cl₀ (certOps'.tipSig hc))
     {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
-    (hval : MoltPetit.validateDeployedState n now Δ sigOps certOps stateOf
+    (hval : MoltPetit.validateDeployedState n now Δ lead sigOps certOps stateOf
       (.cc h (toTSSigned sc)) = true)
-    (hval' : MoltPetit.validateDeployedState n now' Δ sigOps certOps' stateOf'
+    (hval' : MoltPetit.validateDeployedState n now' Δ lead sigOps certOps' stateOf'
       (.cc h' (toTSSigned sc')) = true)
     {cl₀ cl₀' mcl mcl' : CertClaim}
     (hcl : MoltPetit.claimOfState (n : Int) (stateOf h) = toTSClaim mcl)
@@ -452,17 +454,17 @@ theorem ts_deployed_state_agreement_hUnf
     (hDeep' : k + n < (c' ++ stripSigs sc').length) :
     blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k := by
   have hver : certOps.verify h = true := by
-    have h1 := (ts_validate_deployed_state_eq n now Δ sigOps certOps stateOf
+    have h1 := (ts_validate_deployed_state_eq n now Δ lead sigOps certOps stateOf
       (.cc h (toTSSigned sc))).symm.trans hval
     dsimp [MoltPetit.validateDeployed] at h1
     simp only [Bool.and_eq_true] at h1
-    exact (ts_validateCertifiedChain_sound h1.1.1.1).1
+    exact (ts_validateCertifiedChain_sound h1.1.1.1.1).1
   have hver' : certOps'.verify h' = true := by
-    have h1 := (ts_validate_deployed_state_eq n now' Δ sigOps certOps' stateOf'
+    have h1 := (ts_validate_deployed_state_eq n now' Δ lead sigOps certOps' stateOf'
       (.cc h' (toTSSigned sc'))).symm.trans hval'
     dsimp [MoltPetit.validateDeployed] at h1
     simp only [Bool.and_eq_true] at h1
-    exact (ts_validateCertifiedChain_sound h1.1.1.1).1
+    exact (ts_validateCertifiedChain_sound h1.1.1.1.1).1
   obtain ⟨cl_u, mcl_u, hmcl_u_eq, hcv_u, -, hTipSig_u⟩ := hUnf h hver
   obtain ⟨cl'_u, mcl'_u, hmcl'_u_eq, hcv'_u, -, hTipSig'_u⟩ := hUnf' h' hver'
   have hmcl_eq : mcl = mcl_u := toTSClaim_injective (hcl.symm.trans hmcl_u_eq)
