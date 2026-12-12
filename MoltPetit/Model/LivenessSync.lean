@@ -67,7 +67,8 @@ structure SyncExecution (n : Nat) (bad : ByzantineSlots) where
     ((postChain v s).length = (preChain v s).length ∧
      tipSlotD (preChain v s) ≤ tipSlotD (postChain v s))
   /-- Sub-slot honest delivery (`1 ≤ s`): if honest `p` produces `b` at slot `s`, every
-      honest node ends slot `s` with `(length, tipSlotD) ≥_lex ((preChain p s ++ [b]).length, s)`. -/
+      honest node ends slot `s` with
+      `(length, tipSlotD) ≥_lex ((preChain p s ++ [b]).length, s)`. -/
   honest_delivery : ∀ (s : Nat) (p : Honest) (b : Block) (newId ch ki : Nat),
     1 ≤ s → ¬ bad s → honestOf (producerForSlot n s) = some p →
     produceBlock? n (producerForSlot n s) s newId ch ki (preChain p s) = some b →
@@ -125,7 +126,8 @@ lemma selectChainT_ignores_future (n now : Nat) (cur candidate : Chain)
   have hNot : ¬ (tipSlotD candidate ≤ now) := Nat.not_le_of_gt hFut
   simp [hNot]
 
-/-- Monotonicity of `(length, tipSlotD)` under `selectChainT`, preserving `validChain` and `tipSlotD ≤ now`. -/
+/-- Monotonicity of `(length, tipSlotD)` under `selectChainT`, preserving `validChain`
+    and `tipSlotD ≤ now`. -/
 lemma selectChainT_mono (n now : Nat) (cur candidate : Chain)
     (hV : validChain n cur = true) (hT : tipSlotD cur ≤ now) :
     let res := selectChainT n now cur candidate
@@ -174,7 +176,8 @@ lemma honest_height_step {n : Nat} {bad : ByzantineSlots} (exec : SyncExecution 
     · exact Or.inl (by omega)
     · exact Or.inr ⟨by omega, hTip⟩
 
-/-- Telescoping lower bound: if all honest slots in `(e, w]` succeed, `H` gains ≥ 1 per honest slot. -/
+/-- Telescoping lower bound: if all honest slots in `(e, w]` succeed, `H` gains ≥ 1
+    per honest slot. -/
 lemma honest_height_lower_bound {n : Nat} {bad : ByzantineSlots} (exec : SyncExecution n bad)
     {e w : Nat} (hew : e ≤ w)
     (hAll : ∀ s, 1 ≤ s → e < s → s ≤ w → ¬ bad s → ProdSucceeds exec s) :
@@ -206,7 +209,8 @@ lemma honest_height_lower_bound {n : Nat} {bad : ByzantineSlots} (exec : SyncExe
           exact ⟨⟨hx1, by omega⟩, hnb⟩
       have hStep : minHonestHeight exec.Honest exec.postChain (e + k) ≤
           minHonestHeight exec.Honest exec.postChain (e + k + 1) := by
-        have hS_ne : { h : Nat | ∃ v : exec.Honest, (exec.postChain v (e + k + 1)).length = h }.Nonempty :=
+        have hS_ne : { h : Nat | ∃ v : exec.Honest,
+            (exec.postChain v (e + k + 1)).length = h }.Nonempty :=
           ⟨_, Classical.arbitrary exec.Honest, rfl⟩
         obtain ⟨v, hv⟩ := Nat.sInf_mem hS_ne
         have hMinLe : minHonestHeight exec.Honest exec.postChain (e + k) ≤
@@ -216,7 +220,8 @@ lemma honest_height_lower_bound {n : Nat} {bad : ByzantineSlots} (exec : SyncExe
           rcases (exec.pre_step v (e + k)).2.2.2 with hlt | ⟨heq, _⟩
           · exact Nat.le_of_lt hlt
           · exact le_of_eq heq.symm
-        have hPost : (exec.preChain v (e + k + 1)).length ≤ (exec.postChain v (e + k + 1)).length := by
+        have hPost : (exec.preChain v (e + k + 1)).length ≤
+            (exec.postChain v (e + k + 1)).length := by
           rcases exec.pre_to_post v (e + k + 1) (by omega) with hlt | ⟨heq, _⟩
           · exact Nat.le_of_lt hlt
           · exact le_of_eq heq.symm
@@ -242,7 +247,8 @@ lemma honest_height_lower_bound {n : Nat} {bad : ByzantineSlots} (exec : SyncExe
       have hStepAll := honest_height_step exec (s := e + k + 1) (by omega) hBad hp hProd
       have hStep : minHonestHeight exec.Honest exec.postChain (e + k) + 1 ≤
           minHonestHeight exec.Honest exec.postChain (e + k + 1) := by
-        have hS_ne : { h : Nat | ∃ v : exec.Honest, (exec.postChain v (e + k + 1)).length = h }.Nonempty :=
+        have hS_ne : { h : Nat | ∃ v : exec.Honest,
+            (exec.postChain v (e + k + 1)).length = h }.Nonempty :=
           ⟨_, Classical.arbitrary exec.Honest, rfl⟩
         obtain ⟨v, hv⟩ := Nat.sInf_mem hS_ne
         have hvStep := hStepAll v
@@ -278,7 +284,8 @@ lemma bad_prefix_height_upper_bound {n : Nat} {bad : ByzantineSlots} (exec : Syn
       have hInit := (exec.init_post v).2.2.1
       change (SyncExecution.genesis exec).height + 1 ≤
         minHonestHeight exec.Honest exec.postChain (SyncExecution.genesis exec).slot
-      have hEq : minHonestHeight exec.Honest exec.postChain 0 = (exec.postChain v 0).length := hv.symm
+      have hEq : minHonestHeight exec.Honest exec.postChain 0 =
+          (exec.postChain v 0).length := hv.symm
       have hGh : (SyncExecution.genesis exec).height = 0 := rfl
       have hGs : (SyncExecution.genesis exec).slot = 0 := rfl
       rw [hGs]
@@ -435,7 +442,6 @@ private lemma lsync_aux_post_le_pre {n : Nat} {bad : ByzantineSlots} (exec : Syn
     have h2 := exec.pre_to_post v (s + 1 + d) (by omega)
     have h3 := (exec.pre_step v (s + 1 + d)).2.2.2
     rw [← Nat.add_assoc]
-    try simp only [Nat.succ_eq_add_one] at h1
     try simp only [Nat.succ_eq_add_one]
     rcases h1 with hlt1 | ⟨heq1, htip1⟩
     · rcases h2 with hlt2 | ⟨heq2, _⟩
@@ -520,7 +526,8 @@ private lemma lsync_aux_strict_range_card {c : Chain} (hS : StrictSlots c)
 
 /-- Adoption-time `+1` jump lemma (boundary case for `2 * g(n) - 1`): if `[E.slot + 1, u - 1]`
     has 0 honest slots and `b = livenessBudget n` bad blocks ending at `F`, and `[u, u + n)` has `b`
-    bad slots, then `cur` has an honest block `X` after `F` at `s_X ∈ [u, u + b - 1]`, boosting `H`. -/
+    bad slots, then `cur` has an honest block `X` after `F` at `s_X ∈ [u, u + b - 1]`,
+    boosting `H`. -/
 lemma adoption_time_jump {n : Nat} (hn : 4 ≤ n) {bad : ByzantineSlots} (exec : SyncExecution n bad)
     (hBudget : ByzantineBoundedG (livenessBudget n) n bad)
     {t u : Nat} (htPos : 1 ≤ t) (htHon : ¬ bad t) (huPos : 1 ≤ u)
@@ -644,7 +651,8 @@ lemma adoption_time_jump {n : Nat} (hn : 4 ≤ n) {bad : ByzantineSlots} (exec :
       (fun s hs1 _ hs3 hsHon => hPrev s hs1 (by omega) hsHon)
     omega
   have hCurLen : cur.length ≥ minHonestHeight exec.Honest exec.postChain E.slot + (n - b) := by
-    have h1 : minHonestHeight exec.Honest exec.postChain (t - 1) ≤ (exec.postChain p (t - 1)).length :=
+    have h1 : minHonestHeight exec.Honest exec.postChain (t - 1) ≤
+        (exec.postChain p (t - 1)).length :=
       Nat.sInf_le ⟨p, rfl⟩
     have h2 : (exec.postChain p (t - 1)).length ≤ cur.length := by
       rcases hMonoStep with hlt | ⟨heq, _⟩
@@ -847,7 +855,7 @@ private lemma lsync_aux_windowCount_ge_tail {c : Chain} (hS : StrictSlots c)
     have hGe := hFLast.2 (k_F + 1 + i) _ (by omega) hAt
     have hLe := lsync_aux_slot_le_tipSlotD hS hAt
     have hTipSlot : tipSlotD c = tip.slot := by simp [tipSlotD, hTip]
-    simp [blockInWindow]
+    simp only [blockInWindow, decide_eq_true_eq, List.getElem_drop]
     simp only [List.getElem_drop] at hGe hLe
     exact ⟨hGe, by omega⟩
   unfold windowCount
@@ -919,7 +927,8 @@ theorem window_dense_of_synchrony
     have hTightArith := arith_budget_tight hn
     have ⟨hbPos, hb3⟩ := lsync_aux_budget_bounds hn
     have hCurGeH : minHonestHeight exec.Honest exec.postChain (t - 1) ≤ cur.length := by
-      have h1 : minHonestHeight exec.Honest exec.postChain (t - 1) ≤ (exec.postChain p (t - 1)).length :=
+      have h1 : minHonestHeight exec.Honest exec.postChain (t - 1) ≤
+          (exec.postChain p (t - 1)).length :=
         Nat.sInf_le ⟨p, rfl⟩
       have h2 : (exec.postChain p (t - 1)).length ≤ cur.length := by
         rcases hMonoStep with hlt | ⟨heq, _⟩
@@ -932,7 +941,8 @@ theorem window_dense_of_synchrony
       obtain ⟨v, hv⟩ := Nat.sInf_mem hS_ne
       have hInit := (exec.init_post v).2.2.1
       change 1 ≤ minHonestHeight exec.Honest exec.postChain 0
-      have hEq : minHonestHeight exec.Honest exec.postChain 0 = (exec.postChain v 0).length := hv.symm
+      have hEq : minHonestHeight exec.Honest exec.postChain 0 =
+          (exec.postChain v 0).length := hv.symm
       omega
     by_cases hu0 : u = 0
     · subst hu0
@@ -947,7 +957,8 @@ theorem window_dense_of_synchrony
           (fun s hs1 _ hs3 hsHon => hPrev s hs1 (by omega) hsHon)
         have hSplit : honestSlotsIn bad 0 n ≤ 1 + honestSlotsIn bad 1 (t - 1) + 1 := by
           have hs1 := lsync_aux_honest_split bad (a := 0) (m := 1) (b := n) (by omega) (by omega)
-          have hs2 := lsync_aux_honest_split bad (a := 1) (m := t) (b := t + 1) (by omega) (by omega)
+          have hs2 :=
+              lsync_aux_honest_split bad (a := 1) (m := t) (b := t + 1) (by omega) (by omega)
           have hAdd01 := lsync_aux_honest_add_bad bad 0 1
           have hAddT := lsync_aux_honest_add_bad bad t 1
           simp only [Nat.sub_zero] at hs1
@@ -986,10 +997,12 @@ theorem window_dense_of_synchrony
       have hAt0 : blockAt? cur 0 = some exec.genesis := by
         rw [hCurEq]
         unfold blockAt?
-        first | rfl | simp [SyncExecution.genesis]
+        rfl
       obtain ⟨k_F, F, hkF_le, hF, hFlt, hFLast_aux⟩ :=
         lsync_aux_exists_last_le cur (fun B => B.slot < u) (cur.length - 1) (by omega)
-          ⟨exec.genesis, hAt0, by change (SyncExecution.genesis exec).slot < u; have hGs : (SyncExecution.genesis exec).slot = 0 := rfl; omega⟩
+          ⟨exec.genesis, hAt0,
+              by change (SyncExecution.genesis exec).slot <
+                  u; have hGs : (SyncExecution.genesis exec).slot = 0 := rfl; omega⟩
       have hFLast : F.slot < u ∧ ∀ k B, k_F < k → blockAt? cur k = some B → u ≤ B.slot := by
         refine ⟨hFlt, fun k B hk hB => ?_⟩
         have hkLen : k < cur.length := by
@@ -1191,7 +1204,7 @@ private lemma lsync_aux_linksOk_append_one : ∀ (c : Chain) (b : Block),
     intro b hLinks ⟨tip, hTip, hChild⟩
     match rest, hTip with
     | [], hTip =>
-      simp at hTip
+      simp only [List.getLast?_singleton, Option.some.injEq] at hTip
       subst hTip
       simp [linksOk, hChild]
     | y :: rest2, hTip =>
@@ -1217,11 +1230,11 @@ private lemma lsync_aux_validChain_append_one {n : Nat} {c : Chain} {b tip : Blo
   rw [validChain, hTipEq, Bool.and_eq_true, Bool.and_eq_true] at hValid
   obtain ⟨⟨hGen, hLinks⟩, -⟩ := hValid
   have hLast : (g :: (rest ++ [b])).getLast? = some b := by
-    show ((g :: rest) ++ [b]).getLast? = some b
+    change ((g :: rest) ++ [b]).getLast? = some b
     exact List.getLast?_concat
-  show validChain n (g :: (rest ++ [b])) = true
+  change validChain n (g :: (rest ++ [b])) = true
   rw [validChain, hLast]
-  show (genesisOk g && linksOk (g :: (rest ++ [b])) &&
+  change (genesisOk g && linksOk (g :: (rest ++ [b])) &&
         maturedWindowsDense n (g :: (rest ++ [b])) b.slot) = true
   rw [Bool.and_eq_true, Bool.and_eq_true]
   refine ⟨⟨hGen, ?_⟩, ?_⟩
@@ -1231,7 +1244,8 @@ private lemma lsync_aux_validChain_append_one {n : Nat} {c : Chain} {b tip : Blo
     have := List.mem_range.mp hu
     exact hAllDense u (by omega)
 
-/-- Local liveness without `hCover`: at honest slot `t ≥ 1`, production succeeds for any `(newId ch ki)`. -/
+/-- Local liveness without `hCover`: at honest slot `t ≥ 1`, production succeeds
+    for any `(newId ch ki)`. -/
 theorem liveness_produce_block_sync
     {n : Nat} (hn : 4 ≤ n) {bad : ByzantineSlots} (exec : SyncExecution n bad)
     (hBudget : ByzantineBoundedG (livenessBudget n) n bad)
@@ -1310,7 +1324,8 @@ theorem liveness_global_sync
       obtain ⟨w, hw⟩ := Nat.sInf_mem hS_ne
       have hInit := (exec.init_post w).2.2.1
       change 1 ≤ minHonestHeight exec.Honest exec.postChain 0
-      have hEq : minHonestHeight exec.Honest exec.postChain 0 = (exec.postChain w 0).length := hw.symm
+      have hEq : minHonestHeight exec.Honest exec.postChain 0 =
+          (exec.postChain w 0).length := hw.symm
       omega
     rw [Nat.sub_zero, Nat.zero_add] at hLB
     omega
