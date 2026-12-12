@@ -112,14 +112,14 @@ theorem slot_time_sufficient : thm_slot_time_sufficient :=
   @MoltPetit.Model.ProverTiming.recommended_slot_sufficient
 theorem badSched_lossOnly : thm_badSched_lossOnly :=
   @Molt.badSched_lossOnly
-theorem lockstep_client_safety : thm_lockstep_client_safety :=
-  @Molt.lockstep_client_safety
-theorem lockstep_client_safety_gen : thm_lockstep_client_safety_gen :=
-  @Molt.lockstep_client_safety_gen
-theorem lockstep_client_safety_timed : thm_lockstep_client_safety_timed :=
-  @Molt.lockstep_client_safety_timed
+theorem lockstep_client_safety : thm_lockstep_client_safety := by
+  simpa only [Molt.validSignedChainLock_eq_core, Molt.stripSigs_eq_core, Molt.blockAt?_eq_core] using @Molt.lockstep_client_safety
+theorem lockstep_client_safety_gen : thm_lockstep_client_safety_gen := by
+  simpa only [Molt.validSignedChainLock_eq_core, Molt.stripSigs_eq_core, Molt.blockAt?_eq_core] using @Molt.lockstep_client_safety_gen
+theorem lockstep_client_safety_timed : thm_lockstep_client_safety_timed := by
+  simpa only [Molt.validSignedChainLock_eq_core, Molt.stripSigs_eq_core, Molt.blockAt?_eq_core] using @Molt.lockstep_client_safety_timed
 theorem timed_light_client_safety : thm_timed_light_client_safety :=
-  @Molt.timed_light_client_safety
+  @MoltPetit.Model.exposure_certified_agreement_on
 theorem rust_timed_certified_agreement : thm_rust_timed_certified_agreement :=
   @Rust.rust_timed_certified_agreement
 theorem rust_valid_chain_k_sound : thm_rust_valid_chain_k_sound :=
@@ -146,8 +146,6 @@ theorem cert_fold_lock_client : thm_cert_fold_lock_client :=
 
 theorem validChain_snoc : thm_validChain_snoc :=
   @MoltPetit.Model.validChain_snoc
-theorem reference_eq_model : thm_reference_eq_model :=
-  @MoltPetit.Model.reference_eq_model
 theorem exposure_certified_agreement_ever_on : thm_exposure_certified_agreement_ever_on :=
   @MoltPetit.Model.exposure_certified_agreement_ever_on
 

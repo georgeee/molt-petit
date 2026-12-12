@@ -2,7 +2,7 @@ import Molt.Assumptions
 import MoltPetit.Results.Results
 import MoltPetit.Model.ExposureCert
 import MoltPetit.TS.TimedResults
-import Spec.Reference
+import Spec.Model
 
 /-!
 # What the theorems guarantee: safety and no early signing (paper §6.1–6.2)
@@ -19,6 +19,47 @@ attach to.
 -/
 
 namespace Molt
+
+/-- What was signed at each **real** slot: `log r` is the set of blocks
+whose producer signature was created at real slot `r`. -/
+abbrev TimedLog := MoltPetit.Model.TimedLog
+
+/-- The adversary's slot budget (untimed model). -/
+abbrev ByzantineBounded := MoltPetit.Model.ByzantineBounded
+
+/-- Key exposure: `exposed s r` — at real slot `r` someone other than its
+honest holder can sign under the key that verifies stamp `s`. -/
+abbrev Exposure := MoltPetit.Model.Exposure
+
+/-- The exposure budget with freshness `φ`. -/
+abbrev ExposureBounded := MoltPetit.Model.ExposureBounded
+
+/-- The cumulative exposure budget: every exposure before the window's
+freshness deadline counts, however early. -/
+abbrev ExposureBoundedEver := MoltPetit.Model.ExposureBoundedEver
+
+/-- Causal parent-first signing order for admissible blocks (and the genesis):
+an admissible block was signed no earlier than its parent. -/
+abbrev ChainOrderOn := MoltPetit.Model.ChainOrderOn
+
+/-- Custody and collision resistance without causal order. -/
+abbrev SigningCustodyIdOn := MoltPetit.Model.SigningCustodyIdOn
+
+/-- The signing execution restricted to blocks satisfying an admissibility
+predicate `Adm` (custody is claimed only for admissible blocks). -/
+abbrev SigningExecutionOn := MoltPetit.Model.SigningExecutionOn
+
+/-- Honest clocks, for admissible blocks only. -/
+abbrev HonestClockOn := MoltPetit.Model.HonestClockOn
+
+/-- `B` is the genesis or occurs in the log at some real slot. -/
+abbrev SignedEver := MoltPetit.Model.SignedEver
+
+/-- Semantic grounded history of a certificate claim. -/
+abbrev GroundedHistory := MoltPetit.Model.GroundedHistory
+
+/-- The block at a given height (list indexing). -/
+def blockAt? (c : Chain) (h : Nat) : Option Block := getElem? c h
 
 /-! ## The timed model (paper §6.2) -/
 

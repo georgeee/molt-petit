@@ -293,7 +293,7 @@ precise forms live there; this paper explains them.
 
 Time is divided into slots of fixed length $\tau$. A fixed, closed set of
 $n$ validators, the \emph{roster}, produces blocks. Slot $s$ belongs to
-validator $s \bmod n$ (\code{producer}). Who produces, and when, is
+validator $s \bmod n$ (\code{producerForSlot}). Who produces, and when, is
 public and fixed; there is no leader election.
 
 Two numbers derived from $n$ appear everywhere: the \emph{quorum}
@@ -521,7 +521,7 @@ The two agree: a valid chain extended by a child of its tip is valid
 exactly when every window the new block completes is dense
 (\code{validChain\_snoc}).
 
-\paragraph{Produce} (\code{Molt.produceBlock?}). Only in its own slot, a
+\paragraph{Produce} (\code{produceBlockCert?}). Only in its own slot, a
 validator builds the next block on its current tip, signs it and appends
 it. It ships the result only if the extended suffix passes the same
 \code{validateSuffix} check (items~2--4) every other node runs, so nothing
@@ -1109,7 +1109,7 @@ Theorem~\ref{thm:sched} holds for that client end to end
 
 There is no schedule. The roster moves one shared generation counter
 forward whenever it decides to, after an incident or by governance.
-Validity enforces only the discipline of the switch (\code{noMixing},
+Validity enforces only the discipline of the switch (\code{lockstepOk},
 \code{validSignedChainLock}): within each grid window (slots
 $[Wn,\,Wn{+}n)$, a fixed grid), all blocks state the same generation,
 and it never goes down from one grid window to the next. The verifier

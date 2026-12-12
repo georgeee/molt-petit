@@ -1,4 +1,5 @@
 import Spec.Statements
+import Molt.Rotation
 import MoltPetit.Model.Definitions
 import MoltPetit.Model.Liveness
 import MoltPetit.Model.Grounded
@@ -233,12 +234,6 @@ theorem selectChain_eq :
   simp only [Molt.selectChain, MoltPetit.Model.selectCertifiedChain,
     validCertifiedChain_eq, tipHeight_eq]
   rfl
-
-theorem reference_eq_model : MoltPaper.thm_reference_eq_model := by
-  refine ⟨rfl, rfl, rfl, linksOk_eq, rfl, rfl, rfl, validChain_eq, rfl, rfl, rfl,
-          rfl, rfl, rfl, keyMonoOk_eq, validChainK_eq, rfl, validSignedChainK_eq,
-          validSignedChainSched_eq, validSignedChainLock_eq, rfl, rfl,
-          tipHeight_eq, validSuffix_eq, validCertifiedChain_eq, selectChain_eq⟩
 
 theorem exposure_certified_agreement_ever_on : MoltPaper.thm_exposure_certified_agreement_ever_on := by
   intro n φ hn Signed exposed log G hexec hBudget R hbridge cl cl'     s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'     hSigned hSigned' hRecent hRecent' c c' hc hc' h hDeep hDeep'

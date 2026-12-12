@@ -10,7 +10,7 @@ import MoltPetit.Model.KeyRotationLoss
 import MoltPetit.Model.KeyRotationLossSchedLock
 import MoltPetit.Model.KeyStealingScheduleCertHorizon
 import MoltPetit.Model.SchedExposure
-import Spec.Reference
+import Spec.Model
 
 /-!
 # Key rotation (paper §6.3)
@@ -29,6 +29,105 @@ formulation of the refresh horizon:
 -/
 
 namespace Molt
+
+/-- The in-band **monotone rule**: scanning from genesis, no earlier block
+of a producer carries a higher key version than a later block of the same
+producer — a rotation only ever moves forward, ordered by consensus like
+any other block. -/
+def keyMonoOk (n : Nat) : Chain → Bool
+  | [] => true
+  | b :: rest =>
+      rest.all (fun b' =>
+        decide (producer n b.slot = producer n b'.slot →
+          b.keyIndex ≤ b'.keyIndex))
+      && keyMonoOk n rest
+
+/-- The indexed validator: structural validity plus the monotone rule.
+The monotone rule is mode 1's; modes 2 and 3 use their own pins instead,
+and `validCertifiedChain` (the rule Theorem 1 uses) checks no key version. -/
+def validChainK (n : Nat) (c : Chain) : Bool :=
+  validChain n c && keyMonoOk n c
+
+/-- Seat `i`'s **floor**: the highest key version it has used anywhere in
+the chain — the in-band counter. -/
+def keyFloor (n : Nat) (c : Chain) (i : Nat) : Nat :=
+  ((c.filter (fun b => decide (producer n b.slot = i))).map
+    MoltPetit.Model.Block.keyIndex).foldl max 0
+
+/-- Mode 1's signed validator: versioned-registry signatures plus `validChainK`. -/
+def validSignedChainK {σ sk pk : Type} (n : Nat)
+    (ops : SigOps σ sk pk) (registry : KeyRegistry pk)
+    (sc : SignedChain σ) : Bool :=
+  sigsOk n ops registry sc && validChainK n (stripSigs sc)
+
+/-- Mode 2's pin: no block declares a version below its slot's scheduled
+one, `gen(slot) ≤ keyIndex`. The schedule is a pure function of the slot —
+identical on every chain, pinned at the verifier, never peer-supplied. -/
+def schedPin (schedule : Nat → Nat) (c : Chain) : Bool :=
+  c.all (fun b => decide (schedule b.slot ≤ b.keyIndex))
+
+/-- Mode 2's signed validator: signatures + structural validity + the
+scheduled pin. No confirmation depth, no floor, no monotone rule: the pin
+replaces it. -/
+def validSignedChainSched {σ sk pk : Type} (n : Nat) (schedule : Nat → Nat)
+    (ops : SigOps σ sk pk) (registry : KeyRegistry pk)
+    (sc : SignedChain σ) : Bool :=
+  sigsOk n ops registry sc && validChain n (stripSigs sc)
+    && schedPin schedule (stripSigs sc)
+
+/-- Mode 2's unforgeability surface. -/
+abbrev SchedUnforgeable := @MoltPetit.Model.SchedUnforgeable
+
+/-- Mode 2's chain-independent corruption predicate. -/
+abbrev badSched := @MoltPetit.Model.badSched
+
+/-- Hash-injectivity domain, scheduled form. -/
+abbrev SignedDeclared := @MoltPetit.Model.SignedDeclared
+
+/-- Mode 3's **no-mixing rule**: the declared version is constant within
+each `n`-slot window and non-decreasing across windows. Roster-wide —
+unlike `keyMonoOk` it compares all pairs, not only same-producer pairs. -/
+def noMixing (n : Nat) : Chain → Bool
+  | [] => true
+  | b :: rest =>
+      rest.all (fun b' =>
+        decide ((b.slot / n = b'.slot / n → b.keyIndex = b'.keyIndex) ∧
+          b.keyIndex ≤ b'.keyIndex))
+      && noMixing n rest
+
+/-- Mode 3's signed validator: signatures + indexed validity + no-mixing.
+No schedule parameter anywhere — the verifier never learns when the roster
+advanced. -/
+def validSignedChainLock {σ sk pk : Type} (n : Nat)
+    (ops : SigOps σ sk pk) (registry : KeyRegistry pk)
+    (sc : SignedChain σ) : Bool :=
+  sigsOk n ops registry sc && validChainK n (stripSigs sc)
+    && noMixing n (stripSigs sc)
+
+/-- Mode 3's hypothesis package: the roster counter (behavioural, declared
+by honest signatures and by the genesis), the unforgeability surface, and the
+budget. -/
+abbrev LockstepPackage := @MoltPetit.Model.LockstepPackage
+
+/-- What the mode-2 validator admits, per block: a signature verifying under
+the declared version, and a declared version meeting the schedule. -/
+abbrev SchedAdmissible := @MoltPetit.Model.SchedAdmissible
+
+/-- Mode-2 exposure: a stamp is exposed when its seat is controlled, or a
+version of its key at or above the stamp's scheduled floor is stolen. -/
+abbrev schedExposed := MoltPetit.Model.schedExposed
+
+/-- Mode 2's strengthened certificate grounding: each fold also checks
+the scheduled pin. -/
+abbrev GroundedCertSched := @MoltPetit.Model.GroundedCertSched
+
+/-- What the scheduled grounding reconstructs: an accepted, schedule-pinned
+history matching the claim, every block signed. -/
+abbrev GroundedHistorySched := @MoltPetit.Model.GroundedHistorySched
+
+/-- The horizon budget: at most `f` bad slots in every `n`-slot window
+starting at or after `H` (untimed mode-2 form). -/
+abbrev ByzantineBoundedFrom := MoltPetit.Model.ByzantineBoundedFrom
 
 /-! ## The in-band key index (all modes) -/
 

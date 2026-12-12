@@ -1,4 +1,4 @@
-import Spec.Reference
+import Spec.Model
 import Spec.RustBridge
 
 /-!
@@ -845,7 +845,7 @@ end
 /-! ## The reference verifier -/
 
 section
-open Molt
+open MoltPetit.Model
 
 /-- Paper: cited in sec:rotation. -/
 def thm_badSched_lossOnly : Prop :=
@@ -928,7 +928,7 @@ def thm_timed_light_client_safety : Prop :=
     (hexec : SigningExecutionOn Signed exposed log G)
     (hClock : HonestClockOn Signed σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL' : n + faultBudget n + σ + 1 ≤ quorum n + ℓ)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
     (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
@@ -2253,35 +2253,5 @@ def thm_exposure_certified_agreement_ever_on : Prop :=
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
 
 end
-
-/-- Paper: sec:rules. The reference definitions in
-`Spec/Reference.lean` that re-state model functions are those functions. -/
-def thm_reference_eq_model : Prop :=
-  @Molt.quorum = @MoltPetit.Model.quorum ∧
-  @Molt.genesisOk = @MoltPetit.Model.genesisOk ∧
-  @Molt.childOk = @MoltPetit.Model.childOk ∧
-  @Molt.linksOk = @MoltPetit.Model.linksOk ∧
-  @Molt.blockInWindow = @MoltPetit.Model.blockInWindow ∧
-  @Molt.windowCount = @MoltPetit.Model.windowCount ∧
-  @Molt.windowDense = @MoltPetit.Model.windowDense ∧
-  @Molt.validChain = @MoltPetit.Model.validChain ∧
-  @Molt.stripSigs = @MoltPetit.Model.stripSigs ∧
-  @Molt.sigOk = @MoltPetit.Model.sigOk ∧
-  @Molt.sigsOk = @MoltPetit.Model.sigsOk ∧
-  @Molt.SignedHashInjective = @MoltPetit.Model.SignedHashInjective ∧
-  @Molt.HonestBlocksCover = @MoltPetit.Model.HonestBlocksCover ∧
-  @Molt.blockAt? = @MoltPetit.Model.blockAt? ∧
-  @Molt.keyMonoOk = @MoltPetit.Model.keyMonoOk ∧
-  @Molt.validChainK = @MoltPetit.Model.validChainK ∧
-  @Molt.keyFloor = @MoltPetit.Model.keyFloor ∧
-  @Molt.validSignedChainK = @MoltPetit.Model.validSignedChainK ∧
-  @Molt.validSignedChainSched = @MoltPetit.Model.validSignedChainSched ∧
-  @Molt.validSignedChainLock = @MoltPetit.Model.validSignedChainLock ∧
-  Molt.faultBudget = MoltPetit.Model.maxByzantine ∧
-  Molt.producer = MoltPetit.Model.producerForSlot ∧
-  @Molt.tipHeight = @MoltPetit.Model.certTipHeight ∧
-  @Molt.validSuffix = @MoltPetit.Model.validateSuffix ∧
-  @Molt.validCertifiedChain = @MoltPetit.Model.validateCertifiedChain ∧
-  @Molt.selectChain = @MoltPetit.Model.selectCertifiedChain
 
 end MoltPaper

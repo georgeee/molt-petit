@@ -1,5 +1,5 @@
 import Molt.Verifier
-import Spec.Reference
+import Spec.Model
 
 /-!
 # What a deployment must provide (paper §5)
@@ -15,6 +15,40 @@ written out fresh.
 -/
 
 namespace Molt
+
+/-- What was produced at each slot, as the safety proof sees it. -/
+abbrev SlotRecord := MoltPetit.Model.SlotRecord
+
+/-- An adversary schedule: `bad s` means the adversary owns slot `s`. -/
+abbrev ByzantineSlots := MoltPetit.Model.ByzantineSlots
+
+/-- The per-participant signing log: at most one block signed per slot by
+the honest signing path. -/
+abbrev SigningLog := MoltPetit.Model.SigningLog
+
+/-- **Assumption 3 (hash collision resistance over occurring blocks).**
+Two blocks that each are the genesis or carry a verifying signature, with
+equal ids, are equal. -/
+def SignedHashInjective (Signed : Block → Prop) (G : Block) : Prop :=
+  ∀ ⦃B B' : Block⦄,
+    (B = G ∨ Signed B) → (B' = G ∨ Signed B') →
+    B.id = B'.id → B = B'
+
+/-- **Assumption 3 (two-chain id injectivity).** No two different blocks on the
+two compared chains share a block id. -/
+abbrev ChainsIdInjective := @MoltPetit.Model.ChainsIdInjective
+
+/-- **Assumption 4 (certificate grounding).** A verifying certificate's
+claim was assembled from the genesis claim by fold steps that each check
+the link rules, the density of newly matured windows, and a verifying
+producer signature on the folded block. Re-exported inductive. -/
+abbrev GroundedCert := @MoltPetit.Model.GroundedCert
+
+/-- **Assumption 6 (honest delivery — liveness only).** Every honest slot
+of the window has a produced block already incorporated in the chain. -/
+def HonestBlocksCover (bad : ByzantineSlots) (record : SlotRecord)
+    (c : Chain) (u n : Nat) : Prop :=
+  ∀ s, ¬ bad s → u ≤ s → s < u + n → ∃ B : Block, B ∈ record s ∧ B ∈ c
 
 /-- Semantic (proof-side) chain validity. -/
 abbrev ValidChain := MoltPetit.Model.ValidChain

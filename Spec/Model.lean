@@ -315,6 +315,29 @@ def selectCertifiedChain {α σ sk pk : Type} (n : Nat)
   then candidate
   else current
 
+/--
+Honest signed block production for a certified chain.
+
+Returns `(signedBlock, updated chain)` iff the slot belongs to `me`, the
+signature check passes, and the extended suffix is structurally valid.
+-/
+def produceBlockCert? {α σ sk pk : Type} (n me slot newId : Nat) (contentsHash keyIndex : Nat)
+    (sigOps : SigOps σ sk pk) (registry : KeyRegistry pk) (myKey : sk)
+    (certOps : CertOps α) (cc : CertifiedChain α σ) :
+    Option (SignedBlock σ × CertifiedChain α σ) :=
+  if producerForSlot n slot ≠ me then none
+  else
+    let c   := certOps.claim cc.cert
+    let tip : Block :=
+      cc.suffix.getLast?.map (·.block) |>.getD
+        { slot := c.tipSlot, height := c.tipHeight, prev := none, id := c.tipId, contentsHash := 0, keyIndex := 0 }
+    let b  : Block         := { slot, height := tip.height + 1, prev := some tip.id, id := newId, contentsHash, keyIndex }
+    let sb : SignedBlock σ := { block := b, sig := sigOps.sign myKey b }
+    let newSuffix := cc.suffix ++ [sb]
+    if validateSuffix n sigOps registry certOps cc.cert newSuffix then
+      some (sb, { cert := cc.cert, suffix := newSuffix })
+    else none
+
 /-- The set of blocks produced in each slot, over the whole execution. -/
 abbrev SlotRecord := Nat → Finset Block
 
