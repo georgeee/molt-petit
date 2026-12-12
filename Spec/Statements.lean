@@ -842,7 +842,7 @@ def thm_slot_time_sufficient : Prop :=
 
 end
 
-/-! ## The reference verifier -/
+/-! ## Bad-schedule loss and lockstep client safety -/
 
 section
 open MoltPetit.Model
