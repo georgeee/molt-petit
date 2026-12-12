@@ -429,4 +429,342 @@ theorem lockstep_liveness_produce_signed_block
   obtain ⟨_, hExt⟩ := lockstep_liveness_produce_block hBudget hVal hTipEq hTipLt hMine hCover hGen hSigVerify
   exact ⟨hProd, hExt⟩
 
+-- ---------------------------------------------------------------------------
+-- Synchronous counterparts (alongside the `hCover` forms above): `hCover`,
+-- `hTipLt` and the `maxByzantine n` budget are replaced by a synchronous
+-- execution `exec` under `livenessBudget n`, with the chain tied to the
+-- honest producer's pre-slot chain (`hChain`). Same conclusions.
+-- ---------------------------------------------------------------------------
+
+/-- Synchronous counterpart of `liveness_extension_validChainK'`, alongside it. -/
+theorem liveness_extension_validChainK'_sync
+    {n Δconf : Nat} {bad : ByzantineSlots}
+    {c : Chain} {slot newId : Nat} {contentsHash keyIndex : Nat} {tip : Block}
+    (hn        : 4 ≤ n)
+    (exec      : SyncExecution n bad)
+    (hBudget   : ByzantineBoundedG (livenessBudget n) n bad)
+    (hValidK   : validChainK n c = true)
+    (hSlot     : 1 ≤ slot)
+    (hHon      : ¬ bad slot)
+    {p : exec.Honest}
+    (hp        : exec.honestOf (producerForSlot n slot) = some p)
+    (hChain    : c = exec.preChain p slot)
+    (hTipEq    : c.getLast? = some tip)
+    (hFloor    : keyFloor n c (producerForSlot n slot) ≤ keyIndex) :
+    validChainK' n Δconf (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true := by
+  rw [validChainK, Bool.and_eq_true] at hValidK
+  obtain ⟨-, hMono⟩ := hValidK
+  apply validChainK'_of_validChainK
+  rw [validChainK, Bool.and_eq_true]
+  refine ⟨liveness_valid_extension_sync hn exec hBudget hSlot hHon hp hChain hTipEq, ?_⟩
+  refine keyMonoOk_append_of_from hMono ?_
+  rw [keyMonoFrom, Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨hFloor, rfl⟩
+
+/-- Synchronous counterpart of `liveness_produce_blockK`, alongside it. -/
+theorem liveness_produce_blockK_sync
+    {n me slot newId : Nat} {contentsHash keyIndex : Nat}
+    {bad : ByzantineSlots}
+    {c : Chain} {tip : Block}
+    (hn        : 4 ≤ n)
+    (exec      : SyncExecution n bad)
+    (hBudget   : ByzantineBoundedG (livenessBudget n) n bad)
+    (hValidK   : validChainK n c = true)
+    (hSlot     : 1 ≤ slot)
+    (hHon      : ¬ bad slot)
+    {p : exec.Honest}
+    (hp        : exec.honestOf (producerForSlot n slot) = some p)
+    (hChain    : c = exec.preChain p slot)
+    (hTipEq    : c.getLast? = some tip)
+    (hMine     : producerForSlot n slot = me)
+    (hFloor    : keyFloor n c me ≤ keyIndex) :
+    produceBlock? n me slot newId contentsHash keyIndex c
+      = some (nextBlock slot newId contentsHash keyIndex tip) ∧
+    validChainK n (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true := by
+  refine ⟨production_liveness_sync hn exec hBudget hSlot hHon hp hChain hTipEq hMine, ?_⟩
+  have hK' : validChainK' n 0 (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true :=
+    liveness_extension_validChainK'_sync hn exec hBudget hValidK hSlot hHon hp hChain hTipEq
+      (by rw [hMine]; exact hFloor)
+  rw [validChainK', Bool.and_eq_true] at hK'
+  exact hK'.1
+
+/-- Synchronous counterpart of `liveness_produce_signed_blockK`, alongside it. -/
+theorem liveness_produce_signed_blockK_sync {σ sk pk : Type}
+    {n me slot newId : Nat} {contentsHash keyIndex : Nat}
+    {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
+    {bad : ByzantineSlots}
+    {sc : SignedChain σ} {tip : Block}
+    (hn        : 4 ≤ n)
+    (exec      : SyncExecution n bad)
+    (hSig      : SigCorrect n ops registry keyPair)
+    (hBudget   : ByzantineBoundedG (livenessBudget n) n bad)
+    (hValidK   : validSignedChainK n ops registry sc = true)
+    (hSlot     : 1 ≤ slot)
+    (hHon      : ¬ bad slot)
+    {p : exec.Honest}
+    (hp        : exec.honestOf (producerForSlot n slot) = some p)
+    (hChain    : stripSigs sc = exec.preChain p slot)
+    (hTipEq    : (stripSigs sc).getLast? = some tip)
+    (hMine     : producerForSlot n slot = me)
+    (hFloor    : keyFloor n (stripSigs sc) me ≤ keyIndex) :
+    produceSignedBlock? n me slot newId contentsHash keyIndex ops registry (keyPair me keyIndex) sc =
+      some ⟨nextBlock slot newId contentsHash keyIndex tip,
+            ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩ ∧
+    validSignedChainK n ops registry
+      (sc ++ [⟨nextBlock slot newId contentsHash keyIndex tip,
+              ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩]) = true := by
+  set b := nextBlock slot newId contentsHash keyIndex tip with hb
+  set sb : SignedBlock σ := ⟨b, ops.sign (keyPair me keyIndex) b⟩ with hsb
+  rw [validSignedChainK, Bool.and_eq_true] at hValidK
+  obtain ⟨hSigs, hChainK⟩ := hValidK
+  have hChainV : validChain n (stripSigs sc) = true := by
+    rw [validChainK, Bool.and_eq_true] at hChainK
+    exact hChainK.1
+  have hProd := liveness_produce_signed_block_sync (n := n) (newId := newId)
+      (contentsHash := contentsHash) (keyIndex := keyIndex) hn exec hSig hBudget (by
+      rw [validSignedChain, Bool.and_eq_true]
+      exact ⟨hSigs, hChainV⟩) hSlot hHon hp hChain hTipEq hMine
+  refine ⟨hProd, ?_⟩
+  have hStrip : stripSigs (sc ++ [sb]) = stripSigs sc ++ [b] := by
+    simp only [stripSigs, List.map_append, List.map_cons, List.map_nil]
+    rfl
+  have hSigOk : sigOk n ops registry sb = true := by
+    rw [sigOk]
+    show ops.verify (registry (producerForSlot n b.slot) b.keyIndex)
+      b (ops.sign (keyPair me keyIndex) b) = true
+    have hbProducer : producerForSlot n b.slot = me := hMine
+    have hbIndex : b.keyIndex = keyIndex := rfl
+    rw [hbProducer, hbIndex]
+    exact hSig.verify_sign me keyIndex b hbProducer hbIndex
+  have hSigsExt : sigsOk n ops registry (sc ++ [sb]) = true := by
+    rw [sigsOk, List.all_append]
+    rw [sigsOk] at hSigs
+    simp [hSigs, hSigOk]
+  rw [validSignedChainK, Bool.and_eq_true]
+  refine ⟨hSigsExt, ?_⟩
+  rw [hStrip]
+  have hK' : validChainK' n 0 (stripSigs sc ++ [b]) = true :=
+    liveness_extension_validChainK'_sync hn exec hBudget hChainK hSlot hHon hp hChain hTipEq
+      (by rw [hMine]; exact hFloor)
+  rw [validChainK', Bool.and_eq_true] at hK'
+  exact hK'.1
+
+/-- Synchronous counterpart of `sched_liveness_produce_block`, alongside it. -/
+theorem sched_liveness_produce_block_sync
+    {n me slot newId : Nat} {contentsHash keyIndex : Nat} {schedule : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {sig : Sig}
+    {bad : ByzantineSlots}
+    {sc : SignedChain Sig} {tip : Block}
+    (hn : 4 ≤ n)
+    (exec : SyncExecution n bad)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n bad)
+    (hVal : validSignedChainSched n schedule ops registry sc = true)
+    (hSlot : 1 ≤ slot)
+    (hHon : ¬ bad slot)
+    {p : exec.Honest}
+    (hp : exec.honestOf (producerForSlot n slot) = some p)
+    (hChain : stripSigs sc = exec.preChain p slot)
+    (hTipEq : (stripSigs sc).getLast? = some tip)
+    (hMine : producerForSlot n slot = me)
+    (hSched : schedule slot ≤ keyIndex)
+    (hSig : ops.verify (registry me keyIndex)
+      (nextBlock slot newId contentsHash keyIndex tip) sig = true) :
+    produceBlock? n me slot newId contentsHash keyIndex (stripSigs sc)
+      = some (nextBlock slot newId contentsHash keyIndex tip) ∧
+    validSignedChainSched n schedule ops registry
+      (sc ++ [⟨nextBlock slot newId contentsHash keyIndex tip, sig⟩]) = true := by
+  set b := nextBlock slot newId contentsHash keyIndex tip
+  set sb : SignedBlock Sig := ⟨b, sig⟩
+  rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true] at hVal
+  obtain ⟨⟨hSigs, -⟩, hSchedPin⟩ := hVal
+  have hProd := production_liveness_sync (newId := newId) (contentsHash := contentsHash)
+    (keyIndex := keyIndex) hn exec hBudget hSlot hHon hp hChain hTipEq hMine
+  have hExt := liveness_valid_extension_sync (newId := newId) (contentsHash := contentsHash)
+    (keyIndex := keyIndex) hn exec hBudget hSlot hHon hp hChain hTipEq
+  refine ⟨hProd, ?_⟩
+  have hStrip : stripSigs (sc ++ [sb]) = stripSigs sc ++ [b] := by
+    simp only [stripSigs, List.map_append, List.map_cons, List.map_nil]
+    rfl
+  have hSigOk : sigOk n ops registry sb = true := by
+    rw [sigOk]
+    change ops.verify (registry (producerForSlot n b.slot) b.keyIndex) b sig = true
+    have hbProducer : producerForSlot n b.slot = me := hMine
+    have hbIndex : b.keyIndex = keyIndex := rfl
+    rw [hbProducer, hbIndex]
+    exact hSig
+  have hSigsExt : sigsOk n ops registry (sc ++ [sb]) = true := by
+    rw [sigsOk, List.all_append]
+    rw [sigsOk] at hSigs
+    simp [hSigs, hSigOk]
+  have hChainExt : validChain n (stripSigs (sc ++ [sb])) = true := by
+    rw [hStrip]
+    exact hExt
+  have hSchedExt : schedPinned schedule (stripSigs (sc ++ [sb])) = true := by
+    rw [hStrip, schedPinned, List.all_append]
+    rw [schedPinned] at hSchedPin
+    simp only [hSchedPin, Bool.true_and]
+    simp only [List.all_cons, List.all_nil, Bool.and_true]
+    have hbSlot : b.slot = slot := rfl
+    have hbKi : b.keyIndex = keyIndex := rfl
+    rw [hbSlot, hbKi]
+    exact decide_eq_true hSched
+  rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true]
+  exact ⟨⟨hSigsExt, hChainExt⟩, hSchedExt⟩
+
+/-- Synchronous counterpart of `sched_liveness_produce_signed_block`, alongside it. -/
+theorem sched_liveness_produce_signed_block_sync
+    {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
+    {schedule : Nat → Nat}
+    {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
+    {bad : ByzantineSlots}
+    {sc : SignedChain σ} {tip : Block}
+    (hn        : 4 ≤ n)
+    (exec      : SyncExecution n bad)
+    (hSig      : SigCorrect n ops registry keyPair)
+    (hBudget   : ByzantineBoundedG (livenessBudget n) n bad)
+    (hVal      : validSignedChainSched n schedule ops registry sc = true)
+    (hSlot     : 1 ≤ slot)
+    (hHon      : ¬ bad slot)
+    {p : exec.Honest}
+    (hp        : exec.honestOf (producerForSlot n slot) = some p)
+    (hChain    : stripSigs sc = exec.preChain p slot)
+    (hTipEq    : (stripSigs sc).getLast? = some tip)
+    (hMine     : producerForSlot n slot = me)
+    (hSched    : schedule slot ≤ keyIndex) :
+    produceSignedBlock? n me slot newId contentsHash keyIndex ops registry (keyPair me keyIndex) sc =
+      some ⟨nextBlock slot newId contentsHash keyIndex tip,
+            ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩ ∧
+    validSignedChainSched n schedule ops registry
+      (sc ++ [⟨nextBlock slot newId contentsHash keyIndex tip,
+              ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩]) = true := by
+  set b := nextBlock slot newId contentsHash keyIndex tip
+  have hValid : validSignedChain n ops registry sc = true := by
+    rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true] at hVal
+    rw [validSignedChain, Bool.and_eq_true]
+    exact hVal.1
+  have hProd := liveness_produce_signed_block_sync (n := n) (newId := newId)
+      (contentsHash := contentsHash) (keyIndex := keyIndex) hn exec hSig hBudget hValid
+    hSlot hHon hp hChain hTipEq hMine
+  have hSigVerify : ops.verify (registry me keyIndex) b (ops.sign (keyPair me keyIndex) b) = true := by
+    have hbProducer : producerForSlot n b.slot = me := hMine
+    have hbIndex : b.keyIndex = keyIndex := rfl
+    exact hSig.verify_sign me keyIndex b hbProducer hbIndex
+  obtain ⟨_, hExt⟩ := sched_liveness_produce_block_sync hn exec hBudget hVal hSlot hHon hp hChain
+    hTipEq hMine hSched hSigVerify
+  exact ⟨hProd, hExt⟩
+
+/-- Synchronous counterpart of `lockstep_liveness_produce_block`, alongside it. -/
+theorem lockstep_liveness_produce_block_sync
+    {n me slot newId : Nat} {contentsHash keyIndex : Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {sig : Sig}
+    {bad : ByzantineSlots}
+    {sc : SignedChain Sig} {tip : Block}
+    (hn : 4 ≤ n)
+    (exec : SyncExecution n bad)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n bad)
+    (hVal : validSignedChainLock n ops registry sc = true)
+    (hSlot : 1 ≤ slot)
+    (hHon : ¬ bad slot)
+    {p : exec.Honest}
+    (hp : exec.honestOf (producerForSlot n slot) = some p)
+    (hChain : stripSigs sc = exec.preChain p slot)
+    (hTipEq : (stripSigs sc).getLast? = some tip)
+    (hMine : producerForSlot n slot = me)
+    (hGen : ∀ b ∈ stripSigs sc, b.keyIndex ≤ keyIndex ∧
+      (b.slot / n = slot / n → b.keyIndex = keyIndex))
+    (hSig : ops.verify (registry me keyIndex)
+      (nextBlock slot newId contentsHash keyIndex tip) sig = true) :
+    produceBlock? n me slot newId contentsHash keyIndex (stripSigs sc)
+      = some (nextBlock slot newId contentsHash keyIndex tip) ∧
+    validSignedChainLock n ops registry
+      (sc ++ [⟨nextBlock slot newId contentsHash keyIndex tip, sig⟩]) = true := by
+  set b := nextBlock slot newId contentsHash keyIndex tip
+  set sb : SignedBlock Sig := ⟨b, sig⟩
+  rw [validSignedChainLock, Bool.and_eq_true, Bool.and_eq_true] at hVal
+  obtain ⟨⟨hSigs, hChainK⟩, hLock⟩ := hVal
+  have hFloor : keyFloor n (stripSigs sc) me ≤ keyIndex := by
+    by_cases h0 : 0 < keyFloor n (stripSigs sc) me
+    · obtain ⟨B, hBmem, _, hBk⟩ := exists_keyFloor_witness h0
+      have := (hGen B hBmem).1
+      omega
+    · omega
+  obtain ⟨hProd, hExtK⟩ := liveness_produce_blockK_sync (newId := newId)
+    (contentsHash := contentsHash) hn exec hBudget hChainK hSlot hHon hp hChain hTipEq hMine hFloor
+  refine ⟨hProd, ?_⟩
+  have hStrip : stripSigs (sc ++ [sb]) = stripSigs sc ++ [b] := by
+    simp only [stripSigs, List.map_append, List.map_cons, List.map_nil]
+    rfl
+  have hSigOk : sigOk n ops registry sb = true := by
+    rw [sigOk]
+    change ops.verify (registry (producerForSlot n b.slot) b.keyIndex) b sig = true
+    have hbProducer : producerForSlot n b.slot = me := hMine
+    have hbIndex : b.keyIndex = keyIndex := rfl
+    rw [hbProducer, hbIndex]
+    exact hSig
+  have hSigsExt : sigsOk n ops registry (sc ++ [sb]) = true := by
+    rw [sigsOk, List.all_append]
+    rw [sigsOk] at hSigs
+    simp [hSigs, hSigOk]
+  have hChainKExt : validChainK n (stripSigs (sc ++ [sb])) = true := by
+    rw [hStrip]
+    exact hExtK
+  have hLockExt : lockstepOk n (stripSigs (sc ++ [sb])) = true := by
+    rw [hStrip]
+    rw [lockstepOk_append_iff]
+    refine ⟨hLock, rfl, ?_⟩
+    intro a ha b' hb'
+    simp only [List.mem_singleton] at hb'
+    subst hb'
+    have hbSlot : b.slot = slot := rfl
+    have hbKi : b.keyIndex = keyIndex := rfl
+    rw [hbSlot, hbKi]
+    have := hGen a ha
+    exact ⟨this.2, this.1⟩
+  rw [validSignedChainLock, Bool.and_eq_true, Bool.and_eq_true]
+  exact ⟨⟨hSigsExt, hChainKExt⟩, hLockExt⟩
+
+/-- Synchronous counterpart of `lockstep_liveness_produce_signed_block`, alongside it. -/
+theorem lockstep_liveness_produce_signed_block_sync
+    {σ sk pk : Type} {n me slot newId : Nat} {contentsHash keyIndex : Nat}
+    {ops : SigOps σ sk pk} {registry : KeyRegistry pk} {keyPair : Nat → Nat → sk}
+    {bad : ByzantineSlots}
+    {sc : SignedChain σ} {tip : Block}
+    (hn        : 4 ≤ n)
+    (exec      : SyncExecution n bad)
+    (hSig      : SigCorrect n ops registry keyPair)
+    (hBudget   : ByzantineBoundedG (livenessBudget n) n bad)
+    (hVal      : validSignedChainLock n ops registry sc = true)
+    (hSlot     : 1 ≤ slot)
+    (hHon      : ¬ bad slot)
+    {p : exec.Honest}
+    (hp        : exec.honestOf (producerForSlot n slot) = some p)
+    (hChain    : stripSigs sc = exec.preChain p slot)
+    (hTipEq    : (stripSigs sc).getLast? = some tip)
+    (hMine     : producerForSlot n slot = me)
+    (hGen      : ∀ b ∈ stripSigs sc, b.keyIndex ≤ keyIndex ∧
+      (b.slot / n = slot / n → b.keyIndex = keyIndex)) :
+    produceSignedBlock? n me slot newId contentsHash keyIndex ops registry (keyPair me keyIndex) sc =
+      some ⟨nextBlock slot newId contentsHash keyIndex tip,
+            ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩ ∧
+    validSignedChainLock n ops registry
+      (sc ++ [⟨nextBlock slot newId contentsHash keyIndex tip,
+              ops.sign (keyPair me keyIndex) (nextBlock slot newId contentsHash keyIndex tip)⟩]) = true := by
+  set b := nextBlock slot newId contentsHash keyIndex tip
+  have hValid : validSignedChain n ops registry sc = true := by
+    rw [validSignedChainLock, Bool.and_eq_true, Bool.and_eq_true] at hVal
+    obtain ⟨⟨hSigs, hChainK⟩, _⟩ := hVal
+    rw [validChainK, Bool.and_eq_true] at hChainK
+    rw [validSignedChain, Bool.and_eq_true]
+    exact ⟨hSigs, hChainK.1⟩
+  have hProd := liveness_produce_signed_block_sync (n := n) (newId := newId)
+      (contentsHash := contentsHash) (keyIndex := keyIndex) hn exec hSig hBudget hValid
+    hSlot hHon hp hChain hTipEq hMine
+  have hSigVerify : ops.verify (registry me keyIndex) b (ops.sign (keyPair me keyIndex) b) = true := by
+    have hbProducer : producerForSlot n b.slot = me := hMine
+    have hbIndex : b.keyIndex = keyIndex := rfl
+    exact hSig.verify_sign me keyIndex b hbProducer hbIndex
+  obtain ⟨_, hExt⟩ := lockstep_liveness_produce_block_sync hn exec hBudget hVal hSlot hHon hp hChain
+    hTipEq hMine hGen hSigVerify
+  exact ⟨hProd, hExt⟩
+
 end MoltPetit.Model

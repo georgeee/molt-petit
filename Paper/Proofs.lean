@@ -30,6 +30,8 @@ theorem exposure_no_early_signing_on : thm_exposure_no_early_signing_on :=
   @MoltPetit.Model.exposure_no_early_signing_on
 theorem global_liveness : thm_global_liveness :=
   @MoltPetit.Model.liveness_global
+theorem global_liveness_sync : thm_global_liveness_sync :=
+  @MoltPetit.Model.liveness_global_sync
 theorem groundedCertLock_gen_of_tail : thm_groundedCertLock_gen_of_tail :=
   @MoltPetit.Model.groundedCertLock_gen_of_tail
 theorem groundedCertLock_gen_unique : thm_groundedCertLock_gen_unique :=
@@ -46,6 +48,8 @@ theorem keyrot_loss_agreement : thm_keyrot_loss_agreement :=
   @MoltPetit.Model.keyrot_loss_agreement
 theorem liveness_produce_blockK : thm_liveness_produce_blockK :=
   @MoltPetit.Model.liveness_produce_blockK
+theorem liveness_produce_blockK_sync : thm_liveness_produce_blockK_sync :=
+  @MoltPetit.Model.liveness_produce_blockK_sync
 theorem lockstepGen_recent_certified_history_agreement :
     thm_lockstepGen_recent_certified_history_agreement :=
   @MoltPetit.Model.lockstepGen_recent_certified_history_agreement
@@ -57,6 +61,8 @@ theorem lockstep_declares_rosterGen : thm_lockstep_declares_rosterGen :=
   @MoltPetit.Model.lockstep_declares_rosterGen
 theorem lockstep_liveness_produce_block : thm_lockstep_liveness_produce_block :=
   @MoltPetit.Model.lockstep_liveness_produce_block
+theorem lockstep_liveness_produce_block_sync : thm_lockstep_liveness_produce_block_sync :=
+  @MoltPetit.Model.lockstep_liveness_produce_block_sync
 theorem lockstep_loss_agreement : thm_lockstep_loss_agreement :=
   @MoltPetit.Model.lockstep_loss_agreement
 theorem lockstep_recent_certified_history_agreement :
@@ -70,6 +76,8 @@ theorem no_early_signing : thm_no_early_signing :=
   @MoltPetit.Model.exposure_no_early_signing_on
 theorem production_liveness : thm_production_liveness :=
   @MoltPetit.Model.liveness_produce_block
+theorem production_liveness_sync : thm_production_liveness_sync :=
+  @MoltPetit.Model.production_liveness_sync
 theorem same_block_same_prefix : thm_same_block_same_prefix :=
   @MoltPetit.Model.same_block_same_prefix
 theorem sched_exposure_agreement : thm_sched_exposure_agreement :=
@@ -78,6 +86,8 @@ theorem sched_exposure_certified_agreement : thm_sched_exposure_certified_agreem
   @MoltPetit.Model.sched_exposure_certified_agreement
 theorem sched_liveness_produce_block : thm_sched_liveness_produce_block :=
   @MoltPetit.Model.sched_liveness_produce_block
+theorem sched_liveness_produce_block_sync : thm_sched_liveness_produce_block_sync :=
+  @MoltPetit.Model.sched_liveness_produce_block_sync
 theorem sched_loss_agreement : thm_sched_loss_agreement :=
   @MoltPetit.Model.sched_loss_agreement
 theorem sched_oldkey_fork_stale : thm_sched_oldkey_fork_stale :=
@@ -203,12 +213,20 @@ theorem ts_deployed_state_agreement : thm_ts_deployed_state_agreement :=
 
 theorem liveness_produce_signed_block : thm_liveness_produce_signed_block :=
   @MoltPetit.Model.liveness_produce_signed_block
+theorem liveness_produce_signed_block_sync : thm_liveness_produce_signed_block_sync :=
+  @MoltPetit.Model.liveness_produce_signed_block_sync
 theorem liveness_produce_signed_blockK : thm_liveness_produce_signed_blockK :=
   @MoltPetit.Model.liveness_produce_signed_blockK
+theorem liveness_produce_signed_blockK_sync : thm_liveness_produce_signed_blockK_sync :=
+  @MoltPetit.Model.liveness_produce_signed_blockK_sync
 theorem sched_liveness_produce_signed_block : thm_sched_liveness_produce_signed_block :=
   @MoltPetit.Model.sched_liveness_produce_signed_block
+theorem sched_liveness_produce_signed_block_sync : thm_sched_liveness_produce_signed_block_sync :=
+  @MoltPetit.Model.sched_liveness_produce_signed_block_sync
 theorem lockstep_liveness_produce_signed_block : thm_lockstep_liveness_produce_signed_block :=
   @MoltPetit.Model.lockstep_liveness_produce_signed_block
+theorem lockstep_liveness_produce_signed_block_sync : thm_lockstep_liveness_produce_signed_block_sync :=
+  @MoltPetit.Model.lockstep_liveness_produce_signed_block_sync
 theorem rust_produce_block_deployed_live_budget : thm_rust_produce_block_deployed_live_budget :=
   @Rust.rust_produce_block_deployed_live_budget
 theorem rust_produce_block_deployed_sched_live : thm_rust_produce_block_deployed_sched_live :=
