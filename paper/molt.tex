@@ -263,7 +263,7 @@ depth~$n$ (Theorem~\ref{thm:lock}).
 Lean names appear in \code{typewriter}. A cited theorem \code{xxx} is
 proved as \code{MoltPaper.xxx} in the file \code{Paper/Proofs.lean}. Its
 exact statement is \code{thm\_xxx}, in the file
-\code{Spec/Statements.lean}.
+\code{Spec/Statements.lean} (for \code{P.xxx}, \code{P.thm\_xxx}).
 Unless noted, results assume a non-empty roster, $n \ge 1$ ($n > 0$ in
 the rational prover-timing model of Section~\ref{sec:liveness}); results
 that need no roster bound, such as the local liveness theorems, omit
@@ -517,7 +517,12 @@ validator builds the next block on its current tip, signs it and appends
 it. It ships the result only if the extended suffix passes the same
 \code{validateSuffix} check (items~2--4) every other node runs, so nothing
 malformed that production could emit needs to be trusted: it is rejected
-everywhere. The node's signing discipline
+everywhere. (The model liveness proofs of Section~\ref{sec:liveness}
+use the full-chain producers \code{produceBlock?}, with signatures
+entering timed runs through admissibility, and
+\code{produceSignedBlock?}, not \code{produceBlockCert?};
+Section~\ref{sec:impl} proves local liveness for the reference Rust
+certified-chain producer.) The node's signing discipline
 is another matter. An honest validator must sign at most once per slot,
 persist its signing record across restarts, and keep its clock at most
 $\sigma$ slots ahead of real time (Assumption~\ref{ass:sig}(c); some
@@ -1054,7 +1059,7 @@ for the \emph{same} generation~$j$ must count both in $\mathit{Stolen}$.
 
 \paragraph{A mode-2 deployment.} With $E$ a week of slots, say, each
 cold root signs one delegation a week for the coming generation, and
-wallets hold the genesis, a clock and $\mathit{gen}$ and may sleep for
+wallets hold the fixed setup data (Section~\ref{sec:impl}), a clock and $\mathit{gen}$ and may sleep for
 months. By Theorem~\ref{thm:sched} and the parent-id links
 (\code{same\_block\_same\_prefix}), any two accepted recent chains agree
 on everything at least $n$ blocks below the tip of the shorter chain,
@@ -1380,9 +1385,10 @@ that ran Select against another $\mathit{rosterGen}$ is not a connected
 honest node of the run (see ``What it does not say'' below). All honest
 operators following one $\mathit{rosterGen}$ is thus a premise of the
 mode-3 form, as it is of mode~3's theft theorems
-(Assumption~\ref{ass:rotation-honest}(b)); only the exposure-model
-results (Theorems~\ref{thm:lc}, \ref{thm:keyloss} and~\ref{thm:sched}
-and the key-loss corollaries, mode~3's included) do without it.
+(Assumption~\ref{ass:rotation-honest}(b)); of the safety theorems,
+only the exposure-model results (Theorems~\ref{thm:lc},
+\ref{thm:keyloss} and~\ref{thm:sched}, Lemma~\ref{lem:forge}, and the
+key-loss corollaries, mode~3's included) do without it.
 
 \begin{theorem}[Liveness of a timed run; Lean
 \code{liveness\_global\_timed}; per mode:
@@ -1559,7 +1565,9 @@ For it, the Rust-client safety theorems
 rather than assuming them, taking instead a fold attestation (a signed
 history folds from $G$ to the certificate's public state;
 \code{AttestsCore}, or per mode \code{AttestsK}, \code{AttestsSched},
-\code{AttestsLock}) and the genesis setup (\code{hG}, \code{hSigG}). In the two-client
+\code{AttestsLock}) and the genesis setup: $G$ assumed well formed at
+slot~$0$ (\code{hG}) and signed (\code{hSigG}), since the recursive
+certificate checks only blocks after $G$. In the two-client
 timed forms (\code{rust\_deployed\_agreement},
 \code{rust\_deployed\_k\_agreement},
 \code{rust\_deployed\_sched\_agreement},
@@ -1738,7 +1746,7 @@ circuit. Row~5's chain is shorter than $n$, so no density window
 completes. Row~6 is extrapolated, not run (one prover per tree node;
 leaf subproofs and signing excluded). The verified consensus rule is
 under $2\%$ of each measured certificate that carries signatures (row~1
-against rows~4--6).}
+against rows~4 and~5).}
 \label{tab:bench}
 \end{table}
 
