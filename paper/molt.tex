@@ -548,13 +548,17 @@ chain for good.
 blocks into the certificate, keeping the suffix short, but never shorter
 than the verifier rule requires. Certificates are
 proofs, not authority, so anyone may run the prover; one untrusted
-proving service is enough. If proving falls behind, suffixes simply grow
-until it catches up.
+proving service is enough. If proving falls behind, clients fetch longer suffixes, and
+since each proof verifies the one before, the backlog drains only at the margin
+between per-block cost and $\tau$ (at $3.5$\,s in a $4$\,s slot, in seven times the outage).
 
 The compacted chain must pass \code{validateCertifiedChain} like any
 other, so a bad cut is rejected, and safety needs no trust in
 compaction. That compaction always finds a certificate for a valid
-extension is a liveness question, and it is not proved.
+extension is a liveness question, and it is not proved. In the prototype it
+fails: a key version beyond the circuit's range passes every native check but
+never folds, so one validator within the budget can end compaction for good
+(\code{rust-keyrot/README.md}).
 
 \section{What a deployment must provide}
 \label{sec:assumptions}
@@ -1674,7 +1678,8 @@ domain bounds and trust details are documented with the code
 
 \emph{Prototype versus design.} The prototype follows the design of
 Section~\ref{sec:holds}, with cold-root delegation checked in the fold
-circuit, except in its hash: its SPHINCS+~\cite{sphincsplus} and
+circuit, except in its key generation, which expands a 64-bit seed (for
+tests), and in its hash: its SPHINCS+~\cite{sphincsplus} and
 XMSS~\cite{xmssrfc} have the standards'
 public seed, address tweaks and randomizer, but over Poseidon, so they
 are not FIPS~205~\cite{fips205} or RFC~8391. An XMSS key must never reuse a leaf; the
@@ -1683,7 +1688,7 @@ In the prototype a missing counter file loads as empty, so losing or
 rolling back that file reuses leaves: it is a key exposure, not a key
 loss, and the validator must rotate before signing again. The prototype
 also has no once-per-slot signing record (Assumption~\ref{ass:sig}(c));
-the node's signing loop is trusted for it.
+the node's signing loop is trusted for it. Its signer checks no slot and erases no key.
 Table~\ref{tab:bench} uses SPHINCS+; the fold benchmark measures SPHINCS+
 and XMSS in separate runs as the per-block signing-key scheme (with SPHINCS+
 cold roots for the once-per-key delegation in both).
@@ -1791,7 +1796,7 @@ proof, made once per key). For each mode and signature scheme, one run
 folds a 9-block chain (slots~$1$--$9$, with a key-version change at
 slot $n = 7$, an era boundary in mode~2); across the three runs ($3 \times 9 = 27$ steps per mode),
 the median per-block cost is $2.8$--$2.9$\,s with SPHINCS+ (max $3.5$\,s)
-and $1.6$\,s with XMSS (max $2.0$\,s).
+and $1.6$\,s with XMSS of height $h = 10$ (max $2.0$\,s).
 
 So consensus is nearly free next to the signatures. A fold certificate has no fixed part
 ($F = 0$), so a slot of at least its per-block cost is sufficient (the
@@ -1805,7 +1810,8 @@ would make the inline certificate of Table~\ref{tab:bench} (row~4; that
 table uses SPHINCS+) an estimated $10\times$ faster. The fold
 certificate gains less, $2.8$--$2.9$\,s to $1.6$\,s per block as
 measured above, because the fold step itself does not shrink. XMSS
-needs signer state: a key of height $h$ has $2^{h}$ one-time leaves.
+needs signer state: a key of height $h$ has $2^{h}$ one-time leaves, used one per $n$
+slots, so at $h = 10$, $n = 7$, $\tau = 4$\,s a key lasts about eight hours.
 
 \section{Related work}
 
@@ -1856,7 +1862,9 @@ proves a vote-free density consensus with a recursive certificate and
 \label{sec:limitations}
 
 \paragraph{What the design gives up.} The roster is fixed and closed
-(keys rotate, validators do not change). Validators have equal weight and
+(keys rotate, validators do not change), so its losses only add up: nothing
+replaces a validator that leaves or loses its cold root, or removes one that
+leaks it. Validators have equal weight and
 a public schedule: a predictable leader is easier to censor, but no
 randomness beacon is needed. Nodes adopt no tip ahead of their own
 clock, and clients none more than $\mathit{lead}$ slots ahead
@@ -1871,8 +1879,30 @@ can be replaced; depth $n$ ($2n$ under mode~3's per-generation budget)
 is what the safety theorems protect. If a
 complete window ever has fewer
 than $\quorum$ blocks, the chain halts for good, with no recovery (at
-$n = 7$, three missed slots in one window). Safety reads a clock
+$n = 7$ and $\tau = 4$\,s, three missed slots in 28\,s). Safety reads a clock
 (Assumption~\ref{ass:clock}), but never a synchronous network.
+
+\paragraph{What a deployment must plan for.} The guarantees hold within one
+deployment: a new genesis, or any change of circuit, signature scheme or
+parameters, is new setup that a sleeping client must get from a party it trusts.
+The clock is the client's root of trust: a slow clock's lag adds to $\varphi$, so
+a waking client needs authenticated time from a source independent of whoever
+serves it the chain. $\sigma$ and $\delta$ count whole slots (any error counts
+as one), and a time source shared by more than $\fmax$ validators can break the
+budget. All silence draws on one slack of $n - \quorum$ slots per window:
+outages, a flood aimed at the next producers (the schedule is public), late
+blocks, keys awaiting recovery, a mode-2 era boundary (all older keys stop at
+once), a split mode-3 switch. So prover cost only bounds $\tau$ from below,
+and $n$ trades that slack and $\fmax$ against finality time ($n\tau$, $2n\tau$
+in mode~3) and state size; we measured $n = 7$ only, on no network of nodes.
+Correlated faults count in full. A signer that signs whatever its host presents
+makes every break-in a theft; a key that may be stolen counts as stolen; erasure
+is each operator's unchecked word (backups, replicas, snapshots and swap keep
+copies). A signing record restored from an older copy, or shared by two live
+instances, exposes the slots it re-signs; a lost one costs silence until the
+clock passes every slot it could have held. Delegations never expire and cannot
+be revoked. The certificate attests consensus only: a payload hash, not the
+payload's availability or validity. Nothing acts on a double signature.
 
 \paragraph{What is trusted.} The Lean kernel; the pinned translators
 (Charon + Aeneas, Thales with its compiler patch and hand corrections);
