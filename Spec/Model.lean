@@ -1411,16 +1411,22 @@ def ModeSpec.mode3 (n : Nat) (rosterGen : Nat → Nat) : ModeSpec n where
   blockFilter := fun B => B.keyIndex = rosterGen (B.slot / n)
   chooseKi := fun _ s _ => rosterGen (s / n)
 
+open Classical in
+/-- Most recent non-bad slot `≤ s` (`0` if none). -/
+noncomputable def lastHonest (bad : ByzantineSlots) : Nat → Nat
+  | 0 => 0
+  | s + 1 => if ¬ bad (s + 1) then s + 1 else lastHonest bad s
+
 /-- Underlying timed execution data and participation assumptions (`honestNonempty`, `honest_mapped`). -/
 structure TimedRunCore (n : Nat) (spec : ModeSpec n) (Δ : Nat) where
   /-- Type of node/key owners. -/
   Owner          : Type
   /-- Maps each producer index `0..n-1` to its owning participant, if any. -/
   ownerOf        : Nat → Option Owner
-  /-- Predicate picking out honest in-network participants. -/
-  inNet          : Owner → Prop
-  /-- Assumes at least one honest in-network participant exists. -/
-  honestNonempty : Nonempty { p : Owner // inNet p }
+  /-- Predicate picking out honest in-network participants at slot `s`. -/
+  inNet          : Owner → Nat → Prop
+  /-- Assumes at least one participant `Owner` exists. -/
+  honestNonempty : Nonempty Owner
   /-- Genesis block identifier. -/
   gid            : Nat
   /-- Admissibility predicate on blocks. -/
@@ -1435,9 +1441,12 @@ structure TimedRunCore (n : Nat) (spec : ModeSpec n) (Δ : Nat) where
   offline        : ByzantineSlots
   /-- Slots violating the timing delivery bound. -/
   outOfT         : ByzantineSlots
-  /-- Assumes every non-bad slot `s ≥ 1` has an honest in-network owner for `producerForSlot n s`. -/
+  /-- Assumes every non-bad slot `s ≥ 1` has an owner for `producerForSlot n s`
+      connected at `s` and at the most recent non-bad slot `< s` (if any). -/
   honest_mapped  : ∀ s, 1 ≤ s → ¬ (rented s ∨ advBad s ∨ (offline s ∨ outOfT s)) →
-                     ∃ p : Owner, ownerOf (producerForSlot n s) = some p ∧ inNet p
+                     ∃ p : Owner, ownerOf (producerForSlot n s) = some p ∧ inNet p s ∧
+                       (let g := lastHonest (fun u => rented u ∨ advBad u ∨ (offline u ∨ outOfT u)) (s - 1)
+                        1 ≤ g → inNet p g)
   /-- Real-time signing log indexed by real slot `r_sig`. -/
   log            : TimedLog
   /-- Number of clock ticks per real slot. -/
@@ -1467,9 +1476,10 @@ structure TimedRunCore (n : Nat) (spec : ModeSpec n) (Δ : Nat) where
 def TimedRunCore.G {n Δ : Nat} {spec : ModeSpec n} (r : TimedRunCore n spec Δ) : Block :=
   genesisBlock r.gid
 
-/-- Honest nodes participating in the network. -/
-abbrev TimedRunCore.Honest {n Δ : Nat} {spec : ModeSpec n} (r : TimedRunCore n spec Δ) : Type :=
-  { p : r.Owner // r.inNet p }
+/-- Honest nodes participating in the network at slot `s`. -/
+abbrev TimedRunCore.HonestAt {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCore n spec Δ) (s : Nat) : Type :=
+  { p : r.Owner // r.inNet p s }
 
 /-- Non-adversarial extra fault slots (`offline` or `outOfT`). -/
 def TimedRunCore.extra {n Δ : Nat} {spec : ModeSpec n}
@@ -1579,11 +1589,11 @@ structure TimedSyncRun (n : Nat) (spec : ModeSpec n) (Δ : Nat)
                      exposed B.slot r_sig →
                      (rented r_sig ∧ r_sig % n = B.slot % n) ∨ advBad B.slot
   /-- Network delivery: for `1 ≤ s` and `¬ outOfT s`, if `p` produces `b` at slot `s`, then
-      `toTimedRunCore.preChain p s ++ [b]` is delivered in `recvPost v s'` to every connected honest
-      receiver (`inNet v`) whenever `pre p s + d_net ≤ post v s'` (in ticks). -/
+      `toTimedRunCore.preChain p s ++ [b]` is delivered in `recvPost v s'` to every receiver
+      connected at `s'` (`inNet v s'`) whenever `pre p s + d_net ≤ post v s'` (in ticks). -/
   hNet           : ∀ (p : Owner) (s : Nat) (b : Block),
                      1 ≤ s → ¬ outOfT s → toTimedRunCore.produced p s = some b →
-                     ∀ (v : Owner), inNet v → ∀ (s' : Nat),
+                     ∀ (v : Owner) (s' : Nat), inNet v s' →
                        pre p s + d_net ≤ post v s' →
                        toTimedRunCore.preChain p s ++ [b] ∈ recvPost v s'
 

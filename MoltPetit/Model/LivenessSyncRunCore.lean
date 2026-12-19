@@ -18,11 +18,11 @@ namespace MoltPetit.Model
 -- `produced`, `HonestPart`, and `TimedSyncRun` are defined in `Spec.Model`.)
 
 open Classical in
-/-- Restrict `ownerOf` to honest in-network owners. -/
+/-- Restrict `ownerOf` to owners connected at slot `s`. -/
 noncomputable def TimedRunCore.honestOf {n Δ : Nat} {spec : ModeSpec n}
-    (r : TimedRunCore n spec Δ) (i : Nat) : Option r.Honest :=
+    (r : TimedRunCore n spec Δ) (s i : Nat) : Option r.Owner :=
   match r.ownerOf i with
-  | some p => if h : r.inNet p then some ⟨p, h⟩ else none
+  | some p => if r.inNet p s then some p else none
   | none => none
 
 open Classical in
@@ -164,16 +164,16 @@ lemma produced_slot_eq {n Δ : Nat} {spec : ModeSpec n} (r : TimedRunCore n spec
     omega
 
 /-- Sub-slot delivery: under `hT`, an in-time (`¬ outOfT s`) honest block produced at `s ≥ 1`
-    arrives in `recvPost v.1 s` for every honest node `v`. -/
+    arrives in `recvPost v s` for every node `v` connected at `s`. -/
 lemma timing_implies_delivery {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedSyncRun n spec Δ) {p : r.Owner} {s : Nat} {b : Block}
     (hs : 1 ≤ s) (hOut : ¬ r.outOfT s) (hProd : r.produced p s = some b) :
-    ∀ v : r.Honest, r.preChain p s ++ [b] ∈ r.recvPost v.1 s := by
-  intro v
-  refine r.hNet p s b hs hOut hProd v.1 v.2 s ?_
+    ∀ (v : r.Owner), r.inNet v s → r.preChain p s ++ [b] ∈ r.recvPost v s := by
+  intro v hv
+  refine r.hNet p s b hs hOut hProd v s hv ?_
   have hT := r.hT
   have hPre := r.hPreHi p s hs
-  have hPost := r.hPostLo v.1 s hs
+  have hPost := r.hPostLo v s hs
   have hSucc : (s + 1) * r.K = s * r.K + r.K := by
     rw [Nat.add_mul, Nat.one_mul]
   omega
