@@ -146,7 +146,7 @@ wake (Assumption~\ref{ass:clock}, Section~\ref{sec:opmodel}).
 file. We translate it into Lean~4 (with Charon and Aeneas) and prove the
 translation sound against the model. The safety theorem, in every
 rotation mode, therefore holds for that code, from the
-certificate it verifies to the blocks it accepts, with signature checking
+certificate's attested state to the blocks it accepts, with signature checking
 modelled as an ideal functionality (Section~\ref{sec:assumptions}). The
 other key-rotation results are proved for the model. The same source
 holds the recursive certificate's step: per block, it checks links,
@@ -301,7 +301,7 @@ $\beta = \min(\fmax, \lfloor (n{+}3)/6 \rfloor)$ & liveness budget: bad slots pe
 $\tau$ & slot length (seconds) & \S\ref{sec:protocol}, \S\ref{sec:liveness}, \S\ref{sec:impl} \\
 $\Delta$, $\mathit{lead}$ & recency bound, for clients and Select: a tip at most $\Delta$ slots old on the local clock; and at most $\mathit{lead}$ slots ahead (clients only; set to $\sigma + \delta$) & \S\ref{sec:verifier-rule}, \S\ref{sec:liveness} \\
 $c_{\max}(n)$ & liveness cap: $\Delta + 1 \le c_{\max}(n)$ & Thm.~\ref{thm:live-run} \\
-$K$, $\sigma_t$, $\delta_t$, $d_{\mathrm{net}}$ & ticks per slot; honest clock lead and lag; delivery bound (ticks) & Def.~\ref{def:run} \\
+$K$, $\sigma_t$, $\delta_t$, $d_{\mathrm{net}}$ & ticks per slot; honest clock lead and lag; delivery bound (ticks) & Def.~\ref{def:run}, Thm.~\ref{thm:live-run} \\
 $\delta$, $\varphi = \Delta + \delta$ & verifier clock error; tip age bound in real time (plus check gap $\gamma = |R - R'|$ for two clients, $\gamma = 0$ for simultaneous checks) & \S\ref{sec:verifier-rule}, Asm.~\ref{ass:clock} \\
 $R$, $\mathit{now}$ & verifier check time (real slots) and local clock reading (slots) & \S\ref{sec:assumptions} \\
 $\ell$, $\sigma$ & how far back the budget looks; how far honest clocks may run ahead & Asm.~\ref{ass:budget}--\ref{ass:sig} \\
@@ -520,7 +520,8 @@ everywhere. (In the proofs, Section~\ref{sec:liveness} proves local
 liveness for the model's full-chain producers,
 \code{MoltPetit.Model.produceBlock?} and
 \code{MoltPetit.Model.produceSignedBlock?}, and liveness of a whole
-timed run built from them, while Section~\ref{sec:impl} proves local
+timed run built from \code{produceBlock?}, with signatures entering
+through admissibility, while Section~\ref{sec:impl} proves local
 liveness for the deployed Rust certified-chain producer.) The node's signing discipline
 is another matter. An honest validator must sign at most once per slot,
 persist its signing record across restarts, and keep its clock at most
@@ -669,10 +670,11 @@ takes).
 
 \begin{assumption}[Hash collision resistance]\label{ass:hash}
 For theorems in the real-time exposure model (Theorems~\ref{thm:lc},
-\ref{thm:keyloss} and~\ref{thm:sched}, plus the remaining key-loss and
+\ref{thm:keyloss}, \ref{thm:sched} and~\ref{thm:live-run}, plus the remaining key-loss and
 no-lookback agreement theorems), no two different admissible blocks that
 occur in the signing log (or the genesis) share an id
-(\code{SigningExecutionOn.id\_inj}, \code{SigningCustodyIdOn.id\_inj}).
+(\code{SigningExecutionOn.id\_inj}, \code{SigningCustodyIdOn.id\_inj},
+\code{hIdInj}).
 In mode~3's theft theorems, no two different blocks on the two chains compared share an id
 (\code{ChainsIdInjective}).
 \end{assumption}
@@ -1349,7 +1351,7 @@ delivers its own blocks as it likes.
 Each slot is $K$ ticks; real slot $r$ is ticks $[rK,\,(r{+}1)K)$. A run
 fixes a genesis $G$ at slot~$0$, a mode (mode-free, or mode 1, 2 or 3),
 a signing log (Definition~\ref{def:exec}), and nodes that hold full
-chains from $G$. In each slot $s \ge 1$ a connected honest node $p$ acts
+chains from $G$. In each slot $s \ge 1$ each honest node $p$ acts
 twice, on its own clock, which leads real time by at most $\sigma_t$
 ticks and lags it by at most $\delta_t$:
 \[
@@ -1358,8 +1360,8 @@ sK - \sigma_t \le \mathit{pre}(p,s) \le sK + \delta_t,
 (s{+}1)K - 1 - \sigma_t \le \mathit{post}(p,s) \le (s{+}1)K - 1 + \delta_t .
 \]
 At $\mathit{pre}(p,s)$ it runs Select with $\mathit{now} = s - 1$ on the
-chains it has received and then, if slot $s$ is its own, Produce on the
-result, stating the version its mode prescribes: its own, raised to its
+chains it has received and then, if slot $s$ is its own and not
+offline, Produce on the result, stating the version its mode prescribes: its own, raised to its
 floor on the chain (mode~1); $\mathit{gen}(s)$ (mode~2);
 $\mathit{rosterGen}(\lfloor s/n \rfloor)$ (mode~3). At
 $\mathit{post}(p,s)$ it runs Select with $\mathit{now} = s$.
@@ -1384,11 +1386,11 @@ $c'$ exactly when:
 \end{enumerate}
 A chain that fails rule~2 is not adopted yet, and is judged again at the
 next step. This is \code{selectCertifiedChain} (Section~\ref{sec:rules})
-plus rules 3 and~4, on full chains; no shipped code is proved to run it.
+plus rules 3 and~4, on full chains; no reference code is proved to run it.
 
 \begin{definition}[Bad slots, liveness budget]\label{def:bad}
 In a timed run a slot $s \ge 1$ is \emph{bad} if it is \emph{rented}
-(the attacker controls its signer around real slot $s$);
+(the attacker controls its signer at real slot $s$);
 \emph{adversarial} (its key is exposed at some real time in any other
 way: a malicious validator, a clock outside the bounds above, or a
 stolen key of a version the mode admits at $s$); \emph{offline} (its
@@ -1438,10 +1440,10 @@ $\mathit{rosterGen}(0) = 0$. Assume:
 \item \emph{Honest blocks verify} (\code{hHonAdm}): a block Produce
   yields is admissible;
 \item \emph{Timed unforgeability, with honest conduct} (\code{hUnforge}):
-  an admissible block other than $G$ (in mode~3, one stating its
-  window's generation) that is signed at a real slot $r$ at which its
-  slot's key is not exposed is the block its owner's Produce yielded at
-  a step $\mathit{pre}(p,s)$, signed within $d_{\mathrm{net}}$ ticks
+  an admissible block other than $G$ for slot $s$ (in mode~3, one
+  stating its window's generation) that is signed at a real slot $r$ at
+  which slot $s$'s key is not exposed is the block its owner $p$'s
+  Produce yielded at $\mathit{pre}(p,s)$, signed within $d_{\mathrm{net}}$ ticks
   after it, in real slot~$r$. Besides unforgeability this says that an
   unexposed key's holder follows the protocol;
 \item \emph{Exposure is charged} (\code{hExpDecomp}): if the key of such
@@ -1457,18 +1459,19 @@ Then, for every slot $t$:
 \item[(a)] if $t \ge 1$ is not bad, its owner produces a block in slot
   $t$, and its chain extended by that block is valid for the mode;
 \item[(b)] after $\mathit{post}(v,t)$, every connected honest node $v$
-  holds a chain that is valid for the mode and has at least $1 + H(t)$
-  blocks, where $H(t)$ counts the slots $1, \dots, t$ that are not bad.
+  holds a chain that is valid for the mode and has at least $1 + \mathit{hon}(t)$
+  blocks, where $\mathit{hon}(t)$ counts the slots $1, \dots, t$ that are not bad.
 \end{enumerate}
 \end{theorem}
 
 \begin{theorem}[Finality in a timed run; Lean
 \code{liveness\_finality}, \code{liveness\_finality\_cross}]\label{thm:final}
 Under the hypotheses of Theorem~\ref{thm:live-run}, a block at least $n$
-blocks below the tip of an honest node's chain at slot $t$ is at the
-same height on that node's chain at every later slot. Any two honest
-nodes' chains, at any two slots, agree on every block at least $n$
-blocks below both tips.
+blocks below the tip of a connected honest node $v$'s chain after
+$\mathit{post}(v,t)$ is at the same height on that node's chain after
+$\mathit{post}(v,t')$ for every $t' \ge t$. Any two connected honest
+nodes' chains, after any two such steps, agree on every block at least
+$n$ blocks below both tips.
 \end{theorem}
 
 This is the sense of \emph{finality} in this paper: a node never
@@ -1500,8 +1503,9 @@ length, not the age of its tip. The non-vacuity witness in the Lean
 $\sigma_t = \delta_t = d_{\mathrm{net}} = 1$, $\Delta = 2$, no rentals and a
 silent attacker.
 
-Under a correct signature scheme, each mode's signed validator also lets
-an honest producer through: mode 1 at a version at least its floor on the chain
+\paragraph{Per-mode local liveness.} Under a correct signature scheme
+and the hypotheses of Theorem~\ref{thm:live}, each mode's signed
+validator lets an honest producer through: mode 1 at a version at least its floor on the chain
 (\code{liveness\_produce\_signed\_blockK}); mode 2 at a version that meets
 the schedule (\code{sched\_liveness\_produce\_signed\_block}); mode~3 at
 a version at least as high as every version on the chain and equal to the
