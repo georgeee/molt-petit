@@ -136,7 +136,7 @@ def thm_exposure_no_early_signing_on : Prop :=
     {r : Nat} (hr : B ∈ log r),
     B.slot ≤ r + ℓ
 
-/-- Paper: thm:live. -/
+/-- Paper: not cited by name; related results in sec:liveness. -/
 def thm_global_liveness : Prop :=
   ∀ {n : Nat} {g : Block} {ss : List Nat}
     (hGen : genesisOk g = true)
@@ -2323,7 +2323,7 @@ def thm_ts_deployed_agreement : Prop :=
     (hDeep' : k + n < (c' ++ stripSigs sc').length),
     blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k
 
-/-- Paper: cited in sec:intro, sec:impl (Theorem thm:lc for TS `validateDeployedState`).
+/-- Paper: cited in sec:impl (Theorem thm:lc for TS `validateDeployedState`).
 TS light-client safety rooted in Rust's `AttestsCore`: per-certificate Rust
 fold-circuit attestations (`hA`, `hA'`) replace `hUnf`/`hUnf'` via
 `hAttest`/`hAttest'` (supplying certificate-state and tip-signature links
@@ -2474,7 +2474,7 @@ def thm_exposure_certified_agreement_ever_on : Prop :=
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
 
-/-- Paper: not cited by name (parametric timed synchronous liveness). -/
+/-- Paper: thm:live-run (generic form). -/
 def thm_liveness_global_timed : Prop :=
   ∀ {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedSyncRun n spec Δ)
@@ -2493,7 +2493,7 @@ def thm_liveness_global_timed : Prop :=
         spec.chainCheck (r.postChain v.1 t) = true ∧
         (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
 
-/-- Paper: not cited by name (Mode 1 timed synchronous liveness). -/
+/-- Paper: thm:live-run (mode 1). -/
 def thm_liveness_global_timed_k : Prop :=
   ∀ {n Δ : Nat}
     (r : TimedSyncRun n (ModeSpec.mode1 n) Δ)
@@ -2510,7 +2510,7 @@ def thm_liveness_global_timed_k : Prop :=
         validChainK n (r.postChain v.1 t) = true ∧
         (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
 
-/-- Paper: not cited by name (Mode 2 timed synchronous liveness). -/
+/-- Paper: thm:live-run (mode 2). -/
 def thm_liveness_global_timed_sched : Prop :=
   ∀ {n Δ : Nat} {schedule : Nat → Nat}
     (hG0 : schedule 0 = 0)
@@ -2530,7 +2530,7 @@ def thm_liveness_global_timed_sched : Prop :=
         schedPinned schedule (r.postChain v.1 t) = true ∧
         (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
 
-/-- Paper: not cited by name (Mode 3 timed synchronous liveness). -/
+/-- Paper: thm:live-run (mode 3). -/
 def thm_liveness_global_timed_lock : Prop :=
   ∀ {n Δ : Nat} {rosterGen : Nat → Nat}
     (hMono : Monotone rosterGen) (hG0 : rosterGen 0 = 0)
@@ -2550,7 +2550,7 @@ def thm_liveness_global_timed_lock : Prop :=
         lockstepOk n (r.postChain v.1 t) = true ∧
         (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
 
-/-- Paper: not cited by name (timed synchronous finality). -/
+/-- Paper: thm:final. -/
 def thm_liveness_finality : Prop :=
   ∀ {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedSyncRun n spec Δ)
@@ -2561,7 +2561,7 @@ def thm_liveness_finality : Prop :=
     {k : Nat} (hDeep : k + n < (r.postChain v.1 t).length),
     blockAt? (r.postChain v.1 t) k = blockAt? (r.postChain v.1 t') k
 
-/-- Paper: not cited by name (cross-node timed synchronous finality). -/
+/-- Paper: thm:final. -/
 def thm_liveness_finality_cross : Prop :=
   ∀ {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedSyncRun n spec Δ)
