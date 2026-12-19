@@ -1482,7 +1482,9 @@ as bad, also after it returns, and nothing is proved about how it
 rejoins. The run's nodes hold full chains and run the Select above:
 certificates, compaction and the reference producers are not covered.
 The theorem bounds a chain's length, not the age of its tip. The
-non-vacuity witness in Lean (\code{witness\_all\_modes\_nonvacuous}) is
+non-vacuity witness in Lean (\code{RunWitness.witness\_all\_modes\_nonvacuous},
+in \code{MoltPetit/Model/LivenessSyncRun.lean}; the one cited theorem
+not restated in \code{Spec/}, since its witness runs are built there) is
 a run with $n = 4$, $K = 4$, bounds $\sigma_t = \delta_t =
 d_{\mathrm{net}} = 1$ with every clock exactly on time, $\Delta = 2$, no
 rentals and a silent attacker.
