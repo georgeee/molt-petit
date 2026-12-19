@@ -1819,22 +1819,32 @@ slots, so at $h = 10$, $n = 7$, $\tau = 4$\,s a key lasts about eight hours.
 
 \section{Related work}
 
+\paragraph{Vote-free round-robin protocols.} Ouroboros-BFT~\cite{oubft} shares our skeleton:
+$n$ servers take round-robin slots, exchange no votes and tolerate $t < n/3$ Byzantine faults
+on a synchronous network. Proof-of-authority protocols such as Aura and Clique also rotate a
+fixed set of signers without votes; one sealer that clones its key can split them~\cite{clones}.
+There settlement is a rule a node applies to its own view, so a sparse period only delays it;
+Molt Petit makes the producer count a validity rule, so one proof of validity carries finality
+to a client that sees no history, and a sparse window halts the chain (Section~\ref{sec:limitations}).
+
 \paragraph{Density in proof-of-stake.} Ouroboros Genesis~\cite{genesis}
 resolves deep forks by comparing how fast each grew after their last
 common block, which means replaying history. Samasika~\cite{samasika},
 Mina's consensus, carries a constant-size summary of minimum window
 density, the closest earlier pairing of density with succinct proofs.
-In every Ouroboros variant density decides \emph{fork choice}, so
-finality is probabilistic; in Molt Petit it is a \emph{validity rule},
+In Genesis and Samasika density decides \emph{fork choice} (Ouroboros and Praos pick the
+longest chain), and in all of them finality is probabilistic; in Molt Petit it is a \emph{validity rule},
 so recent chains agree with certainty at depth $n$ ($2n$ in mode~3 per generation). Ouroboros is also
 stake-weighted, with private VRF leaders from
-Praos~\cite{praos,ouroboros} on, and argued by hand.
+Praos~\cite{praos,ouroboros} on, with pen-and-paper proofs.
 
-\paragraph{Succinct certificates and light clients.} Mina~\cite{mina}
-came first with a constant-size recursive certificate attesting the whole
-history; Molt Petit's is useful only with the recency check, giving
-agreement on recent chains. Plumo~\cite{plumo} syncs ultralight clients
-with SNARK-proved committee hand-offs, argued on paper.
+\paragraph{Succinct certificates and light clients.} Mina~\cite{mina} came first with a
+constant-size recursive certificate, which also attests the ledger's state transitions; ours
+attests only links, density and signatures, so a client learns which block ids are agreed, not
+that their payloads are valid or available, and only with the recency check. Both are
+incrementally verifiable computation~\cite{ivc}, by plain proof recursion, not a folding scheme
+as in Nova~\cite{nova}. Plumo~\cite{plumo} syncs ultralight clients
+with SNARK-proved committee hand-offs, with pen-and-paper proofs.
 NiPoPoWs~\cite{nipopow} and FlyClient~\cite{flyclient} certify
 proof-of-work weight probabilistically; Molt Petit proves a deterministic
 validity rule, with no sampling.
@@ -1843,21 +1853,25 @@ validity rule, with no sampling.
 and HotStuff~\cite{hotstuff}, Molt Petit has a fixed roster, rotating
 leaders and certain finality, but exchanges no votes: the same $2n/3$
 threshold is enforced by counting blocks in a window, and the light
-client's object is a proof of that rule, not a bundle of votes.
+client's object is a proof of that rule, not a bundle of votes. Their baseline client needs
+only the genesis keys and one quorum certificate: finality in one round, no clock for safety,
+and at small $n$ possibly fewer bytes. We trade that for one signature per block, a download
+that does not grow with $n$ and a budget for exposure that starts and stops, and pay with
+depth-$n$ latency, a clock assumption and halting.
 
-\paragraph{Long-range attacks.} Keys that leak after the fact are the
+\paragraph{Long-range attacks and time-bounded faults.} Keys that leak after the fact are the
 classic long-range threat~\cite{stakebleeding}. Key-evolving
 signatures~\cite{forwardsec}, as in Praos, make an old key useless once
 erased; weak subjectivity~\cite{weaksubj} has a long-offline client fetch
-a trusted checkpoint. Molt Petit's recency check is weak subjectivity
-turned into a theorem assumption, checked against the client's own clock
-rather than a trusted party, and the windowed budget says exactly which
-leaks can still build a fork: only leaks so late that the fork's tip
-fails the recency check.
+a trusted checkpoint. Our windowed budget is a mobile-adversary bound~\cite{mobilevirus}, like
+the window of vulnerability of PBFT's proactive recovery~\cite{bftpr}; the recency check is
+closest to the Tendermint light client's trusting period~\cite{tmlight}, which trusts a header
+only while it is recent on the local clock. Under the theorems' assumptions, only leaks so late
+that the fork's tip fails the recency check can still build a fork.
 
-\paragraph{Machine-checked consensus.} Velisarios~\cite{velisarios},
-Verdi~\cite{verdi} and IronFleet~\cite{ironfleet} prove consensus
-code correct by extracting it from a model in the prover. Molt Petit
+\paragraph{Machine-checked consensus.} Verdi~\cite{verdi} (Raft) and Velisarios~\cite{velisarios}
+(PBFT) verify protocols in Coq; IronFleet~\cite{ironfleet} proves that a Dafny implementation
+refines its specification, liveness included. Molt Petit
 proves a vote-free density consensus with a recursive certificate and
 \emph{imports} the deployed sources into Lean~\cite{lean,mathlib} (Charon
 + Aeneas~\cite{aeneas}, Thales~\cite{thales}).
@@ -1934,7 +1948,7 @@ does not count against it, so a patient attacker can collect late
 signatures into an arbitrarily long fork on old slots. Recency rejects
 it, and Lemma~\ref{lem:forge} forbids preparing one in advance, but it
 is never impossible. Forward-secure signatures~\cite{forwardsec} with
-per-slot key erasure would remove it, at the price of a stateful signer.
+per-slot key erasure would remove it; we have not built them into the certificate circuit.
 The budget has no automatic recovery once broken, and if a quorum
 $\quorum$ of keys is ever exposed at once, the attacker can sign at that
 moment a fork for future slots that later clients accept. Modes~1 and~3
@@ -2081,6 +2095,19 @@ Translation}. ICFP 2022.
 \bibitem{plonky2}
 Polygon Zero. \emph{Plonky2: Fast Recursive Arguments with PLONK and
 FRI}. \url{https://github.com/0xPolygonZero/plonky2}.
+
+\bibitem{oubft} A.~Kiayias, A.~Russell. \emph{Ouroboros-BFT: A Simple Byzantine Fault
+Tolerant Consensus Protocol}. IACR ePrint 2018/1049.
+\bibitem{clones} P.~Ekparinya, V.~Gramoli, G.~Jourjon. \emph{The Attack of the Clones Against
+Proof-of-Authority}. NDSS 2020.
+\bibitem{mobilevirus} R.~Ostrovsky, M.~Yung. \emph{How to Withstand Mobile Virus Attacks}. PODC 1991.
+\bibitem{bftpr} M.~Castro, B.~Liskov. \emph{Proactive Recovery in a Byzantine-Fault-Tolerant
+System}. OSDI 2000.
+\bibitem{tmlight} S.~Braithwaite et al. \emph{A Tendermint Light Client}. arXiv:2010.07031, 2020.
+\bibitem{ivc} P.~Valiant. \emph{Incrementally Verifiable Computation or Proofs of Knowledge Imply
+Time/Space Efficiency}. TCC 2008.
+\bibitem{nova} A.~Kothapalli, S.~Setty, I.~Tzialla. \emph{Nova: Recursive Zero-Knowledge
+Arguments from Folding Schemes}. CRYPTO 2022.
 
 \end{thebibliography}
 }
