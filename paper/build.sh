@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build molt.pdf via latexmk on PATH (e.g. from `nix develop`).
+# Build molt.pdf with latexmk: from PATH, else TeX Live from the pinned nixpkgs.
 set -e
 cd "$(dirname "$0")"
 # Record the commit this PDF is built from (printed at the end of the paper
@@ -10,6 +10,11 @@ if [ "$rev" != unknown ] && [ -n "$(git status --porcelain -- . ../Spec ../Paper
 fi
 printf '\\newcommand{\\moltbuild}{%s}\n' "$rev" > buildinfo.tex
 if ! command -v latexmk >/dev/null 2>&1; then
+  if command -v nix >/dev/null 2>&1; then
+    # TeX Live from the same nixpkgs the flake pins.
+    exec nix shell github:NixOS/nixpkgs/c27cdad491a991b11ed731760aa2ef8db0cb0410#texliveMedium \
+      --command latexmk -pdf -interaction=nonstopmode -halt-on-error molt.tex
+  fi
   echo "latexmk not found: install TeX Live (latexmk), or run inside nix develop" >&2
   exit 1
 fi
