@@ -4,12 +4,11 @@ import MoltPetit.Model.LivenessSync
 /-!
 # MoltPetit — main results
 
-The protocol is defined in TypeScript (`moltPetit.ts`, compiled to
-the Lean sidecar `Spec/TS.lean` by thales); everything below is
-about the artifacts a node actually runs: `produceBlockCert` (sign →
-compact against the certificate store → validate → ship) and
-`validateCertifiedChain` (certificate verification, per-block signature
-checks, structural suffix validation).
+The protocol is defined in TypeScript (`Spec/TS.lean` is the generated Lean
+model); everything below is about `produceBlockCert` (sign → compact against
+the certificate store → validate → ship) and `validateCertifiedChain`
+(certificate verification, per-block signature checks, structural suffix
+validation).
 
 ## Safety — the light-client theorems
 
@@ -29,8 +28,9 @@ checks, structural suffix validation).
 Assumptions: `ByzantineBounded` (≤ `⌊(n-1)/3⌋` adversarial slots per
 `n`-window), `SigUnforgeableRecent` (EUF-CMA + honest signing
 discipline, scoped to recency-passing valid chains; an untimed stand-in.
-The paper's Theorem 1 is the timed `exposure_certified_agreement`, which
-derives this scope from the exposure model instead of assuming it), `SignedHashInjective` (id collision resistance
+The paper's timed light-client safety theorem (`thm:lc`) is proved by
+`exposure_certified_agreement_on`, which derives this scope from the exposure
+model instead of assuming it), `SignedHashInjective` (id collision resistance
 over occurring blocks), and per-node certificate unforgeability
 (verifying certificates carry claims grounded in the genesis, over
 *signed* blocks).
@@ -49,7 +49,7 @@ namespace MoltPetit.Model
 
 -- ---------------------------------------------------------------------------
 -- Model safety (proved in Safety.lean, surfaced here as the model results
--- that the per-implementation corollaries in Results_ts / Results_rust rest on)
+-- that the per-implementation corollaries rest on)
 -- ---------------------------------------------------------------------------
 
 /-- No two semantically valid chains fork `n`-deep (model form). -/

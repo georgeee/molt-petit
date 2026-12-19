@@ -7,8 +7,8 @@ import MoltPetit.Model.LivenessSync
 # MoltPetit — timed synchronous run core
 
 Core definitions, structures, active selection `sel`, timing lemmas,
-`HonestClockOn` derivation, `produceBlock_indep`, and N2 precondition
-bridge lemmas for `liveness_global_timed` (WP1).
+`HonestClockOn` derivation, `produceBlock_indep`, and precondition
+bridge lemmas for `liveness_global_timed`.
 -/
 
 namespace MoltPetit.Model
@@ -31,32 +31,56 @@ structure ModeSpec (n : Nat) where
     let b := nextBlock s newId ch (chooseKi kiOwn s c) tip
     chainCheck (c ++ [b]) = true ∧ blockFilter b
 
-/-- Underlying timed execution data without the protocol/timing hypotheses. -/
+/-- Underlying timed execution data and participation assumptions (`honestNonempty`, `honest_mapped`). -/
 structure TimedRunCore (n : Nat) (spec : ModeSpec n) (Δ : Nat) where
+  /-- Type of node/key owners. -/
   Owner          : Type
+  /-- Maps each producer index `0..n-1` to its owning participant, if any. -/
   ownerOf        : Nat → Option Owner
+  /-- Predicate picking out honest in-network participants. -/
   inNet          : Owner → Prop
+  /-- Assumes at least one honest in-network participant exists. -/
   honestNonempty : Nonempty { p : Owner // inNet p }
+  /-- Genesis block identifier. -/
   gid            : Nat
+  /-- Admissibility predicate on blocks. -/
   Adm            : Block → Prop
+  /-- Key-exposure relation `exposed slot r_sig` (true if the slot's key was exposed by real slot `r_sig`). -/
   exposed        : Exposure
+  /-- Rented-key fault slots. -/
   rented         : ByzantineSlots
+  /-- Adversarial bad slots (equivocation/withholding). -/
   advBad         : ByzantineSlots
+  /-- Offline honest producer slots. -/
   offline        : ByzantineSlots
+  /-- Slots violating the timing delivery bound. -/
   outOfT         : ByzantineSlots
+  /-- Assumes every non-bad slot `s ≥ 1` has an honest in-network owner for `producerForSlot n s`. -/
   honest_mapped  : ∀ s, 1 ≤ s → ¬ (rented s ∨ advBad s ∨ (offline s ∨ outOfT s)) →
                      ∃ p : Owner, ownerOf (producerForSlot n s) = some p ∧ inNet p
+  /-- Real-time signing log indexed by real slot `r_sig`. -/
   log            : TimedLog
+  /-- Number of clock ticks per real slot. -/
   K              : Nat
+  /-- Maximum backward clock skew in ticks. -/
   σ_t            : Nat
+  /-- Maximum forward clock skew in ticks. -/
   δ_t            : Nat
+  /-- Maximum network delivery delay in ticks. -/
   d_net          : Nat
+  /-- Tick at which owner `p` begins production in local slot `s` (first tick of `p`'s local slot `s`). -/
   pre            : Owner → Nat → Nat
+  /-- Tick at which owner `p` ends local slot `s` (last tick of `p`'s local slot `s`). -/
   post           : Owner → Nat → Nat
+  /-- Fresh block identifier chosen by `p` at slot `s`. -/
   newId          : Owner → Nat → Nat
+  /-- Contents hash chosen by `p` at slot `s`. -/
   ch             : Owner → Nat → Nat
+  /-- Key-index sequence for `p` (slot → key index). -/
   kiOwn          : Owner → Nat → Nat
+  /-- Chains received by `p` before producing in local slot `s`. -/
   recvPre        : Owner → Nat → List Chain
+  /-- Chains received by `p` by the end of local slot `s`. -/
   recvPost       : Owner → Nat → List Chain
 
 /-- Genesis block of the run. -/
@@ -107,7 +131,8 @@ noncomputable def sel (n Δ now : Nat) (spec : ModeSpec n) (G : Block) (Adm : Bl
 
 /-! ## Chain evolution, production, signing slot, and accepted records -/
 
-/-- Post-slot chain held by `p` at the end of slot `s`. -/
+/-- Post-slot chain held by `p` at the end of slot `s`.
+    In `s + 1`, `recvPre p (s + 1)` is filtered with observation slot `now = s` (prior to `s + 1` production). -/
 noncomputable def TimedRunCore.postChain {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedRunCore n spec Δ) (p : r.Owner) : Nat → Chain
   | 0 => [r.G]
@@ -115,7 +140,8 @@ noncomputable def TimedRunCore.postChain {n Δ : Nat} {spec : ModeSpec n}
       let preC := (r.recvPre p (s + 1)).foldl (sel n Δ s spec r.G r.Adm) (postChain r p s)
       (r.recvPost p (s + 1)).foldl (sel n Δ (s + 1) spec r.G r.Adm) preC
 
-/-- Pre-slot chain held by `p` before producing in slot `s`. -/
+/-- Pre-slot chain held by `p` before producing in slot `s`.
+    For `s + 1`, `recvPre p (s + 1)` is filtered with observation slot `now = s`. -/
 noncomputable def TimedRunCore.preChain {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedRunCore n spec Δ) (p : r.Owner) : Nat → Chain
   | 0 => [r.G]
@@ -131,7 +157,7 @@ noncomputable def TimedRunCore.produced {n Δ : Nat} {spec : ModeSpec n}
       (spec.chooseKi (r.kiOwn p) s c) c
   else none
 
-/-- Witness that `B` was produced honestly at real slot `r_sig = pre p s / K`. -/
+/-- Proposition that `B` was produced honestly at real slot `r_sig = pre p s / K`. -/
 def TimedRunCore.HonestPart {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedRunCore n spec Δ) (r_sig : Nat) (B : Block) : Prop :=
   ∃ (p : r.Owner) (s : Nat), r.produced p s = some B ∧ r.pre p s / r.K = r_sig
@@ -141,7 +167,7 @@ open Classical in
 noncomputable def sigSlot (log : TimedLog) (G B : Block) : Nat :=
   if B = G then 0 else sInf { r : Nat | B ∈ log r }
 
-/-- Chain acceptance predicate at observation slot `now`. -/
+/-- Chain admissibility predicate at observation slot `now` (static validity, recency, and availability by `now + 1`; does not assert that a node holds `c`). -/
 def TimedRunCore.Accepted {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedRunCore n spec Δ) (now : Nat) (c : Chain) : Prop :=
   validChain n c = true ∧
@@ -153,7 +179,7 @@ def TimedRunCore.Accepted {n Δ : Nat} {spec : ModeSpec n}
   (3 ≤ Δ + 1 → n ≤ now → n - 1 ≤ tipSlotD c) ∧
   (∀ B ∈ c, AvailableAt r.log r.G B (now + 1))
 
-/-- Set of blocks appearing in some accepted chain at slot `s` (plus genesis at slot `0`). -/
+/-- Set of blocks stamped `s` appearing on some chain admissible at some `now` (plus genesis at slot `0`). -/
 def TimedRunCore.recordSet {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedRunCore n spec Δ) (s : Nat) : Set Block :=
   { B | B.slot = s ∧ ∃ now c, r.Accepted now c ∧ B ∈ c } ∪ (if s = 0 then {r.G} else ∅)
@@ -174,38 +200,51 @@ def RunChainInv {n Δ : Nat} {spec : ModeSpec n}
     exposure decomposition, and network delivery hypotheses. -/
 structure TimedSyncRun (n : Nat) (spec : ModeSpec n) (Δ : Nat)
     extends TimedRunCore n spec Δ where
+  /-- Assumes block IDs are injective across all ever-signed admissible-or-genesis blocks. -/
   hIdInj         : ∀ ⦃B B' : Block⦄, SignedEver log (genesisBlock gid) B →
                      SignedEver log (genesisBlock gid) B' →
                      (B = genesisBlock gid ∨ Adm B) → (B' = genesisBlock gid ∨ Adm B') →
                      B.id = B'.id → B = B'
+  /-- Assumes logged admissible blocks respect causal parent-before-child ordering. -/
   hChainOrder    : ChainOrderOn Adm log (genesisBlock gid)
+  /-- Timing assumption: clock skews plus network delay fit strictly within `K` ticks per slot. -/
   hT             : σ_t + δ_t + d_net + 1 ≤ K
+  /-- Lower tick bound on `pre p s`: no earlier than `s * K - σ_t` ticks. -/
   hPreLo         : ∀ (p : Owner) (s : Nat), 1 ≤ s → s * K ≤ pre p s + σ_t
+  /-- Upper tick bound on `pre p s`: no later than `s * K + δ_t` ticks. -/
   hPreHi         : ∀ (p : Owner) (s : Nat), 1 ≤ s → pre p s ≤ s * K + δ_t
+  /-- Lower tick bound on `post p s`: `post p s + 1` is at least `(s + 1) * K - σ_t` ticks. -/
   hPostLo        : ∀ (p : Owner) (s : Nat), 1 ≤ s → (s + 1) * K ≤ post p s + σ_t + 1
+  /-- Upper tick bound on `post p s`: `post p s + 1` is at most `(s + 1) * K + δ_t` ticks. -/
   hPostHi        : ∀ (p : Owner) (s : Nat), 1 ≤ s → post p s + 1 ≤ (s + 1) * K + δ_t
+  /-- Assumes every block in `recvPre p s` is available in `log` by real slot `pre p s / K`. -/
   hRecvPreAvail  : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPre p s →
                      ∀ B ∈ c, AvailableAt log (genesisBlock gid) B (pre p s / K)
+  /-- Assumes every block in `recvPost p s` is available in `log` by real slot `post p s / K`. -/
   hRecvPostAvail : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPost p s →
                      ∀ B ∈ c, AvailableAt log (genesisBlock gid) B (post p s / K)
+  /-- Assumes every honestly produced block satisfies `Adm`. -/
   hHonAdm        : ∀ (p : Owner) (s : Nat) (b : Block),
                      toTimedRunCore.produced p s = some b → Adm b
+  /-- Unforgeability: any unexposed logged admissible block passing `blockFilter` was produced honestly at `r_sig`. -/
   hUnforge       : ∀ (r_sig : Nat) (B : Block),
                      B ∈ log r_sig → Adm B → spec.blockFilter B → B ≠ genesisBlock gid →
                      ¬ exposed B.slot r_sig → toTimedRunCore.HonestPart r_sig B
+  /-- Exposure decomposition: an exposed admissible block implies either a rented key at `r_sig` or `advBad B.slot`. -/
   hExpDecomp     : ∀ (r_sig : Nat) (B : Block),
                      Adm B → spec.blockFilter B → B ≠ genesisBlock gid →
                      exposed B.slot r_sig →
                      (rented r_sig ∧ r_sig % n = B.slot % n) ∨ advBad B.slot
+  /-- Network delivery: in-time honest blocks arrive in `recvPost v s'` whenever `pre p s + d_net ≤ post v s'` (in ticks). -/
   hNet           : ∀ (p : Owner) (s : Nat) (b : Block),
                      1 ≤ s → ¬ outOfT s → toTimedRunCore.produced p s = some b →
                      ∀ (v : Owner), inNet v → ∀ (s' : Nat),
                        pre p s + d_net ≤ post v s' →
                        toTimedRunCore.preChain p s ++ [b] ∈ recvPost v s'
 
-/-! ## Group 3: Timing, production slot, and `HonestClockOn` lemmas -/
+/-! ## Timing, production slot, and `HonestClockOn` lemmas -/
 
-/-- Under `(T)`, `pre p s / K ≤ s` for every `1 ≤ s`. -/
+/-- Under `hT`, `pre p s / K ≤ s` for every `1 ≤ s`. -/
 lemma pre_div_le {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
     (p : r.Owner) (s : Nat) (hs : 1 ≤ s) :
     r.pre p s / r.K ≤ s := by
@@ -295,7 +334,7 @@ lemma produced_slot_eq {n Δ : Nat} {spec : ModeSpec n} (r : TimedRunCore n spec
     simp [nextBlock, TimedRunCore.G, genesisBlock] at hSlot
     omega
 
-/-- Sub-slot delivery (`(★)`): under `(T)`, an in-`(T)` honest block produced at `s ≥ 1`
+/-- Sub-slot delivery: under `hT`, an in-time (`¬ outOfT s`) honest block produced at `s ≥ 1`
     arrives in `recvPost v.1 s` for every honest node `v`. -/
 lemma timing_implies_delivery {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedSyncRun n spec Δ) {p : r.Owner} {s : Nat} {b : Block}
@@ -310,7 +349,7 @@ lemma timing_implies_delivery {n Δ : Nat} {spec : ModeSpec n}
     rw [Nat.add_mul, Nat.one_mul]
   omega
 
-/-- Derived honest-clock bound (`D2-a`): unexposed admissible blocks satisfying `spec.blockFilter`
+/-- Derived honest-clock bound: unexposed admissible blocks satisfying `spec.blockFilter`
     have stamp at most `⌈σ_t / K⌉` ahead of their signing slot. -/
 theorem timedRun_honestClockOn
     {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ) :
@@ -326,7 +365,7 @@ theorem timedRun_honestClockOn
     have hCeil := slot_le_pre_div_add_ceil r p s hs
     omega
 
-/-! ## Group 1: Selection and fold lemmas -/
+/-! ## Selection and fold lemmas -/
 
 /-- A singleton genesis chain is valid whenever `2 ≤ n`. -/
 lemma validChain_genesis {n gid : Nat} (hn : 2 ≤ n) :
@@ -518,7 +557,7 @@ lemma preChain_runInv {n Δ : Nat} {spec : ModeSpec n}
         (r.hRecvPreAvail p (t + 1) cand (by omega) hCand B hB))
     hRecSub
 
-/-! ## Group 2: `produceBlock_indep` -/
+/-! ## `produceBlock_indep` -/
 
 private lemma linksOk_append_singleton_eq {b1 b2 : Block}
     (hSlot : b1.slot = b2.slot) (hHeight : b1.height = b2.height)
@@ -593,7 +632,7 @@ lemma produceBlock_indep {n me s newId1 ch1 ki1 newId2 ch2 ki2 : Nat} {c : Chain
     refine ⟨nextBlock s newId2 ch2 ki2 tip, ?_, rfl, by simp⟩
     simp [hProd, hV2]
 
-/-! ## Group 4: N2 precondition bridge lemmas -/
+/-! ## Precondition bridge lemmas -/
 
 private lemma blockAt_zero_of_head {c : Chain} {G : Block} (h : c.head? = some G) :
     blockAt? c 0 = some G := by
@@ -713,7 +752,7 @@ lemma accepted_hClass {n Δ : Nat} {spec : ModeSpec n}
     · rw [← hDiv, hSlot]
       exact slot_le_pre_div_add_one r p s hs
 
-/-- Recency bound in N2's `rver = now + 1`, `cc = Δ + 1` form. -/
+/-- Recency bound in the `rver = now + 1`, `cc = Δ + 1` form expected by `RentedStamp.rented_exact`. -/
 lemma accepted_hRec {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedRunCore n spec Δ) {now : Nat} {c : Chain} {tip : Block}
     (hAcc : r.Accepted now c) (hTip : c.getLast? = some tip) :

@@ -2,26 +2,22 @@ import MoltPetit.Model.KeyStealingSchedule
 import MoltPetit.Model.KeyStealing
 
 /-!
-# MoltPetit — the no-back-dating obstruction (rollout item W6)
+# MoltPetit — the no-back-dating obstruction
 
-`docs/rollout/ROLLOUT_PLAN.md` item W6 assesses deriving per-mode honest-slot uniqueness
-(`KeyStealingEUFCMA`, mode 1; `SchedUnforgeable`, modes 2-3) from a timed
-model, mirroring an earlier timed-signature reduction (since removed). The
-finding, independent of the owner's separate, already-settled rejection of
-`NoBackdate`/forward security as a constraint on *stolen* keys
-(`georgeee/mini-consensus-lean: memory/key-rotation-mission.md`):
+Assesses deriving per-mode honest-slot uniqueness (`KeyStealingEUFCMA`, mode 1;
+`SchedUnforgeable`, modes 2-3) from a timed model:
 a timed custody argument (an `honest_once`-style per-stamp guarantee) only
 ever certifies "the whole real slot is safe", while the existing EUF-CMA
 surfaces are premised on a single key *version* being safe. One real slot can
 host one safe key and one stolen key simultaneously, so single-key safety does
 not imply slot safety, and the derivation does not go through without weakening
-an already-assumed primitive's type — forbidden by the additive-only rule.
+an already-assumed primitive's type.
 
 The two theorems below exhibit the gap concretely: a slot where one named key
 is unstolen, yet the slot is bad anyway because a *different* key eligible at
-that slot is stolen. They exist so the paper's "not derived" claim (a new
-assumption, stated directly rather than derived — see `docs/rollout/ROLLOUT_NOTES.md` §1,
-row W6) is machine-checked, not merely asserted.
+that slot is stolen. They exist so the paper's "not derived" claim (`ass:rotation-honest`:
+honest-producer custody is stated directly rather than derived) is machine-checked,
+not merely asserted.
 -/
 
 namespace MoltPetit.Model

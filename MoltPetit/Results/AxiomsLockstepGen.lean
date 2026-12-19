@@ -3,7 +3,7 @@ import MoltPetit.Model.KeyStealingLockstepGen
 import MoltPetit.Model.KeyStealingLockstepTimed
 
 /-!
-# Axiom audit — W5 mode 3 per-generation census (D1′-full)
+# Axiom audit — mode 3 per-generation census
 
 Same discipline as `MoltPetit/Results/Axioms.lean`. Guards the headline
 declarations of `KeyStealingLockstepGen.lean` and `KeyStealingLockstepTimed.

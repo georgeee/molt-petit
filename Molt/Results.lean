@@ -126,27 +126,27 @@ theorem timed_light_client_safety {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
     hSigned hSigned' hRecent hRecent' hc hc' hDeep hDeep'
 
-/-! ## Theorem 2: forged chains cannot run ahead of real time -/
+/-! ## Forged chains cannot run ahead of real time (`lem:forge`) -/
 
-/-- **No early signing** (paper Theorem 2): no block of a valid chain is
+/-- **No early signing** (`lem:forge`): no block of a valid chain is
 signed more than the budget's lookback `ℓ` slots before its stamp.
 
 Transported from `MoltPetit.Model.exposure_no_early_signing_on`. -/
 alias no_early_signing := MoltPetit.Model.exposure_no_early_signing_on
 
-/-- Theorem 1, full-chain form under the cumulative budget: no clock
-hypothesis (paper §6.1, third remark). -/
+/-- Full-chain form of `exposure_agreement` under the cumulative budget (no clock
+hypothesis). -/
 alias exposure_agreement_ever := MoltPetit.Model.exposure_agreement_ever
 
-/-- No early signing under the cumulative budget (paper §6.1, third remark). -/
+/-- No early signing under the cumulative budget. -/
 alias exposure_no_early_signing_ever := MoltPetit.Model.exposure_no_early_signing_ever
 
-/-- Theorem 1 for the TypeScript validator (paper §7). -/
+/-- Timed certified safety for the TypeScript validator (`thm:lc`). -/
 alias ts_timed_certified_agreement := MoltPetit.Model.ts_timed_certified_agreement
 
 /-! ## Admissibility-restricted forms -/
 
-/-- Theorem 1's core with custody and clocks assumed only for admissible
+/-- Core timed agreement (`thm:lc`) with custody and clocks assumed only for admissible
 blocks. -/
 alias exposure_agreement_on := MoltPetit.Model.exposure_agreement_on
 

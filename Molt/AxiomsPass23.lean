@@ -1,12 +1,12 @@
 import Molt.Results
 
 /-!
-# Pinned statements and axiom audit for Pass 23 (admissible signing execution)
+# Pinned statements and axiom audit for admissible signing execution
 
-Owned by the reviewer. Do not edit. The headline theorems move onto
-`SigningExecutionOn`: custody, causal order and collision resistance are
-assumed only for blocks a verifier admits, so a block signed by an exposed key
-with an unformed id or a dangling parent cannot falsify the hypotheses.
+The headline theorems use `SigningExecutionOn`: custody, causal order and
+collision resistance are assumed only for blocks a verifier admits, so a block
+signed by an exposed key with an unformed id or a dangling parent cannot falsify
+the hypotheses.
 -/
 
 namespace Molt

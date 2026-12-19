@@ -3,24 +3,22 @@ import MoltPetit.Model.KeyStealingWindowCore
 import Spec.Model
 
 /-!
-# MoltPetit — mode 3, per-generation census (D1′-full)
+# MoltPetit — mode 3, per-generation census
 
-`KeyStealingLockstep.lean` delivers mode 3 at the D1′-thin budget: the
-cumulative census at the lagged schedule, `LockstepPackage.exposedBound`.
-This module delivers the D1′-full route the design promised: a per-generation
-budget (`LockstepPackageGen.genBound`, syntactically `PackageB.erasure_freeze`'s
-expression) consumed by a NEW, non-inductive pinning theorem and a NEW
-aligned-window agreement engine, at confirmation depth `2n` instead of `n`.
+`KeyStealingLockstep.lean` delivers mode 3 with the cumulative census at the
+lagged schedule (`LockstepPackage.exposedBound`). This module delivers the
+per-generation budget (`LockstepPackageGen.genBound`, syntactically
+`PackageB.erasure_freeze`'s expression) consumed by a non-inductive pinning
+theorem and an aligned-window agreement engine, at confirmation depth `2n`
+instead of `n`.
 
 **Why the safety proof must change, not just the budget field.** A pure
 budget-transport lemma — per-generation rates ⇒ `LockstepPackage.exposedBound`
 at the lagged schedule — is NOT achievable: `exposedProducersSched` at any
 window is a union over ALL generations `j ≥ rosterGen(W−1)`, and
 per-generation rates bound each `j`-slice, not the union (§7 below records
-the witness as prose; a first Lean attempt did not resolve within the item's
-budget — see that section for why). So the old headline
-`lockstep_recent_tip_ancestor_agreement` cannot simply be handed a stronger
-hypothesis; a new engine is needed.
+a counterexample witness). So `lockstep_recent_tip_ancestor_agreement` cannot
+simply be handed a stronger hypothesis; a new engine is needed.
 
 **What generalises.** `window_shared_prefix` (`KeyStealingWindowCore.lean`)
 runs the pigeonhole at an ARBITRARY window `u` matured in both chains, with
@@ -40,11 +38,10 @@ stated at `2n`; `lockstepGen_shared_prefix`'s core form is sharp (explicit
 window `W`) and the exact requirement, `n + ((tip.slot + 1) mod n) ≤ 2n − 1`
 positions, is proved as `lockstepGen_shared_prefix_sharp`.
 
-Nothing here modifies `KeyStealingLockstep.lean`: `LockstepPackage`,
-`lockstep_declares_rosterGen`, `lockstep_validSignedChainSched`, and the
-existing full-chain headlines are all untouched and remain the D1′-thin
-route; `LockstepPackage.toGen` records when the two are comparable (a
-surjective `rosterGen`, i.e. one that skips no generation).
+`LockstepPackage`, `lockstep_declares_rosterGen`, and
+`lockstep_validSignedChainSched` remain in `KeyStealingLockstep.lean` as the
+cumulative-budget route; `LockstepPackage.toGen` records when the two are
+comparable (a surjective `rosterGen`, i.e. one that skips no generation).
 -/
 
 namespace MoltPetit.Model

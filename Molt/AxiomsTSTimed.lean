@@ -3,7 +3,7 @@ import MoltPetit.TS.TimedResults
 /-!
 # Pinned statement and axiom audit for the TypeScript timed certified theorem
 
-Owned by the reviewer. Do not edit. The `example` fixes the exact type of
+The `example` fixes the exact type of
 `MoltPetit.Model.ts_timed_certified_agreement`; the guard fails the build if the
 proof is incomplete or uses any non-classical axiom.
 -/

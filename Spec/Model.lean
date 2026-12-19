@@ -475,8 +475,8 @@ def TSSigOn (n : Nat) (sigOps : MoltPetit.SigOps) (B : Block)
   sigOps.verify (sigOps.keyFor (producerForSlot n B.slot) B.keyIndex)
     B.slot B.height (B.prev.map Int.ofNat) B.id sig = true
 
-/-- Block `B` is **formed from the genesis** `G` under the TS dictionary
-(Pass 29): it is `G`, or its id is the id hash of its fields and a signature
+/-- Block `B` is **formed from the genesis** `G` under the TS dictionary:
+it is `G`, or its id is the id hash of its fields and a signature
 that verifies for a parent formed from `G`, whose id it names. -/
 inductive TSFormed (n : Nat) (sigOps : MoltPetit.SigOps) (G : Block) : Block → Prop
   | genesis : TSFormed n sigOps G G
@@ -951,8 +951,8 @@ def schedPinned (schedule : Nat → Nat) (c : Chain) : Bool :=
   c.all (fun b => decide (schedule b.slot ≤ b.keyIndex))
 
 /-- The scheduled index-pinned **signed** validator: versioned-registry
-signatures + structural validity + the scheduled pin. No monotone key rule
-(Pass 29): the schedule pin replaces it, as in the certificate and the
+signatures + structural validity + the scheduled pin. No monotone key rule:
+the schedule pin replaces it, as in the certificate and the
 deployed client. -/
 def validSignedChainSched {σ sk pk : Type} (n : Nat) (schedule : Nat → Nat)
     (ops : SigOps σ sk pk) (registry : KeyRegistry pk) (sc : SignedChain σ) : Bool :=
@@ -1104,9 +1104,9 @@ to itself, which the genesis convention `genesis_gen` pins exactly.) -/
 def lagSched (n : Nat) (rosterGen : Nat → Nat) (s : Nat) : Nat :=
   rosterGen (s / n - 1)
 
-/-- **The free-cadence lockstep package** (mode 3, D1′-thin). Fields:
+/-- **The free-cadence lockstep package** (mode 3). Fields:
 
-* `declared` + `genesis_gen` — **B1 as behaviour**: an
+* `declared` + `genesis_gen` — honesty of rotation declarations: an
   execution-level, per-window `rosterGen` that every honest
   signature (and genesis) declares. Discovered, not fixed: no verifier is
   given it and no validator checks against it.
@@ -1172,13 +1172,15 @@ def badLockAt (n : Nat) (rosterGen : Nat → Nat) (rented : ByzantineSlots)
     (Stolen : Nat → Nat → Prop) (s : Nat) : Prop :=
   rented s ∨ Stolen (producerForSlot n s) (rosterGen (s / n))
 
-/-- **The D1′-full lockstep package.** `B1`-as-behaviour (`declared`), the
-constant-0 scheduled EUF-CMA surface, and decoupled per-grid-window union
-and per-generation theft budgets (`windowBound` on recent aligned grid
-windows, `genBound` per generation, each `≤ maxByzantine n` with no
-`R`/`T` split). NO `exposedBound` (no cumulative census, no `lagSched`),
-and NO `mono`/`genesis_gen`. `LockstepPackage.toGen` gives thin ⇒ gen
-when `rosterGen` is surjective (skips no generation). -/
+/-- **The per-generation lockstep package.** Honest blocks declare the
+slot's roster generation (`declared`), paired with the constant-0 scheduled
+EUF-CMA surface and decoupled per-grid-window union and per-generation theft
+budgets (`windowBound` on recent aligned grid windows, `genBound` per
+generation, each `≤ maxByzantine n` with no `R`/`T` split). NO
+`exposedBound` (no cumulative census, no `lagSched`), and NO
+`mono`/`genesis_gen`. `LockstepPackage.toGen` converts from
+`LockstepPackage` to `LockstepPackageGen` when `rosterGen` is surjective
+(skips no generation). -/
 structure LockstepPackageGen (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
     (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
     (rented : ByzantineSlots)
@@ -1219,7 +1221,7 @@ end MoltPetit.Model
 namespace MoltPetit.Model
 open Classical
 
-/-- **A3, timed, mode 3 (no premature exposure).** A generation-`j` key can
+/-- **Mode-3 no premature exposure (timed).** A generation-`j` key can
 be stolen at real slot `r` only if the roster has already reached `j` in
 `r`'s grid window — the mode-3 twin of `NoPrematureTheft R stolenAt` with the
 roster's own switch times `rosterGen ∘ (·/n)` in place of `j * R`. Total even
@@ -1228,7 +1230,7 @@ def NoPrematureTheftLock (n : Nat) (rosterGen : Nat → Nat)
     (stolenAt : Nat → Nat → Nat → Prop) : Prop :=
   ∀ i j r, stolenAt i j r → j ≤ rosterGen (r / n)
 
-/-- **B2, timed, mode 3 (erasure).** At real slot `r`, nothing of a
+/-- **Mode-3 erasure (timed).** At real slot `r`, nothing of a
 generation the roster has already moved past can be stolen — retired
 material was destroyed at the switch. The mode-3 twin of `ErasureTimed R
 stolenAt`. THIS field is consumed below by `genBound_of_preRetirementBound`
@@ -1247,7 +1249,7 @@ noncomputable def preRetirementTheftProducers (n : Nat) (rosterGen : Nat → Nat
   (Finset.range n).filter (fun i => ∃ r, stolenAt i j r ∧ rosterGen (r / n) ≤ j)
 
 /-- **Mode 3 with its temporal content formalized** (the twin of
-`PackageBTimed`): theft is time-stamped, B2 (`notAfter`, erasure at
+`PackageBTimed`): theft is time-stamped, erasure (`notAfter`, erasure at
 retirement) is a field, and the budgets are the recent aligned-window
 rented-or-while-live-stolen union (`windowBound`) and the while-live
 per-generation census (`preRetirementTheftBound`), each `≤ maxByzantine n`

@@ -10,11 +10,10 @@ of the hypotheses of the timed light-client theorem, so two chains accepted by
 the scheduled validator `validSignedChainSched` (resp. the lockstep validator
 `validSignedChainLock`), both recent at real slot `R`, agree at every height at
 least `n` below both tips. Together with `keyrot_loss_agreement`, every
-rotation mode inherits Theorem 1 when keys can be lost but not stolen.
+rotation mode inherits `exposure_agreement_on` when keys can be lost but not stolen.
 
-THE STATEMENTS OF `sched_loss_agreement` AND `lockstep_loss_agreement` ARE
-FIXED. Their exact types are pinned by `Molt/AxiomsRotationLoss.lean`. Prove
-them; do not change them.
+The statements of `sched_loss_agreement` and `lockstep_loss_agreement` are
+pinned in `Molt/AxiomsRotationLoss.lean`.
 -/
 
 namespace MoltPetit.Model

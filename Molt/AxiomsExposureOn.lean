@@ -1,9 +1,9 @@
 import MoltPetit.Model.SchedExposure
 
 /-!
-# Pinned statements and axiom audit for the admissibility-restricted core (Pass 22)
+# Pinned statements and axiom audit for the admissibility-restricted core
 
-Owned by the reviewer. Do not edit. Each `example` fixes the exact type of the
+Each `example` fixes the exact type of the
 named theorem, and each guard fails the build if the proof is incomplete or uses
 any non-classical axiom.
 -/

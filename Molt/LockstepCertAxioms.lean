@@ -1,7 +1,7 @@
 import Molt.LockstepCert
 
 /-!
-# Axiom audit — W1 mode 3 (free-cadence lockstep) certificate form, Molt side
+# Axiom audit — mode 3 (free-cadence lockstep) certificate form, Molt side
 
 Guards the three `Molt`-namespace aliases `Molt/LockstepCert.lean`
 introduces; the core declarations are guarded in

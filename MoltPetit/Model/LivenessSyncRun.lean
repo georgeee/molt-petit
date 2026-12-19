@@ -9,13 +9,13 @@ import MoltPetit.Model.LivenessSyncModes
 import MoltPetit.Model.LivenessSyncRunWitnessBase
 
 /-!
-# Global Synchronous Liveness over a Timed Run (Consolidation C1)
+# Global Synchronous Liveness over a Timed Run
 
 Consolidates:
-- `MoltPetit.Model.RentedStamp` (N2: owner's rented-stamp lemma)
-- `MoltPetit.Model.LivenessSyncRunCore` (WP1: `ModeSpec`, `TimedSyncRun`, `sel`, timing/bridge)
-- `MoltPetit.Model.LivenessSyncModes` (WP2: Mode 1/2/3 extension and exposure decomposition)
-- `MoltPetit.Model.LivenessSyncRunWitnessBase` (WP3: `n = 4` skipped-slot witness chain)
+- `MoltPetit.Model.RentedStamp` (abstract rented-stamp lemma)
+- `MoltPetit.Model.LivenessSyncRunCore` (`ModeSpec`, `TimedSyncRun`, `sel`, timing/bridge)
+- `MoltPetit.Model.LivenessSyncModes` (Mode 1/2/3 extension and exposure decomposition)
+- `MoltPetit.Model.LivenessSyncRunWitnessBase` (`n = 4` skipped-slot witness chain)
 
 Proves `liveness_global_timed` (parametric over `ModeSpec`), the three per-mode corollaries
 (`liveness_global_timed_k`, `liveness_global_timed_sched`, `liveness_global_timed_lock`),
@@ -92,7 +92,7 @@ theorem TimedSyncRun.accepted_block_honest_of_not_bad
     · exact hGood (Or.inr (Or.inl hAdv))
   · exact r.hUnforge r0 X hLogX hAdmFilt.1 hAdmFilt.2 hNeG hExp
 
-/-! ## Section 2: Finiteness of `recordSet s` (Eliminates A9) -/
+/-! ## Section 2: Finiteness of `recordSet s` -/
 
 /-- Every slot's accepted-block set `r.recordSet s` is finite, bounded inside
     `insert r.G ((Finset.range (s + n + Δ + 1)).biUnion r.log)`. -/
@@ -367,7 +367,7 @@ private lemma timedRun_honest_delivery
     rw [hLenEq, hCandTip] at hFold
     exact hFold
 
-/-! ## Section 4: `toSyncExecution` (Discharges All 20 `SyncExecution` Fields) -/
+/-! ## Section 4: `toSyncExecution` -/
 
 /-- Bridges a `TimedSyncRun` into the abstract `SyncExecution` expected by
     `liveness_global_sync`. -/
@@ -515,7 +515,7 @@ noncomputable def TimedSyncRun.toSyncExecution
 
 /-- Global synchronous liveness over a timed run (parametric over `ModeSpec`: plain,
     Mode 1 `K`, Mode 2 `Sched`, Mode 3 `Lock`). Conclusion matches `thm_global_liveness_sync`
-    (`Spec/Statements.lean:153-160`), plus the mode's `spec.chainCheck` invariant and concrete
+    in `Spec/Statements.lean`, plus the mode's `spec.chainCheck` invariant and concrete
     run-level `produced` success. -/
 theorem liveness_global_timed
     {n Δ : Nat} {spec : ModeSpec n}
@@ -638,8 +638,8 @@ theorem liveness_global_timed_k
     obtain ⟨hV, hK, hLen⟩ := hPost v
     exact ⟨by rw [validChainK, Bool.and_eq_true]; exact ⟨hV, hK⟩, hLen⟩
 
-/-- Mode 2 (`Sched`) global synchronous liveness corollary (does not require `Monotone schedule`):
-    concludes `validChain` + `schedPinned` and length growth. -/
+/-- Mode 2 (`Sched`) global synchronous liveness corollary:
+    concludes `validChain` + `schedPinned` and length growth (only `hG0 : schedule 0 = 0` is needed). -/
 theorem liveness_global_timed_sched
     {n Δ : Nat} {schedule : Nat → Nat} {hG0 : schedule 0 = 0}
     (r : TimedSyncRun n (ModeSpec.mode2 n schedule hG0) Δ)
@@ -660,8 +660,8 @@ theorem liveness_global_timed_sched
         (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t :=
   liveness_global_timed r hn hΔ hBudget
 
-/-- Mode 3 (`Lock`) global synchronous liveness corollary (does not require rental erasure):
-    concludes `validChainK` + `lockstepOk` and length growth. -/
+/-- Mode 3 (`Lock`) global synchronous liveness corollary:
+    concludes `validChainK` + `lockstepOk` and length growth (from `hMono` and `hG0`). -/
 theorem liveness_global_timed_lock
     {n Δ : Nat} {rosterGen : Nat → Nat}
     {hMono : Monotone rosterGen} {hG0 : rosterGen 0 = 0}

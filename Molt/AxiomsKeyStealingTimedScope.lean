@@ -1,14 +1,13 @@
 import Molt.KeyStealingTimedScope
 
 /-!
-# Axiom audit — W6 no-back-dating obstruction witnesses (Molt re-presentation)
+# Axiom audit — no-back-dating obstruction witnesses (Molt re-presentation)
 
-Same discipline as `Molt/Axioms.lean`: a guarded `#print axioms` per new
-Molt-namespace theorem. New file, not an edit to `Molt/Axioms.lean`, per the
-additive-only rule.
+Same discipline as `Molt/Axioms.lean`: a guarded `#print axioms` per
+Molt-namespace theorem.
 -/
 
--- W6: mode 2/3 witness, Molt re-presentation
+-- Mode 2/3 witness, Molt re-presentation
 /-- info: 'Molt.badSched_single_key_safe_not_enough' does not depend on any axioms -/
 #guard_msgs in
 #print axioms Molt.badSched_single_key_safe_not_enough

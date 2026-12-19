@@ -15,8 +15,8 @@ The signature bridge `hbridge` is the unforgeability assumption (ideal signature
 EUF-CMA for a concrete scheme): a signature the verifier accepts at real slot `R`
 was produced (logged) at some real slot no later than `R`.
 
-THE STATEMENT OF `exposure_certified_agreement` IS FIXED. Its exact type is pinned by
-`Molt/AxiomsExposureCert.lean`. Prove it; do not change it.
+The statement of `exposure_certified_agreement` is pinned in
+`Molt/AxiomsExposureCert.lean`.
 -/
 
 namespace MoltPetit.Model

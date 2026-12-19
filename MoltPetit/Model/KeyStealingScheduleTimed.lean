@@ -3,26 +3,21 @@ import MoltPetit.Model.KeyStealingScheduleBudget
 import Spec.Model
 
 /-!
-# MoltPetit — the timed theft layer (§10.4, the temporal seam)
+# MoltPetit — the timed theft layer
 
 *Superseded for mode 2* by `SchedExposure.lean` (`sched_exposure_agreement`),
 which charges early theft through the timed exposure budget directly instead
-of assuming no premature theft. `NoBackdate` below names an assumption of an
-earlier static model that has since been removed from the development; the
-comparisons with it are historical.
+of assuming no premature theft.
 
-`georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` §10.4 leaves one seam open in the scheduled variant:
-the packages' temporal content — A3/B3's "no theft before provisioning", B2's
-"no theft after erasure" — lived in prose, and the budget hypothesis was
-consumed in a timeless reading. This module gives that content a formal home
-and machine-checks its consequences, for the **flagship schedule**
-`schedule s = s / R` (period `R`, generation `j` provisioned just-in-time at
-era start `j * R`).
+This module formalizes the temporal assumptions — no theft before provisioning
+and no theft after erasure — and machine-checks their consequences for the
+**flagship schedule** `schedule s = s / R` (period `R`, generation `j`
+provisioned just-in-time at era start `j * R`).
 
-What is **derived** here (each previously prose or absent):
+What is **derived** here:
 
 * `theft_is_recent` — **backward theft-locality**: under `NoPrematureTheft`
-  (A3, now a formal named hypothesis), a theft that poisons slot `s` occurred
+  (a formal named hypothesis), a theft that poisons slot `s` occurred
   at real slot `r > s − R`. A window above the horizon is never charged for
   anything that happened more than one generation period before it opened.
 * `horizon_budget_of_timed` — **the timed I3**: the horizon budget

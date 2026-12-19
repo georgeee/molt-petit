@@ -5,8 +5,8 @@ import MoltPetit.Model.KeyStealingLockstepCertGen
 /-!
 # Molt — mode 3 (free-cadence lockstep) at the certificate presentation
 
-The paper-namespace re-presentation of W1: mode 3's certificate form,
-discharging the honest-scope bound that its theorems were full-chains-only.
+Mode 3's certificate form, discharging the honest-scope bound that its theorems
+were full-chains-only.
 Re-export idiom of `Molt/Rotation.lean`'s `GroundedCertSched`/
 `sched_recent_certified_suffix_agreement` pair — the statements below mention
 only re-exported names (`LockstepPackage`, `SignedDeclared`) plus core

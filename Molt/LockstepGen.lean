@@ -5,20 +5,20 @@ import MoltPetit.Model.KeyStealingWindowCore
 import Spec.Model
 
 /-!
-# Molt — mode 3, per-generation census (D1′-full), paper-side re-presentation
+# Molt — mode 3, per-generation census
 
-The paper-namespace re-presentation of W5: discharges the honest-scope bound
-that mode 3's budget was cumulative-only. Re-export idiom of `Molt/Rotation.
-lean`'s mode-3 section: `abbrev` for the Prop-valued packages, and a wrapper
-theorem proved by rewriting `Molt.validSignedChainLock` to the core validator
-via `validSignedChainLock_eq_core` (the idiom `lockstep_client_safety` itself
+Discharges the honest-scope bound that mode 3's budget was cumulative-only.
+Re-export idiom of `Molt/Rotation.lean`'s mode-3 section: `abbrev` for the
+Prop-valued packages, and a wrapper theorem proved by rewriting
+`Molt.validSignedChainLock` to the core validator via
+`validSignedChainLock_eq_core` (the idiom `lockstep_client_safety` itself
 uses) rather than an `alias`, since the headline theorems here range over
 `Molt.validSignedChainLock`/`SigningLog`, not core names directly.
 -/
 
 namespace Molt
 
-/-- The D1′-full lockstep package: per-generation budget, no `mono`/
+/-- The per-generation lockstep package: per-generation budget, no `mono`/
 `genesis_gen` (unconsumed by the non-inductive, genesis-free pinning route). -/
 abbrev LockstepPackageGen := @MoltPetit.Model.LockstepPackageGen
 
@@ -40,11 +40,11 @@ abbrev badLockAt := @MoltPetit.Model.badLockAt
 mode 3, per-generation form). -/
 alias lockstep_window_declares_rosterGen := MoltPetit.Model.lockstep_window_declares_rosterGen
 
-/-- **Lockstep safety, per-generation form** (mode 3, paper Theorem 5′).
+/-- **Lockstep safety, per-generation form** (mode 3, `thm:lock-gen`).
 Under the schedule-free lockstep validator and the per-generation package
 alone: symmetric prefix agreement at the sharp depth
-`n + (min sTip.slot sTip'.slot + 1) % n` (at most `2n`) — no shared genesis
-needed, the strengthening over Theorem 5 the aligned-window route buys. -/
+`n + (min sTip.slot sTip'.slot + 1) % n` (at most `2n - 1`) — no shared genesis
+needed, the strengthening over `thm:lock` the aligned-window route buys. -/
 theorem lockstep_client_safety_gen
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
@@ -69,7 +69,7 @@ theorem lockstep_client_safety_gen
   exact MoltPetit.Model.lockstepGen_shared_prefix_symmetric hn hP
     hVal hVal' hIds hTipS hTipS' hRecent hRecent' hDeep hDeep'
 
-/-- **Lockstep safety, timed form** (mode 3, paper Theorem 5′ with real-time
+/-- **Lockstep safety, timed form** (mode 3, `thm:lock-gen` with real-time
 theft): under the timed per-generation package — theft time-stamped, erasure
 load-bearing — symmetric sharp prefix agreement without shared genesis. -/
 theorem lockstep_client_safety_timed
@@ -100,12 +100,11 @@ theorem lockstep_client_safety_timed
 (paper §6.3, mode 3). -/
 alias genBound_of_preRetirementBound := MoltPetit.Model.genBound_of_preRetirementBound
 
-/-- Mode 3's per-generation agreement at unequal tip heights
-(paper Theorem 5b / Thm 5′). -/
+/-- Mode 3's per-generation agreement at unequal tip heights (`thm:lock-gen`). -/
 alias lockstepGen_recent_tip_ancestor_mem := MoltPetit.Model.lockstepGen_recent_tip_ancestor_mem
 
 /-- Mode 3's per-generation genesis agreement without assuming shared genesis
-(paper Theorem 5b / Thm 5′). -/
+(`thm:lock-gen`). -/
 alias lockstepGen_recent_genesis_agreement := MoltPetit.Model.lockstepGen_recent_genesis_agreement
 
 /-- Sharp depth bound for mode 3 per-generation agreement: exactly n + ((t+1) % n)
@@ -117,7 +116,7 @@ alias lockstepGen_shared_prefix_symmetric := MoltPetit.Model.lockstepGen_shared_
 alias window_shared_prefix := MoltPetit.Model.window_shared_prefix
 
 /-- Package conversion: cumulative package implies per-generation package when
-no generation is skipped (paper §6.3). -/
+no generation is skipped (mode 3). -/
 alias LockstepPackage.toGen := MoltPetit.Model.LockstepPackage.toGen
 
 end Molt

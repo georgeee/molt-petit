@@ -3,7 +3,7 @@ import MoltPetit.Model.ExposureCert
 /-!
 # Pinned statement and axiom audit for timed certified light-client safety
 
-Owned by the reviewer. Do not edit. The `example` fixes the exact type of
+The `example` fixes the exact type of
 `MoltPetit.Model.exposure_certified_agreement`, and the guard fails the build if the
 proof is incomplete or uses any non-classical axiom.
 -/

@@ -5,12 +5,8 @@ import Spec.Model
 /-!
 # MoltPetit — all definitions
 
-Every definition needed to *state* the main results (`Results/Results.lean`),
-including all transitive subdefinitions, in one file — read this and
-`Results.lean` (plus the protocol itself: `moltPetit.ts`, vendored as
-the generated sidecar `Spec/TS.lean`, namespace `MoltPetit`)
-and you have the complete formal content of the development. The
-remaining modules contain only proofs.
+Core definitions imported from `Spec.Model` and extended here for the model
+development (plus `Spec.TS` for the TypeScript sidecar, namespace `MoltPetit`).
 
 Contents, in order:
 
@@ -27,8 +23,8 @@ Contents, in order:
 6. the inductive certificate model (`GroundedCert`) and the two
    cryptographic assumptions of the light-client theorems
    (`SignedHashInjective`, `SigUnforgeableRecent`);
-7. the real-time signing model (`Exposure`, `SigningExecution`,
-   `HonestClock`, `ExposureBounded`) behind the light-client theorem;
+7. the real-time signing model (`Exposure`, `SigningExecutionOn`,
+   `HonestClockOn`, `ExposureBounded`) behind the timed light-client theorem;
 8. honest-block delivery (`HonestBlocksCover`) for liveness;
 9. the prover-throughput model (`ProverTiming`) behind the slot-duration
    recommendation.

@@ -39,7 +39,4 @@ Proof engine: each fresh definition is bridged to its counterpart in the
 original `MoltPetit` development by a `rfl`-lemma, and every theorem is
 transported across those bridges — so everything here is machine-checked
 against the same core, and the axiom guards apply unchanged.
-
-Modules grow section by section with the paper; the imports above are the
-current frontier.
 -/

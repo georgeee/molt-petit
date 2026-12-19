@@ -17,8 +17,8 @@ verification under the block's declared key version (`SignedDeclared`).
 Nothing here concerns key *theft*: a stolen key is not a lost key, and mode 1
 gives no guarantee against theft.
 
-THE STATEMENT OF `keyrot_loss_agreement` IS FIXED. Its exact type is pinned by
-`Molt/AxiomsKeyRotationLoss.lean`. Prove it; do not change it.
+The statement of `keyrot_loss_agreement` is pinned in
+`Molt/AxiomsKeyRotationLoss.lean`.
 -/
 
 namespace MoltPetit.Model
