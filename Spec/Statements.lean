@@ -2484,14 +2484,15 @@ def thm_liveness_global_timed : Prop :=
     ∀ t : Nat,
       (1 ≤ t → ¬ r.bad t →
         ∃ (p : r.Owner) (b : Block),
-          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p t ∧
           r.produced p t = some b ∧
           validChain n (r.preChain p t ++ [b]) = true ∧
           spec.chainCheck (r.preChain p t ++ [b]) = true) ∧
-      ∀ v : r.Honest,
-        validChain n (r.postChain v.1 t) = true ∧
-        spec.chainCheck (r.postChain v.1 t) = true ∧
-        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
+      ∀ v : r.Owner,
+        validChain n (r.postChain v t) = true ∧
+        spec.chainCheck (r.postChain v t) = true ∧
+        ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
+          (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t)
 
 /-- Paper: thm:live-run (mode 1). -/
 def thm_liveness_global_timed_k : Prop :=
@@ -2503,12 +2504,13 @@ def thm_liveness_global_timed_k : Prop :=
     ∀ t : Nat,
       (1 ≤ t → ¬ r.bad t →
         ∃ (p : r.Owner) (b : Block),
-          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p t ∧
           r.produced p t = some b ∧
           validChainK n (r.preChain p t ++ [b]) = true) ∧
-      ∀ v : r.Honest,
-        validChainK n (r.postChain v.1 t) = true ∧
-        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
+      ∀ v : r.Owner,
+        validChainK n (r.postChain v t) = true ∧
+        ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
+          (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t)
 
 /-- Paper: thm:live-run (mode 2). -/
 def thm_liveness_global_timed_sched : Prop :=
@@ -2521,14 +2523,15 @@ def thm_liveness_global_timed_sched : Prop :=
     ∀ t : Nat,
       (1 ≤ t → ¬ r.bad t →
         ∃ (p : r.Owner) (b : Block),
-          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p t ∧
           r.produced p t = some b ∧
           validChain n (r.preChain p t ++ [b]) = true ∧
           schedPinned schedule (r.preChain p t ++ [b]) = true) ∧
-      ∀ v : r.Honest,
-        validChain n (r.postChain v.1 t) = true ∧
-        schedPinned schedule (r.postChain v.1 t) = true ∧
-        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
+      ∀ v : r.Owner,
+        validChain n (r.postChain v t) = true ∧
+        schedPinned schedule (r.postChain v t) = true ∧
+        ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
+          (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t)
 
 /-- Paper: thm:live-run (mode 3). -/
 def thm_liveness_global_timed_lock : Prop :=
@@ -2541,14 +2544,15 @@ def thm_liveness_global_timed_lock : Prop :=
     ∀ t : Nat,
       (1 ≤ t → ¬ r.bad t →
         ∃ (p : r.Owner) (b : Block),
-          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p t ∧
           r.produced p t = some b ∧
           validChainK n (r.preChain p t ++ [b]) = true ∧
           lockstepOk n (r.preChain p t ++ [b]) = true) ∧
-      ∀ v : r.Honest,
-        validChainK n (r.postChain v.1 t) = true ∧
-        lockstepOk n (r.postChain v.1 t) = true ∧
-        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
+      ∀ v : r.Owner,
+        validChainK n (r.postChain v t) = true ∧
+        lockstepOk n (r.postChain v t) = true ∧
+        ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
+          (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t)
 
 /-- Paper: thm:final. -/
 def thm_liveness_finality : Prop :=
@@ -2557,9 +2561,9 @@ def thm_liveness_finality : Prop :=
     (hn : 4 ≤ n)
     (hΔ : Δ + 1 ≤ c_max n)
     (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad)
-    (v : r.Honest) {t t' : Nat} (ht : t ≤ t')
-    {k : Nat} (hDeep : k + n < (r.postChain v.1 t).length),
-    blockAt? (r.postChain v.1 t) k = blockAt? (r.postChain v.1 t') k
+    (v : r.Owner) {t t' : Nat} (ht : t ≤ t')
+    {k : Nat} (hDeep : k + n < (r.postChain v t).length),
+    blockAt? (r.postChain v t) k = blockAt? (r.postChain v t') k
 
 /-- Paper: thm:final. -/
 def thm_liveness_finality_cross : Prop :=
@@ -2568,11 +2572,11 @@ def thm_liveness_finality_cross : Prop :=
     (hn : 4 ≤ n)
     (hΔ : Δ + 1 ≤ c_max n)
     (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad)
-    (v v' : r.Honest) (t t' : Nat)
+    (v v' : r.Owner) (t t' : Nat)
     {k : Nat}
-    (hDeep  : k + n < (r.postChain v.1 t).length)
-    (hDeep' : k + n < (r.postChain v'.1 t').length),
-    blockAt? (r.postChain v.1 t) k = blockAt? (r.postChain v'.1 t') k
+    (hDeep  : k + n < (r.postChain v t).length)
+    (hDeep' : k + n < (r.postChain v' t').length),
+    blockAt? (r.postChain v t) k = blockAt? (r.postChain v' t') k
 
 end
 

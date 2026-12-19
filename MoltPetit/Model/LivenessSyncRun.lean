@@ -182,12 +182,12 @@ theorem TimedSyncRun.recordSet_finite
       simpa using hZero
     · exact absurd hZero (Set.notMem_empty B)
 
-/-! ## Section 3: Helper Lemmas for `toSyncExecution` -/
+/-! ## Section 3: Helper Lemmas for `toDynSyncExecution` -/
 
 private lemma honestOf_some_ownerOf
     {n Δ : Nat} {spec : ModeSpec n} (r : TimedRunCore n spec Δ)
-    {i : Nat} {v : r.Honest} (h : r.honestOf i = some v) :
-    r.ownerOf i = some v.1 := by
+    {s i : Nat} {v : r.Owner} (h : r.honestOf s i = some v) :
+    r.ownerOf i = some v ∧ r.inNet v s := by
   unfold TimedRunCore.honestOf at h
   cases hO : r.ownerOf i with
   | none => simp [hO] at h
@@ -195,7 +195,7 @@ private lemma honestOf_some_ownerOf
     simp only [hO] at h
     split_ifs at h with hIn
     cases h
-    rfl
+    exact ⟨rfl, hIn⟩
 
 private lemma recordSet_zero_eq_G
     {n Δ : Nat} {spec : ModeSpec n} (r : TimedRunCore n spec Δ)
@@ -312,138 +312,137 @@ private lemma timedRun_honest_delivery
     {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
     (hn : 4 ≤ n) {record : SlotRecord}
     (hRecSub : ∀ s B, B ∈ r.recordSet s → B ∈ record s)
-    {s : Nat} {v_p : r.Honest} {b : Block} {newId ch ki : Nat}
+    {s : Nat} {p : r.Owner} {b : Block} {newId ch ki : Nat}
     (hs : 1 ≤ s) (hGood : ¬ r.bad s)
-    (hHonOf : r.honestOf (producerForSlot n s) = some v_p)
-    (hProdB : produceBlock? n (producerForSlot n s) s newId ch ki (r.preChain v_p.1 s) = some b)
-    (v : r.Honest) :
-    (r.postChain v.1 s).length > (r.preChain v_p.1 s ++ [b]).length ∨
-    ((r.postChain v.1 s).length = (r.preChain v_p.1 s ++ [b]).length ∧
-     s ≤ tipSlotD (r.postChain v.1 s)) := by
+    (hHonOf : r.honestOf s (producerForSlot n s) = some p)
+    (hProdB : produceBlock? n (producerForSlot n s) s newId ch ki (r.preChain p s) = some b)
+    (v : r.Owner) (hv : r.inNet v s) :
+    (r.postChain v s).length > (r.preChain p s ++ [b]).length ∨
+    ((r.postChain v s).length = (r.preChain p s ++ [b]).length ∧
+     s ≤ tipSlotD (r.postChain v s)) := by
   cases s with
   | zero => omega
   | succ k =>
-    have hOwner := honestOf_some_ownerOf r.toTimedRunCore hHonOf
+    have hOwner := (honestOf_some_ownerOf r.toTimedRunCore hHonOf).1
     have hNotOff : ¬ r.offline (k + 1) := fun h => hGood (Or.inr (Or.inr (Or.inl h)))
     have hNotOut : ¬ r.outOfT (k + 1) := fun h => hGood (Or.inr (Or.inr (Or.inr h)))
     obtain ⟨b', hProdB', _hSlotEq, hLenEq⟩ :=
       produceBlock_indep
-        (newId2 := r.newId v_p.1 (k + 1))
-        (ch2 := r.ch v_p.1 (k + 1))
-        (ki2 := spec.chooseKi (r.kiOwn v_p.1) (k + 1) (r.preChain v_p.1 (k + 1)))
+        (newId2 := r.newId p (k + 1))
+        (ch2 := r.ch p (k + 1))
+        (ki2 := spec.chooseKi (r.kiOwn p) (k + 1) (r.preChain p (k + 1)))
         hProdB
-    have hProduced : r.produced v_p.1 (k + 1) = some b' := by
+    have hProduced : r.produced p (k + 1) = some b' := by
       simp [TimedRunCore.produced, hNotOff, hOwner, hProdB']
-    have hMemPost : r.preChain v_p.1 (k + 1) ++ [b'] ∈ r.recvPost v.1 (k + 1) :=
-      timing_implies_delivery r hs hNotOut hProduced v
-    have hPreInv := preChain_runInv r hn hRecSub v_p.1 k
+    have hMemPost : r.preChain p (k + 1) ++ [b'] ∈ r.recvPost v (k + 1) :=
+      timing_implies_delivery r hs hNotOut hProduced v hv
+    have hPreInv := preChain_runInv r hn hRecSub p k
     obtain ⟨hCandV, hCandChk, hB'Filt, hB'Slot⟩ :=
       produced_valid_check_filter r hn hRecSub hProduced
-    have hCandHead : (r.preChain v_p.1 (k + 1) ++ [b']).head? = some r.G := by
-      have hNeNil : r.preChain v_p.1 (k + 1) ≠ [] := by
+    have hCandHead : (r.preChain p (k + 1) ++ [b']).head? = some r.G := by
+      have hNeNil : r.preChain p (k + 1) ≠ [] := by
         intro hNil
         have hH := hPreInv.2.2.1
         simp [hNil] at hH
       rw [List.head?_append_of_ne_nil _ hNeNil]
       exact hPreInv.2.2.1
-    have hCandAdm : ∀ B ∈ r.preChain v_p.1 (k + 1) ++ [b'],
+    have hCandAdm : ∀ B ∈ r.preChain p (k + 1) ++ [b'],
         B = r.G ∨ (r.Adm B ∧ spec.blockFilter B) := by
       intro B hB
       rcases List.mem_append.mp hB with hInPre | hInSing
       · exact hPreInv.2.2.2.1 B hInPre
       · simp only [List.mem_singleton] at hInSing
         rw [hInSing]
-        exact Or.inr ⟨r.hHonAdm v_p.1 (k + 1) b' hProduced, hB'Filt⟩
-    have hCandTip : tipSlotD (r.preChain v_p.1 (k + 1) ++ [b']) = k + 1 := by
+        exact Or.inr ⟨r.hHonAdm p (k + 1) b' hProduced, hB'Filt⟩
+    have hCandTip : tipSlotD (r.preChain p (k + 1) ++ [b']) = k + 1 := by
       simp [tipSlotD, hB'Slot]
     have hFold := foldl_sel_ge_mem n Δ (k + 1) spec r.G r.Adm
-      (r.recvPost v.1 (k + 1)) (r.preChain v.1 (k + 1)) (r.preChain v_p.1 (k + 1) ++ [b'])
+      (r.recvPost v (k + 1)) (r.preChain v (k + 1)) (r.preChain p (k + 1) ++ [b'])
       hMemPost hCandV hCandChk hCandHead hCandAdm
       (by omega) (by omega) (fun _ hN => by omega)
-    rw [← r.toTimedRunCore.postChain_succ v.1 k] at hFold
+    rw [← r.toTimedRunCore.postChain_succ v k] at hFold
     rw [hLenEq, hCandTip] at hFold
     exact hFold
 
-/-! ## Section 4: `toSyncExecution` -/
+/-! ## Section 4: `toDynSyncExecution` -/
 
-/-- Bridges a `TimedSyncRun` into the abstract `SyncExecution` expected by
-    `liveness_global_sync`. -/
-noncomputable def TimedSyncRun.toSyncExecution
+/-- Bridges a `TimedSyncRun` into `DynSyncExecution` expected by `dyn_liveness_global_sync`. -/
+noncomputable def TimedSyncRun.toDynSyncExecution
     {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
     (hn : 4 ≤ n) (hΔ : Δ + 1 ≤ c_max n)
     (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad) :
-    SyncExecution n r.bad := by
+    DynSyncExecution n r.bad := by
   let recFn : SlotRecord := fun s => (r.recordSet_finite hn hΔ hBudget s).toFinset
   have hRecSub : ∀ s B, B ∈ r.recordSet s → B ∈ recFn s :=
     fun s B h => (Set.Finite.mem_toFinset _).mpr h
   have hRecToSet : ∀ s B, B ∈ recFn s → B ∈ r.recordSet s :=
     fun s B h => (Set.Finite.mem_toFinset _).mp h
   refine
-    { Honest := r.Honest
-      honestNonempty := r.honestNonempty
+    { Node := r.Owner
+      nodeNonempty := r.honestNonempty
+      inNet := r.inNet
       honestOf := r.honestOf
       honest_mapped := by
         intro s hs hGood
-        obtain ⟨p, hp, hIn⟩ := r.honest_mapped s hs hGood
-        refine ⟨⟨p, hIn⟩, ?_⟩
+        obtain ⟨p, hp, hIn, hLast⟩ := r.honest_mapped s hs hGood
+        refine ⟨p, ?_, hIn, hLast⟩
         simp [TimedRunCore.honestOf, hp, hIn]
+      honestOf_inNet_last := by
+        intro s p hs hGood hHonOf
+        obtain ⟨hOwn, hIn⟩ := honestOf_some_ownerOf r.toTimedRunCore hHonOf
+        obtain ⟨p0, hp0, _, hLast⟩ := r.honest_mapped s hs hGood
+        rw [hOwn] at hp0
+        cases hp0
+        exact ⟨hIn, hLast⟩
       genesisId := r.gid
-      preChain := fun v s => r.preChain v.1 s
-      postChain := fun v s => r.postChain v.1 s
+      preChain := r.preChain
+      postChain := r.postChain
       record := recFn
       init_post := by
         intro v
-        have hInv := postChain_runInv r hn hRecSub v.1 0
+        have hInv := postChain_runInv r hn hRecSub v 0
         refine ⟨hInv.1, hInv.2.2.2.2.1, ?_, hInv.2.2.2.2.2⟩
         simp [TimedRunCore.postChain]
       genesis_rec := hRecSub 0 r.G (Or.inr (by simp))
       head_genesis := fun v t =>
-        ⟨(postChain_runInv r hn hRecSub v.1 t).2.2.1,
-         (preChain_runInv r hn hRecSub v.1 t).2.2.1⟩
+        ⟨(postChain_runInv r hn hRecSub v t).2.2.1,
+         (preChain_runInv r hn hRecSub v t).2.2.1⟩
       post_valid := fun v t =>
-        let h := postChain_runInv r hn hRecSub v.1 t
+        let h := postChain_runInv r hn hRecSub v t
         ⟨h.1, h.2.2.2.2.1, h.2.2.2.2.2⟩
       pre_step := by
         intro v t
-        have h := preChain_runInv r hn hRecSub v.1 t
+        have h := preChain_runInv r hn hRecSub v t
         have hMono := foldl_sel_mono n Δ t spec r.G r.Adm
-          (r.recvPre v.1 (t + 1)) (r.postChain v.1 t)
+          (r.recvPre v (t + 1)) (r.postChain v t)
         exact ⟨h.1, Nat.le_succ_of_le h.2.2.2.2.1, h.2.2.2.2.2, hMono⟩
       pre_to_post := by
         intro v s hs
         cases s with
         | zero => omega
         | succ k =>
-          rw [r.toTimedRunCore.postChain_succ v.1 k]
+          rw [r.toTimedRunCore.postChain_succ v k]
           exact foldl_sel_mono n Δ (k + 1) spec r.G r.Adm
-            (r.recvPost v.1 (k + 1)) (r.preChain v.1 (k + 1))
-      honest_delivery := fun s p b newId ch ki hs hGood hHonOf hProdB v =>
-        timedRun_honest_delivery r hn hRecSub hs hGood hHonOf hProdB v
+            (r.recvPost v (k + 1)) (r.preChain v (k + 1))
+      honest_delivery := fun s p b newId ch ki hs hGood hHonOf hProdB v hv =>
+        timedRun_honest_delivery r hn hRecSub hs hGood hHonOf hProdB v hv
       honest_height_invariant := by
-        intro s hGood B hBrec
+        intro s hGood B hBrec v hv
         have hB := hRecToSet s B hBrec
         cases s with
         | zero =>
           have hEqG := recordSet_zero_eq_G r.toTimedRunCore hB
-          obtain ⟨w0⟩ := r.honestNonempty
-          have hS_ne :
-              { h : Nat | ∃ w : r.Honest, (r.postChain w.1 0).length = h }.Nonempty :=
-            ⟨_, w0, rfl⟩
-          obtain ⟨w, hw⟩ := Nat.sInf_mem hS_ne
-          have hMinEq :
-              @minHonestHeight r.Honest r.honestNonempty (fun v t => r.postChain v.1 t) 0 =
-                (r.postChain w.1 0).length := hw.symm
-          rw [hMinEq, hEqG]
+          rw [hEqG]
           simp [TimedRunCore.G, genesisBlock, TimedRunCore.postChain]
         | succ k =>
+          have hv' : r.inNet v (k + 1) := hv (Nat.succ_pos k)
           obtain ⟨p, hProd⟩ := recordSet_honest_produced r hn hΔ hBudget (Nat.succ_pos k) hGood hB
-          obtain ⟨p', hp', hIn'⟩ := r.honest_mapped (k + 1) (Nat.succ_pos k) hGood
+          obtain ⟨p', hp', hIn', _⟩ := r.honest_mapped (k + 1) (Nat.succ_pos k) hGood
           obtain ⟨_, _, _, hOwnerP⟩ := produced_slot_eq r.toTimedRunCore hProd
           rw [hOwnerP] at hp'
           cases hp'
-          let v_p : r.Honest := ⟨p, hIn'⟩
-          have hHonOf : r.honestOf (producerForSlot n (k + 1)) = some v_p := by
-            simp [TimedRunCore.honestOf, hOwnerP, hIn', v_p]
+          have hHonOf : r.honestOf (k + 1) (producerForSlot n (k + 1)) = some p := by
+            simp [TimedRunCore.honestOf, hOwnerP, hIn']
           have hProdUnf := hProd
           unfold TimedRunCore.produced at hProdUnf
           split_ifs at hProdUnf with hCond
@@ -457,17 +456,9 @@ noncomputable def TimedSyncRun.toSyncExecution
             have hSeq := hExtSem.1 hBAt
             simp only [List.length_append, List.length_singleton] at hSeq ⊢
             omega
-          obtain ⟨w0⟩ := r.honestNonempty
-          have hS_ne :
-              { h : Nat | ∃ w : r.Honest, (r.postChain w.1 (k + 1)).length = h }.Nonempty :=
-            ⟨_, w0, rfl⟩
-          obtain ⟨w, hw⟩ := Nat.sInf_mem hS_ne
           have hDel := timedRun_honest_delivery r hn hRecSub (Nat.succ_pos k) hGood hHonOf
-            hProdUnf w
-          have hMinEq :
-              @minHonestHeight r.Honest r.honestNonempty (fun v t => r.postChain v.1 t) (k + 1) =
-                (r.postChain w.1 (k + 1)).length := hw.symm
-          rw [hMinEq, hBHt]
+            hProdUnf v hv'
+          rw [hBHt]
           rcases hDel with hGt | ⟨hEq, _⟩
           · exact Nat.le_of_lt hGt
           · exact Nat.le_of_eq hEq.symm
@@ -494,24 +485,24 @@ noncomputable def TimedSyncRun.toSyncExecution
         have ⟨hS', hA'⟩ := recordSet_signed_adm r.toTimedRunCore (hRecToSet t B' hB'rec)
         exact r.hIdInj hS hS' hA hA' hId
       pre_honest_strict := fun v t _ =>
-        (preChain_runInv r hn hRecSub v.1 t).2.2.2.2.1
+        (preChain_runInv r hn hRecSub v t).2.2.2.2.1
       honest_record_from_pre := by
-        intro s v_p B hs hGood hHonOf hBrec
+        intro s p B hs hGood hHonOf hBrec
         have hB := hRecToSet s B hBrec
         obtain ⟨p', hProd⟩ := recordSet_honest_produced r hn hΔ hBudget hs hGood hB
-        have hOwnerV := honestOf_some_ownerOf r.toTimedRunCore hHonOf
+        have hOwnerV := (honestOf_some_ownerOf r.toTimedRunCore hHonOf).1
         obtain ⟨_, _, _, hOwnerP'⟩ := produced_slot_eq r.toTimedRunCore hProd
         rw [hOwnerV] at hOwnerP'
         cases hOwnerP'
         unfold TimedRunCore.produced at hProd
         split_ifs at hProd with hCond
-        exact ⟨r.newId v_p.1 s, r.ch v_p.1 s,
-          spec.chooseKi (r.kiOwn v_p.1) s (r.preChain v_p.1 s), hProd⟩ }
+        exact ⟨r.newId p s, r.ch p s,
+          spec.chooseKi (r.kiOwn p) s (r.preChain p s), hProd⟩ }
 
 /-! ## Section 5: Main Theorem `liveness_global_timed` -/
 
 /-- Global synchronous liveness over a timed run (parametric over `ModeSpec`: plain,
-    Mode 1 `K`, Mode 2 `Sched`, Mode 3 `Lock`). Conclusion matches `thm_global_liveness_sync`
+    Mode 1 `K`, Mode 2 `Sched`, Mode 3 `Lock`). Conclusion matches `thm_liveness_global_timed`
     in `Spec/Statements.lean`, plus the mode's `spec.chainCheck` invariant and concrete
     run-level `produced` success. -/
 theorem liveness_global_timed
@@ -522,17 +513,18 @@ theorem liveness_global_timed
     (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad) :
     ∀ t : Nat,
       (1 ≤ t → ¬ r.bad t →
-        ProdSucceeds (r.toSyncExecution hn hΔ hBudget) t ∧
+        DynProdSucceeds (r.toDynSyncExecution hn hΔ hBudget) t ∧
         ∃ (p : r.Owner) (b : Block),
-          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p t ∧
           r.produced p t = some b ∧
           validChain n (r.preChain p t ++ [b]) = true ∧
           spec.chainCheck (r.preChain p t ++ [b]) = true) ∧
-      ∀ v : r.Honest,
-        validChain n (r.postChain v.1 t) = true ∧
-        spec.chainCheck (r.postChain v.1 t) = true ∧
-        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t := by
-  have hSync := liveness_global_sync hn (r.toSyncExecution hn hΔ hBudget) hBudget
+      ∀ v : r.Owner,
+        validChain n (r.postChain v t) = true ∧
+        spec.chainCheck (r.postChain v t) = true ∧
+        ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
+          (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t) := by
+  have hSync := dyn_liveness_global_sync hn (r.toDynSyncExecution hn hΔ hBudget) hBudget
   let recFn : SlotRecord := fun s => (r.recordSet_finite hn hΔ hBudget s).toFinset
   have hRecSub : ∀ s B, B ∈ r.recordSet s → B ∈ recFn s :=
     fun s B h => (Set.Finite.mem_toFinset _).mpr h
@@ -542,16 +534,16 @@ theorem liveness_global_timed
   · intro htPos htGood
     have hPS := hProdSync htPos htGood
     refine ⟨hPS, ?_⟩
-    obtain ⟨v_p, b0, newId0, ch0, ki0, hHonOf, hProd0⟩ := hPS
-    have hOwner := honestOf_some_ownerOf r.toTimedRunCore hHonOf
+    obtain ⟨p, b0, newId0, ch0, ki0, hHonOf, hProd0⟩ := hPS
+    obtain ⟨hOwner, hInT⟩ := honestOf_some_ownerOf r.toTimedRunCore hHonOf
     have hNotOff : ¬ r.offline t := fun h => htGood (Or.inr (Or.inr (Or.inl h)))
     obtain ⟨b, hProdB, _, _⟩ :=
       produceBlock_indep
-        (newId2 := r.newId v_p.1 t)
-        (ch2 := r.ch v_p.1 t)
-        (ki2 := spec.chooseKi (r.kiOwn v_p.1) t (r.preChain v_p.1 t))
+        (newId2 := r.newId p t)
+        (ch2 := r.ch p t)
+        (ki2 := spec.chooseKi (r.kiOwn p) t (r.preChain p t))
         hProd0
-    have hProduced : r.produced v_p.1 t = some b := by
+    have hProduced : r.produced p t = some b := by
       unfold TimedRunCore.produced
       rw [if_pos ⟨htPos, hNotOff, hOwner⟩]
       exact hProdB
@@ -559,37 +551,37 @@ theorem liveness_global_timed
     | zero => omega
     | succ k =>
       obtain ⟨hV, hChk, _, _⟩ := produced_valid_check_filter r hn hRecSub hProduced
-      exact ⟨v_p.1, b, hOwner, v_p.2, hProduced, hV, hChk⟩
+      exact ⟨p, b, hOwner, hInT, hProduced, hV, hChk⟩
   · intro v
     obtain ⟨hV, hLen⟩ := hPostSync v
-    have hChk := (postChain_runInv r hn hRecSub v.1 t).2.1
+    have hChk := (postChain_runInv r hn hRecSub v t).2.1
     exact ⟨hV, hChk, hLen⟩
 
-/-- A block at least `n` below an honest node's chain tip at slot `t` stays at the same height on that node's chain at every later slot. -/
+/-- A block at least `n` below a node's chain tip at slot `t` stays at the same height on that node's chain at every later slot. -/
 theorem liveness_finality
     {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedSyncRun n spec Δ)
     (hn : 4 ≤ n)
     (hΔ : Δ + 1 ≤ c_max n)
     (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad)
-    (v : r.Honest) {t t' : Nat} (ht : t ≤ t')
-    {k : Nat} (hDeep : k + n < (r.postChain v.1 t).length) :
-    blockAt? (r.postChain v.1 t) k = blockAt? (r.postChain v.1 t') k :=
-  sync_finality hn (r.toSyncExecution hn hΔ hBudget) hBudget v ht hDeep
+    (v : r.Owner) {t t' : Nat} (ht : t ≤ t')
+    {k : Nat} (hDeep : k + n < (r.postChain v t).length) :
+    blockAt? (r.postChain v t) k = blockAt? (r.postChain v t') k :=
+  dyn_sync_finality hn (r.toDynSyncExecution hn hΔ hBudget) hBudget v ht hDeep
 
-/-- A block at least `n` below both honest nodes' chain tips agrees across honest nodes and slots. -/
+/-- A block at least `n` below both nodes' chain tips agrees across nodes and slots. -/
 theorem liveness_finality_cross
     {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedSyncRun n spec Δ)
     (hn : 4 ≤ n)
     (hΔ : Δ + 1 ≤ c_max n)
     (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad)
-    (v v' : r.Honest) (t t' : Nat)
+    (v v' : r.Owner) (t t' : Nat)
     {k : Nat}
-    (hDeep  : k + n < (r.postChain v.1 t).length)
-    (hDeep' : k + n < (r.postChain v'.1 t').length) :
-    blockAt? (r.postChain v.1 t) k = blockAt? (r.postChain v'.1 t') k :=
-  sync_finality_cross hn (r.toSyncExecution hn hΔ hBudget) hBudget v v' t t' hDeep hDeep'
+    (hDeep  : k + n < (r.postChain v t).length)
+    (hDeep' : k + n < (r.postChain v' t').length) :
+    blockAt? (r.postChain v t) k = blockAt? (r.postChain v' t') k :=
+  dyn_sync_finality_cross hn (r.toDynSyncExecution hn hΔ hBudget) hBudget v v' t t' hDeep hDeep'
 
 /-! ## Section 6: `ModeSpecOk` Soundness Proofs and Per-Mode Corollaries -/
 
@@ -633,14 +625,15 @@ theorem liveness_global_timed_k
     (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad) :
     ∀ t : Nat,
       (1 ≤ t → ¬ r.bad t →
-        ProdSucceeds (r.toSyncExecution hn hΔ hBudget) t ∧
+        DynProdSucceeds (r.toDynSyncExecution hn hΔ hBudget) t ∧
         ∃ (p : r.Owner) (b : Block),
-          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p t ∧
           r.produced p t = some b ∧
           validChainK n (r.preChain p t ++ [b]) = true) ∧
-      ∀ v : r.Honest,
-        validChainK n (r.postChain v.1 t) = true ∧
-        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t := by
+      ∀ v : r.Owner,
+        validChainK n (r.postChain v t) = true ∧
+        ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
+          (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t) := by
   have hMain := liveness_global_timed r hn hΔ hBudget
   intro t
   obtain ⟨hProd, hPost⟩ := hMain t
@@ -662,16 +655,17 @@ theorem liveness_global_timed_sched
     (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad) :
     ∀ t : Nat,
       (1 ≤ t → ¬ r.bad t →
-        ProdSucceeds (r.toSyncExecution hn hΔ hBudget) t ∧
+        DynProdSucceeds (r.toDynSyncExecution hn hΔ hBudget) t ∧
         ∃ (p : r.Owner) (b : Block),
-          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p t ∧
           r.produced p t = some b ∧
           validChain n (r.preChain p t ++ [b]) = true ∧
           schedPinned schedule (r.preChain p t ++ [b]) = true) ∧
-      ∀ v : r.Honest,
-        validChain n (r.postChain v.1 t) = true ∧
-        schedPinned schedule (r.postChain v.1 t) = true ∧
-        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t :=
+      ∀ v : r.Owner,
+        validChain n (r.postChain v t) = true ∧
+        schedPinned schedule (r.postChain v t) = true ∧
+        ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
+          (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t) :=
   liveness_global_timed r hn hΔ hBudget
 
 /-- Mode 3 (`Lock`) global synchronous liveness corollary:
@@ -684,16 +678,17 @@ theorem liveness_global_timed_lock
     (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad) :
     ∀ t : Nat,
       (1 ≤ t → ¬ r.bad t →
-        ProdSucceeds (r.toSyncExecution hn hΔ hBudget) t ∧
+        DynProdSucceeds (r.toDynSyncExecution hn hΔ hBudget) t ∧
         ∃ (p : r.Owner) (b : Block),
-          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p t ∧
           r.produced p t = some b ∧
           validChainK n (r.preChain p t ++ [b]) = true ∧
           lockstepOk n (r.preChain p t ++ [b]) = true) ∧
-      ∀ v : r.Honest,
-        validChainK n (r.postChain v.1 t) = true ∧
-        lockstepOk n (r.postChain v.1 t) = true ∧
-        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t := by
+      ∀ v : r.Owner,
+        validChainK n (r.postChain v t) = true ∧
+        lockstepOk n (r.postChain v t) = true ∧
+        ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
+          (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t) := by
   have hMain := liveness_global_timed r hn hΔ hBudget
   intro t
   obtain ⟨hProd, hPost⟩ := hMain t
@@ -706,6 +701,253 @@ theorem liveness_global_timed_lock
     obtain ⟨hV, hKL, hLen⟩ := hPost v
     obtain ⟨hK, hL⟩ := Bool.and_eq_true _ _ |>.mp hKL
     exact ⟨by rw [validChainK, Bool.and_eq_true]; exact ⟨hV, hK⟩, hL, hLen⟩
+
+/-! ### Run-Wide `inNet` Generality Bridges -/
+
+/-- Exact `aa49e86` run-wide `TimedRunCore` (with `inNet : Owner → Prop`). -/
+structure TimedRunCoreRunWide (n : Nat) (spec : ModeSpec n) (Δ : Nat) where
+  Owner          : Type
+  ownerOf        : Nat → Option Owner
+  inNet          : Owner → Prop
+  honestNonempty : Nonempty { p : Owner // inNet p }
+  gid            : Nat
+  Adm            : Block → Prop
+  exposed        : Exposure
+  rented         : ByzantineSlots
+  advBad         : ByzantineSlots
+  offline        : ByzantineSlots
+  outOfT         : ByzantineSlots
+  honest_mapped  : ∀ s, 1 ≤ s → ¬ (rented s ∨ advBad s ∨ (offline s ∨ outOfT s)) →
+                     ∃ p : Owner, ownerOf (producerForSlot n s) = some p ∧ inNet p
+  log            : TimedLog
+  K              : Nat
+  σ_t            : Nat
+  δ_t            : Nat
+  d_net          : Nat
+  pre            : Owner → Nat → Nat
+  post           : Owner → Nat → Nat
+  newId          : Owner → Nat → Nat
+  ch             : Owner → Nat → Nat
+  kiOwn          : Owner → Nat → Nat
+  recvPre        : Owner → Nat → List Chain
+  recvPost       : Owner → Nat → List Chain
+
+/-- Embed a run-wide `TimedRunCoreRunWide` into per-slot `TimedRunCore` with `inNet := fun p _ => r.inNet p`. -/
+def TimedRunCoreRunWide.toTimedRunCore {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCoreRunWide n spec Δ) : TimedRunCore n spec Δ where
+  Owner := r.Owner
+  ownerOf := r.ownerOf
+  inNet := fun p _ => r.inNet p
+  honestNonempty := ⟨r.honestNonempty.some.1⟩
+  gid := r.gid
+  Adm := r.Adm
+  exposed := r.exposed
+  rented := r.rented
+  advBad := r.advBad
+  offline := r.offline
+  outOfT := r.outOfT
+  honest_mapped := fun s hs hGood =>
+    let ⟨p, hp, hIn⟩ := r.honest_mapped s hs hGood
+    ⟨p, hp, hIn, fun _ => hIn⟩
+  log := r.log
+  K := r.K
+  σ_t := r.σ_t
+  δ_t := r.δ_t
+  d_net := r.d_net
+  pre := r.pre
+  post := r.post
+  newId := r.newId
+  ch := r.ch
+  kiOwn := r.kiOwn
+  recvPre := r.recvPre
+  recvPost := r.recvPost
+
+def TimedRunCoreRunWide.G {n Δ : Nat} {spec : ModeSpec n} (r : TimedRunCoreRunWide n spec Δ) : Block :=
+  genesisBlock r.gid
+
+abbrev TimedRunCoreRunWide.Honest {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCoreRunWide n spec Δ) : Type :=
+  { p : r.Owner // r.inNet p }
+
+def TimedRunCoreRunWide.extra {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCoreRunWide n spec Δ) : ByzantineSlots :=
+  fun s => r.offline s ∨ r.outOfT s
+
+def TimedRunCoreRunWide.bad {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCoreRunWide n spec Δ) : ByzantineSlots :=
+  fun s => r.rented s ∨ r.advBad s ∨ r.extra s
+
+noncomputable def TimedRunCoreRunWide.postChain {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCoreRunWide n spec Δ) (p : r.Owner) (s : Nat) : Chain :=
+  r.toTimedRunCore.postChain p s
+
+noncomputable def TimedRunCoreRunWide.preChain {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCoreRunWide n spec Δ) (p : r.Owner) (s : Nat) : Chain :=
+  r.toTimedRunCore.preChain p s
+
+noncomputable def TimedRunCoreRunWide.produced {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCoreRunWide n spec Δ) (p : r.Owner) (s : Nat) : Option Block :=
+  r.toTimedRunCore.produced p s
+
+def TimedRunCoreRunWide.HonestPart {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCoreRunWide n spec Δ) (r_sig : Nat) (B : Block) : Prop :=
+  r.toTimedRunCore.HonestPart r_sig B
+
+/-- Exact `aa49e86` run-wide `TimedSyncRun` (with `inNet : Owner → Prop`). -/
+structure TimedSyncRunRunWide (n : Nat) (spec : ModeSpec n) (Δ : Nat)
+    extends TimedRunCoreRunWide n spec Δ where
+  hMode          : ModeSpecOk spec
+  hIdInj         : ∀ ⦃B B' : Block⦄, SignedEver log (genesisBlock gid) B →
+                     SignedEver log (genesisBlock gid) B' →
+                     (B = genesisBlock gid ∨ Adm B) → (B' = genesisBlock gid ∨ Adm B') →
+                     B.id = B'.id → B = B'
+  hChainOrder    : ChainOrderOn Adm log (genesisBlock gid)
+  hT             : σ_t + δ_t + d_net + 1 ≤ K
+  hPreLo         : ∀ (p : Owner) (s : Nat), 1 ≤ s → s * K ≤ pre p s + σ_t
+  hPreHi         : ∀ (p : Owner) (s : Nat), 1 ≤ s → pre p s ≤ s * K + δ_t
+  hPostLo        : ∀ (p : Owner) (s : Nat), 1 ≤ s → (s + 1) * K ≤ post p s + σ_t + 1
+  hPostHi        : ∀ (p : Owner) (s : Nat), 1 ≤ s → post p s + 1 ≤ (s + 1) * K + δ_t
+  hRecvPreAvail  : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPre p s →
+                     ∀ B ∈ c, AvailableAt log (genesisBlock gid) B (pre p s / K)
+  hRecvPostAvail : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPost p s →
+                     ∀ B ∈ c, AvailableAt log (genesisBlock gid) B (post p s / K)
+  hHonAdm        : ∀ (p : Owner) (s : Nat) (b : Block),
+                     toTimedRunCoreRunWide.produced p s = some b → Adm b
+  hUnforge       : ∀ (r_sig : Nat) (B : Block),
+                     B ∈ log r_sig → Adm B → spec.blockFilter B → B ≠ genesisBlock gid →
+                     ¬ exposed B.slot r_sig → toTimedRunCoreRunWide.HonestPart r_sig B
+  hExpDecomp     : ∀ (r_sig : Nat) (B : Block),
+                     Adm B → spec.blockFilter B → B ≠ genesisBlock gid →
+                     exposed B.slot r_sig →
+                     (rented r_sig ∧ r_sig % n = B.slot % n) ∨ advBad B.slot
+  hNet           : ∀ (p : Owner) (s : Nat) (b : Block),
+                     1 ≤ s → ¬ outOfT s → toTimedRunCoreRunWide.produced p s = some b →
+                     ∀ (v : Owner), inNet v → ∀ (s' : Nat),
+                       pre p s + d_net ≤ post v s' →
+                       toTimedRunCoreRunWide.preChain p s ++ [b] ∈ recvPost v s'
+
+/-- Every run meeting the old run-wide `inNet` premises constructs a per-slot `TimedSyncRun`. -/
+def TimedSyncRunRunWide.ofRunWide {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRunRunWide n spec Δ) : TimedSyncRun n spec Δ where
+  toTimedRunCore := r.toTimedRunCoreRunWide.toTimedRunCore
+  hMode := r.hMode
+  hIdInj := r.hIdInj
+  hChainOrder := r.hChainOrder
+  hT := r.hT
+  hPreLo := r.hPreLo
+  hPreHi := r.hPreHi
+  hPostLo := r.hPostLo
+  hPostHi := r.hPostHi
+  hRecvPreAvail := r.hRecvPreAvail
+  hRecvPostAvail := r.hRecvPostAvail
+  hHonAdm := r.hHonAdm
+  hUnforge := r.hUnforge
+  hExpDecomp := r.hExpDecomp
+  hNet := fun p s b hs hOut hProd v s' hv hTime =>
+    r.hNet p s b hs hOut hProd v hv s' hTime
+
+/-- Generality bridge: every run meeting the old run-wide `inNet` premises satisfies
+    the exact `aa49e86` `liveness_global_timed` conclusion via `ofRunWide`. -/
+theorem liveness_global_timed_runwide
+    {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRunRunWide n spec Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ c_max n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad) :
+    ∀ t : Nat,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.produced p t = some b ∧
+          validChain n (r.preChain p t ++ [b]) = true ∧
+          spec.chainCheck (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Honest,
+        validChain n (r.postChain v.1 t) = true ∧
+        spec.chainCheck (r.postChain v.1 t) = true ∧
+        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t := by
+  have hMain := liveness_global_timed r.ofRunWide hn hΔ hBudget
+  intro t
+  obtain ⟨hProd, hPost⟩ := hMain t
+  refine ⟨?_, ?_⟩
+  · intro htPos htGood
+    obtain ⟨_, p, b, hOwn, hIn, hP, hV, hChk⟩ := hProd htPos htGood
+    exact ⟨p, b, hOwn, hIn, hP, hV, hChk⟩
+  · intro v
+    obtain ⟨hV, hChk, hLen⟩ := hPost v.1
+    exact ⟨hV, hChk, hLen (fun _ => v.2)⟩
+
+theorem liveness_global_timed_k_runwide
+    {n Δ : Nat}
+    (r : TimedSyncRunRunWide n (ModeSpec.mode1 n) Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ c_max n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad) :
+    ∀ t : Nat,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.produced p t = some b ∧
+          validChainK n (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Honest,
+        validChainK n (r.postChain v.1 t) = true ∧
+        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t := by
+  have hMain := liveness_global_timed_k r.ofRunWide hn hΔ hBudget
+  intro t
+  obtain ⟨hProd, hPost⟩ := hMain t
+  refine ⟨?_, ?_⟩
+  · intro htPos htGood
+    obtain ⟨_, p, b, hOwn, hIn, hP, hVK⟩ := hProd htPos htGood
+    exact ⟨p, b, hOwn, hIn, hP, hVK⟩
+  · intro v
+    obtain ⟨hVK, hLen⟩ := hPost v.1
+    exact ⟨hVK, hLen (fun _ => v.2)⟩
+
+theorem liveness_global_timed_sched_runwide
+    {n Δ : Nat} {schedule : Nat → Nat}
+    (r : TimedSyncRunRunWide n (ModeSpec.mode2 n schedule) Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ c_max n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad) :
+    ∀ t : Nat,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.produced p t = some b ∧
+          validChain n (r.preChain p t ++ [b]) = true ∧
+          schedPinned schedule (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Honest,
+        validChain n (r.postChain v.1 t) = true ∧
+        schedPinned schedule (r.postChain v.1 t) = true ∧
+        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t :=
+  liveness_global_timed_runwide r hn hΔ hBudget
+
+theorem liveness_global_timed_lock_runwide
+    {n Δ : Nat} {rosterGen : Nat → Nat}
+    (r : TimedSyncRunRunWide n (ModeSpec.mode3 n rosterGen) Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ c_max n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad) :
+    ∀ t : Nat,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.produced p t = some b ∧
+          validChainK n (r.preChain p t ++ [b]) = true ∧
+          lockstepOk n (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Honest,
+        validChainK n (r.postChain v.1 t) = true ∧
+        lockstepOk n (r.postChain v.1 t) = true ∧
+        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t := by
+  have hMain := liveness_global_timed_lock r.ofRunWide hn hΔ hBudget
+  intro t
+  obtain ⟨hProd, hPost⟩ := hMain t
+  refine ⟨?_, ?_⟩
+  · intro htPos htGood
+    obtain ⟨_, p, b, hOwn, hIn, hP, hVK, hL⟩ := hProd htPos htGood
+    exact ⟨p, b, hOwn, hIn, hP, hVK, hL⟩
+  · intro v
+    obtain ⟨hVK, hL, hLen⟩ := hPost v.1
+    exact ⟨hVK, hL, hLen (fun _ => v.2)⟩
 
 /-! ## Section 7: Non-Vacuity Witness (All 4 Modes, `n = 4, K = 4, σ_t = δ_t = d_net = 1, Δ = 2`) -/
 
@@ -740,8 +982,8 @@ def mkWitnessCore (spec : ModeSpec 4) (Adm : Block → Prop)
     (hBadEq : ∀ s, advBad s ↔ wBad s) : TimedRunCore 4 spec 2 where
   Owner := Fin 3
   ownerOf := fun i => if h : i < 3 then some ⟨i, h⟩ else none
-  inNet := fun _ => True
-  honestNonempty := ⟨⟨⟨0, by decide⟩, trivial⟩⟩
+  inNet := fun _ _ => True
+  honestNonempty := ⟨⟨0, by decide⟩⟩
   gid := 0
   Adm := Adm
   exposed := exposed
@@ -757,7 +999,7 @@ def mkWitnessCore (spec : ModeSpec 4) (Adm : Block → Prop)
       simp only [wBad] at hNotW
       simp only [producerForSlot]
       omega
-    exact ⟨⟨producerForSlot 4 s, hLt⟩, by simp [hLt], trivial⟩
+    exact ⟨⟨producerForSlot 4 s, hLt⟩, by simp [hLt], trivial, fun _ => trivial⟩
   log := fun r => if 1 ≤ r ∧ r % 4 ≠ 3 then {wBlk r} else ∅
   K := 4
   σ_t := 1
@@ -994,7 +1236,7 @@ def mkWitnessRun (spec : ModeSpec 4) (hMode : ModeSpecOk spec) (Adm : Block → 
       hSpecKi ⟨r_sig % 4, hLt⟩ r_sig (wBlk r_sig)).mpr ⟨hrPos, hrGood, rfl, rfl⟩
   hExpDecomp := hExpDecomp
   hNet := by
-    intro p s b hs _ hProd v _ s' hTime
+    intro p s b hs _ hProd v s' _ hTime
     obtain ⟨_, hGood, _, rfl⟩ :=
       (mkWitnessCore_produced spec Adm exposed advBad hBadEq hSpecChain hSpecFilter hAdmBlk
         hSpecKi p s b).mp hProd
@@ -1097,36 +1339,40 @@ def witnessMode3 : TimedSyncRun 4 (ModeSpec.mode3 4 id) 2 :=
     `0 < σ_t ∧ 0 < δ_t` and `Δ + 1 = c_max 4 = 3`. -/
 theorem witness_all_modes_nonvacuous :
     (0 < witnessPlain.σ_t ∧ 0 < witnessPlain.δ_t ∧ 2 + 1 = c_max 4) ∧
-    (∀ t (v : witnessPlain.Honest),
-      validChain 4 (witnessPlain.postChain v.1 t) = true ∧
-      (witnessPlain.postChain v.1 t).length ≥ 1 + honestSlotsIn witnessPlain.bad 1 t) ∧
-    (∀ t (v : witnessMode1.Honest),
-      validChainK 4 (witnessMode1.postChain v.1 t) = true ∧
-      (witnessMode1.postChain v.1 t).length ≥ 1 + honestSlotsIn witnessMode1.bad 1 t) ∧
-    (∀ t (v : witnessMode2.Honest),
-      validChain 4 (witnessMode2.postChain v.1 t) = true ∧
-      schedPinned (fun s => s / 4) (witnessMode2.postChain v.1 t) = true ∧
-      (witnessMode2.postChain v.1 t).length ≥ 1 + honestSlotsIn witnessMode2.bad 1 t) ∧
-    (∀ t (v : witnessMode3.Honest),
-      validChainK 4 (witnessMode3.postChain v.1 t) = true ∧
-      lockstepOk 4 (witnessMode3.postChain v.1 t) = true ∧
-      (witnessMode3.postChain v.1 t).length ≥ 1 + honestSlotsIn witnessMode3.bad 1 t) := by
+    (∀ t (v : witnessPlain.Owner),
+      validChain 4 (witnessPlain.postChain v t) = true ∧
+      (witnessPlain.postChain v t).length ≥ 1 + honestSlotsIn witnessPlain.bad 1 t) ∧
+    (∀ t (v : witnessMode1.Owner),
+      validChainK 4 (witnessMode1.postChain v t) = true ∧
+      (witnessMode1.postChain v t).length ≥ 1 + honestSlotsIn witnessMode1.bad 1 t) ∧
+    (∀ t (v : witnessMode2.Owner),
+      validChain 4 (witnessMode2.postChain v t) = true ∧
+      schedPinned (fun s => s / 4) (witnessMode2.postChain v t) = true ∧
+      (witnessMode2.postChain v t).length ≥ 1 + honestSlotsIn witnessMode2.bad 1 t) ∧
+    (∀ t (v : witnessMode3.Owner),
+      validChainK 4 (witnessMode3.postChain v t) = true ∧
+      lockstepOk 4 (witnessMode3.postChain v t) = true ∧
+      (witnessMode3.postChain v t).length ≥ 1 + honestSlotsIn witnessMode3.bad 1 t) := by
   have h4 : (4 : Nat) ≤ 4 := le_rfl
   have hΔ : (2 : Nat) + 1 ≤ c_max 4 := by decide
   refine ⟨⟨by decide, by decide, by decide⟩, ?_, ?_, ?_, ?_⟩
   · intro t v
     have h := (liveness_global_timed witnessPlain h4 hΔ mkWitnessRun_budget t).2 v
-    exact ⟨h.1, h.2.2⟩
+    exact ⟨h.1, h.2.2 (fun _ => trivial)⟩
   · intro t v
-    exact (liveness_global_timed_k witnessMode1 h4 hΔ mkWitnessRun_budget t).2 v
+    have h := (liveness_global_timed_k witnessMode1 h4 hΔ mkWitnessRun_budget t).2 v
+    exact ⟨h.1, h.2 (fun _ => trivial)⟩
   · intro t v
-    exact (liveness_global_timed_sched witnessMode2 h4 hΔ mkWitnessRun_budget t).2 v
+    have h := (liveness_global_timed_sched witnessMode2 h4 hΔ mkWitnessRun_budget t).2 v
+    exact ⟨h.1, h.2.1, h.2.2 (fun _ => trivial)⟩
   · intro t v
-    exact (liveness_global_timed_lock witnessMode3 h4 hΔ mkWitnessRun_budget t).2 v
+    have h := (liveness_global_timed_lock witnessMode3 h4 hΔ mkWitnessRun_budget t).2 v
+    exact ⟨h.1, h.2.1, h.2.2 (fun _ => trivial)⟩
 
 end RunWitness
 
 #print axioms liveness_global_timed
+#print axioms liveness_global_timed_runwide
 #print axioms liveness_global_timed_k
 #print axioms liveness_global_timed_sched
 #print axioms liveness_global_timed_lock
