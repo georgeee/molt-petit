@@ -37,17 +37,13 @@ Deviations from the raw emitter output:
      removed: the runtime is an empty namespace for this source (below),
      and dropping it keeps `Spec/` free of imports outside `Spec/`,
      Mathlib and Aeneas;
-  6. `futureOk` and the `lead` parameter of `validateDeployed` and
-     `validateDeployedState` (the trailing `futureOk now lead …` conjunct)
-     are hand-mirrored from the `moltPetit.ts` source in the emitter's
-     style, pending a fresh emission with Thales.
 
 KEY-INDEX EXTENSION: every block now carries a `keyIndex : Int`, the
 per-producer delegate-key version it signed under (custody-style in-band
 key rotation, ported into the core protocol). `SigOps.keyFor` is now
 two-argument — `keyFor producer keyIndex` — so the verifier selects the
 public key by the block's in-band index. See `MoltPetit/Model/KeyIndex.lean`
-for the soundness/agreement proofs and `georgeee/mini-consensus-lean: KEY_INDEX_DESIGN.md`.
+for the soundness/agreement proofs.
 
 The thales runtime is not needed: the protocol source avoids every
 construct that lowers to a runtime helper (deviation 5). Cryptographic material

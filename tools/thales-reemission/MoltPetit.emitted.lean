@@ -284,12 +284,15 @@ def idsOk (sigOps : SigOps) (parentSig : RawSignature) (sc : SignedChain) : Bool
 def recentOk (now : Int) (delta : Int) (tip : Int) : Bool :=
   (now <= (tip + delta))
 
-def validateDeployed (n : Int) (now : Int) (delta : Int) (sigOps : SigOps) (certOps : CertOps) (cc : CertifiedChain) : Bool :=
+def futureOk (now : Int) (lead : Int) (tip : Int) : Bool :=
+  (tip <= (now + lead))
+
+def validateDeployed (n : Int) (now : Int) (delta : Int) (lead : Int) (sigOps : SigOps) (certOps : CertOps) (cc : CertifiedChain) : Bool :=
   match cc with
     | .invalid => false
     | .cc cert suffix => let stripped := (stripSigs suffix)
     let cl := (certOps.claim cert)
-    ((((validateCertifiedChain n sigOps certOps cc) && (0 < (lengthOfSigned suffix))) && (idsOk sigOps ((certOps.tipSig cert)) suffix)) && (recentOk now delta ((tipSlotFrom cl.tipSlot stripped))))
+    (((((validateCertifiedChain n sigOps certOps cc) && (0 < (lengthOfSigned suffix))) && (idsOk sigOps ((certOps.tipSig cert)) suffix)) && (recentOk now delta ((tipSlotFrom cl.tipSlot stripped)))) && (futureOk now lead ((tipSlotFrom cl.tipSlot stripped))))
 
 def ccIf (ok : Bool) (cert : RawCertificate) (suffix : SignedChain) : CertifiedChain :=
   if ok then (.cc cert suffix) else .invalid
@@ -380,13 +383,13 @@ def claimOfState (n : Int) (st : CertState) : CertClaim :=
   let tail := (tailOfBuffer st.tail lo)
   ({ tipId := tipId, tipSlot := tipSlot, tipHeight := tipHeight, tail := tail : CertClaim })
 
-def validateDeployedState (n : Int) (now : Int) (delta : Int) (sigOps : SigOps) (certOps : CertOps) (stateOf : (RawCertificate → CertState)) (cc : CertifiedChain) : Bool :=
+def validateDeployedState (n : Int) (now : Int) (delta : Int) (lead : Int) (sigOps : SigOps) (certOps : CertOps) (stateOf : (RawCertificate → CertState)) (cc : CertifiedChain) : Bool :=
   match cc with
     | .invalid => false
     | .cc cert suffix => let stripped := (stripSigs suffix)
     let st := (stateOf cert)
     let cl := (claimOfState n st)
-    let ok := ((((((certOps.verify cert) && (sigsOk n sigOps suffix)) && (validateSuffix n cl stripped)) && (0 < (lengthOfSigned suffix))) && (idsOk sigOps ((certOps.tipSig cert)) suffix)) && (recentOk now delta ((tipSlotFrom cl.tipSlot stripped))))
+    let ok := (((((((certOps.verify cert) && (sigsOk n sigOps suffix)) && (validateSuffix n cl stripped)) && (0 < (lengthOfSigned suffix))) && (idsOk sigOps ((certOps.tipSig cert)) suffix)) && (recentOk now delta ((tipSlotFrom cl.tipSlot stripped)))) && (futureOk now lead ((tipSlotFrom cl.tipSlot stripped))))
     ok
 
 end MoltPetit

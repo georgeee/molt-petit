@@ -55,7 +55,7 @@ pub struct Block {
     /// The per-producer delegate-key index this block signed under
     /// (consensus-maintained in-band key rotation). The verifier selects the
     /// public key as `key_for(producer_for_slot(n, slot), key_index)`. See
-    /// `MoltPetit/Model/KeyIndex.lean` and `georgeee/mini-consensus-lean: KEY_INDEX_DESIGN.md`.
+    /// `MoltPetit/Model/KeyIndex.lean`.
     pub key_index: u64,
 }
 
@@ -229,16 +229,16 @@ pub fn valid_chain(n: u64, c: &Chain) -> bool {
 // Key-index validator (in-band key rotation)
 //
 // STATUS: extracted and BRIDGED. These functions are vendored into
-// `Rust/Extracted.lean` (Charon 0.1.212 + Aeneas, toolchain bootstrapped at
-// /work/aeneas-toolchain) and proved sound against the model:
+// `Spec/Rust.lean` (pinned Charon + Aeneas via the project flake)
+// and proved sound against the model:
 // `Rust/Bridge.lean` `valid_chain_k_sound` and the corollary
 // `Rust/Results_rust.lean` `rust_valid_chain_k_sound` (acceptance projects to
 // the model's ValidChain ∧ KeyIndexMonotone; the ≤ in-force pin follows on
 // full chains via `inForcePinned_of_validChainK`), guarded in
 // `Rust/Axioms.lean`. `valid_chain_be` (the circuit backend) is deliberately
 // NOT extended: the `Backend` trait lacks the needed comparisons, and widening
-// it would break the verbatim `Equiv.lean` proof; so the circuit in
-// `rust-keyrot/` checks no key indices (the paper's N2 limit, not yet closed).
+// it would break the verbatim `Equiv.lean` proof; instead, the fold steps
+// `cert_step_*_be` in this file check the mode's key rule.
 // ---------------------------------------------------------------------------
 
 /// Every block of `rest` produced by the same producer as `(n, slot)` declares
@@ -1145,7 +1145,7 @@ pub fn cert_genesis_ok_be<B: Backend>(be: &B, g: &BlockG<B::Num>) -> B::Bool {
 }
 
 // ---------------------------------------------------------------------------
-// Pass 26, stage C: the certificate's floors reach the client
+// The certificate's floors reach the client
 // ---------------------------------------------------------------------------
 
 /// A crypto dictionary whose certificates also expose the per-producer key
@@ -1172,7 +1172,7 @@ pub fn validate_certified_chain_k<C: CryptoK>(n: u64, crypto: &C, cc: &Certified
 }
 
 // ===========================================================================
-// Pass 28: the deployed client.
+// The deployed client.
 //
 // Everything the agreement theorems used to take as hypotheses about a client
 // is checked here by verified code: block ids are recomputed, the newest block

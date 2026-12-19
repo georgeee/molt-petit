@@ -1613,8 +1613,8 @@ def validate_deployed_k
     Visibility: public -/
 def validate_deployed_sched
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (era : Std.U64)
-  (now : Std.U64) (delta : Std.U64) (lead : Std.U64) (crypto : C)
-  (cert : Hash) (suffix : SignedChain) :
+  (now : Std.U64) (delta : Std.U64) (lead : Std.U64) (crypto : C) (cert : Hash)
+  (suffix : SignedChain) :
   Result Bool
   := do
   let stripped ← strip_sigs suffix
@@ -1645,9 +1645,9 @@ def validate_deployed_lock
     Visibility: public -/
 def produce_block_deployed
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (me : Std.U64)
-  (at_slot : Std.U64) (delta : Std.U64) (lead : Std.U64)
-  (contents_hash : Hash) (key_index : Std.U64) (sk : Hash) (crypto : C)
-  (cert : Hash) (suffix : SignedChain) :
+  (at_slot : Std.U64) (delta : Std.U64) (lead : Std.U64) (contents_hash : Hash)
+  (key_index : Std.U64) (sk : Hash) (crypto : C) (cert : Hash)
+  (suffix : SignedChain) :
   Result CertifiedChain
   := do
   let i ← producer_for_slot n at_slot

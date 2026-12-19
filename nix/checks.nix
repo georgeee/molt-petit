@@ -15,7 +15,7 @@
 # cannot be a check.  Run both, or you have gated on half the claim.
 #
 # SCOPE: `rust-keyrot/` (the plonky2 certificate prototype and the source of
-# the paper's measurements, imported from georgeee/mini-consensus-lean@5c9afbf)
+# the paper's measurements)
 # is covered only by `keyrot` below: it builds and its tests pass against this
 # crate.  Nothing in the Lean development derives from it; the Lean side of
 # the circuit claim is `Rust.valid_chain_be_validChain`, about the crate it
@@ -66,7 +66,7 @@ let
   # DIGEST-PIN goldenEmitted — rewritten by `nix run .#update-extracted`.
   # Keep this line's shape (two spaces, name, ` = "`, 64 hex, `";`): the app
   # rewrites it with sed and verifies that the rewrite took.
-  goldenDigest = "fa9667636021b4a34796545324b041e52f711f37dc70a55e0747bd4cba3b2acb";
+  goldenDigest = "1a59ac732560bd9aeba30219bebcb395b2c2ad858b6a180740718582630344f2";
 
   # DIGEST-PIN thalesFixesPatch — hand-maintained; nothing regenerates it.
   # This patch DEFINES what "faithful" means for the TypeScript path: it is

@@ -2,7 +2,7 @@
 //
 // This file is the protocol definition. It is compiled to Lean 4 by
 // thales (https://github.com/jessealama/thales); the emitted sidecar is
-// vendored at MoltPetit/TS.lean and proved sound against the verified
+// vendored at Spec/TS.lean and proved sound against the verified
 // model by MoltPetit/TS/Bridge.lean.
 //
 // Subset constraints shape the code:
@@ -84,8 +84,8 @@ type Hash = bigint;
 // full-block equality INCLUDING keyIndex, so two blocks differing only in
 // their declared key version must hash differently — otherwise that
 // assumption is uninstantiable once a producer has rotated (two versions
-// of the same producer exist). The plonky2 prototype's block_id
-// (georgeee/mini-consensus-lean: rust-keyrot/src/poseidon_util.rs) is the reference layout. Because the
+// of the same producer exist). The plonky2 prototype's fold_block_id
+// (in rust-keyrot) is the reference layout. Because the
 // id commits contentsHash and keyIndex, id equality subsumes comparing
 // those fields wherever blocks are matched by id (see eqChain).
 
@@ -94,7 +94,7 @@ type Hash = bigint;
 // `keyIndex` is the per-producer delegate-key version the block signed
 // under (consensus-maintained, in-band key rotation): the verifier selects
 // the public key as keyFor(producerForSlot(n, slot), keyIndex). See
-// MoltPetit/Model/KeyIndex.lean and georgeee/mini-consensus-lean: KEY_INDEX_DESIGN.md.
+// MoltPetit/Model/KeyIndex.lean.
 type Chain =
   | { kind: 'nil' }
   | { kind: 'cons'; slot: bigint; height: bigint; prev: Hash | null; id: Hash; contentsHash: Hash; keyIndex: bigint; tail: Chain };
@@ -835,7 +835,7 @@ function orFirst(a: CertifiedChain, b: CertifiedChain): CertifiedChain {
  * Why newest-first with a single jump, rather than walking from the
  * oldest block one certificate at a time: certificate production is
  * batched (one proof covers many transitions, amortizing the large
- * baseline — see V2/ProverTiming.lean), so the registry holds
+ * baseline — see ProverTiming in Spec/Model.lean and MoltPetit/Results/Results.lean), so the registry holds
  * certificates only at batch boundaries. A one-by-one walk stalls at
  * the first depth with no certificate, even though a newer batch
  * certificate exists; scanning from the newest admissible cut finds it.
