@@ -25,7 +25,7 @@ import Molt.AxiomsKeyRotationLoss
 import Molt.AxiomsSchedCertHorizon
 import Molt.AxiomsLockstepCertGen
 import Molt.AxiomsRotationLoss
-import Molt.AxiomsPass23
+import Molt.AxiomsTimedClientExposure
 
 /-!
 # Molt — the paper-aligned codebase
