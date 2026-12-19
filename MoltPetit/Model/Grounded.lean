@@ -43,8 +43,9 @@ Honest-slot uniqueness is *proved* from these: every block of a TS-validated cer
 carries a verifying producer signature (suffix blocks via `sigsOk`,
 prefix blocks via the grounding), and a verifying signature for an honest
 slot can only come from the designated producer's unique signing call.
-The proof-bearing theorem here is `ts_recent_certified_suffix_agreement`;
-the headline light-client results built on it live in `Results/Results.lean`.
+The proof-bearing untimed theorem here is `ts_recent_certified_suffix_agreement`
+(re-exported in `Results/Results.lean`); the paper's timed light-client
+theorem (`exposure_certified_agreement_on`) is proved in `ExposureCert.lean`.
 -/
 
 namespace MoltPetit.Model

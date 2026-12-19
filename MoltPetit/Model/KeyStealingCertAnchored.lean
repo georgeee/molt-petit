@@ -2,7 +2,7 @@ import MoltPetit.Model.KeyStealingCert
 import MoltPetit.Model.KeyStealingHorizon
 
 /-!
-# MoltPetit — mode 1 anchored certificate agreement (rollout item W2)
+# MoltPetit — mode 1 anchored certificate agreement
 
 `keyrot_recent_certified_suffix_agreement` (`KeyStealingCert.lean:583`) is
 proved under the GLOBAL all-window budget — the lifetime assumption the
@@ -23,7 +23,7 @@ exactly as in the global certificate theorem — the budget is quantified over
 `AttestedHistoryK` (every history the certificate could be attesting), now
 restricted to windows ending after the anchor rather than every window.
 
-**No existing theorem is modified.** The chain-level engine
+The chain-level engine
 `keyrot_deep_block_agreement_anchored` is new (the existing anchored core,
 `keyrot_recent_tip_ancestor_agreement_anchored`, is tip-shaped and fixes its
 hash-injectivity domain to `KeyStealingSigned`, a domain strictly larger than

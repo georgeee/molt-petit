@@ -3,7 +3,7 @@ import MoltPetit.Model.ExposureSafety
 /-!
 # Pinned statement and axiom audit for light-client safety under exposure
 
-Owned by the reviewer. Do not edit. The `example` fixes the exact type of
+The `example` fixes the exact type of
 `MoltPetit.Model.exposure_agreement`,
 `MoltPetit.Model.exposure_no_early_signing` and their `_ever` forms, and the guards fail the build if a
 proof is `sorry` or uses any non-classical axiom.

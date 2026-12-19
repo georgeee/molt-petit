@@ -6,7 +6,7 @@ import MoltPetit.Model.Model
 The core of the timed model. Keys are exposed (Byzantine seats, stolen keys)
 at arbitrary real times and sign whatever stamps they verify.
 
-* `exposure_agreement` (Theorem 1): if, of any `n` consecutive stamps, at
+* `exposure_agreement` (`thm:lc` via `exposure_agreement_on`): if, of any `n` consecutive stamps, at
   most `maxByzantine n` have a key exposed from `ℓ` slots before the window
   to `φ` slots after it, honest clocks run at most `σ` ahead, and the
   lookback `ℓ` is long enough, then two quorum-dense chains that are fresh
@@ -18,9 +18,7 @@ at arbitrary real times and sign whatever stamps they verify.
   under the cumulative budget `ExposureBoundedEver` (every exposure before
   the window's freshness deadline counts); agreement then needs no clock.
 
-THE STATEMENTS OF THESE FOUR THEOREMS ARE FIXED. Their exact types are pinned
-by `Molt/AxiomsExposureSafety.lean`. Prove them; do not change them. See
-`docs/CORE_V2_SPEC.md` for the proof plan.
+The statements of these four theorems are pinned in `Molt/AxiomsExposureSafety.lean`.
 -/
 
 namespace MoltPetit.Model

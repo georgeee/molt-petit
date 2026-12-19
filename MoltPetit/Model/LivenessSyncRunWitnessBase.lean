@@ -25,7 +25,7 @@ def wChain : Nat → Chain
   | 0 => [wBlk 0]
   | t + 1 => if (t + 1) % 4 = 3 then wChain t else wChain t ++ [wBlk (t + 1)]
 
-/-- Byzantine slot predicate: every slot `≡ 3 (mod 4)` is Byzantine. -/
+/-- Faulty slot predicate in the witness run: every slot `≡ 3 (mod 4)` is marked bad (nothing is produced or signed in these slots). -/
 def wBad : ByzantineSlots := fun s => s % 4 = 3
 
 /-! ### 1–4. Genesis, head, last, and tip slot -/

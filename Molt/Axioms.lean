@@ -18,12 +18,12 @@ theorem ever picks up an axiom beyond the three classical ones. Extend
 this file with every new headline theorem.
 -/
 
--- Theorem 1: light-client safety (paper §6.1).
+-- Light-client safety (`thm:lc`).
 /-- info: 'Molt.timed_light_client_safety' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.timed_light_client_safety
 
--- Theorem 2: forged chains cannot run ahead of real time (paper §6.2).
+-- Forged chains cannot run ahead of real time (`lem:forge`).
 /-- info: 'Molt.no_early_signing' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.no_early_signing
@@ -41,37 +41,37 @@ this file with every new headline theorem.
 #print axioms Molt.ts_timed_certified_agreement
 
 
--- Loss-only collapse, mode-2/3 census (paper mode 0).
+-- Loss-only collapse, mode-2/3 census.
 /-- info: 'Molt.badSched_lossOnly' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.badSched_lossOnly
 
--- Loss-only collapse, mode-3 exposure census (paper mode 0).
+-- Loss-only collapse, mode-3 exposure census.
 /-- info: 'Molt.exposedSched_lossOnly' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.exposedSched_lossOnly
 
--- Theorem 3: the client refresh rule (paper §6.3, mode 1).
+-- Mode 1: the client refresh rule (not in the paper).
 /-- info: 'Molt.client_refresh_rule' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.client_refresh_rule
 
--- The deep anchor is nearby (paper §6.3, mode 1).
+-- The deep anchor is nearby (mode 1).
 /-- info: 'Molt.deep_block_span' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.deep_block_span
 
--- Theorem 3, single-constant form: sync every n slots (paper §6.3, mode 1).
+-- Mode 1 single-constant form: sync every n slots.
 /-- info: 'Molt.stay_recent_client_safe' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.stay_recent_client_safe
 
--- Theorem 3, final form: confirmation depth fixed at n, no Δconf anywhere.
+-- Mode 1 sync rule: confirmation depth fixed at n.
 /-- info: 'Molt.sync_rule' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.sync_rule
 
--- Theorem 3, membership form: unequal tip heights (paper §6.3, mode 1).
+-- Mode 1 sync rule, membership form: unequal tip heights.
 /-- info: 'Molt.sync_rule_mem' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.sync_rule_mem
@@ -116,7 +116,7 @@ this file with every new headline theorem.
 #guard_msgs in
 #print axioms Molt.no_budget_beyond
 
--- Certificate-level forms, modes 1-2 (paper §4 item 5, §6.3).
+-- Certificate-level forms, modes 1-2.
 /-- info: 'Molt.keyrot_recent_certified_suffix_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.keyrot_recent_certified_suffix_agreement
@@ -138,19 +138,19 @@ this file with every new headline theorem.
 #guard_msgs in
 #print axioms Molt.same_block_same_prefix
 
--- Theorem 4: scheduled safety (paper §6.3, mode 2).
+-- Scheduled safety (mode 2; the paper's `thm:sched` cites `sched_exposure_agreement`).
 /-- info: 'Molt.scheduled_client_safety' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.scheduled_client_safety
 
--- Theorem 5: lockstep safety (paper §6.3, mode 3).
+-- Lockstep safety (`thm:lock`, mode 3).
 /-- info: 'Molt.lockstep_client_safety' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.lockstep_client_safety
 
 
 
--- Theorem 6: liveness (paper §6.4).
+-- Liveness (`thm:live`).
 /-- info: 'Molt.production_liveness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.production_liveness
@@ -159,7 +159,7 @@ this file with every new headline theorem.
 #guard_msgs in
 #print axioms Molt.global_liveness
 
--- Theorem 5b: lockstep safety, per-generation census (paper §6.3, mode 3).
+-- Lockstep safety, per-generation census (`thm:lock-gen`, mode 3).
 /-- info: 'Molt.lockstep_client_safety_gen' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.lockstep_client_safety_gen
@@ -192,7 +192,7 @@ this file with every new headline theorem.
 #guard_msgs in
 #print axioms Molt.sync_induction_full_chain
 
--- Obstruction witnesses for timed signature surfaces (paper §6.3, §8, Appendix A).
+-- Obstruction witnesses for timed signature surfaces (`ass:rotation-honest`).
 /-- info: 'Molt.badSched_single_key_safe_not_enough' does not depend on any axioms -/
 #guard_msgs in
 #print axioms Molt.badSched_single_key_safe_not_enough

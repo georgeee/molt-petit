@@ -1,7 +1,7 @@
 import Molt.LockstepGen
 
 /-!
-# Axiom audit — W5 mode 3 per-generation census, Molt side
+# Axiom audit — mode 3 per-generation census, Molt side
 
 Guards the three `Molt`-namespace declarations `Molt/LockstepGen.lean`
 introduces; the core declarations are guarded in

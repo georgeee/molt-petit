@@ -3,7 +3,7 @@ import MoltPetit.Results.KeyStealingScheduleResults
 import Spec.Model
 
 /-!
-# MoltPetit — free-cadence lockstep rotation (mode 3, D1′-thin)
+# MoltPetit — free-cadence lockstep rotation (mode 3)
 
 Mode 3 as designed: the roster advances the roster-wide generation **at a
 freely chosen moment** — not by slot arithmetic — and after the decision,
@@ -11,8 +11,7 @@ coordination is lockstep: no mixing of generations. The scheduled device
 (`PackageA`/`PackageB`) does *not* capture this: there advancement is forced
 by position, `gen(s) ≤ keyIndex` for a protocol-constant `gen`.
 
-This module captures it, by reduction rather than re-proof (`georgeee/mini-consensus-lean: LOCKSTEP_DESIGN.md`
-D1′-thin). Three ingredients:
+This module captures it by reduction to the scheduled device. Three ingredients:
 
 * **The lockstep validator** `validSignedChainLock`: signatures + structure +
   the in-band monotone rule, plus the **no-mixing rule** `lockstepOk` — the
@@ -20,7 +19,7 @@ D1′-thin). Three ingredients:
   non-decreasing across windows. It takes **no schedule input**: the verifier
   never learns when the roster advanced, and the client still holds only
   genesis and a clock.
-* **Lockstep as behaviour, not as a rule** (B1): an execution-level
+* **Lockstep as behaviour, not as a rule**: an execution-level
   `rosterGen : Nat → Nat` — per *window*, monotone, **discovered rather than
   fixed** — such that every honest signature declares its window's
   `rosterGen` (the package field `declared`), and genesis declares its own
@@ -44,15 +43,14 @@ whole scheduled theorem set to lockstep chains: anchor-free light-client
 safety with a genesis-plus-clock client, at a freely-timed cadence
 (`lockstep_recent_tip_ancestor_agreement`, `lockstep_recent_tip_ancestor_mem`).
 
-## Honest scope (what "thin" means)
+## Honest scope (cumulative budget)
 
 The package's budget field is `exposedBound` at the lagged schedule — the
-**cumulative** census, exactly `PackageA`'s shape. The distinctive
-per-generation census (`erasure_freeze` as the load-bearing bound) is **not**
-delivered: the agreement engine's pigeonhole runs at the sliding trailing
+**cumulative** census, matching `PackageA`'s shape. The per-generation census
+(`LockstepPackageGen.genBound`) is proved in `KeyStealingLockstepGen.lean`,
+because here the agreement engine's pigeonhole runs at the sliding trailing
 window, which straddles the un-pinned tip window, so the consulted census
-stays cumulative (`georgeee/mini-consensus-lean: LOCKSTEP_DESIGN.md`, audit obstruction 2). Earning the
-per-generation reading is the D1′-full increment. The EUF-CMA surface is
+stays cumulative. The EUF-CMA surface is
 assumed at the **weakest** validator (`SchedUnforgeable` at the constant-0
 schedule) so that its scope covers lockstep-accepted chains without
 circularity; `schedUnforgeable_mono` then delivers it wherever the transport needs it.

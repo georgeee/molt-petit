@@ -8,12 +8,9 @@ and make the build fail if the validator ever stops expressing it:
 
 1. **Rotation is possible.** A producer announces a rotation by signing a block
    under a *higher* index; the index-pinned validator `validChainK'` must
-   **accept** such a chain. (A previous version of the pin — an *equality* pin
-   `keyIndex = inForce` — silently made every rotation invalid: the in-force
-   floor can only rise through a block carrying a higher index, which the
-   equality pin itself forbade, freezing every producer at its initial index
-   forever and making "a rotated-out key is dead" vacuous. `rot_accepted` is
-   the regression test against that failure mode.)
+   **accept** such a chain (`rot_accepted`; an equality pin `keyIndex = inForce`
+   would reject every rotation because `inForce` can only rise through a block
+   carrying a higher index).
 
 2. **The rotation takes effect.** Once the announcement is `Δconf` deep, the
    in-force index has risen (`inforce_rises`).

@@ -10,14 +10,14 @@ chains, with honest-slot uniqueness required only on that window
 (`HonestSlotsUniqueOn`), rather than the fixed trailing window
 `tip.slot + 1 − n`. `horizon_shared_prefix` is the special case
 `u := tip.slot + 1 − n`; this module's `window_shared_prefix` is what mode
-3's per-generation census (W5) needs, since the corruption predicate it
+3's per-generation census needs, since the corruption predicate it
 consumes (`badLockAt`) is sound only on windows pinned to one generation, not
 on the trailing sliding window (which may straddle the unmatured tip window
 where the two chains disagree on generation).
 
 Validator-agnostic and mode-agnostic: no `Sig`/`ops`/`registry`, no schedule,
-no lockstep-specific vocabulary anywhere in this file. `horizon_shared_prefix`
-itself is untouched; `horizon_shared_prefix_of_window` records it as the
+no lockstep-specific vocabulary anywhere in this file.
+`horizon_shared_prefix_of_window` records `horizon_shared_prefix` as the
 `u := tip.slot + 1 − n` instance of the new engine.
 -/
 

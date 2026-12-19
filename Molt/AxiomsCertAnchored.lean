@@ -1,14 +1,11 @@
 import Molt.CertClientRule
 
 /-!
-# Axiom audit — W2 mode 1 anchored certificate agreement
+# Axiom audit — mode 1 anchored certificate agreement
 
-Same discipline as `Molt/Axioms.lean`. This one file guards both the core
+Same discipline as `Molt/Axioms.lean`. This file guards both the core
 (`MoltPetit.Model.*`) and Molt-namespace declarations `Molt/CertClientRule.lean`
-brings into scope, matching `MoltPetit/Results/Axioms.lean`/`Molt/Axioms.lean`'s
-existing two-ledger layout but as a single new file for one work item's worth
-of declarations. New file, not an edit to either existing `Axioms.lean`, per
-the additive-only rule.
+brings into scope.
 -/
 
 /-- info: 'MoltPetit.Model.keyrot_deep_block_agreement_anchored' depends on axioms: [propext, Classical.choice, Quot.sound] -/

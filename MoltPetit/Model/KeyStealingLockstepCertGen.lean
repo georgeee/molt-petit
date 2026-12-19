@@ -4,10 +4,9 @@ import MoltPetit.Model.KeyStealingLockstepGen
 /-!
 # Mode 3 certificates under the per-generation census
 
-THE STATEMENT OF `lockstepGen_recent_certified_suffix_agreement` IS FIXED. Its
-exact type is pinned by `Molt/AxiomsLockstepCertGen.lean`; prove it, do not
-change it. It is `lockstep_recent_certified_suffix_agreement` with the
-cumulative package `LockstepPackage` replaced by the per-generation
+The statement of `lockstepGen_recent_certified_suffix_agreement` is pinned in
+`Molt/AxiomsLockstepCertGen.lean`. It is `lockstep_recent_certified_suffix_agreement`
+with the cumulative package `LockstepPackage` replaced by the per-generation
 `LockstepPackageGen`, at confirmation depth `2n` as in
 `lockstepGen_recent_tip_ancestor_agreement`.
 -/

@@ -42,8 +42,7 @@ machine-checked"). This file gives that induction two layers:
   taken as raw data — "`a 0` = the join checkpoint" — matching the paper's
   own framing of the checkpoint as "the op-model's fresh trust event ...
   outside the formal development"; deriving it from `client_refresh_rule` is
-  a separate, additive follow-up (see `docs/rollout/ROLLOUT_NOTES.md`, row W4), not
-  attempted here. `Δ` is fixed to `n` throughout, matching `sync_rule_mem`'s
+  not attempted here. `Δ` is fixed to `n` throughout, matching `sync_rule_mem`'s
   own `KeyStealingEUFCMA n n` instantiation.
 -/
 

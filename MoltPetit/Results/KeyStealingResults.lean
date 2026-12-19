@@ -3,11 +3,9 @@ import MoltPetit.Model.KeyStealingHorizonCore
 
 /-!
 # MoltPetit — light-client safety under the key-stealing adversary
-(Phase 3 core)
 
-This module assembles the Phase-2 pieces into the light-client deep-block-agreement
-**core** under the **strong key-stealing adversary** (`georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md`
-v3): two **index-pinned signed chains** (`validSignedChainK'`) with recent tips
+This module assembles the light-client deep-block-agreement
+**core** under the key-stealing adversary: two **index-pinned signed chains** (`validSignedChainK'`) with recent tips
 and a shared genesis agree on every block that is `n`-deep in both — even though
 a stolen delegate key can sign anything, at any slot, forever. The defense rests
 entirely on the validator's **in-force index pin** (`validChainK'`) plus
@@ -18,32 +16,21 @@ The theorem is the key-rotation strengthening of the model deep-block agreement
 **same** corruption predicate `badKeyrotOn … (stripSigs sc)` and record
 `chainUnionRecord sc sc'`:
 
-* **P2-A** the induced Byzantine budget `ByzantineBounded n (badKeyrotOn …)` — a
+* the induced Byzantine budget `ByzantineBounded n (badKeyrotOn …)` — a
   named hypothesis here (its rent-budget + per-window-theft-rate justification is
-  off the light-client critical path; see `georgeee/mini-consensus-lean: PHASE2_DESIGN.md` increment I3);
-* **P2-B** honest-slot uniqueness, consumed in its σ-localized strengthening
+  proved separately);
+* honest-slot uniqueness, consumed in its σ-localized strengthening
   `honestSlotsUnique_keyrot_horizon` (`KeyStealingHorizonCore.lean`, this module's
   import), which needs only `n ≤ Δconf` — the cycle-breaking result;
-* **P2-C** record id-injectivity `idInjective_keyrot` from collision resistance.
+* record id-injectivity `idInjective_keyrot` from collision resistance.
 
-**Honest scope (no overclaim).** The landed result is `keyrot_deep_block_agreement`
+**Honest scope.** The landed result is `keyrot_deep_block_agreement`
 — the deep-block-agreement **core**, stated directly over the two signed chains
-with explicit `n`-deep witnesses. (Historical note: the certificate suffix
-wrapper this header once recorded as future work has since landed —
-`keyrot_recent_certified_suffix_agreement` in `Model/KeyStealingCert.lean` —
-so seam (i) below is CLOSED; it is kept for the record.) Two seams were
-isolated as named hypotheses / future work:
-(i) [closed, see above] the constant-size-certificate *suffix* wrapper — a
-`GroundedCertK'` reconstruction analogous to `grounded_suffix_history`, which
-lets a light client run this off a recursive certificate rather than the full
-chain; and
-(ii) the Role-B long-range / old-key-fork exclusion from the weak-subjectivity
-anchor `H-ANCHOR` (increment I4), which is what makes the strong-model story
-honest beyond the confirmed/recent zone and is **not** derivable from uniqueness.
-Neither is folded in silently: this theorem's conclusion is exactly the
-deep-block agreement its hypotheses support (recent/confirmed-zone agreement —
-long-range old-key forks are excluded only by the named `H-ANCHOR` seam, not
-proved here).
+with explicit `n`-deep witnesses (the certificate suffix wrapper is
+`keyrot_recent_certified_suffix_agreement` in `Model/KeyStealingCert.lean`).
+This theorem's conclusion is the deep-block agreement its hypotheses support
+(recent/confirmed-zone agreement; long-range old-key forks are not excluded
+here).
 
 ## Assumptions ledger for `keyrot_recent_tip_ancestor_agreement` (read before relying on it)
 

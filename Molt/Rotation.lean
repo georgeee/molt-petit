@@ -13,11 +13,10 @@ import MoltPetit.Model.SchedExposure
 import Spec.Model
 
 /-!
-# Key rotation (paper §6.3)
+# Key rotation
 
 The three rotation modes' validators, the key-stealing corruption
-predicate, and the mode-1 client rule — including the paper's new
-formulation of the refresh horizon:
+predicate, and mode-specific safety wrappers:
 
 * `client_refresh_rule` (mode 1): a client whose anchor is younger than
   the horizon `H` needs the corruption budget only on the trailing
@@ -274,19 +273,14 @@ theorem badKeyrot_lossOnly (n Δconf : Nat) (rented : ByzantineSlots)
     badKeyrot n Δconf rented (fun _ _ => False) c₀ = rented :=
   MoltPetit.Model.badKeyrotOn_lossOnly n Δconf rented c₀
 
-/-- Mode 2's census collapses the same way with nothing stolen — and
-mode 3 consumes mode 2's census, so the collapse covers all three pins:
-this is the paper's **mode 0** (loss without theft), where every mode
-gives the same guarantees to a genesis-and-clock client. -/
+/-- With no stolen key, mode 2's bad-slot set is exactly the rented set. -/
 theorem badSched_lossOnly (n : Nat) (schedule : Nat → Nat)
     (rented : ByzantineSlots) :
     badSched n schedule rented (fun _ _ => False) = rented := by
   funext s
   simp [MoltPetit.Model.badSched]
 
-/-- Mode 3's exposure census is empty with nothing stolen: the third
-loss-only anchor, completing mode 0's "every mode" claim name-for-name
-(mode 3's package consumes this census at the lagged counter). -/
+/-- With no stolen key, mode 3's exposure census is empty. -/
 theorem exposedSched_lossOnly (n : Nat) (schedule : Nat → Nat) (u : Nat) :
     MoltPetit.Model.exposedProducersSched n schedule
       (fun _ _ => False) u = ∅ := by
@@ -295,7 +289,7 @@ theorem exposedSched_lossOnly (n : Nat) (schedule : Nat → Nat) (u : Nat) :
 
 /-! ## Mode 1: the client refresh rule -/
 
-/-- **The client refresh rule** (paper Theorem 3). Pick a horizon `H` —
+/-- **The client refresh rule** (mode 1). Pick a horizon `H` —
 a deployment choice. A light client that refreshes at least every `H`
 slots (its anchor block `A` satisfies `now ≤ A.slot + H`, and it accepts
 only chains containing `A`) is safe with the corruption budget consulted
@@ -417,7 +411,7 @@ alias lockstep_recent_tip_ancestor_mem :=
   MoltPetit.Model.lockstep_recent_tip_ancestor_mem
 
 /-- A shared block at one index drags the shared prefix down to every
-lower index — the parent-id chaining step the deployment cards cite. -/
+lower index (parent-id chaining). -/
 alias same_block_same_prefix := MoltPetit.Model.same_block_same_prefix
 
 /-- A chain whose tip declares a generation whose era ended more than `Δ`
@@ -433,7 +427,7 @@ alias lockstep_declares_rosterGen :=
 /-- Hash-injectivity domain over formed blocks. -/
 abbrev SignedFormed := @MoltPetit.Model.SignedFormed
 
-/-- **Scheduled safety** (mode 2, paper Theorem 4). Under the scheduled
+/-- **Scheduled safety** (mode 2). Under the scheduled
 validator, a chain-independent budget, and the scheduled unforgeability
 surface: two accepted chains rooted in one genesis with recent equal-height
 tips agree on the block `n` below each tip — no anchor, no refresh rule,
@@ -473,10 +467,10 @@ theorem scheduled_client_safety
     hBudget hVal hVal' hFormed hFormed' hIds hHead hHead' hTipS hTipS' hRecent hRecent'
     hLong hLong' hTipHeight hB hB'
 
-/-- **Lockstep safety** (mode 3, paper Theorem 5). Under the schedule-free
-lockstep validator and the lockstep package alone: the same anchor-free
-agreement, at a freely-timed rotation cadence. The client holds even less
-than mode 2's — genesis and a clock, with no schedule constant to pin. -/
+/-- **Lockstep safety** (`thm:lock`, mode 3). Under the schedule-free
+lockstep validator and the lockstep package alone: two accepted recent
+lockstep chains agree at every height at least `n` below both tips. The
+client holds genesis and a clock, with no schedule constant to pin. -/
 theorem lockstep_client_safety
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}

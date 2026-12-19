@@ -13,8 +13,8 @@ nothing to rename in their statements.
 
 namespace Molt
 
-/-- **Production never skips an honest slot** (paper Theorem 6, unsigned
-form): an honest producer holding an accepted chain extends it and the
+/-- **Production never skips an honest slot** (`thm:live`):
+an honest producer holding an accepted chain extends it and the
 extension passes the validator. -/
 alias production_liveness := MoltPetit.Model.liveness_produce_block
 
@@ -22,20 +22,18 @@ alias production_liveness := MoltPetit.Model.liveness_produce_block
 alias signed_production_liveness := MoltPetit.Model.liveness_produce_signed_block
 
 /-- Mode-1 recovery is also a liveness fact: a rotated extension passes
-the pinned validator when its declared version clears the floor
-(paper §2, mode 0). -/
+the pinned validator when its declared version clears the floor. -/
 alias liveness_produce_blockK := MoltPetit.Model.liveness_produce_blockK
 
-/-- **Global liveness under synchrony** (paper Theorem 6, global form): a
-synchronous honest run under the fault budget over the run's span is
-validator-accepted with one block per honest slot, so the chain reaches
-any height. -/
+/-- From a well-formed genesis, the chain with one block in each slot of an
+increasing slot list passes `validChain` and has one block per listed slot,
+provided every completed window misses at most `maxByzantine n` slots. A
+density fact about one chain: no network, delivery or adversary is modelled. -/
 alias global_liveness := MoltPetit.Model.liveness_global
 
 /-- The slot-duration rule (sufficiency): at or above the recommended
 slot time, the certificate pipeline keeps the uncovered suffix within `n`
-blocks forever. The paper states the rule qualitatively; the formula
-lives here. -/
+blocks forever. -/
 alias slot_time_sufficient := MoltPetit.Model.ProverTiming.recommended_slot_sufficient
 
 /-- The slot-duration rule (necessity): below the recommended slot time,

@@ -22,11 +22,14 @@ import MoltPetit.Model.KeyStealingScheduleCert
 import MoltPetit.Model.KeyStealingScheduleBudget
 import MoltPetit.Model.KeyStealingScheduleHorizon
 import MoltPetit.Model.KeyStealingScheduleTimed
+import MoltPetit.Model.LivenessSyncRun
 
 /-!
 # Axiom audit — model and TypeScript results
 
-Every headline theorem the paper states is checked here against Lean's axioms.
+Most headline theorems are checked here against Lean's axioms (additional
+results are audited in `MoltPetit/Results/AxiomsLockstepGen.lean`,
+`MoltPetit/Results/AxiomsKeyStealingTimedScope.lean`, and `Molt/Axioms*.lean`).
 Each `#guard_msgs`-wrapped `#print axioms` makes the build **fail** if the
 theorem ever comes to depend on anything beyond the three classical axioms
 `propext`, `Classical.choice`, `Quot.sound` — in particular it would catch a
@@ -36,7 +39,7 @@ confirm none reach our results). This is the machine-checked form of the paper's
 axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 -/
 
--- Safety core (the shared engine behind T1)
+-- Safety core
 /-- info: 'MoltPetit.Model.no_deep_fork' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.no_deep_fork
@@ -44,7 +47,7 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 #guard_msgs in
 #print axioms MoltPetit.Model.deep_block_agreement
 
--- T1 light-client safety — TypeScript corollaries
+-- Light-client safety — TypeScript corollaries (`thm:lc` untimed)
 /-- info: 'MoltPetit.Model.ts_recent_tip_ancestor_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.ts_recent_tip_ancestor_agreement
@@ -56,7 +59,7 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 #print axioms MoltPetit.Model.ts_recent_produced_tip_ancestor_agreement
 
 
--- T3 liveness — production succeeds
+-- Liveness — production succeeds (`thm:live`)
 /-- info: 'MoltPetit.Model.liveness_produce_block' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.liveness_produce_block
@@ -64,14 +67,12 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 #guard_msgs in
 #print axioms MoltPetit.Model.liveness_produce_signed_block
 
--- T4 global liveness
+-- Global liveness (`thm:live`)
 /-- info: 'MoltPetit.Model.liveness_global' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.liveness_global
 
--- Recency-scoped unforgeability is a theorem of the timed model + no-back-dating
-
--- T5 recommended slot time
+-- Recommended slot time (`thm:live` / slot-time bound)
 /-- info: 'MoltPetit.Model.ProverTiming.recommended_slot_sufficient' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.ProverTiming.recommended_slot_sufficient
@@ -110,8 +111,8 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 #guard_msgs in
 #print axioms MoltPetit.Model.sigsOk_reduces_to_static
 
--- Sound key rotation (Phase 1): the in-force index pin is a discharged validator
--- rule, and the pinned validator is still sound for the original ValidChain.
+-- Mode 1 key rotation: the in-force index pin is a discharged validator
+-- rule, and the pinned validator is still sound for `ValidChain`.
 /-- info: 'MoltPetit.Model.validChainK'_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.validChainK'_sound
@@ -126,10 +127,9 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.inForce_agreement_of_confirmed_eq' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.inForce_agreement_of_confirmed_eq
--- Phase 1c: the agreement hypothesis is discharged from finality. `deep_block_shared`
--- strengthens `deep_block_agreement` to membership (rules out the too-short chain);
--- `inForce_agreement` is then unconditional — `inForce` is execution-global on the
--- confirmed zone, so `badKeyrot` (§2.1) is a genuine chain-independent slot predicate.
+-- Confirmed-prefix agreement discharges the in-force agreement hypothesis:
+-- `deep_block_shared` strengthens `deep_block_agreement` to membership;
+-- `inForce_agreement` is then unconditional, so `badKeyrot` is a chain-independent slot predicate.
 /-- info: 'MoltPetit.Model.deep_block_shared' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.deep_block_shared
@@ -139,22 +139,22 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.inForce_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.inForce_agreement
--- Phase 1c, signed layer: a rotated-out key is dead. An accepted index-pinned signed
--- chain verifies each block under its DECLARED registry entry, whose version is never
+-- Signed layer: a rotated-out key is dead. An accepted index-pinned signed
+-- chain verifies each block under its declared registry entry, whose version is never
 -- below the in-force one (the ≤-pin); a block keyed to a rotated-out version is
--- rejected (the validator/pin half; the crypto half is Phase 2).
+-- rejected.
 /-- info: 'MoltPetit.Model.rotated_key_dead' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.rotated_key_dead
 /-- info: 'MoltPetit.Model.rotated_index_rejected' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.rotated_index_rejected
--- Phase 2 (I2a): the bounded safety core for opt-A. `no_deep_fork`/`deep_block_shared`
--- weakened to require honest-slot uniqueness only up to the witness slot, plus
--- `confirmed_mem_iff_le`: with Δconf ≥ 2n and both chains carrying a block at the
--- coexistence slot σ, confirmed-prefix membership agrees using uniqueness only below σ
--- (minimal depth witnesses in the matured window). This is what breaks the
--- finality↔uniqueness cycle by a single strong slot-induction (§7.5).
+-- Bounded safety core: `no_deep_fork`/`deep_block_shared` weakened to require
+-- honest-slot uniqueness only up to the witness slot, plus `confirmed_mem_iff_le`:
+-- with Δconf ≥ 2n and both chains carrying a block at the coexistence slot σ,
+-- confirmed-prefix membership agrees using uniqueness only below σ
+-- (minimal depth witnesses in the matured window), breaking the
+-- finality↔uniqueness cycle by strong slot induction.
 /-- info: 'MoltPetit.Model.strictSlots_unique' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.strictSlots_unique
@@ -170,12 +170,9 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.confirmed_mem_iff_le' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.confirmed_mem_iff_le
--- Phase 2 (I2b/I2c): the cross-chain honest-slot uniqueness derivation. The record
--- of the two chains under test, its id-injectivity from collision resistance, and the
--- headline `honestSlotsUnique_keyrot` — the opt-A strong slot-induction that closes the
--- finality↔uniqueness cycle under the key-stealing adversary, given the named
--- `VersionedUnforgeable` crypto surface (versioned-EUF-CMA + honest signing, ¬Stolen at
--- every not-yet-rotated-out version — no forward security re-assumed).
+-- Cross-chain honest-slot uniqueness derivation: the record of the two chains
+-- under test, its id-injectivity from collision resistance, and
+-- `honestSlotsUnique_keyrot`, given `VersionedUnforgeable`.
 /-- info: 'MoltPetit.Model.chainInRecord_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.chainInRecord_left
@@ -195,13 +192,9 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.versionedUnforgeable_of_keyStealingEUFCMA' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.versionedUnforgeable_of_keyStealingEUFCMA
--- Phase 3 core: light-client deep-block agreement under the key-stealing adversary —
--- P2-A (induced budget, named) + P2-B (honestSlotsUnique_keyrot_horizon, the
--- σ-localized n ≤ Δconf form) + P2-C
--- (idInjective_keyrot) fed into deep_block_agreement_of_height_depth over the index-
--- pinned signed validator validSignedChainK'. Named the deep-block-agreement CORE (not
--- the cert-suffix wrapper): the constant-size-certificate suffix wrapper and the I4
--- long-range/old-key-fork exclusion remain (documented in KeyStealingResults.lean).
+-- Mode 1 light-client deep-block agreement under key stealing:
+-- combines the induced budget, `honestSlotsUnique_keyrot_horizon` (with `n ≤ Δconf`),
+-- and `idInjective_keyrot` via `deep_block_agreement_of_height_depth` over `validSignedChainK'`.
 /-- info: 'MoltPetit.Model.keyrot_deep_block_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.keyrot_deep_block_agreement
@@ -209,10 +202,8 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.keyrot_deep_block_agreement_of_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.keyrot_deep_block_agreement_of_length
--- THE FINAL light-client theorem: tip-ancestor agreement integrating the strong
--- key-stealing adversary (Stolen/badKeyrotOn, no forward security) with n ≤ Δconf
--- confirmation-gated key rotation (strengthened from the 2n gate by the σ-localized
--- horizon route). Two validSignedChainK' chains with recent equal-
+-- Mode 1 tip-ancestor agreement under key stealing with `n ≤ Δconf`.
+-- Two validSignedChainK' chains with recent equal-
 -- height tips agree on the n-confirmed ancestor below each tip. Keyrot analogue of
 -- ts_recent_tip_ancestor_agreement, stated over the signed pinned validator.
 /-- info: 'MoltPetit.Model.keyrot_recent_tip_ancestor_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -279,11 +270,9 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.ts_validChainK_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.ts_validChainK_sound
--- Rotation liveness under the pinned validator — the previously-disclosed seam,
--- closed with a sharp two-sided characterization: production succeeds AND the
--- extension passes validChainK' iff the declared version clears the producer's
--- chain floor; declaring below the floor is rejected. The floor-clearance
--- hypothesis is exactly the index-inflation griefing condition, now a theorem.
+-- Rotation liveness under the pinned validator: production succeeds AND the
+-- extension passes `validChainK'` iff the declared version clears the producer's
+-- chain floor; declaring below the floor is rejected.
 /-- info: 'MoltPetit.Model.liveness_produce_blockK' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.liveness_produce_blockK
@@ -293,10 +282,9 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.extension_rejected_below_floor' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.extension_rejected_below_floor
--- I3, the induced budget decomposed: the joint rent∨theft ByzantineBounded that every
--- key-stealing theorem consumes is DERIVED from a rent budget (R slots/window) + a
--- theft rate (T exposed producers/window) with R + T ≤ ⌊(n-1)/3⌋ — via the union
--- no-double-count bound and the per-window producer↔slot injection.
+-- Induced budget decomposed: the joint rent∨theft `ByzantineBounded` is derived
+-- from a rent budget (R slots/window) + a theft rate (T exposed producers/window)
+-- with R + T ≤ ⌊(n-1)/3⌋, via the union bound and per-window producer↔slot injection.
 /-- info: 'MoltPetit.Model.badSlotsIn_union_le' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.badSlotsIn_union_le
@@ -306,10 +294,9 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.induced_byzantine_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.induced_byzantine_bounded
--- I4, the provable core: old-key forks are long-range. The ≤-pin FORCES a fork that
--- carries a rotated-out-key block Δconf past the announcement to exclude the
--- announcement — it branched strictly before it. What remains for H-ANCHOR is exactly
--- ruling out pre-anchor branches: the irreducible weak-subjectivity residue.
+-- Old-key forks are long-range: the ≤-pin forces a fork that carries a
+-- rotated-out-key block Δconf past the announcement to exclude the announcement
+-- (it branched strictly before it).
 /-- info: 'MoltPetit.Model.oldkey_dead_after_confirmed_announcement' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.oldkey_dead_after_confirmed_announcement
@@ -330,14 +317,11 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.keyMonoFrom_congr_lt' does not depend on any axioms -/
 #guard_msgs in
 #print axioms MoltPetit.Model.keyMonoFrom_congr_lt
--- The scheduled-rotation variant
--- (georgeee/mini-consensus-lean: KEY_ROTATION_SOUND §10 — the anchor-discharging
--- device). Position-determined generation `schedule s` replaces the chain-local
--- inForce, so badSched is chain-independent and honest-slot uniqueness is DIRECT —
--- the finality↔uniqueness cycle (confirmed_mem_iff_le + strong induction + Δconf≥2n)
--- vanishes. Both operational packages (A: scheduled/no-erasure, B: erasure+lockstep)
--- license this one device; a genesis-only stateless light client follows, with the
--- budget read retroactively (see the honest-scope note in KeyStealingScheduleResults).
+-- The scheduled-rotation variant: position-determined generation `schedule s`
+-- replaces the chain-local `inForce`, so `badSched` is chain-independent and
+-- honest-slot uniqueness is direct. Both operational packages (`PackageA`, `PackageB`)
+-- yield a genesis-only stateless light client, with the budget read retroactively
+-- (see `KeyStealingScheduleResults.lean`).
 /-- info: 'MoltPetit.Model.rotated_key_dead_sched' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.rotated_key_dead_sched
@@ -347,10 +331,8 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.sched_deep_block_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.sched_deep_block_agreement
--- The scheduled main-theorem set
--- (georgeee/mini-consensus-lean: KEY_ROTATION_SOUND §10, task step 1): the
--- tip-ancestor forms over validSignedChainSched/badSched. The statements carry
--- NO Δconf gate and a chain-independent budget — no anchor beyond genesis.
+-- The scheduled tip-ancestor forms over `validSignedChainSched`/`badSched`
+-- (no Δconf gate, chain-independent budget, no anchor beyond genesis).
 /-- info: 'MoltPetit.Model.sched_deep_block_agreement_of_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.sched_deep_block_agreement_of_length
@@ -360,28 +342,22 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.sched_recent_tip_ancestor_mem' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.sched_recent_tip_ancestor_mem
--- The scheduled certificate (task step 2): NO floor snapshot — the fold checks the
--- pin schedule(slot) ≤ keyIndex per block, so the default certificate's (claim, floors)
--- wire-authentication contract disappears, and the budget is one global hypothesis
--- (no AttestedHistoryK). The safety chain runs directly over `validSignedChainSched`
--- and `SchedUnforgeable`.
+-- The scheduled certificate: no floor snapshot — the fold checks the
+-- pin `schedule(slot) ≤ keyIndex` per block, and the budget is one global hypothesis.
+-- The safety chain runs directly over `validSignedChainSched` and `SchedUnforgeable`.
 /-- info: 'MoltPetit.Model.groundedCertSched_suffix_history' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.groundedCertSched_suffix_history
 /-- info: 'MoltPetit.Model.sched_recent_certified_suffix_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.sched_recent_certified_suffix_agreement
--- §10.0 claim 2, formal (review response, tip-only): any accepted chain whose TIP
--- declares a generation whose era ended more than Δ ago FAILS the plain recency
--- check — no budget, no honesty consumed (hybrid forks with honest prefixes covered).
--- This is the precise formal scope of §10.1's "retired-key secrecy not required";
--- the budget's retroactive reading is disclosed in the module docs.
+-- Any accepted chain whose tip declares a generation whose era ended more than Δ ago
+-- fails the recency check (no budget or honesty consumed).
 /-- info: 'MoltPetit.Model.sched_oldkey_fork_stale' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.sched_oldkey_fork_stale
--- The scheduled I3 (task step 3): the chain-independent budget DERIVED from a rent
--- budget R + a current-generation theft rate T (R + T ≤ ⌊(n-1)/3⌋), via the union
--- bound + per-window producer↔slot injection — one global hypothesis, no chain.
+-- The scheduled induced budget: derived from a rent budget R + a current-generation
+-- theft rate T (R + T ≤ ⌊(n-1)/3⌋), via the union bound and producer↔slot injection.
 /-- info: 'MoltPetit.Model.theftSlotsSched_card_le_exposed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.theftSlotsSched_card_le_exposed
@@ -435,18 +411,12 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.byzantineBoundedFrom_of_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.byzantineBoundedFrom_of_bounded
--- The timed theft layer (seam §10.4 part 2): A3/B3/B2's temporal content, formerly
--- prose, is now formal (NoPrematureTheft / NoPrematureMint / ErasureTimed) with
--- machine-checked consequences — backward theft-locality (a window is never charged
--- for thefts more than one period before it), the horizon budget DERIVED from a
--- recent-theft census (the timed I3), and bounded forward-stamping (the FORWARD
--- half of the (since removed) static model's two-sided NoBackdate pin, DERIVED where the static
--- model assumes the whole pin; the back-dating half is NOT derived —
--- sched_backdate_consistent machine-checks it stays consistent, mirroring
--- noBackdate_independent). PackageATimed delivers the horizon light-client
--- conclusion end to end. Residual (module doc): the census is future-inclusive;
--- confining it to thefts before the client's validation time needs a timed
--- EUF-CMA surface keying on theft-before-mint (next increment).
+-- The timed theft layer (`NoPrematureTheft` / `NoPrematureMint` / `ErasureTimed`):
+-- backward theft-locality (a window is never charged for thefts more than one period
+-- before it), the horizon budget derived from a recent-theft census, and bounded
+-- forward-stamping (`sched_backdate_consistent` shows back-dating stays consistent).
+-- `PackageATimed` delivers the horizon light-client conclusion end to end; the
+-- census is future-inclusive (`KeyStealingScheduleTimed.lean`).
 /-- info: 'MoltPetit.Model.theft_is_recent' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.theft_is_recent
@@ -509,7 +479,7 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 #print axioms MoltPetit.Model.keyrot_recent_tip_ancestor_agreement_horizon_of_valid
 
 -- ---------------------------------------------------------------------------
--- Free-cadence lockstep rotation (mode 3, D1'-thin)
+-- Free-cadence lockstep rotation (mode 3, cumulative budget)
 -- ---------------------------------------------------------------------------
 -- The lockstep validator carries no schedule; lockstep is a behavioural
 -- hypothesis (an execution-level, per-window, monotone rosterGen every honest
@@ -531,14 +501,14 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 #print axioms MoltPetit.Model.lockstep_recent_tip_ancestor_mem
 
 -- ---------------------------------------------------------------------------
--- The anchored horizon: the key-leak horizon as a theorem
+-- The anchored horizon: trailing-window agreement
 -- ---------------------------------------------------------------------------
 -- With an anchor block both chains carry, the corruption budget is consulted
 -- only on windows ending after the anchor's slot: below the anchor the two
 -- chains are literally the same list, so no budget, no retired-key secrecy and
 -- no crypto is assumed there. The anchor's age is ARBITRARY -- an older anchor
 -- just means more windows must satisfy the budget -- and A := genesis recovers
--- the global-budget theorem. This is the paper's "key-leak horizon", formal.
+-- the global-budget theorem.
 /-- info: 'MoltPetit.Model.honestSlotsUnique_keyrot_anchored' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.honestSlotsUnique_keyrot_anchored
@@ -551,3 +521,25 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.keyrot_recent_tip_ancestor_mem_anchored' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.keyrot_recent_tip_ancestor_mem_anchored
+
+-- ---------------------------------------------------------------------------
+-- Timed synchronous liveness and finality
+-- ---------------------------------------------------------------------------
+/-- info: 'MoltPetit.Model.liveness_global_timed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.liveness_global_timed
+/-- info: 'MoltPetit.Model.liveness_global_timed_k' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.liveness_global_timed_k
+/-- info: 'MoltPetit.Model.liveness_global_timed_sched' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.liveness_global_timed_sched
+/-- info: 'MoltPetit.Model.liveness_global_timed_lock' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.liveness_global_timed_lock
+/-- info: 'MoltPetit.Model.liveness_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.liveness_finality
+/-- info: 'MoltPetit.Model.liveness_finality_cross' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.liveness_finality_cross

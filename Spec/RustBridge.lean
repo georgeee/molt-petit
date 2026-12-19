@@ -72,7 +72,7 @@ def toChainG : Chain → ChainG U64
 abbrev UB : Backend U64Backend U64 Bool := U64Backend.Insts.Molt_petitBackendU64Bool
 end Rust
 
-/-! ### Certificate fold (Pass 26: review items N2, N5)
+/-! ### Certificate fold
 
 The fold circuit's state and its driver: the Rust step functions
 (`cert_step_*_be`, `cert_next_*_be`) applied one block at a time from the
@@ -157,7 +157,7 @@ def modelClaimOf (n : Nat) (G : MoltPetit.Model.Block) (bs : List MoltPetit.Mode
   { tipId := t.id, tipSlot := t.slot, tipHeight := t.height
   , tail := (G :: bs).filter fun x => decide (t.slot + 2 - n ≤ x.slot) }
 
-/-! ### The certificate's public state (Pass 26, stage C)
+/-! ### The certificate's public state
 
 The fold circuit exposes the final state; these drivers name it. -/
 
@@ -205,7 +205,7 @@ def FoldLockOut (n q : U64) : CertStateG U64 → U64 → List Block → CertStat
         FoldLockOut n q (stepState b t') b.key_index bs stO gO
 end Rust
 
-/-! ### The deployed client (Pass 28)
+/-! ### The deployed client
 
 The predicates the deployed theorems are instantiated with. `RustFormed` is
 what `ids_ok` checks; `DSigned` is the per-block test of every deployed
@@ -223,7 +223,7 @@ def SigOn {C} (I : Crypto C) (crypto : C) (n : U64) (b : Block) (s : Hash) : Pro
   ∃ (i : U64) (key : Hash), producer_for_slot n b.slot = ok i ∧
     I.key_for crypto i b.key_index = ok key ∧ I.verify crypto key b s = ok true
 
-/-- A Rust block is **formed from the genesis** `G` (Pass 29): it is `G`, or
+/-- A Rust block is **formed from the genesis** `G`: it is `G`, or
 its id is the deployment's hash of its other fields and a signature that
 verifies for a parent formed from `G`, whose id it names. So forming a block
 needs a verifying signature on its parent; an arbitrary parent signature

@@ -5,12 +5,12 @@ import MoltPetit.Model.KeyStealingLockstepCert
 import MoltPetit.Model.KeyRotationLiveness
 
 /-!
-# MoltPetit — Per-mode extension and exposure-decomposition lemmas (WP2)
+# MoltPetit — Per-mode extension and exposure-decomposition lemmas
 
 Standalone mode lemmas for the `ModeSpec`-parametric synchronous timed liveness
-theorem (`NIGHT-PLAN.md` §2.3):
+theorem:
 
-1. Pointwise own-key signing completeness (`SigCorrectOn`, `A14`).
+1. Pointwise own-key signing completeness (`SigCorrectOn`).
 2. Mode 1 (`K`): floor-aware key-monotonicity extension and exposure decomposition.
 3. Mode 2 (`Sched`): schedule-pinned extension and exposure decomposition.
 4. Mode 3 (`Lock`): roster-generation lockstep extension and exposure decomposition.
@@ -18,9 +18,9 @@ theorem (`NIGHT-PLAN.md` §2.3):
 
 namespace MoltPetit.Model
 
-/-! ## 1. Pointwise own-key signing completeness (`A14`) -/
+/-! ## 1. Pointwise own-key signing completeness -/
 
-/-- Pointwise own-key signing completeness (`A14`): producer `i`'s secret key
+/-- Pointwise own-key signing completeness: producer `i`'s secret key
     at generation `j` produces a verifying signature for block `b` whenever `b`
     is at producer `i`'s slot and declares generation `j`. -/
 def SigCorrectOn {σ sk pk : Type} (n : Nat) (ops : SigOps σ sk pk) (registry : KeyRegistry pk)

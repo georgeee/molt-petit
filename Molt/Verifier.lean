@@ -20,8 +20,8 @@ namespace Molt
 abbrev SigOps (σ sk pk : Type) := MoltPetit.Model.SigOps σ sk pk
 
 /-- The versioned public-key directory: `registry i j` is seat `i`'s public
-key at version `j`, written `dk(i, j)` in the paper. Deployments realize it
-inside the signature bundle (paper §3), not as a service. -/
+key at version `j` (written `keyFor(i, j)` in the paper). Deployments realize it
+inside the signature bundle, not as a service. -/
 abbrev KeyRegistry (pk : Type) := MoltPetit.Model.KeyRegistry pk
 
 /-- A block on the wire: content plus a detached signature. -/

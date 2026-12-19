@@ -5,7 +5,7 @@ import MoltPetit.Model.KeyRotationLossSchedLock
 import Spec.Model
 
 /-!
-# Mode 2 (scheduled rotation) against theft, from Theorem 1
+# Mode 2 (scheduled rotation) against theft, from `exposure_agreement_on`
 
 Mode 2's validator admits a block only if it verifies under its declared key
 version *and* that version meets the public schedule's floor:
@@ -13,20 +13,19 @@ version *and* that version meets the public schedule's floor:
 therefore sign only stamps whose floor it still meets; once the schedule moves
 past it, no validator admits what it signs.
 
-So the custody claim of Theorem 1 (`SigningExecution`) only has to hold for
+So the custody claim (`SigningExecutionOn`) only has to hold for
 *admissible* blocks (`SigningExecutionOn SchedAdmissible`), and the natural
 exposure is `schedExposed`: stamp `s` is exposed at real slot `r` when its
 seat is controlled at `r`, or some version of that seat's key that still meets
 `s`'s floor has been stolen by `r`. The budget is the same windowed, timed
-`ExposureBounded` as Theorem 1's: a stolen key counts only for the stamps it
-can still sign, and only while it is held.
+`ExposureBounded` as in `exposure_agreement_on`: a stolen key counts only for
+the stamps it can still sign, and only while it is held.
 
 Both theorems below are instances of the admissibility-restricted core
 (`exposure_agreement_on`, `exposure_certified_agreement_on`).
 
-THE STATEMENTS OF `sched_exposure_agreement` AND
-`sched_exposure_certified_agreement` ARE FIXED. Their exact types are pinned by
-`Molt/AxiomsExposureOn.lean`. Prove them; do not change them.
+The statements of `sched_exposure_agreement` and
+`sched_exposure_certified_agreement` are pinned in `Molt/AxiomsExposureOn.lean`.
 -/
 
 namespace MoltPetit.Model

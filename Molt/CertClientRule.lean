@@ -2,15 +2,14 @@ import Molt.ClientRule
 import MoltPetit.Model.KeyStealingCertAnchored
 
 /-!
-# The client refresh rule at the certificate presentation (rollout item W2)
+# The client refresh rule at the certificate presentation
 
 Certificate-level twins of `client_refresh_rule` / `stay_recent_client_safe` /
 `sync_rule` (`Molt/Rotation.lean`, `Molt/ClientRule.lean`): each is the
 existing theorem's body, with the accepted chains supplied as certificate +
 suffix bundles (`AcceptedSuffixK`) reconstructed via
 `MoltPetit.Model.keyrot_certified_suffix_agreement_anchored` in place of the
-full-chain anchored engine. See `MoltPetit/Model/KeyStealingCertAnchored.lean`
-and `docs/rollout/ROLLOUT_NOTES.md` §1 row W2.
+full-chain anchored engine. See `MoltPetit/Model/KeyStealingCertAnchored.lean`.
 
 **The anchor's certificate-side contract**: the anchor must lie in the
 exposed suffix, not merely the certified prefix — the verifier cannot check

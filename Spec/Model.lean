@@ -475,8 +475,8 @@ def TSSigOn (n : Nat) (sigOps : MoltPetit.SigOps) (B : Block)
   sigOps.verify (sigOps.keyFor (producerForSlot n B.slot) B.keyIndex)
     B.slot B.height (B.prev.map Int.ofNat) B.id sig = true
 
-/-- Block `B` is **formed from the genesis** `G` under the TS dictionary
-(Pass 29): it is `G`, or its id is the id hash of its fields and a signature
+/-- Block `B` is **formed from the genesis** `G` under the TS dictionary:
+it is `G`, or its id is the id hash of its fields and a signature
 that verifies for a parent formed from `G`, whose id it names. -/
 inductive TSFormed (n : Nat) (sigOps : MoltPetit.SigOps) (G : Block) : Block → Prop
   | genesis : TSFormed n sigOps G G
@@ -951,8 +951,8 @@ def schedPinned (schedule : Nat → Nat) (c : Chain) : Bool :=
   c.all (fun b => decide (schedule b.slot ≤ b.keyIndex))
 
 /-- The scheduled index-pinned **signed** validator: versioned-registry
-signatures + structural validity + the scheduled pin. No monotone key rule
-(Pass 29): the schedule pin replaces it, as in the certificate and the
+signatures + structural validity + the scheduled pin. No monotone key rule:
+the schedule pin replaces it, as in the certificate and the
 deployed client. -/
 def validSignedChainSched {σ sk pk : Type} (n : Nat) (schedule : Nat → Nat)
     (ops : SigOps σ sk pk) (registry : KeyRegistry pk) (sc : SignedChain σ) : Bool :=
@@ -1104,9 +1104,9 @@ to itself, which the genesis convention `genesis_gen` pins exactly.) -/
 def lagSched (n : Nat) (rosterGen : Nat → Nat) (s : Nat) : Nat :=
   rosterGen (s / n - 1)
 
-/-- **The free-cadence lockstep package** (mode 3, D1′-thin). Fields:
+/-- **The free-cadence lockstep package** (mode 3). Fields:
 
-* `declared` + `genesis_gen` — **B1 as behaviour**: an
+* `declared` + `genesis_gen` — honesty of rotation declarations: an
   execution-level, per-window `rosterGen` that every honest
   signature (and genesis) declares. Discovered, not fixed: no verifier is
   given it and no validator checks against it.
@@ -1172,13 +1172,15 @@ def badLockAt (n : Nat) (rosterGen : Nat → Nat) (rented : ByzantineSlots)
     (Stolen : Nat → Nat → Prop) (s : Nat) : Prop :=
   rented s ∨ Stolen (producerForSlot n s) (rosterGen (s / n))
 
-/-- **The D1′-full lockstep package.** `B1`-as-behaviour (`declared`), the
-constant-0 scheduled EUF-CMA surface, and decoupled per-grid-window union
-and per-generation theft budgets (`windowBound` on recent aligned grid
-windows, `genBound` per generation, each `≤ maxByzantine n` with no
-`R`/`T` split). NO `exposedBound` (no cumulative census, no `lagSched`),
-and NO `mono`/`genesis_gen`. `LockstepPackage.toGen` gives thin ⇒ gen
-when `rosterGen` is surjective (skips no generation). -/
+/-- **The per-generation lockstep package.** Honest blocks declare the
+slot's roster generation (`declared`), paired with the constant-0 scheduled
+EUF-CMA surface and decoupled per-grid-window union and per-generation theft
+budgets (`windowBound` on recent aligned grid windows, `genBound` per
+generation, each `≤ maxByzantine n` with no `R`/`T` split). NO
+`exposedBound` (no cumulative census, no `lagSched`), and NO
+`mono`/`genesis_gen`. `LockstepPackage.toGen` converts from
+`LockstepPackage` to `LockstepPackageGen` when `rosterGen` is surjective
+(skips no generation). -/
 structure LockstepPackageGen (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
     (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
     (rented : ByzantineSlots)
@@ -1219,7 +1221,7 @@ end MoltPetit.Model
 namespace MoltPetit.Model
 open Classical
 
-/-- **A3, timed, mode 3 (no premature exposure).** A generation-`j` key can
+/-- **Mode-3 no premature exposure (timed).** A generation-`j` key can
 be stolen at real slot `r` only if the roster has already reached `j` in
 `r`'s grid window — the mode-3 twin of `NoPrematureTheft R stolenAt` with the
 roster's own switch times `rosterGen ∘ (·/n)` in place of `j * R`. Total even
@@ -1228,7 +1230,7 @@ def NoPrematureTheftLock (n : Nat) (rosterGen : Nat → Nat)
     (stolenAt : Nat → Nat → Nat → Prop) : Prop :=
   ∀ i j r, stolenAt i j r → j ≤ rosterGen (r / n)
 
-/-- **B2, timed, mode 3 (erasure).** At real slot `r`, nothing of a
+/-- **Mode-3 erasure (timed).** At real slot `r`, nothing of a
 generation the roster has already moved past can be stolen — retired
 material was destroyed at the switch. The mode-3 twin of `ErasureTimed R
 stolenAt`. THIS field is consumed below by `genBound_of_preRetirementBound`
@@ -1247,7 +1249,7 @@ noncomputable def preRetirementTheftProducers (n : Nat) (rosterGen : Nat → Nat
   (Finset.range n).filter (fun i => ∃ r, stolenAt i j r ∧ rosterGen (r / n) ≤ j)
 
 /-- **Mode 3 with its temporal content formalized** (the twin of
-`PackageBTimed`): theft is time-stamped, B2 (`notAfter`, erasure at
+`PackageBTimed`): theft is time-stamped, erasure (`notAfter`, erasure at
 retirement) is a field, and the budgets are the recent aligned-window
 rented-or-while-live-stolen union (`windowBound`) and the while-live
 per-generation census (`preRetirementTheftBound`), each `≤ maxByzantine n`
@@ -1351,4 +1353,238 @@ def keyMonoFrom (n : Nat) : (Nat → Nat) → Chain → Bool
       keyMonoFrom n
         (fun i => if producerForSlot n b.slot = i then max (fl i) b.keyIndex else fl i)
         rest
+end MoltPetit.Model
+
+/-! ### From `MoltPetit.Model.RentedStamp`, `MoltPetit.Model.LivenessSyncRunCore`, and `MoltPetit.Model.LivenessSyncRun` -/
+
+namespace MoltPetit.Model
+
+/-- Recency ceiling `c_max(n)`:
+`n - 1` for `n ≤ 8` (where `livenessBudget n = 1`) and
+`quorum n - livenessBudget n` for `n ≥ 9`. -/
+def cmax (n : Nat) : Nat :=
+  if n ≤ 8 then n - 1 else quorum n - livenessBudget n
+
+/-- Alias to `cmax`. -/
+abbrev c_max := cmax
+
+/-- Parametric mode specification covering plain, Mode 1 (`K`), Mode 2 (`Sched`),
+    and Mode 3 (`Lock`). -/
+structure ModeSpec (n : Nat) where
+  chainCheck  : Chain → Bool
+  blockFilter : Block → Prop
+  chooseKi    : (Nat → Nat) → Nat → Chain → Nat
+
+/-- Soundness obligations for a `ModeSpec`: genesis acceptance and valid-extension preservation. -/
+structure ModeSpecOk {n : Nat} (spec : ModeSpec n) : Prop where
+  genesis_ok  : ∀ gid, spec.chainCheck [genesisBlock gid] = true ∧ spec.blockFilter (genesisBlock gid)
+  extend_ok   : ∀ (c : Chain) (tip : Block) (s newId ch : Nat) (kiOwn : Nat → Nat),
+    validChain n c = true →
+    spec.chainCheck c = true →
+    (∀ B ∈ c, spec.blockFilter B) →
+    c.getLast? = some tip →
+    tip.slot < s →
+    let b := nextBlock s newId ch (spec.chooseKi kiOwn s c) tip
+    spec.chainCheck (c ++ [b]) = true ∧ spec.blockFilter b
+
+/-- Plain (unindexed) mode specification. -/
+def ModeSpec.plain (n : Nat) : ModeSpec n where
+  chainCheck := fun _ => true
+  blockFilter := fun _ => True
+  chooseKi := fun kiOwn s _ => kiOwn s
+
+/-- Mode 1 (`K`, in-band monotone key index) specification. -/
+def ModeSpec.mode1 (n : Nat) : ModeSpec n where
+  chainCheck := keyMonoOk n
+  blockFilter := fun _ => True
+  chooseKi := fun kiOwn s c => max (kiOwn s) (keyFloor n c (producerForSlot n s))
+
+/-- Mode 2 (`Sched`, scheduled key rotation) specification. -/
+def ModeSpec.mode2 (n : Nat) (schedule : Nat → Nat) : ModeSpec n where
+  chainCheck := schedPinned schedule
+  blockFilter := fun _ => True
+  chooseKi := fun _ s _ => schedule s
+
+/-- Mode 3 (`Lock`, lockstep roster-generation rotation) specification. -/
+def ModeSpec.mode3 (n : Nat) (rosterGen : Nat → Nat) : ModeSpec n where
+  chainCheck := fun c => keyMonoOk n c && lockstepOk n c
+  blockFilter := fun B => B.keyIndex = rosterGen (B.slot / n)
+  chooseKi := fun _ s _ => rosterGen (s / n)
+
+/-- Underlying timed execution data and participation assumptions (`honestNonempty`, `honest_mapped`). -/
+structure TimedRunCore (n : Nat) (spec : ModeSpec n) (Δ : Nat) where
+  /-- Type of node/key owners. -/
+  Owner          : Type
+  /-- Maps each producer index `0..n-1` to its owning participant, if any. -/
+  ownerOf        : Nat → Option Owner
+  /-- Predicate picking out honest in-network participants. -/
+  inNet          : Owner → Prop
+  /-- Assumes at least one honest in-network participant exists. -/
+  honestNonempty : Nonempty { p : Owner // inNet p }
+  /-- Genesis block identifier. -/
+  gid            : Nat
+  /-- Admissibility predicate on blocks. -/
+  Adm            : Block → Prop
+  /-- Key-exposure relation `exposed slot r_sig` (true if the slot's key is exposed at real slot `r_sig`). -/
+  exposed        : Exposure
+  /-- Rented-key fault slots. -/
+  rented         : ByzantineSlots
+  /-- Adversarial bad slots (equivocation/withholding). -/
+  advBad         : ByzantineSlots
+  /-- Offline honest producer slots. -/
+  offline        : ByzantineSlots
+  /-- Slots violating the timing delivery bound. -/
+  outOfT         : ByzantineSlots
+  /-- Assumes every non-bad slot `s ≥ 1` has an honest in-network owner for `producerForSlot n s`. -/
+  honest_mapped  : ∀ s, 1 ≤ s → ¬ (rented s ∨ advBad s ∨ (offline s ∨ outOfT s)) →
+                     ∃ p : Owner, ownerOf (producerForSlot n s) = some p ∧ inNet p
+  /-- Real-time signing log indexed by real slot `r_sig`. -/
+  log            : TimedLog
+  /-- Number of clock ticks per real slot. -/
+  K              : Nat
+  /-- Maximum forward clock skew in ticks (how far an honest clock may lead real time: `pre p s ≥ s * K - σ_t`). -/
+  σ_t            : Nat
+  /-- Maximum backward clock skew in ticks (how far an honest clock may lag real time: `pre p s ≤ s * K + δ_t`). -/
+  δ_t            : Nat
+  /-- Maximum network delivery delay in ticks. -/
+  d_net          : Nat
+  /-- Tick at which owner `p` begins production in local slot `s` (first tick of `p`'s local slot `s`). -/
+  pre            : Owner → Nat → Nat
+  /-- Tick at which owner `p` ends local slot `s` (last tick of `p`'s local slot `s`). -/
+  post           : Owner → Nat → Nat
+  /-- Fresh block identifier chosen by `p` at slot `s`. -/
+  newId          : Owner → Nat → Nat
+  /-- Contents hash chosen by `p` at slot `s`. -/
+  ch             : Owner → Nat → Nat
+  /-- Key-index sequence for `p` (slot → key index). -/
+  kiOwn          : Owner → Nat → Nat
+  /-- Chains received by `p` before producing in local slot `s`. -/
+  recvPre        : Owner → Nat → List Chain
+  /-- Chains received by `p` by the end of local slot `s`. -/
+  recvPost       : Owner → Nat → List Chain
+
+/-- Genesis block of the run. -/
+def TimedRunCore.G {n Δ : Nat} {spec : ModeSpec n} (r : TimedRunCore n spec Δ) : Block :=
+  genesisBlock r.gid
+
+/-- Honest nodes participating in the network. -/
+abbrev TimedRunCore.Honest {n Δ : Nat} {spec : ModeSpec n} (r : TimedRunCore n spec Δ) : Type :=
+  { p : r.Owner // r.inNet p }
+
+/-- Non-adversarial extra fault slots (`offline` or `outOfT`). -/
+def TimedRunCore.extra {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCore n spec Δ) : ByzantineSlots :=
+  fun s => r.offline s ∨ r.outOfT s
+
+/-- Combined fault slots (`rented ∨ advBad ∨ extra`). -/
+def TimedRunCore.bad {n Δ : Nat} {spec : ModeSpec n} (r : TimedRunCore n spec Δ) : ByzantineSlots :=
+  fun s => r.rented s ∨ r.advBad s ∨ r.extra s
+
+/-- Acceptance and lexicographic improvement condition for active chain selection `sel`. -/
+def selCond (n Δ now : Nat) (spec : ModeSpec n) (G : Block) (Adm : Block → Prop)
+    (cur cand : Chain) : Prop :=
+  validChain n cand = true ∧
+  spec.chainCheck cand = true ∧
+  cand.head? = some G ∧
+  (∀ B ∈ cand, B = G ∨ (Adm B ∧ spec.blockFilter B)) ∧
+  tipSlotD cand ≤ now ∧
+  now ≤ tipSlotD cand + Δ ∧
+  (3 ≤ Δ + 1 → n ≤ now → n - 1 ≤ tipSlotD cand) ∧
+  (cand.length > cur.length ∨
+    (cand.length = cur.length ∧ tipSlotD cand > tipSlotD cur))
+
+open Classical in
+/-- Active chain selection with recency bound `Δ` and guarded L1 clause. -/
+noncomputable def sel (n Δ now : Nat) (spec : ModeSpec n) (G : Block) (Adm : Block → Prop)
+    (cur cand : Chain) : Chain :=
+  if selCond n Δ now spec G Adm cur cand then cand else cur
+
+/-- Post-slot chain held by `p` at the end of slot `s`.
+    In `s + 1`, `recvPre p (s + 1)` is filtered with observation slot `now = s` (prior to `s + 1` production). -/
+noncomputable def TimedRunCore.postChain {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCore n spec Δ) (p : r.Owner) : Nat → Chain
+  | 0 => [r.G]
+  | s + 1 =>
+      let preC := (r.recvPre p (s + 1)).foldl (sel n Δ s spec r.G r.Adm) (postChain r p s)
+      (r.recvPost p (s + 1)).foldl (sel n Δ (s + 1) spec r.G r.Adm) preC
+
+/-- Pre-slot chain held by `p` before producing in slot `s`.
+    For `s + 1`, `recvPre p (s + 1)` is filtered with observation slot `now = s`. -/
+noncomputable def TimedRunCore.preChain {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCore n spec Δ) (p : r.Owner) : Nat → Chain
+  | 0 => [r.G]
+  | s + 1 => (r.recvPre p (s + 1)).foldl (sel n Δ s spec r.G r.Adm) (r.postChain p s)
+
+open Classical in
+/-- Block produced by `p` at slot `s`, if `p` is the online owner of `producerForSlot n s`. -/
+noncomputable def TimedRunCore.produced {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCore n spec Δ) (p : r.Owner) (s : Nat) : Option Block :=
+  if 1 ≤ s ∧ ¬ r.offline s ∧ r.ownerOf (producerForSlot n s) = some p then
+    let c := r.preChain p s
+    produceBlock? n (producerForSlot n s) s (r.newId p s) (r.ch p s)
+      (spec.chooseKi (r.kiOwn p) s c) c
+  else none
+
+/-- Proposition that `B` was produced honestly at some tick `τ ∈ [pre p s, pre p s + d_net]`
+    in real slot `r_sig = τ / K`. -/
+def TimedRunCore.HonestPart {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedRunCore n spec Δ) (r_sig : Nat) (B : Block) : Prop :=
+  ∃ (p : r.Owner) (s τ : Nat),
+    r.produced p s = some B ∧ r.pre p s ≤ τ ∧ τ ≤ r.pre p s + r.d_net ∧ τ / r.K = r_sig
+
+/-- Timed synchronous run bundling `TimedRunCore` with mode soundness, signing, timing,
+    unforgeability, exposure decomposition, and network delivery hypotheses. -/
+structure TimedSyncRun (n : Nat) (spec : ModeSpec n) (Δ : Nat)
+    extends TimedRunCore n spec Δ where
+  /-- Mode specification soundness (`genesis_ok` and `extend_ok`). -/
+  hMode          : ModeSpecOk spec
+  /-- Assumes block IDs are injective across all ever-signed admissible-or-genesis blocks. -/
+  hIdInj         : ∀ ⦃B B' : Block⦄, SignedEver log (genesisBlock gid) B →
+                     SignedEver log (genesisBlock gid) B' →
+                     (B = genesisBlock gid ∨ Adm B) → (B' = genesisBlock gid ∨ Adm B') →
+                     B.id = B'.id → B = B'
+  /-- Assumes logged admissible blocks respect causal parent-before-child ordering. -/
+  hChainOrder    : ChainOrderOn Adm log (genesisBlock gid)
+  /-- Timing assumption: clock skews plus network delay fit strictly within `K` ticks per slot. -/
+  hT             : σ_t + δ_t + d_net + 1 ≤ K
+  /-- Lower tick bound on `pre p s`: no earlier than `s * K - σ_t` ticks. -/
+  hPreLo         : ∀ (p : Owner) (s : Nat), 1 ≤ s → s * K ≤ pre p s + σ_t
+  /-- Upper tick bound on `pre p s`: no later than `s * K + δ_t` ticks. -/
+  hPreHi         : ∀ (p : Owner) (s : Nat), 1 ≤ s → pre p s ≤ s * K + δ_t
+  /-- Lower tick bound on `post p s`: `post p s + 1` is at least `(s + 1) * K - σ_t` ticks. -/
+  hPostLo        : ∀ (p : Owner) (s : Nat), 1 ≤ s → (s + 1) * K ≤ post p s + σ_t + 1
+  /-- Upper tick bound on `post p s`: `post p s + 1` is at most `(s + 1) * K + δ_t` ticks. -/
+  hPostHi        : ∀ (p : Owner) (s : Nat), 1 ≤ s → post p s + 1 ≤ (s + 1) * K + δ_t
+  /-- Assumes every block in `recvPre p s` is available in `log` by real slot `pre p s / K`. -/
+  hRecvPreAvail  : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPre p s →
+                     ∀ B ∈ c, AvailableAt log (genesisBlock gid) B (pre p s / K)
+  /-- Assumes every block in `recvPost p s` is available in `log` by real slot `post p s / K`. -/
+  hRecvPostAvail : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPost p s →
+                     ∀ B ∈ c, AvailableAt log (genesisBlock gid) B (post p s / K)
+  /-- Assumes every honestly produced block satisfies `Adm`. -/
+  hHonAdm        : ∀ (p : Owner) (s : Nat) (b : Block),
+                     toTimedRunCore.produced p s = some b → Adm b
+  /-- (U) timed unforgeability together with honest protocol adherence: any logged, admissible,
+      non-genesis block passing `spec.blockFilter` and signed under an unexposed key is an
+      honest node's block, signed between its start (`pre p s`) and start + `d_net`
+      (`pre p s + d_net`). -/
+  hUnforge       : ∀ (r_sig : Nat) (B : Block),
+                     B ∈ log r_sig → Adm B → spec.blockFilter B → B ≠ genesisBlock gid →
+                     ¬ exposed B.slot r_sig → toTimedRunCore.HonestPart r_sig B
+  /-- Exposure decomposition: any non-genesis block `B` satisfying `Adm B`, `spec.blockFilter B`,
+      and `exposed B.slot r_sig` yields either `(rented r_sig ∧ r_sig % n = B.slot % n)`
+      or `advBad B.slot` (a rental is charged at the real slot `r_sig` in which the signature is made). -/
+  hExpDecomp     : ∀ (r_sig : Nat) (B : Block),
+                     Adm B → spec.blockFilter B → B ≠ genesisBlock gid →
+                     exposed B.slot r_sig →
+                     (rented r_sig ∧ r_sig % n = B.slot % n) ∨ advBad B.slot
+  /-- Network delivery: for `1 ≤ s` and `¬ outOfT s`, if `p` produces `b` at slot `s`, then
+      `toTimedRunCore.preChain p s ++ [b]` is delivered in `recvPost v s'` to every connected honest
+      receiver (`inNet v`) whenever `pre p s + d_net ≤ post v s'` (in ticks). -/
+  hNet           : ∀ (p : Owner) (s : Nat) (b : Block),
+                     1 ≤ s → ¬ outOfT s → toTimedRunCore.produced p s = some b →
+                     ∀ (v : Owner), inNet v → ∀ (s' : Nat),
+                       pre p s + d_net ≤ post v s' →
+                       toTimedRunCore.preChain p s ++ [b] ∈ recvPost v s'
+
 end MoltPetit.Model

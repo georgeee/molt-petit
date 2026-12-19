@@ -15,7 +15,7 @@ The cert rolls the suffix into the certificate every `n` blocks.
 open MoltPetit.Model
 
 -- ---------------------------------------------------------------------------
--- Plain simulation (unchanged from before)
+-- Plain simulation
 -- ---------------------------------------------------------------------------
 
 def simulatePlain (n : Nat) (offline : List Nat) (slots : Nat) : Chain := Id.run do

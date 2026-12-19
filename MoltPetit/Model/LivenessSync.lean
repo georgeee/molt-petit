@@ -1245,4 +1245,100 @@ theorem liveness_global_sync
     rw [Nat.sub_zero, Nat.zero_add] at hLB
     omega
 
+private lemma lsync_aux_blockAt_zero_of_head {c : Chain} {g : Block}
+    (hHead : c.head? = some g) : blockAt? c 0 = some g := by
+  cases c with
+  | nil => simp at hHead
+  | cons x xs =>
+    simp at hHead
+    subst hHead
+    simp [blockAt?]
+
+/-- An honest node's post-slot chain length is non-decreasing across slots. -/
+lemma postChain_length_mono {n : Nat} {bad : ByzantineSlots} (exec : SyncExecution n bad)
+    (v : exec.Honest) {t t' : Nat} (ht : t ≤ t') :
+    (exec.postChain v t).length ≤ (exec.postChain v t').length := by
+  rcases lt_or_eq_of_le ht with hlt | rfl
+  · have h1 := lsync_aux_post_le_pre exec v hlt
+    have h2 := exec.pre_to_post v t' (by omega)
+    have hLen1 : (exec.postChain v t).length ≤ (exec.preChain v t').length := by
+      rcases h1 with hlt1 | ⟨heq1, _⟩
+      · exact Nat.le_of_lt hlt1
+      · exact le_of_eq heq1.symm
+    have hLen2 : (exec.preChain v t').length ≤ (exec.postChain v t').length := by
+      rcases h2 with hlt2 | ⟨heq2, _⟩
+      · exact Nat.le_of_lt hlt2
+      · exact le_of_eq heq2.symm
+    omega
+  · exact le_rfl
+
+/-- A block at least `n` below both honest nodes' post-slot chain tips agrees across nodes and slots. -/
+theorem sync_finality_cross
+    {n : Nat} (hn : 4 ≤ n) {bad : ByzantineSlots} (exec : SyncExecution n bad)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n bad)
+    (v v' : exec.Honest) (t t' : Nat)
+    {k : Nat}
+    (hDeep  : k + n < (exec.postChain v t).length)
+    (hDeep' : k + n < (exec.postChain v' t').length) :
+    blockAt? (exec.postChain v t) k = blockAt? (exec.postChain v' t') k := by
+  have hn1 : 1 ≤ n := by omega
+  have hBud : ByzantineBounded n bad := by
+    intro u
+    have hU := hBudget u
+    unfold livenessBudget at hU
+    omega
+  have hValid : ValidChain n (exec.postChain v t) := validChain_sound (exec.post_valid v t).1
+  have hValid' : ValidChain n (exec.postChain v' t') := validChain_sound (exec.post_valid v' t').1
+  have hRec : ChainInRecord exec.record (exec.postChain v t) := (exec.post_valid v t).2.2
+  have hRec' : ChainInRecord exec.record (exec.postChain v' t') := (exec.post_valid v' t').2.2
+  have hGenesis : CommonPrefixUpTo (exec.postChain v t) (exec.postChain v' t') 0 := by
+    intro i hi
+    have hi0 : i = 0 := Nat.le_zero.mp hi
+    subst hi0
+    exact ⟨genesisBlock exec.genesisId,
+      lsync_aux_blockAt_zero_of_head (exec.head_genesis v t).1,
+      lsync_aux_blockAt_zero_of_head (exec.head_genesis v' t').1⟩
+  cases hB : blockAt? (exec.postChain v t) k with
+  | none =>
+    exfalso
+    unfold blockAt? at hB
+    have := List.getElem?_eq_none_iff.mp hB
+    omega
+  | some B =>
+    cases hB' : blockAt? (exec.postChain v' t') k with
+    | none =>
+      exfalso
+      unfold blockAt? at hB'
+      have := List.getElem?_eq_none_iff.mp hB'
+      omega
+    | some B' =>
+      cases hD : blockAt? (exec.postChain v t) ((exec.postChain v t).length - 1) with
+      | none =>
+        exfalso
+        unfold blockAt? at hD
+        have := List.getElem?_eq_none_iff.mp hD
+        omega
+      | some D =>
+        cases hD' : blockAt? (exec.postChain v' t') ((exec.postChain v' t').length - 1) with
+        | none =>
+          exfalso
+          unfold blockAt? at hD'
+          have := List.getElem?_eq_none_iff.mp hD'
+          omega
+        | some D' =>
+          have hEq := deep_block_agreement_of_height_depth hn1 hBud
+            exec.honestSlotsUnique exec.idInjective
+            hValid hValid' hRec hRec' hGenesis hB hB' hD hD' (by omega) (by omega)
+          rw [hEq]
+
+/-- A block at least `n` below an honest node's chain tip at slot `t` stays at the same height on that node's chain at every later slot. -/
+theorem sync_finality
+    {n : Nat} (hn : 4 ≤ n) {bad : ByzantineSlots} (exec : SyncExecution n bad)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n bad)
+    (v : exec.Honest) {t t' : Nat} (ht : t ≤ t')
+    {k : Nat} (hDeep : k + n < (exec.postChain v t).length) :
+    blockAt? (exec.postChain v t) k = blockAt? (exec.postChain v t') k :=
+  have hLen := postChain_length_mono exec v ht
+  sync_finality_cross hn exec hBudget v v t t' hDeep (by omega)
+
 end MoltPetit.Model

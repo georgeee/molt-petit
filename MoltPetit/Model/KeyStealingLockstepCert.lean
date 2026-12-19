@@ -4,7 +4,7 @@ import Spec.Model
 /-!
 # MoltPetit — mode 3 (free-cadence lockstep) at the certificate presentation
 
-The certificate form of `KeyStealingLockstep.lean`'s mode 3, delivering W1:
+The certificate form of `KeyStealingLockstep.lean`'s mode 3:
 the honest-scope bound that mode 3's theorems are "full chains only, the
 certificate form is future work" is discharged here.
 

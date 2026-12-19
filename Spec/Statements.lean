@@ -9,8 +9,9 @@ plus a few related results it does not cite by name (their docstrings say so);
 `Paper/Proofs.lean` proves each as `theorem MoltPaper.xxx : thm_xxx`. Each
 docstring names the paper label(s) at which the result is stated or cited.
 Every statement is the source text of the development's theorem, so the proof
-is the development's theorem itself, checked by Lean up to definitional
-unfolding of `thm_xxx`.
+is the development's theorem itself, checked by Lean up to unfolding of
+`thm_xxx` (three mode-3 statements also rewrite the `Molt.*` names to the
+core definitions).
 
 Like every file in `Spec/`, this one holds no proof and imports nothing
 but `Spec/`, Mathlib and Aeneas (checked by `tools/paper-check.sh`).
@@ -70,7 +71,7 @@ def thm_exposure_agreement_on : Prop :=
     {h : Nat} (hDeep : h + n < c.length) (hDeep' : h + n < c'.length),
     blockAt? c h = blockAt? c' h
 
-/-- Paper: not cited by name; related results in sec:rotation. -/
+/-- Paper: not cited by name; same statement as `thm_timed_light_client_safety` (`thm:lc`), in `sec:rotation`. -/
 def thm_exposure_certified_agreement_on : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Signed : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -120,7 +121,7 @@ def thm_exposure_no_early_signing_ever_on : Prop :=
     {r : Nat} (hr : B ∈ log r),
     B.slot ≤ r + (n + maxByzantine n + σ + 1 - quorum n)
 
-/-- Paper: not cited by name; related results in sec:rotation. -/
+/-- Paper: not cited by name; same statement as `thm_no_early_signing` (`lem:forge`), in `sec:rotation`. -/
 def thm_exposure_no_early_signing_on : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -204,7 +205,7 @@ def thm_keyrot_loss_agreement : Prop :=
     (hDeep' : h + n < (stripSigs sc').length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
-/-- Paper: not cited by name; related results in sec:opmodel, sec:rotation. -/
+/-- Paper: not cited by name; related results in sec:opmodel, sec:rotation, sec:liveness. -/
 def thm_liveness_produce_blockK : Prop :=
   ∀ {n me slot newId : Nat} {contentsHash keyIndex : Nat}
     {bad : ByzantineSlots}
@@ -222,7 +223,7 @@ def thm_liveness_produce_blockK : Prop :=
     = some (nextBlock slot newId contentsHash keyIndex tip) ∧
     validChainK n (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true
 
-/-- Paper: not cited by name; related results in sec:opmodel, sec:rotation.
+/-- Paper: not cited by name; related results in sec:opmodel, sec:rotation, sec:liveness.
 Synchronous counterpart of `thm_liveness_produce_blockK`, alongside it. -/
 def thm_liveness_produce_blockK_sync : Prop :=
   ∀ {n me slot newId : Nat} {contentsHash keyIndex : Nat}
@@ -1474,7 +1475,7 @@ end
 section
 open Aeneas Std Result Rust molt_petit
 
-/-- Paper: cited in sec:impl. Pass 26 (N2): the mode-1 fold step the
+/-- Paper: cited in sec:impl. The mode-1 fold step the
 certificate circuit runs, folded from the genesis over signed blocks, yields
 a `GroundedCertK` claim whose floor is the floors the certificate exposes. -/
 def thm_cert_fold_k_sound : Prop :=
@@ -1488,7 +1489,7 @@ def thm_cert_fold_k_sound : Prop :=
     MoltPetit.Model.GroundedCertK n.val Signed (toModelBlock G)
       (modelClaimOf n.val (toModelBlock G) (bs.map toModelBlock)) (floorsFun out)
 
-/-- Paper: cited in sec:impl. Pass 26 (N5): the mode-2 fold
+/-- Paper: cited in sec:impl. The mode-2 fold
 step, under the schedule `slot / era`, yields a `GroundedCertSched` claim. -/
 def thm_cert_fold_sched_sound : Prop :=
   ∀ {n q era : U64} {G : Block} {bs : List Block}
@@ -1501,7 +1502,7 @@ def thm_cert_fold_sched_sound : Prop :=
     MoltPetit.Model.GroundedCertSched n.val (fun s => s / era.val) Signed
       (toModelBlock G) (modelClaimOf n.val (toModelBlock G) (bs.map toModelBlock))
 
-/-- Paper: cited in sec:impl. Pass 26 (N5): the mode-3 fold
+/-- Paper: cited in sec:impl. The mode-3 fold
 step yields a `GroundedCertLock` claim at the tip's key index. -/
 def thm_cert_fold_lock_sound : Prop :=
   ∀ {n q : U64} {G : Block} {bs : List Block}
@@ -1520,7 +1521,7 @@ end
 section
 open Aeneas Std Result Rust molt_petit
 
-/-- Paper: not cited by name; related results in sec:impl, sec:rotation. Pass 26, stage C (N2): mode 1's
+/-- Paper: not cited by name; related results in sec:impl, sec:rotation. Mode 1's
 certificate boundary with the floors the certificate exposes. `hFoldK` is what
 a verifying fold certificate attests (the circuit's knowledge soundness, with
 `cert_claim` / `cert_floors` decoding its public state): some signed history
@@ -1565,7 +1566,7 @@ def thm_cert_fold_k_client : Prop :=
             (cl₀.tail ++ toModelBlock s1 :: toModelChain tl) u n.val)) ∧
       MoltPetit.Model.keyMonoFrom n.val g (toModelBlock s1 :: toModelChain tl) = true
 
-/-- Paper: not cited by name; related results in sec:impl, sec:rotation. Pass 26, stage C (N5): a
+/-- Paper: not cited by name; related results in sec:impl, sec:rotation. A
 verifying mode-2 fold certificate's claim agrees in view with a
 `GroundedCertSched` claim. -/
 def thm_cert_fold_sched_client : Prop :=
@@ -1586,7 +1587,7 @@ def thm_cert_fold_sched_client : Prop :=
       MoltPetit.Model.GroundedCertSched n.val (fun s => s / era.val) Signed (toModelBlock G) cl₀ ∧
       MoltPetit.Model.claimView cl₀ = MoltPetit.Model.claimView (toModelClaim cl)
 
-/-- Paper: not cited by name; related results in sec:impl, sec:rotation. Pass 26, stage C (N5): a
+/-- Paper: not cited by name; related results in sec:impl, sec:rotation. A
 verifying mode-3 fold certificate's claim agrees in view with a
 `GroundedCertLock` claim at the generation the certificate exposes. -/
 def thm_cert_fold_lock_client : Prop :=
@@ -1610,7 +1611,7 @@ def thm_cert_fold_lock_client : Prop :=
 end
 
 
-/-! ## Pass 28: the deployed client
+/-! ## The deployed client
 
 Each theorem quantifies over the histories a certificate attests: any signed,
 formed history that folds from the genesis to the certificate's public state
@@ -2322,7 +2323,7 @@ def thm_ts_deployed_agreement : Prop :=
     (hDeep' : k + n < (c' ++ stripSigs sc').length),
     blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k
 
-/-- Paper: cited in sec:intro, sec:assumptions, sec:impl (Theorem thm:lc for TS `validateDeployedState`).
+/-- Paper: cited in sec:intro, sec:impl (Theorem thm:lc for TS `validateDeployedState`).
 TS light-client safety rooted in Rust's `AttestsCore`: per-certificate Rust
 fold-circuit attestations (`hA`, `hA'`) replace `hUnf`/`hUnf'` via
 `hAttest`/`hAttest'` (supplying certificate-state and tip-signature links
@@ -2386,7 +2387,7 @@ def thm_ts_deployed_state_agreement : Prop :=
 
 end
 
-/-! ## Pass 28: model statements -/
+/-! ## Model statements -/
 
 section
 open MoltPetit.Model
@@ -2472,6 +2473,106 @@ def thm_exposure_certified_agreement_ever_on : Prop :=
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
+
+/-- Paper: not cited by name (parametric timed synchronous liveness). -/
+def thm_liveness_global_timed : Prop :=
+  ∀ {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ cmax n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad),
+    ∀ t : Nat,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.produced p t = some b ∧
+          validChain n (r.preChain p t ++ [b]) = true ∧
+          spec.chainCheck (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Honest,
+        validChain n (r.postChain v.1 t) = true ∧
+        spec.chainCheck (r.postChain v.1 t) = true ∧
+        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
+
+/-- Paper: not cited by name (Mode 1 timed synchronous liveness). -/
+def thm_liveness_global_timed_k : Prop :=
+  ∀ {n Δ : Nat}
+    (r : TimedSyncRun n (ModeSpec.mode1 n) Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ cmax n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad),
+    ∀ t : Nat,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.produced p t = some b ∧
+          validChainK n (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Honest,
+        validChainK n (r.postChain v.1 t) = true ∧
+        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
+
+/-- Paper: not cited by name (Mode 2 timed synchronous liveness). -/
+def thm_liveness_global_timed_sched : Prop :=
+  ∀ {n Δ : Nat} {schedule : Nat → Nat}
+    (hG0 : schedule 0 = 0)
+    (r : TimedSyncRun n (ModeSpec.mode2 n schedule) Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ cmax n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad),
+    ∀ t : Nat,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.produced p t = some b ∧
+          validChain n (r.preChain p t ++ [b]) = true ∧
+          schedPinned schedule (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Honest,
+        validChain n (r.postChain v.1 t) = true ∧
+        schedPinned schedule (r.postChain v.1 t) = true ∧
+        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
+
+/-- Paper: not cited by name (Mode 3 timed synchronous liveness). -/
+def thm_liveness_global_timed_lock : Prop :=
+  ∀ {n Δ : Nat} {rosterGen : Nat → Nat}
+    (hMono : Monotone rosterGen) (hG0 : rosterGen 0 = 0)
+    (r : TimedSyncRun n (ModeSpec.mode3 n rosterGen) Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ cmax n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad),
+    ∀ t : Nat,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.produced p t = some b ∧
+          validChainK n (r.preChain p t ++ [b]) = true ∧
+          lockstepOk n (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Honest,
+        validChainK n (r.postChain v.1 t) = true ∧
+        lockstepOk n (r.postChain v.1 t) = true ∧
+        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
+
+/-- Paper: not cited by name (timed synchronous finality). -/
+def thm_liveness_finality : Prop :=
+  ∀ {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ c_max n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad)
+    (v : r.Honest) {t t' : Nat} (ht : t ≤ t')
+    {k : Nat} (hDeep : k + n < (r.postChain v.1 t).length),
+    blockAt? (r.postChain v.1 t) k = blockAt? (r.postChain v.1 t') k
+
+/-- Paper: not cited by name (cross-node timed synchronous finality). -/
+def thm_liveness_finality_cross : Prop :=
+  ∀ {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ c_max n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad)
+    (v v' : r.Honest) (t t' : Nat)
+    {k : Nat}
+    (hDeep  : k + n < (r.postChain v.1 t).length)
+    (hDeep' : k + n < (r.postChain v'.1 t').length),
+    blockAt? (r.postChain v.1 t) k = blockAt? (r.postChain v'.1 t') k
 
 end
 

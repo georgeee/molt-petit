@@ -1,10 +1,9 @@
 import MoltPetit.Model.Soundness
 
 /-!
-# Rented-Stamp Lemma (Abstract Form, Task N2)
+# Rented-Stamp Lemma (Abstract Form)
 
-Formalizes the owner's rented-stamp lemma (LR5-MEMO §1.3, LR2-MEMO §4.2,
-owner decision D1):
+Formalizes the abstract rented-stamp lemma:
 
 For every `n ≥ 4`, given a valid chain `c` rooted at genesis `G` (`G.slot = 0`)
 with tip `T`, an abstract signing-slot map `sigSlot : Block → Nat`, predicates
@@ -30,11 +29,7 @@ availability `sigSlot X ≤ rver`, recency `rver ≤ T.slot + cc` with
 
 namespace MoltPetit.Model.RentedStamp
 
-/-- Owner decision D1 recency ceiling `c_max(n)`:
-`n - 1` for `n ≤ 8` (where `livenessBudget n = 1`) and
-`quorum n - livenessBudget n` for `n ≥ 9`. -/
-def cmax (n : Nat) : Nat :=
-  if n ≤ 8 then n - 1 else quorum n - livenessBudget n
+-- `cmax` is defined in `Spec.Model` (`MoltPetit.Model.cmax`).
 
 /-- Block `B` is a non-genesis rented-stamp block attributed to real slot `R`. -/
 def RentedAt (n : Nat) (G : Block) (sigSlot : Block → Nat)
@@ -179,7 +174,7 @@ private theorem quorum_le_chainSlotsIn_card {n : Nat} {c : Chain}
   rw [chainSlotsIn_card hValid.2.1 u n]
   exact hValid.2.2.2 hm u hMat
 
-/-! ### Step 1–4a: Uniqueness of rented-stamp blocks -/
+/-! ### Uniqueness of rented-stamp blocks -/
 
 private theorem rented_unique_lt
     {n : Nat} (hn : 4 ≤ n)
@@ -221,7 +216,7 @@ private theorem rented_unique_lt
       exact sigSlot_le_of_slot_le hS hOrd hXc hB₂ (by omega)
     omega
   by_cases hEqR : B₁.slot = R
-  · -- Case s₁ = R (Step 1 / Step 3 with s₁ = R)
+  · -- Case s₁ = R
     have hSub : chainSlotsIn c (B₁.slot + 1) n ⊆
         insert (R + n) (insert (R + 1) ((badSlotsIn bad R n).erase R)) := by
       intro s hs
@@ -307,7 +302,7 @@ private theorem rented_unique_lt
             omega
     omega
 
-/-- **Uniqueness of rented-stamp blocks** (Steps 1, 2, 3, 4a of LR2-MEMO §4.2):
+/-- **Uniqueness of rented-stamp blocks**:
 at most one block on `c` satisfies `RentedAt n G sigSlot rented R`.
 Requires no recency, no causal availability, and no minimum chain length. -/
 theorem rented_unique
@@ -336,9 +331,9 @@ theorem rented_unique
   · exact eq_of_mem_of_slot_eq hValid.2.1 hB₁ hB₂ heq
   · exact False.elim (rented_unique_lt hn hGslot hValid hBudget hOrd hClass hB₂ hB₁ hR₂ hR₁ hgt)
 
-/-! ### Step 6: No forward-dated blocks -/
+/-! ### No forward-dated blocks -/
 
-/-- **No forward-dated blocks** (Step 6 of LR2-MEMO §4.2):
+/-- **No forward-dated blocks**:
 every block `X ∈ c` satisfies `X.slot < sigSlot X + n`.
 Requires no recency, no causal availability, and no minimum chain length. -/
 theorem no_forward_dated
@@ -475,9 +470,9 @@ theorem no_forward_dated
             omega
     omega
 
-/-! ### Step 4b: No backdated blocks (LR5-MEMO §1.3) -/
+/-! ### No backdated blocks -/
 
-/-- **No backdated blocks** (Step 4b of LR5-MEMO §1.3):
+/-- **No backdated blocks**:
 under causal availability, recency `cc ≤ cmax n`, and `(L1)` (`n - 1 ≤ T.slot`
 when `3 ≤ cc`), every non-genesis block `X ∈ c` satisfies `sigSlot X < X.slot + n`. -/
 theorem no_backdated
@@ -512,7 +507,7 @@ theorem no_backdated
   intro B hBc hBneG
   by_contra hNotLt
   have hBackB : B.slot + n ≤ sigSlot B := Nat.le_of_not_lt hNotLt
-  -- Step 4b.1: Choose maximum-slot backdated non-genesis block Z on c
+  -- Choose maximum-slot backdated non-genesis block Z on c
   let S : Finset Block := c.toFinset.filter fun X => X ≠ G ∧ X.slot + n ≤ sigSlot X
   have hSNonempty : S.Nonempty :=
     ⟨B, Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hBc, hBneG, hBackB⟩⟩
@@ -528,7 +523,7 @@ theorem no_backdated
   let t := T.slot
   have hsZpos : 1 ≤ sZ := slot_pos_of_ne_head hS hHead hGslot hZc hZneG
   have hsZleT : sZ ≤ t := slot_le_tip hS hTip hZc
-  -- Step 4b.2: Backdated-Block Ceiling: t ≤ sZ + n - 1
+  -- Backdated-block ceiling: t ≤ sZ + n - 1
   have htLe : t ≤ sZ + n - 1 := by
     by_contra hGt
     have hMat : (sZ + 1) + n ≤ T.slot + 1 := by omega
@@ -583,11 +578,11 @@ theorem no_backdated
       have hLeZ : X.slot ≤ sZ := hMaxZ hXc hXneG hBackX
       omega
     · exact hAdv
-  -- Step 4b.3: Recency bounds on rZ, t, d
+  -- Recency bounds on rZ, t, d
   have hrZle : rZ ≤ t + cc := le_trans (hAvail hZc) hRec
   have hccLePred : cc ≤ n - 1 := le_trans hcc cmax_le_pred
   have hrZlt : rZ < sZ + 2 * n := by omega
-  -- Step 4b.4: Bound blocks strictly above Z: (chainSlotsIn c (sZ + 1) (n - 1)).card ≤ b - 1
+  -- Bound blocks strictly above Z: (chainSlotsIn c (sZ + 1) (n - 1)).card ≤ b - 1
   have hAboveCard : (chainSlotsIn c (sZ + 1) (n - 1)).card ≤ livenessBudget n - 1 := by
     rcases hClass hZc hZneG with ⟨hZHonLo, _⟩ | ⟨hZRent, hZMod⟩ | hZAdv
     · -- (Hon) contradicts sZ + n ≤ rZ
@@ -640,7 +635,7 @@ theorem no_backdated
         Finset.card_pos.mpr ⟨t, hTmem⟩
       omega
     omega
-  · -- Step 4b.5 & 4b.6 for n ≥ 9: cmax n = quorum n - b, and t ≥ n - 1
+  · -- Case n ≥ 9: cmax n = quorum n - b, and t ≥ n - 1
     have hn9 : 9 ≤ n := by omega
     have hb2 : 2 ≤ livenessBudget n := livenessBudget_ge_two_of_ge_nine hn9
     have hccBound : cc ≤ quorum n - livenessBudget n := by
@@ -712,7 +707,7 @@ theorem rented_exact
   rw [hR.2.1] at hFwd hBack
   exact eq_of_mod_eq_of_bounds hR.2.2.2 hFwd hBack
 
-/-- **Owner's Rented-Stamp Lemma (combined, `ValidChain` form)**:
+/-- **Rented-Stamp Lemma (combined, `ValidChain` form)**:
 both uniqueness (`uniq`) and exact stamp (`exact`) for all `n ≥ 4`. -/
 theorem rented_stamp_lemma
     {n : Nat} (hn : 4 ≤ n)
@@ -746,7 +741,7 @@ theorem rented_stamp_lemma
   ⟨rented_unique hn hGslot hValid hBudget hOrd hClass,
    rented_exact hn hHead hGslot hTip hValid hBudget hOrd hClass hAvail hRec hcc hL1⟩
 
-/-- **Owner's Rented-Stamp Lemma (`validChain = true` form)** via `validChain_sound`. -/
+/-- **Rented-Stamp Lemma (`validChain = true` form)** via `validChain_sound`. -/
 theorem rented_stamp_lemma_of_validChain
     {n : Nat} (hn : 4 ≤ n)
     {c : Chain} {G T : Block}
@@ -779,7 +774,7 @@ theorem rented_stamp_lemma_of_validChain
   rented_stamp_lemma hn hHead hGslot hTip (validChain_sound hValid)
     hBudget hOrd hClass hAvail hRec hcc hL1
 
-/-- **Corrected split (b') of LR3 §3(b)**: every non-genesis block `X ∈ c`
+/-- **Rented-or-honest-or-adversarial split**: every non-genesis block `X ∈ c`
 either satisfies `(Hon)` and is not a backdated rental, or satisfies
 `advBad X.slot`, or satisfies `rented (sigSlot X) ∧ X.slot = sigSlot X`. -/
 theorem rented_or_honest_or_adv_split

@@ -30,9 +30,11 @@ passes `validChain` and production succeeds.
 * `window_dense_of_honest_cover`  — covered windows are quorum-dense.
 * `validChain_append_one`         — structural extension lemma.
 * `liveness_valid_extension`      — the extended chain passes the validator.
-* `liveness_produce_block`        — `produceBlock?` returns the new block.
+* `liveness_produce_block`        — `produceBlock?` returns the new block
+  (re-exported in `MoltPetit/Results/Results.lean`).
 * `liveness_produce_signed_block` — wire-level version: with signature
-  correctness (`SigCorrect`), `produceSignedBlock?` succeeds too.
+  correctness (`SigCorrect`), `produceSignedBlock?` succeeds too
+  (re-exported in `MoltPetit/Results/Results.lean`).
 -/
 
 namespace MoltPetit.Model
@@ -346,22 +348,10 @@ theorem strictSlots_buildChain (g : Block) (ss : List Nat)
   exact List.pairwise_map.mp hp
 
 /--
-**Global liveness.** A synchronous honest run never stalls: it validates
-and gains exactly one block per honest slot, so its height is unbounded.
-
-Hypotheses:
-* `hGen` — `g` is a genesis block;
-* `hChain` — genesis and the schedule slots strictly increase (a single
-  honest chain: delivery makes each honest producer build on the last
-  honest block);
-* `hBudget` — over the run's span (every window that matures by the last
-  scheduled slot), at most `maxByzantine n` slots per window are *not*
-  honestly produced (equivalently, honest producers fill at least
-  `quorum n` slots per window).
-
-Then the run is validator-accepted and has `ss.length + 1` blocks. Since
-`ss` can be arbitrarily long, the chain reaches any height — production
-never stalls, and every block eventually becomes `n`-deep.
+From a well-formed genesis, the chain with one block in each slot of an
+increasing slot list passes `validChain` and has one block per listed slot,
+provided every completed window misses at most `maxByzantine n` slots. A
+density fact about one chain: no network, delivery or adversary is modelled.
 -/
 theorem liveness_global
     {n : Nat} {g : Block} {ss : List Nat}

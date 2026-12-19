@@ -5,7 +5,7 @@ import Spec.Statements
 /-!
 # MoltPetit — view-level bridge from Rust `AttestsCore` to TS deployed grounding
 
-Draft PR 3 bridge (`#40`) connecting Rust's core fold-circuit predicate `Rust.AttestsCore`
+Bridge connecting Rust's core fold-circuit predicate `Rust.AttestsCore`
 to the TS deployed safety hypotheses (`GroundedCert`, `GroundedHistory`, `TSTipSigned`,
 and `claimView` equivalence with `MoltPetit.claimOfState`).
 
@@ -29,7 +29,6 @@ namespace MoltPetit.Model
 /--
 `GroundedCert` is monotone in its per-block `Signed` predicate.
 -/
--- CONFIDENCE: high — direct structural induction on `GroundedCert` (`Spec/Model.lean:470-488`).
 theorem groundedCert_mono {n : Nat} {Signed Signed' : Block → Prop} {G : Block}
     {cl : CertClaim}
     (hMono : ∀ ⦃B : Block⦄, Signed B → Signed' B)
@@ -43,7 +42,6 @@ theorem groundedCert_mono {n : Nat} {Signed Signed' : Block → Prop} {G : Block
 /--
 `GroundedHistory` is monotone in its per-block `Signed` predicate.
 -/
--- CONFIDENCE: high — preserves every structural field and maps `h.signed` via `hMono`.
 theorem groundedHistory_mono {n : Nat} {Signed Signed' : Block → Prop} {G : Block}
     {cl : CertClaim} {c : Chain}
     (hMono : ∀ ⦃B : Block⦄, Signed B → Signed' B)

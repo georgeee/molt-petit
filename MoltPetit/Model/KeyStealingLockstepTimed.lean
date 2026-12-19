@@ -3,14 +3,14 @@ import MoltPetit.Model.KeyStealingScheduleTimed
 import Spec.Model
 
 /-!
-# MoltPetit — mode 3, the timed theft layer (D1′-full, real time)
+# MoltPetit — mode 3, the timed theft layer (real time)
 
 The timed twin of `KeyStealingLockstepGen.lean`: a time-stamped theft
 relation `stolenAt i j r`, the roster's own switch grid `rosterGen ∘ (·/n)`
 in place of mode 2's flagship `j * R`, and a derivation in which
-`ErasureTimedLock` is CONSUMED — the mirror image of mode 2's
-`PackageBTimed`, where erasure is documentary and A3 is load-bearing. Here
-A3 (`NoPrematureTheftLock`) is documentary (consumed only by
+`ErasureTimedLock` is consumed — the mirror image of mode 2's
+`PackageBTimed`, where erasure is documentary and no-premature-theft is
+load-bearing. Here `NoPrematureTheftLock` is documentary (consumed only by
 `theft_in_era_lock`) and erasure is what turns the while-live census
 (`preRetirementTheftProducers`) into the timeless per-generation census
 `LockstepPackageGen.genBound` needs.

@@ -1,7 +1,7 @@
 import MoltPetit.Model.KeyStealingLockstepCert
 
 /-!
-# Axiom audit — W1 mode 3 (free-cadence lockstep) certificate form
+# Axiom audit — mode 3 (free-cadence lockstep) certificate form
 
 Same discipline as `MoltPetit/Results/Axioms.lean`. Guards the six core
 declarations `MoltPetit/Model/KeyStealingLockstepCert.lean` introduces; the

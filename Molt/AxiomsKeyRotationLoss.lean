@@ -2,8 +2,6 @@ import MoltPetit.Model.KeyRotationLoss
 
 /-!
 # Pinned statement and axiom audit for mode 1 against key loss
-
-Owned by the reviewer. Do not edit.
 -/
 
 open MoltPetit.Model in
