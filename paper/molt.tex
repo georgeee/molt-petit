@@ -87,7 +87,6 @@ adds under $2\%$ to the cost of producing a certificate.
 \end{abstract}
 
 \section{Introduction}
-\label{sec:intro}
 
 Think of a light client that is offline most of the time: a wallet, an
 embedded device, a bridge contract. Now and then it has to act on the
@@ -123,7 +122,7 @@ no view changes. A chain is valid only if every past window of $n$ slots
 holds blocks from at least two thirds of the validators, the
 \emph{density} rule (Section~\ref{sec:protocol}). While the fault budget
 holds, this makes deep forks between recent chains impossible: they
-agree on every block $n$ deep, a fixed depth, not a probability, and
+agree on every block $n$ deep ($2n$ in one rotation mode), a fixed depth, not a probability, and
 fork choice matters only for
 liveness. With bounded clock error and delivery and at most about $n/6$
 bad slots per window, honest nodes' chains keep growing and never revert
@@ -300,7 +299,7 @@ $\quorum = \lceil 2n/3 \rceil$ & blocks needed per window & \S\ref{sec:protocol}
 $\fmax = \lfloor (n{-}1)/3 \rfloor$ & safety fault budget per window & Asm.~\ref{ass:budget} \\
 $\beta = \min(\fmax, \lfloor (n{+}3)/6 \rfloor)$ & liveness budget: bad slots per window & Def.~\ref{def:bad} \\
 $\tau$ & slot length (seconds) & \S\ref{sec:protocol}, \S\ref{sec:liveness}, \S\ref{sec:impl} \\
-$\Delta$, $\mathit{lead}$ & recency bound, for clients and Select: a tip at most $\Delta$ slots old on the local clock; and at most $\mathit{lead} = \sigma + \delta$ slots ahead (clients only) & \S\ref{sec:verifier-rule}, \S\ref{sec:liveness} \\
+$\Delta$, $\mathit{lead}$ & recency bound, for clients and Select: a tip at most $\Delta$ slots old on the local clock; and at most $\mathit{lead}$ slots ahead (clients only; set to $\sigma + \delta$) & \S\ref{sec:verifier-rule}, \S\ref{sec:liveness} \\
 $c_{\max}(n)$ & liveness cap: $\Delta + 1 \le c_{\max}(n)$ & Thm.~\ref{thm:live-run} \\
 $K$, $\sigma_t$, $\delta_t$, $d_{\mathrm{net}}$ & ticks per slot; honest clock lead and lag; delivery bound (ticks) & Def.~\ref{def:run} \\
 $\delta$, $\varphi = \Delta + \delta$ & verifier clock error; tip age bound in real time (plus check gap $\gamma = |R - R'|$ for two clients, $\gamma = 0$ for simultaneous checks) & \S\ref{sec:verifier-rule}, Asm.~\ref{ass:clock} \\
@@ -430,11 +429,12 @@ Everything a light client does is one rule. Accept a certified chain if
 and only if it is \emph{valid}, passing the four checks of
 Section~\ref{sec:rules} (\code{validateCertifiedChain}) plus the mode's
 key-version check; it has a \emph{suffix}, at least one signed block after the
-certificate; and it is \emph{recent}, its newest block at most $\Delta$ slots
-old and at most $\mathit{lead}$ slots ahead on the verifier's clock
-($\mathit{tip.slot} \le \mathit{now} + \mathit{lead}$, with
-$\mathit{lead} = \sigma + \delta$; a tip further ahead is checked again
-at a later reading, not rejected). Then trust everything $n$ blocks below the
+certificate; it is \emph{recent}, its newest block at most $\Delta$ slots
+old on the verifier's clock; and that block is at most $\mathit{lead}$
+slots ahead of the clock ($\mathit{tip.slot} \le \mathit{now} +
+\mathit{lead}$, a client parameter set to $\sigma + \delta$; a tip
+further ahead is not accepted yet, and is checked again at a later
+reading). Then trust everything $n$ blocks below the
 newest block ($2n$ under mode 3's per-generation budget), counted in the
 history the certificate attests followed by the suffix. Depth is counted
 in blocks while density is checked over slots because slots strictly
@@ -464,8 +464,8 @@ delivery, but a leaked key counts against a window until $\varphi$ slots after i
 (Assumption~\ref{ass:budget}). For example, with the prototype's $n = 7$ and a
 $\tau = 4$\,s slot (which its measured per-block signing and proving fits,
 circuit construction aside; Section~\ref{sec:impl}),
-$\Delta = 5$ accepts tips up to about 20\,s old. Nodes use the same
-$\Delta$ when they select a chain, and liveness needs
+$\Delta = 5$ accepts tips up to about 20\,s old. The selection the
+liveness theorem assumes uses the same $\Delta$ and needs
 $\Delta + 1 \le c_{\max}(n)$, which is $\Delta \le 5$ at $n = 7$
 (Section~\ref{sec:liveness}).
 
@@ -1276,7 +1276,7 @@ never stolen: it cannot be erased, since it delegates every new
 generation, and a thief who holds it can delegate a key for any
 generation, retired ones included, so a stolen cold root counts in every
 generation's budget for good and falsifies
-Assumption~\ref{ass:erasure}.
+Assumption~\ref{ass:erasure} below.
 
 Theorem~\ref{thm:lock-gen} counts a key as stolen if it is ever stolen,
 at any time. For a deployment that erases keys this is too strict: once
@@ -1309,8 +1309,8 @@ retires}. A theft at real slot~$r$ is judged by $r$'s grid window, so
 ``erased at the switch'' means before the first grid window at the new
 generation starts (Section~\ref{sec:opmodel} says what storage
 qualifies). A signer whose clock lags still holds its generation-$j$ key for up
-to that lag after the switch; the assumption counts no theft in that
-interval, so the key must stay out of reach until it is erased.
+to that lag after the switch; Assumption~\ref{ass:erasure} allows no
+theft in that interval, so the key must stay out of reach until it is erased.
 
 \paragraph{A mode-3 deployment.} The genesis states the counter's
 starting value; switches are agreed out of band, and every honest signer
@@ -1328,7 +1328,7 @@ Theorem~\ref{thm:lock-gen} holds for that client
 \label{sec:liveness}
 
 \begin{theorem}[Local liveness; Lean \code{production\_liveness}]\label{thm:live}
-Take an accepted chain and an honest validator's slot after the tip.
+Take an accepted chain and a validator's slot after the tip.
 Assume every window that newly completes at the new slot has at most
 $\fmax$ failing slots, and every honest slot in such a window is either
 the new slot or already holds a block on the chain
@@ -1808,7 +1808,6 @@ measured above, because the fold step itself does not shrink. XMSS
 needs signer state: a key of height $h$ has $2^{h}$ one-time leaves.
 
 \section{Related work}
-\label{sec:related}
 
 \paragraph{Density in proof-of-stake.} Ouroboros Genesis~\cite{genesis}
 resolves deep forks by comparing how fast each grew after their last
@@ -1861,12 +1860,15 @@ proves a vote-free density consensus with a recursive certificate and
 a public schedule: a predictable leader is easier to censor, but no
 randomness beacon is needed. Nodes adopt no tip ahead of their own
 clock, and clients none more than $\mathit{lead}$ slots ahead
-(Section~\ref{sec:verifier-rule}). A producer inside the budget can
-still undo the previous slot's honest block: it builds on that block's
-parent, and the equally high chain with the later tip wins. Its own
-block takes the displaced one's place, so chains still grow
-(Section~\ref{sec:liveness}), but a block one slot deep can be replaced;
-depth $n$ is what the safety theorems protect. If a
+(Section~\ref{sec:verifier-rule}). A bad slot's producer can still
+displace the previous slot's honest tip: it builds on that tip's parent,
+and the equally high chain with the later tip wins; $k$ consecutive bad
+slots can displace a $k$-block suffix. The chain then does not advance in
+that slot, and the displaced slot stays empty in the windows that end
+before the new one; the liveness theorem's budget $\beta$, about half
+of $\fmax$, covers this (Theorem~\ref{thm:live-run}). So a recent block
+can be replaced; depth $n$ ($2n$ under mode~3's per-generation budget)
+is what the safety theorems protect. If a
 complete window ever has fewer
 than $\quorum$ blocks, the chain halts for good, with no recovery (at
 $n = 7$, three missed slots in one window). Safety reads a clock
@@ -1874,10 +1876,11 @@ $n = 7$, three missed slots in one window). Safety reads a clock
 
 \paragraph{What is trusted.} The Lean kernel; the pinned translators
 (Charon + Aeneas, Thales with its compiler patch and hand corrections);
-at this commit, the future-tip check (\code{future\_ok} and the
-$\mathit{lead}$ parameter of \code{validate\_deployed}, its per-mode
-forms and \code{produce\_block\_deployed}, and their TypeScript
-counterparts), which was mirrored into the Lean by hand pending
+at this commit, the future-tip check (in Rust \code{future\_ok} and
+the $\mathit{lead}$ parameter of \code{validate\_deployed}, its per-mode
+forms and \code{produce\_block\_deployed}; in TypeScript \code{futureOk}
+and the $\mathit{lead}$ parameter of \code{validateDeployed} and
+\code{validateDeployedState}), which was mirrored into the Lean by hand pending
 re-extraction;
 for the recursive certificate, the proof system and the circuits built on
 it (Section~\ref{sec:impl}); both Rust crates (\code{rust/} and \code{rust-keyrot/})
@@ -1907,7 +1910,8 @@ recency rejects any fork ending in those eras once more than $\Delta$
 slots have passed after they end. Recovery is a new genesis.
 
 \paragraph{Artifact.} \code{tools/check.sh} builds every Lean library,
-rejects any \texttt{sorry} or axiom declaration, and checks that every
+rejects any \texttt{sorry} or axiom declaration, builds the paper, and
+runs \code{tools/paper-check.sh}, which checks that every
 cited name that resolves to a theorem of the development has its
 statement in \code{Spec/} and a proof using only Lean's standard axioms
 (a cited name that resolves to nothing is not flagged).
