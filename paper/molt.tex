@@ -53,7 +53,9 @@ $n$ blocks deep ($2n$ in one rotation mode under its per-generation theft
 budget). A chain is valid only if, in every past window of $n$
 slots, at least two thirds of the validators produced a block. There
 are no voting rounds, and finality is at a fixed depth: chains that are
-recent at the same time agree on every block that deep.
+recent at the same time agree on every block that deep. With bounded
+clock error and delivery and at most about $n/6$ bad slots per window,
+honest nodes' chains keep growing and never revert a block that deep.
 
 All safety claims are machine-checked in Lean~4, under the assumptions
 listed in Section~\ref{sec:assumptions} (plus, under key theft,
@@ -129,7 +131,9 @@ holds blocks from at least two thirds of the validators, the
 holds, this makes deep forks between recent chains impossible: they
 agree on every block $n$ deep, a fixed depth, not a probability, and
 fork choice matters only for
-liveness. A node keeps no history, only a recursive proof that the chain
+liveness. With bounded clock error and delivery and at most about $n/6$
+bad slots per window, honest nodes' chains keep growing and never revert
+a block $n$ deep (Section~\ref{sec:liveness}). A node keeps no history, only a recursive proof that the chain
 so far is valid plus a suffix of signed blocks (Section~\ref{sec:holds}).
 Over a deployment's life keys leak, and old leaked keys can sign a fake
 history: the classic long-range attack. The fault budget counts, per
@@ -275,8 +279,8 @@ exact statement is \code{thm\_xxx}, in the file
 \code{Spec/Statements.lean} (for \code{P.xxx}, \code{P.thm\_xxx}).
 Unless noted, results assume a non-empty roster, $n \ge 1$ ($n > 0$ in
 the rational prover-timing model of Section~\ref{sec:liveness}); results
-that need no roster bound, such as the model's liveness theorems, omit
-it. Every cited
+that need no roster bound, such as the local liveness theorems, omit
+it; the timed liveness run needs $n \ge 4$. Every cited
 definition is in \code{Spec/}: a few files that hold the definitions and
 statements only, and that the rest of the development imports. The
 precise forms live there; this paper explains them.
@@ -304,9 +308,12 @@ symbol & meaning & where \\
 $n$ & roster size; also the density window (slots) and trust depth
   (blocks; $2n$ under mode~3's per-generation budget) & \S\ref{sec:protocol} \\
 $\quorum = \lceil 2n/3 \rceil$ & blocks needed per window & \S\ref{sec:protocol} \\
-$\fmax = \lfloor (n{-}1)/3 \rfloor$ & fault budget per window & Asm.~\ref{ass:budget} \\
+$\fmax = \lfloor (n{-}1)/3 \rfloor$ & safety fault budget per window & Asm.~\ref{ass:budget} \\
+$\beta = \min(\fmax, \lfloor (n{+}3)/6 \rfloor)$ & liveness budget: bad slots per window & Def.~\ref{def:bad} \\
 $\tau$ & slot length (seconds) & \S\ref{sec:protocol}, \S\ref{sec:liveness}, \S\ref{sec:impl} \\
-$\Delta$ & client recency bound: accept a tip at most $\Delta$ slots old on local clock & \S\ref{sec:verifier-rule} \\
+$\Delta$, $\mathit{lead}$ & recency bound, for clients and Select: a tip at most $\Delta$ slots old on the local clock; and at most $\mathit{lead} = \sigma + \delta$ slots ahead (clients only) & \S\ref{sec:verifier-rule}, \S\ref{sec:liveness} \\
+$c_{\max}(n)$ & liveness cap: $\Delta + 1 \le c_{\max}(n)$ & Thm.~\ref{thm:live-run} \\
+$K$, $\sigma_t$, $\delta_t$, $d_{\mathrm{net}}$ & ticks per slot; honest clock lead and lag; delivery bound (ticks) & Def.~\ref{def:run} \\
 $\delta$, $\varphi = \Delta + \delta$ & verifier clock error; tip age bound in real time (plus check gap $g = |R - R'|$ for two clients, $g = 0$ for simultaneous checks) & \S\ref{sec:verifier-rule}, Asm.~\ref{ass:clock} \\
 $R$, $\mathit{now}$ & verifier check time (real slots) and local clock reading (slots) & \S\ref{sec:assumptions} \\
 $\ell$, $\sigma$ & how far back the budget looks; how far honest clocks may run ahead & Asm.~\ref{ass:budget}--\ref{ass:sig} \\
@@ -530,8 +537,9 @@ malformed that production could emit needs to be trusted: it is rejected
 everywhere. (In the proofs, Section~\ref{sec:liveness} proves local
 liveness for the model's full-chain producers,
 \code{MoltPetit.Model.produceBlock?} and
-\code{MoltPetit.Model.produceSignedBlock?}, while Section~\ref{sec:impl} proves it for
-the deployed Rust certified-chain producer.) The node's signing discipline
+\code{MoltPetit.Model.produceSignedBlock?}, and liveness of a whole
+timed run built from them, while Section~\ref{sec:impl} proves local
+liveness for the deployed Rust certified-chain producer.) The node's signing discipline
 is another matter. An honest validator must sign at most once per slot,
 persist its signing record across restarts, and keep its clock at most
 $\sigma$ slots ahead of real time (Assumption~\ref{ass:sig}(c); some
@@ -579,7 +587,8 @@ theft theorems instead work directly in terms of $\mathit{now}$
 (Section~\ref{sec:rotation}).
 
 \paragraph{The attacker.} It controls message delivery completely;
-timely delivery matters only for liveness (Assumption~\ref{ass:delivery}).
+timely delivery matters only for liveness, where a delayed honest block
+makes its slot a bad slot (Section~\ref{sec:liveness}).
 It obtains signing keys, by theft or by controlling a signer for a while,
 at any time, within the budget of Assumption~\ref{ass:budget}, and a
 leaked key signs anything, for any slot, at any time. Its timing is
@@ -772,7 +781,7 @@ $\max(R, R') + \Delta \le \mathit{now}' + \varphi$). A larger $\Delta$
 tolerates slower delivery, at the price of a longer stretch in which
 exposure counts against each window.
 
-\begin{assumption}[Honest delivery, for liveness only]\label{ass:delivery}
+\begin{assumption}[Honest cover, for local liveness only]\label{ass:delivery}
 In every window that newly completes at the producer's slot, every honest
 slot other than the new slot itself already holds a block on the
 producer's chain.
@@ -781,12 +790,10 @@ theorems in Sections~\ref{sec:liveness} and~\ref{sec:impl}.)}
 \end{assumption}
 
 Operationally, this means the honest validators in those windows were
-online, delivered their blocks in time, and converged on one chain; we do
-not model the network or fork choice. It is not implied by honest
-validators being online and on time: validators inside the budget can
-make it false and halt the chain for good
-(Section~\ref{sec:limitations}). Liveness is proved only for runs without
-such interference.
+online, delivered their blocks in time, and converged on one chain.
+Theorem~\ref{thm:live} assumes it; Theorem~\ref{thm:live-run} derives it
+from bounded clocks and delivery, a recency rule in Select, and at most
+$\beta$ bad slots per window (Section~\ref{sec:liveness}).
 
 \section{What the theorems guarantee}
 \label{sec:results}
@@ -813,8 +820,8 @@ genesis. They also use the uniform depth $2n$, a safe bound on the
 worst case, instead of a tip-dependent depth between $n$ and $2n - 1$,
 so nothing is lost in safety.
 Local production
-liveness also holds for the deployed producer; global liveness and the
-remaining results are proved for the model only.
+liveness also holds for the deployed producer; liveness of a timed run,
+finality and the remaining results are proved for the model only.
 
 \subsection{Light-client safety}
 \label{sec:lc}
@@ -854,8 +861,10 @@ runs the same validator (Section~\ref{sec:rules}). The theorem compares two chai
 checked at one real time $R$. Clients that check at different times are
 covered when the earlier chain is still recent at the later time: apply
 it there to both. Anything stronger needs the honest chain to keep
-growing between the two checks, which is network liveness
-(Section~\ref{sec:liveness}); we state no such theorem.
+growing between the two checks, which is network liveness: for the
+nodes of a timed run, Theorem~\ref{thm:final} gives it (a block $n$ deep
+is never reverted); for light clients that check rarely we state no such
+theorem.
 
 \paragraph{Why it holds.} The count of Section~\ref{sec:protocol}, with
 the timing made explicit: in the $n$ slots ending at the earlier tip's
@@ -1085,8 +1094,10 @@ $j{+}1$ for both the remainder of era~$j$ and era~$j{+}1$
 \code{rust\_produce\_block\_deployed\_sched\_live}); the price is an early
 ceremony and, if $j{+}1$ is stolen before era~$j$ ends, exposure across both
 eras. If the operator waits instead, the validator is offline until the
-next era, its missed slots counting against $\fmax$ as failing slots
-(Theorem~\ref{thm:live}). The model has one key per version
+next era, its missed slots counting as failing slots
+(Theorem~\ref{thm:live}) and as bad slots in a timed run
+(Theorem~\ref{thm:live-run}, which also counts the early delegation's
+slots as bad, since its honest nodes follow the schedule). The model has one key per version
 (\code{KeyRegistry}); a deployment that instead re-delegates a fresh key
 for the \emph{same} generation~$j$ must count both in $\mathit{Stolen}$. What breaks first: a schedule taken from the network
 (a zero schedule would readmit every retired key); theft of the current
@@ -1368,20 +1379,173 @@ holds for that client end to end (\code{rust\_deployed\_lock\_agreement}).
 \subsection{Liveness, and the slot time}
 \label{sec:liveness}
 
-\begin{theorem}[Liveness; Lean \code{production\_liveness},
-\code{global\_liveness}]\label{thm:live}
-Locally, take an accepted chain and an honest validator's slot after
-the tip. Assume every window that newly completes at the new slot has
-at most $\fmax$ failing slots, and every honest slot in such a window
-is either the new slot or already holds a block on the chain (honest
-delivery, Assumption~\ref{ass:delivery}). Then the
-validator produces a block in its slot, and the extended chain passes
-the same validator everyone runs. Globally, from a well-formed genesis,
-a chain with one block in each slot of an increasing list of slots
-starting from the genesis's passes the validator if at most $\fmax$ slots
-of every completed window are missing from the chain's slots (genesis
-included).
+\begin{theorem}[Local liveness; Lean \code{production\_liveness}]\label{thm:live}
+Take an accepted chain and an honest validator's slot after the tip.
+Assume every window that newly completes at the new slot has at most
+$\fmax$ failing slots, and every honest slot in such a window is either
+the new slot or already holds a block on the chain
+(Assumption~\ref{ass:delivery}). Then Produce returns a block for the
+validator's slot.
 \end{theorem}
+
+The second hypothesis is about the producer's own chain. The next
+theorem derives it for a whole run: nodes with skewed clocks, a network
+with a delivery bound, and an attacker who owns the bad slots and
+delivers its own blocks as it likes.
+
+\begin{definition}[Timed run]\label{def:run}
+Each slot is $K$ ticks; real slot $r$ is ticks $[rK,\,(r{+}1)K)$. A run
+fixes a genesis $G$ at slot~$0$, a mode (mode-free, or mode 1, 2 or 3),
+a signing log (Definition~\ref{def:exec}), and nodes that hold full
+chains from $G$. In each slot $s \ge 1$ a connected honest node $p$ acts
+twice, on its own clock, which leads real time by at most $\sigma_t$
+ticks and lags it by at most $\delta_t$:
+\[
+sK - \sigma_t \le \mathit{pre}(p,s) \le sK + \delta_t,
+\qquad
+(s{+}1)K - 1 - \sigma_t \le \mathit{post}(p,s) \le (s{+}1)K - 1 + \delta_t .
+\]
+At $\mathit{pre}(p,s)$ it runs Select with $\mathit{now} = s - 1$ on the
+chains it has received and then, if slot $s$ is its own, Produce on the
+result, stating the version its mode prescribes: its own, raised to its
+floor on the chain (mode~1); $\mathit{gen}(s)$ (mode~2);
+$\mathit{rosterGen}(\lfloor s/n \rfloor)$ (mode~3). At
+$\mathit{post}(p,s)$ it runs Select with $\mathit{now} = s$.
+\quad\textit{(Lean: \code{TimedSyncRun}, \code{ModeSpec}; \code{hPreLo},
+\code{hPreHi}, \code{hPostLo}, \code{hPostHi}.)}
+\end{definition}
+
+\paragraph{Select, with recency} (\code{selCond}). At a step with slot
+$\mathit{now}$, a node holding chain $c$ switches to a received chain
+$c'$ exactly when:
+\begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item $c'$ starts at $G$ and is valid for the mode, and every other block
+  of it is admissible (in mode~3, and states the generation
+  $\mathit{rosterGen}$ assigns to its grid window);
+\item its tip is not from the future:
+  $\mathit{tip.slot} \le \mathit{now}$;
+\item its tip is recent: $\mathit{now} \le \mathit{tip.slot} + \Delta$,
+  with the same $\Delta$ as the verifier rule;
+\item at start-up it has left the first window: if $\Delta \ge 2$ and
+  $\mathit{now} \ge n$, then $\mathit{tip.slot} \ge n - 1$;
+\item it is better: $c'$ is longer than $c$, or as long with a later tip.
+\end{enumerate}
+A chain that fails rule~2 is not adopted yet, and is judged again at the
+next step. This is \code{selectCertifiedChain} (Section~\ref{sec:rules})
+plus rules 3 and~4, on full chains; no shipped code is proved to run it.
+
+\begin{definition}[Bad slots, liveness budget]\label{def:bad}
+In a timed run a slot $s \ge 1$ is \emph{bad} if it is \emph{rented}
+(the attacker controls its signer around real slot $s$);
+\emph{adversarial} (its key is exposed at some real time in any other
+way: a malicious validator, a clock outside the bounds above, or a
+stolen key of a version the mode admits at $s$); \emph{offline} (its
+honest producer does not run); or \emph{late} (its block misses the
+delivery bound below). The \emph{liveness budget} is
+$\beta = \min(\fmax,\ \lfloor (n+3)/6 \rfloor)$: every window of $n$
+consecutive slots holds at most $\beta$ bad slots.
+\quad\textit{(Lean: \code{rented}, \code{advBad}, \code{offline},
+\code{outOfT}; \code{livenessBudget}, \code{ByzantineBoundedG}.)}
+\end{definition}
+
+The run's honest nodes state exactly the version the mode prescribes. A
+validator that leaves that schedule---in mode~3 one that switches a
+window early or late against the shared $\mathit{rosterGen}$, in mode~2
+one that delegates the next generation early---is not honest for those
+slots: each such slot is a bad slot, and costs nothing once the
+validator is back on schedule. All honest operators following one
+$\mathit{rosterGen}$ is thus a premise of the mode-3 form; the safety
+theorems do not need it.
+
+\begin{theorem}[Liveness of a timed run; Lean
+\code{liveness\_global\_timed}; per mode:
+\code{liveness\_global\_timed\_k}, \code{liveness\_global\_timed\_sched},
+\code{liveness\_global\_timed\_lock}]\label{thm:live-run}
+Fix $n \ge 4$ and a recency bound $\Delta$ with
+$\Delta + 1 \le c_{\max}(n)$, where $c_{\max}(n) = n - 1$ for $n \le 8$
+and $\quorum - \beta$ for $n \ge 9$ (\code{c\_max}). Take a timed run
+(Definition~\ref{def:run}) within the liveness budget
+(Definition~\ref{def:bad}); in mode~2 let $\mathit{gen}(0) = 0$, and in
+mode~3 let $\mathit{rosterGen}$ never decrease, with
+$\mathit{rosterGen}(0) = 0$. Assume:
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \emph{Timing} (\code{hT}):
+  $\sigma_t + \delta_t + d_{\mathrm{net}} + 1 \le K$;
+\item \emph{Delivery} (\code{hNet}): if slot $s$ is not late and its
+  owner $p$ produces $b$ at $\mathit{pre}(p,s)$ on its chain $c$, then
+  $c$ followed by $b$ is among the chains every connected honest node
+  $v$ considers at each step $\mathit{post}(v,s')$ that is at least
+  $d_{\mathrm{net}}$ ticks later ($d_{\mathrm{net}}$ includes creating
+  and signing the block);
+\item \emph{Causal receipt} (\code{hRecvPreAvail},
+  \code{hRecvPostAvail}): every block of every chain a node considers at
+  a step was signed by that step's real slot
+  (Assumption~\ref{ass:sig}(b), at the node);
+\item \emph{Parent first} (\code{hChainOrder}) and \emph{distinct ids}
+  (\code{hIdInj}): Assumptions~\ref{ass:sig}(d) and~\ref{ass:hash};
+\item \emph{Honest blocks verify} (\code{hHonAdm}): a block Produce
+  yields is admissible;
+\item \emph{Timed unforgeability, with honest conduct} (\code{hUnforge}):
+  an admissible block other than $G$ (in mode~3, one stating its
+  window's generation) that is signed at a real slot $r$ at which its
+  slot's key is not exposed is the block its owner's Produce yielded at
+  a step $\mathit{pre}(p,s)$, signed within $d_{\mathrm{net}}$ ticks
+  after it, in real slot~$r$. Besides unforgeability this says that an
+  unexposed key's holder follows the protocol;
+\item \emph{Exposure is charged} (\code{hExpDecomp}): if the key of such
+  a block's slot $s$ is exposed at real slot $r$, then $s$ is
+  adversarial, or the same validator's slot $R$ ($R \equiv s \pmod n$)
+  is rented, with $|R - r| \le 1$;
+\item \emph{Coverage} (\code{honest\_mapped}): every slot $s \ge 1$ that
+  is not bad belongs to a connected honest node.
+\end{itemize}
+Then, for every slot $t$:
+\begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item[(a)] if $t \ge 1$ is not bad, its owner produces a block in slot
+  $t$, and its chain extended by that block is valid for the mode;
+\item[(b)] after $\mathit{post}(v,t)$, every connected honest node $v$
+  holds a chain that is valid for the mode and has at least $1 + H(t)$
+  blocks, where $H(t)$ counts the slots $1, \dots, t$ that are not bad.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Finality in a timed run; Lean
+\code{liveness\_finality}, \code{liveness\_finality\_cross}]\label{thm:final}
+Under the hypotheses of Theorem~\ref{thm:live-run}, a block at least $n$
+blocks below the tip of an honest node's chain at slot $t$ is at the
+same height on that node's chain at every later slot. Any two honest
+nodes' chains, at any two slots, agree on every block at least $n$
+blocks below both tips.
+\end{theorem}
+
+This is the sense of \emph{finality} in this paper: a node never
+reverts a block once it is $n$ deep. A light client that checks only now
+and then gets the same-time agreement of Theorem~\ref{thm:lc}.
+
+\paragraph{What is derived.} Honest cover (Assumption~\ref{ass:delivery})
+is a consequence here, not a hypothesis. So is the honest clock lead of
+Assumption~\ref{ass:sig}(c), with $\sigma = \lceil \sigma_t / K \rceil
+\le 1$, and once-per-slot signing, which timed unforgeability gives. The
+lookback $\ell$ and erasure (Assumption~\ref{ass:erasure}) play no part.
+
+\paragraph{Why the recency bound.} A rented signer can sign, while it
+holds its validator's key, blocks stamped for any slot of that
+validator. Recency makes that harmless: on a chain that passes Select, a
+block signed through a rental is stamped with the rented slot itself
+(this is where $\Delta + 1 \le c_{\max}(n)$ and rule~4 are used). So a
+rental costs its own slot and no other. The $+1$ is the receiver's clock
+lag, under one slot: $\Delta + 1$ bounds the tip's age in real slots.
+
+\paragraph{What it does not say.} The budget $\beta$ is about half of
+$\fmax$ ($\beta = 1$ at $n = 7$, where $\fmax = 2$); between the two,
+safety holds and liveness is not proved, and after a window over budget
+nothing is claimed. The run's nodes hold full chains: certificates,
+compaction, the deployed producers and \code{selectCertifiedChain}, which
+has no recency check, are not covered. The theorem bounds a chain's
+length, not the age of its tip. The non-vacuity witness in the Lean
+(\code{witness\_all\_modes\_nonvacuous}) is a run with $n = 4$, $K = 4$,
+$\sigma_t = \delta_t = d_{\mathrm{net}} = 1$, $\Delta = 2$, no rentals and a
+silent attacker.
 
 Under a correct signature scheme, each mode's signed validator also lets
 an honest producer through: mode 1 at a version at least its floor on the chain
@@ -1394,25 +1558,18 @@ can still interfere through these conditions, without breaking safety.
 In mode~1 a validator, or a thief of its key, raises only that
 validator's own floor. In mode~3 the first block of a grid window sets
 the generation for the whole roster, and validity bounds it only from
-below. Whoever signs that block can state an arbitrarily high generation
-or, at an agreed switch, keep the old one; honest blocks at the agreed
-generation are then invalid on that chain. Honest nodes therefore follow
-one more rule in Select and Produce: a node never adopts, or builds on,
-a chain whose block changes the generation, or keeps it, against what
-its operator agreed for that grid-window boundary. Such a block then
-gets no honest successor, and the honest nodes keep extending the chain
-without it. Like the signing discipline, this rule is operational: it is
-not part of validity, a light client does not check it, and the Lean
-model does not include it.
-
-The global form is a density fact about one chain in the unsigned
-model; reading it as liveness of a synchronous run in which no validator
-times its blocks adversarially (Assumption~\ref{ass:delivery}) is ours, since the
-theorem models no network, delivery or adversary.
+below, so honest nodes follow one more rule in Select and Produce: never
+adopt, or build on, a chain whose block states a generation other than
+the agreed one for its grid window. This rule is not part of validity
+and a light client does not check it; the timed run has it (rule~1
+above).
 
 \paragraph{The slot time.} The slot length $\tau$ is set by prover cost,
-which today is far above network latency; Assumption~\ref{ass:delivery}
-still needs every honest block delivered within its slot. A slot must be long enough for the proving pipeline
+which today is far above network latency. Blocks travel signed and are
+folded into certificates later, so only creating and signing a block is
+on the delivery path, and Theorem~\ref{thm:live-run} needs it to fit,
+with clock error and delivery, in one slot. A slot must also be long
+enough for the proving pipeline
 to keep its uncovered suffix at most $n$ blocks forever. Lean models a
 certificate over $k$ new blocks as costing a fixed part $F$ (the
 baseline) plus $k$ times a per-block cost $p$ (\code{certTime}), and
