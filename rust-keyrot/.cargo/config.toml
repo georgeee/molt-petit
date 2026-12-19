@@ -3,9 +3,7 @@
 # * RUSTC_BOOTSTRAP=1 — plonky2 uses unstable rustc features (`specialization`);
 #   this enables them on the stable compiler, so no nightly is needed.
 #
-# The original tree (georgeee/mini-consensus-lean) also forced the bfd linker to
-# dodge a broken rustup `lld` wrapper on one machine; that override breaks the
-# nixpkgs toolchain (`-C link-self-contained` is unsupported there) and was
-# dropped on import.
+# Avoid forcing the bfd linker; `-C link-self-contained` is unsupported by the
+# nixpkgs toolchain.
 [env]
 RUSTC_BOOTSTRAP = "1"

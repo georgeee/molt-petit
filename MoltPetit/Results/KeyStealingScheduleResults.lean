@@ -29,8 +29,7 @@ Contrast the default-model `keyrot_*` theorems: they carry a confirmation gate
 (`badKeyrotOn … (stripSigs sc)`), reconciled by the confirmed-prefix
 induction. Here neither is present —
 `badSched` takes no chain argument, so the two chains are judged by the *same*
-corruption predicate by construction, which is the entire formal content of
-"the recency anchor is discharged" (`georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` §10.0).
+corruption predicate by construction, so the recency anchor is discharged.
 
 ## Honest scope (read before relying on the anchor-free reading)
 
@@ -47,7 +46,7 @@ corruption predicate by construction, which is the entire formal content of
   keeps the default model's rolling re-anchor. What the schedule removes is
   the **anchor hypothesis** — the fork is judged by the same predicate as the
   real chain, so no checkpoint appears in any statement — not the budget's
-  reading. §10.1's "retired-key secrecy is not required" is delivered in its
+  reading. Package A's "retired-key secrecy is not required" is delivered in its
   precise formal scope: (i) a theft of generation `j` charges exactly the
   slots `s` with `schedule s ≤ j` — the schedule-free per-slot form; for a
   *monotone* schedule that reads "no window at-or-after the generation's
@@ -56,10 +55,10 @@ corruption predicate by construction, which is the entire formal content of
   **tip** declares a generation whose era ended more than `Δ` ago fails the
   plain recency check with no budget consulted — `sched_oldkey_fork_stale`
   below (tip-only, so hybrid forks that copy an honest prefix and extend with
-  retired keys are covered), the formal §10.0 "old-key forks have old tips".
+  retired keys are covered) — formally, "old-key forks have old tips".
 * **Recency.** `hRecent`/`hRecent'` are consumed *only* as the domain scope of
   `SchedUnforgeable` (verified: no other use); the recency premise itself is
-  assumed, not derived from a timed model — the §10.4 seam, same as the
+  assumed, not derived from a timed model — the temporal theft seam, same as the
   default development. "Anchor discharged" is a statement-level fact: recency
   is a stateless clock check, not a persisted checkpoint.
 * **Instantiation obligations** (transfer verbatim from `KeyStealingEUFCMA`,
@@ -128,7 +127,7 @@ statement is strictly leaner: there is **no `Δconf ≥ 2n`** and the budget
 `ByzantineBounded n (badSched …)` takes **no chain argument** — the two chains
 are judged by the same, position-determined corruption predicate. Beyond the
 shared genesis and recency (the domain scope of `SchedUnforgeable`) there is
-**no anchor hypothesis** (`georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` §10). The defense is entirely
+**no anchor hypothesis**. The defense is entirely
 the scheduled index pin (`schedPinned`) plus recency; no key-evolving
 signatures. The two operational packages A/B (see `KeyStealingScheduleBudget`)
 are what license treating `schedule` as a legitimate function of the slot.
@@ -225,16 +224,14 @@ theorem sched_recent_tip_ancestor_mem
   exact ⟨k, hkn', by rw [hBX]; exact hX⟩
 
 -- ===========================================================================
--- §10.0 claim 2, formal: a retired-generation fork is stale
+-- A retired-generation fork is stale
 -- ===========================================================================
 
-/-- **An old-generation tip is stale** — the formal content of
-`georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` §10.0's second
-consequence ("a rotated-out key is rule-dead at recent slots ⇒ old-key forks
-have old tips"), and the precise formal scope of §10.1's "A2 harmless —
-retired-key secrecy is not required".
+/-- **An old-generation tip is stale** — a rotated-out key is rule-dead at
+recent slots, so old-key forks have old tips, and retired-key secrecy is not
+required.
 
-**Tip-only** (review-strengthened): if an accepted scheduled chain's tip
+**Tip-only**: if an accepted scheduled chain's tip
 declares an index at-or-below `J`, and every era-`≤ J` slot is more than `Δ`
 old (`hEraOver`; for `schedule s = s / R` with `R ≥ 1` this is exactly "era
 `J` ended more than `Δ` ago" — for a schedule that stops advancing it is

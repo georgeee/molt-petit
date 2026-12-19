@@ -5,8 +5,7 @@ import Spec.Model
 # MoltPetit — the scheduled certificate (no floor snapshot)
 
 The certificate wrapper for the scheduled-rotation variant, mirroring
-`KeyStealingCert.lean` — but **strictly simpler**, in exactly the way
-`georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` §10 promises:
+`KeyStealingCert.lean` — but **strictly simpler**:
 
 **The scheduled certificate carries NO floor snapshot.** In the default model
 the certificate had to thread an authenticated per-producer floor vector
@@ -31,7 +30,7 @@ argument, so there is nothing to quantify over.
 validator `validSignedChainSched` includes `validChainK = validChain ∧
 keyMonoOk` — the in-band monotone-index bookkeeping inherited from the default
 model (kept there for composition: emergency early rotation under
-`max(gen s, inForce)`, §10.1 A1). Reconstructing `keyMonoOk` across a
+`max(gen s, inForce)`). Reconstructing `keyMonoOk` across a
 certificate boundary is precisely what forces a floor snapshot — and it is the
 **only** validator component that does. But the monotone rule is *not*
 load-bearing for scheduled safety: in the default model its safety role was to

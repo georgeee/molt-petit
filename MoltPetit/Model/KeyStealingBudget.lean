@@ -1,12 +1,11 @@
 import MoltPetit.Model.KeyStealing
 
 /-!
-# MoltPetit — the induced Byzantine budget, decomposed (increment I3)
+# MoltPetit — the induced Byzantine budget, decomposed
 
 The key-stealing safety theorems assume `ByzantineBounded n (badKeyrotOn …)` —
 the `1/3` bound over the *joint* rent-or-theft corruption. This module derives
-that joint budget from two independently meaningful quantities, closing the I3
-seam (`georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` §3):
+that joint budget from two independently meaningful quantities:
 
 * a **rent budget** `R`: at most `R` rented slots per `n`-window (the classical
   slot-corruption rate), and
@@ -15,7 +14,7 @@ seam (`georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` §3):
 
 `induced_byzantine_bounded : R + T ≤ ⌊(n-1)/3⌋ → ByzantineBounded n (badKeyrotOn …)`.
 
-The two non-trivial ingredients are exactly the ones the design note promised:
+The two non-trivial ingredients are:
 
 * **no double-count** — the union bound `badSlotsIn_union_le` (a slot both
   rented and theft-exposed is charged at most once on the left, so bounding the
@@ -100,7 +99,7 @@ theorem theftSlots_card_le_exposed (n Δconf : Nat) (Stolen : Nat → Nat → Pr
     rw [Finset.coe_filter, Set.mem_setOf_eq] at hs hs'
     exact window_producer_inj hs.1 hs'.1 h
 
-/-- **I3 — the induced Byzantine budget, decomposed.** A rent budget of `R`
+/-- **The induced Byzantine budget, decomposed.** A rent budget of `R`
 slots per window and a theft rate of `T` exposed producers per window, with
 `R + T` within the `1/3` bound, give the joint `ByzantineBounded` over the
 key-stealing corruption that every key-stealing safety theorem consumes. -/

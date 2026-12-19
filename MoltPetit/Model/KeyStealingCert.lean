@@ -44,7 +44,7 @@ data (it quantifies over the whole execution), so it is assumed over **every
 history the certificate could be attesting** (`AttestedHistoryK`): "whatever the
 attested history was, the induced rent+theft corruption respects the 1/3 budget".
 In a real execution the certificate attests the one real history, so this is the
-natural reading of P2-A at the certificate level.
+natural reading of the corruption budget at the certificate level.
 -/
 
 namespace MoltPetit.Model

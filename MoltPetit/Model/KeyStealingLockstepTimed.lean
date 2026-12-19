@@ -82,10 +82,10 @@ theorem erasureTimedLock_iff_flagship {n : Nat} (hn : 0 < n)
     omega
 
 -- ===========================================================================
--- (3) The while-live census and the timed mode-3 I3
+-- (3) The while-live census and the timed lockstep induced budget
 -- ===========================================================================
 
-/-- **The timed mode-3 I3 — erasure carries the weight.** Under
+/-- **The timed lockstep induced budget — erasure carries the weight.** Under
 `ErasureTimedLock` and a while-live rate `T`, the timeless per-generation
 census (the one `LockstepPackageGen.genBound` needs) is bounded by `T` too:
 every timeless theft of generation `j` is, by erasure, a while-live theft of

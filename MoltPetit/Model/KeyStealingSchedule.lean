@@ -4,11 +4,10 @@ import Spec.Model
 /-!
 # MoltPetit — the scheduled-rotation variant (the anchor-discharging device)
 
-`georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` §10 records two optional operational packages
-(A: fixed scheduled/shadow rotation without erasure; B: erasure + lockstep
-forced rotation) that discharge the recency anchor `H-ANCHOR`, restoring a
-**stateless, genesis-only light client**. §10.0 shows both license the *same*
-formal device: replace the chain-local in-force index `inForce(c₀, i, s)` by a
+Two optional operational packages (A: fixed scheduled/shadow rotation without
+erasure; B: erasure + lockstep forced rotation) discharge the recency anchor
+`H-ANCHOR`, restoring a **stateless, genesis-only light client**. Both license
+the *same* formal device: replace the chain-local in-force index `inForce(c₀, i, s)` by a
 **position-determined** generation `schedule s` — a pure function of the slot,
 identical for every chain. This file is that device.
 
@@ -31,7 +30,7 @@ Honest-slot uniqueness follows directly from the pin + registry EUF-CMA.
 * `sched_deep_block_agreement` — the genesis-shared deep-agreement headline: two
   scheduled-validated chains sharing genesis agree on any block `n`-deep in both,
   with a **chain-independent** budget. The recency anchor is discharged — a
-  light client trusts only genesis (see §10.1/§10.2 for the two assumption
+  light client trusts only genesis (see `KeyStealingScheduleBudget.lean` for the two assumption
   packages that justify treating `schedule` as a legitimate function of slot).
 -/
 
@@ -161,9 +160,8 @@ tips, agree on any block `n`-deep in both — under key theft with the
 corruption predicate is a pure function of the slot, this budget is a global fact
 a light client accepts without trusting either chain, and the theorem needs no
 `Δconf`, no confirmed-prefix reconciliation, and no anchor beyond the shared
-genesis. This is the formal content of `georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` §10 — the two
-operational packages (A/B) are the two assumptions that license treating
-`schedule` as a legitimate function of the slot. -/
+genesis. The two operational packages (A/B) are the two assumptions that
+license treating `schedule` as a legitimate function of the slot. -/
 theorem sched_deep_block_agreement
     {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}

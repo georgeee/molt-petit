@@ -2,7 +2,7 @@ import MoltPetit.Model.KeyIndex
 import Spec.Model
 
 /-!
-# MoltPetit — sound key rotation under a key-stealing adversary (Phase 1)
+# MoltPetit — sound key rotation under a key-stealing adversary
 
 This module strengthens the *cheap* index reduction of `KeyIndex.lean`
 (`indexed_reduces_to_static`, whose hypothesis `keyIndex = e(producer)` is
@@ -10,8 +10,7 @@ assumed) into a **discharged validator rule**: the in-force index a block may
 sign under is read off the chain's own **confirmed prefix**, so a rotated-out key
 cannot extend a chain past its rotation.
 
-See `georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` for the model and the full proof DAG. Phase 1 (this
-file, no adversary yet):
+This file defines the index-pinned validator, cross-chain in-force agreement, and validator-side signed rejection (no adversary yet):
 
 * `inForce` — the in-force delegate index, a pure function of the **confirmed**
   prefix (blocks at least `Δconf` slots back).
@@ -24,10 +23,10 @@ file, no adversary yet):
   as a sharp iff: the extension is accepted exactly when the declared version
   clears the producer's chain floor.
 * `deep_block_shared` — membership finality: a block buried `n` slots behind both
-  tips is shared across valid chains of one execution (Phase 1c).
+  tips is shared across valid chains of one execution.
 * `inForce_agreement` — therefore `inForce` is **execution-global** on the
   confirmed zone, with no assumed agreement hypothesis. This is what makes the
-  schedule-keyed corruption predicate `badKeyrot` chain-independent (§2.1).
+  schedule-keyed corruption predicate `badKeyrot` chain-independent.
 -/
 
 namespace MoltPetit.Model
@@ -39,7 +38,7 @@ namespace MoltPetit.Model
 /-- The **confirmed prefix** of `c` as seen from slot `s`: the blocks at least
 `Δconf` slots in the past. `Δconf ≥ n` makes these blocks finalized (buried under
 a matured, dense window), so all valid chains in one execution agree on them
-(`inForce_agreement`, Phase 1b). -/
+(`inForce_agreement`). -/
 def confirmedPrefix (Δconf : Nat) (c : Chain) (s : Nat) : Chain :=
   c.filter (fun b => decide (b.slot + Δconf ≤ s))
 
@@ -87,10 +86,10 @@ the pin is enforced, not assumed (cf. the assumed hypothesis of
 
 This is the *unsigned* (model-level) pin. The signature conjunct `sigsOk` — that
 each block actually verifies under `registry (producer, keyIndex)` — lives on the
-signed layer (`validSignedChain`) and is woven in at Phase 2/3. The pin + `sigsOk`
+signed layer (`validSignedChain`) and is woven in with the adversary model. The pin + `sigsOk`
 give the *validator-side* half (`rotated_key_dead`: an accepted block verifies
 under its declared registry entry, which is never a rotated-out version); the
-rotated-out key is fully killed only once the Phase-2 *unforgeability* half (the
+rotated-out key is fully killed only once the *unforgeability* half (the
 adversary cannot forge under a non-stolen entry) is added. -/
 def validChainK' (n Δconf : Nat) (c : Chain) : Bool :=
   validChainK n c && inForcePinned n Δconf c
@@ -151,7 +150,7 @@ on the *set* of key indices present — not on order or multiplicity. These help
 make that precise, then lift it to `inForce`: two chains that agree on their
 **confirmed-prefix membership** carry the same in-force index. The membership
 hypothesis is discharged from finality in part (C) below (`deep_block_shared`);
-this is the reusable core (its own induction, as the review noted — not a
+this is the reusable core (its own induction, not a
 one-line corollary). -/
 
 private theorem le_foldl_max : ∀ {a : Nat} (L : List Nat), a ≤ L.foldl max a := by
@@ -218,7 +217,7 @@ theorem inForce_agreement_of_confirmed_eq {n Δconf : Nat} {c c' : Chain} {i s :
   · rintro ⟨hbc, hs⟩; exact ⟨(hAgree b (of_decide_eq_true hs)).mpr hbc, hs⟩
 
 -- ===========================================================================
--- (C) Phase 1c — discharge the agreement hypothesis from finality
+-- (C) Discharge the agreement hypothesis from finality
 -- ===========================================================================
 
 /-! The membership hypothesis of `inForce_agreement_of_confirmed_eq` is exactly
@@ -230,8 +229,8 @@ height `k`; here we also rule out the case where the other chain is too **short*
 to reach height `k`. A short chain that nonetheless observed a deep slot would
 place an observed block *below* `b`'s height yet at a *larger* slot, which
 `StrictSlots` forbids. With this, `inForce` becomes execution-global on the
-confirmed zone with no assumed agreement — the property `georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md`
-§2.1 needs to make `badKeyrot` a genuine, chain-independent slot predicate. -/
+confirmed zone with no assumed agreement — the property needed
+to make `badKeyrot` a genuine, chain-independent slot predicate. -/
 
 /-- A block addressed at height `k` of `c` is a member of `c`. -/
 private theorem mem_of_blockAt {c : Chain} {k : Nat} {b : Block}
@@ -351,8 +350,8 @@ both observed past the confirmation horizon `s` carry the **same in-force index*
 for every participant at `s` — with **no agreement hypothesis assumed**, it is
 discharged from finality (`deep_block_shared`). With `Δconf ≥ n` the confirmed
 prefix is finalized, so the in-force schedule it records is execution-global.
-This is the Phase-1 node that lets `georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` §2.1 define
-`badKeyrot` as a genuine, chain-independent `ByzantineSlots` predicate. -/
+This is the lemma that lets `KeyStealing.lean` define
+`badKeyrotOn` as a genuine, chain-independent `ByzantineSlots` predicate. -/
 theorem inForce_agreement
     {n Δconf : Nat} (hn : 1 ≤ n) (hΔ : n ≤ Δconf)
     {bad : ByzantineSlots} {record : SlotRecord}
@@ -373,7 +372,7 @@ theorem inForce_agreement
       hGenesis hD hD' hsD hsD')
 
 -- ===========================================================================
--- (D) Phase 1c — the signed layer: a rotated-out key is dead
+-- (D) The signed layer: a rotated-out key is dead
 -- ===========================================================================
 
 /-! The unsigned pin `validChainK'` bounds each block's declared `keyIndex` from
@@ -382,7 +381,7 @@ checked against `registry (producer, keyIndex)` (`sigOk`). Composing the two:
 every block of an accepted index-pinned signed chain verifies under its
 **declared** registry entry, which is **never a rotated-out version** (declared ≥
 in-force). A block keyed to a rotated-out version cannot be accepted. This is the
-validator-side half of `georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` §4A; Phase 2 supplies the crypto
+validator-side half of key-rotation soundness; the EUF-CMA model supplies the crypto
 half — an adversary holding only stolen keys, none of them at-or-above the
 in-force index, cannot produce a verifying signature under any acceptable entry,
 by unforgeability. -/
@@ -395,9 +394,9 @@ declared index; the pin `validChainK'_pinned` bounds the declared index from
 below by the in-force one.)
 
 Note the in-force index here is read off **this chain's** confirmed prefix
-(`inForce n Δconf (stripSigs sc) …`); `inForce_agreement` (Phase 1c) globalizes it
-to the execution-wide schedule the Phase-2 EUF-CMA argument is stated against.
-That globalization (and discharging its recent-tip hypothesis) is the Phase-2
+(`inForce n Δconf (stripSigs sc) …`); `inForce_agreement` globalizes it
+to the execution-wide schedule the EUF-CMA argument is stated against.
+That globalization (and discharging its recent-tip hypothesis) is handled by the
 uniqueness derivation — `rotated_key_dead` itself is deliberately chain-local. -/
 theorem rotated_key_dead {σ sk pk : Type} (n Δconf : Nat)
     (ops : SigOps σ sk pk) (registry : KeyRegistry pk)
@@ -424,7 +423,7 @@ theorem rotated_key_dead {σ sk pk : Type} (n Δconf : Nat)
 /-- **A block keyed to a rotated-out version is rejected.** If any block of a
 signed chain declares an index **below** the one in force at its slot — a
 rotated-out version — the index-pinned signed validator rejects the whole chain,
-the "fail the pin" half of the dichotomy (the "fail `sigsOk`" half is Phase 2,
+the "fail the pin" half of the dichotomy (the "fail `sigsOk`" half is
 via unforgeability). This is the contrapositive of `validChainK'_pinned` lifted
 to the signed validator; it adds no strength over the pin, but states the
 rejection sharply for the paper. -/

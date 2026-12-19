@@ -37,8 +37,6 @@ Every block carries a per-producer **delegate-key index** `keyIndex`
     verification under the *static, index-blind* directory `pinAt registry
     e`. Chain-connected: per settled state the indexed scheme **is** the
     original static-registry scheme.
-
-See `georgeee/mini-consensus-lean: KEY_INDEX_DESIGN.md`.
 -/
 
 namespace MoltPetit.Model

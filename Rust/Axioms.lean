@@ -13,7 +13,7 @@ depends on anything beyond `propext`, `Classical.choice`, `Quot.sound` — so th
 Charon + Aeneas extraction is certified to introduce no axioms of its own.
 -/
 
--- T1 light-client safety — Rust corollaries
+-- Light-client safety — Rust corollaries
 /-- info: 'Rust.rust_deep_block_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Rust.rust_deep_block_agreement
@@ -38,8 +38,8 @@ Charon + Aeneas extraction is certified to introduce no axioms of its own.
 /-- info: 'Rust.valid_chain_be_validChain' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Rust.valid_chain_be_validChain
--- Pass 26: the certificate fold step (what the fold circuit runs) yields the
--- GroundedCert* claims the certified theorems take (N2, N5)
+-- The certificate fold step (what the fold circuit runs) yields the
+-- GroundedCert* claims the certified theorems take
 /-- info: 'Rust.cert_fold_k_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Rust.cert_fold_k_sound

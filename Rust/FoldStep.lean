@@ -1851,7 +1851,7 @@ theorem cert_fold_k_sound : MoltPaper.thm_cert_fold_k_sound := by
 
 
 -- ---------------------------------------------------------------------------
--- Step 11: Final state (Pass 26 Stage C)
+-- Step 11: Final state
 -- ---------------------------------------------------------------------------
 
 /-- `FoldKOut` implies `FoldK`, forgetting the final public state. -/

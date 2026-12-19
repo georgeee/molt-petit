@@ -5,10 +5,9 @@ import Spec.Model
 /-!
 # MoltPetit — the scheduled budget, decomposed, and the two operational packages
 
-Two results, closing the schedule variant's assumption story
-(`georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` §10.1/§10.2):
+Two results, closing the schedule variant's assumption story:
 
-**1. The scheduled I3** (`induced_byzantine_bounded_sched`): the
+**1. The scheduled induced budget** (`induced_byzantine_bounded_sched`): the
 chain-independent budget `ByzantineBounded n (badSched …)` that every scheduled
 safety theorem consumes is *derived* from a rent budget `R` (slots per
 `n`-window) plus a **current-generation theft rate** `T` (exposed producers per
@@ -19,13 +18,13 @@ no-double-count bound and the per-window producer↔slot injection. The one
 difference is the payoff: the derived budget takes **no chain argument**, so it
 is a single global hypothesis — the anchor-removal device at the budget level.
 
-**2. The two packages** (`PackageA` / `PackageB`): each of §10's operational
-assumption sets as an explicit Lean structure that *delivers* the hypotheses of
+**2. The two packages** (`PackageA` / `PackageB`): each operational
+assumption set as an explicit Lean structure that *delivers* the hypotheses of
 every scheduled main theorem — and hence the anchor-free light-client
 conclusions (`packageA_recent_tip_ancestor_agreement`,
 `packageA_recent_certified_suffix_agreement`, and the `packageB_*` twins).
 
-* **Package A — fixed scheduled ("shadow") rotation, WITHOUT erasure** (§10.1).
+* **Package A — fixed scheduled ("shadow") rotation, WITHOUT erasure.**
   Fields: the registry EUF-CMA surface over the schedule-pinned validator
   (`SchedUnforgeable` — A1's formal licensing of `schedule` as the in-force
   generation), hash collision resistance on the declared-signed domain, and the
@@ -37,9 +36,9 @@ conclusions (`packageA_recent_tip_ancestor_agreement`,
   just-in-time per-generation root delegation) and A0 (cold root) are the
   instantiation-level justifications of `exposedBound`, exactly as `H-IND`
   justifies the default model's `hBudget`: named in prose, not formalized
-  premises (the temporal "steal only while live" content is the §10.4 seam).
+  premises (the temporal "steal only while live" content is left to the timed model).
 
-* **Package B — erasure + lockstep forced rotation** (§10.2). `PackageB
+* **Package B — erasure + lockstep forced rotation.** `PackageB
   extends PackageA` with one extra field, `erasure_freeze`: for every
   generation `j`, at most `T` producers ever have their generation-`j` key
   stolen — the **timeless shadow of B2** ("per-generation compromise freezes at
@@ -57,7 +56,7 @@ conclusions (`packageA_recent_tip_ancestor_agreement`,
   assumption set; binding the generation to the slot is what makes the
   erasure field dispensable. The inclusion is documentary rather than a
   nontrivial reduction — for the flagship schedule the field is redundant
-  (`erasure_freeze_of_exposedBound`), and §10.2's *distinctive* discharge
+  (`erasure_freeze_of_exposedBound`), and Package B's *distinctive* discharge
   route (no-mixing ⇒ single-generation forks ⇒ per-generation census with no
   cumulative reading) needs the unmodeled B1 no-mixing rule.
 
@@ -71,7 +70,7 @@ current-generation key can forge old slots (the pin is a lower bound, and
 monotonicity permits a fork to start high). A genesis-only stateless client
 needs the rates in this cumulative reading; a deployment unwilling to assert
 that keeps a rolling anchor, exactly as the default model prescribes
-(`KeyStealingResults.lean`, "operational reading"). What §10.1's "retired-key
+(`KeyStealingResults.lean`, "operational reading"). What Package A's "retired-key
 secrecy is not required" means formally is narrower, and is **proven**, not
 assumed: (i) a theft of generation `j` charges exactly the slots `s` with
 `schedule s ≤ j` — for a *monotone* schedule, no window at-or-after the
@@ -80,9 +79,9 @@ the per-slot form is the precise one) — and (ii) any accepted chain whose
 **tip** declares a generation whose era ended more than `Δ` ago fails the
 plain recency check with no budget consulted (`sched_oldkey_fork_stale`, `KeyStealingScheduleResults.lean`).
 
-**Validator scope note.** The landed pin is schedule-only: §10.1 A1's composed
-emergency floor (`max(gen s, inForce)`) and §10.2 B1's no-mixing rule are not
-modeled — the packages license the shared §10.0 device, whose validator is the
+**Validator scope note.** The pin here is schedule-only: Package A's composed
+emergency floor (`max(gen s, inForce)`) and Package B's no-mixing rule are not
+modeled — the packages license the shared scheduled-pin device, whose validator is the
 pin alone. Consequence for the rates: without the composed floor, a stolen
 current-generation key stays usable (its producer exposed) until the schedule
 itself advances — up to a full generation period rather than `Δconf` slots —
@@ -96,7 +95,7 @@ namespace MoltPetit.Model
 open Classical
 
 -- ===========================================================================
--- The scheduled I3: the chain-independent budget, decomposed
+-- The scheduled induced budget: the chain-independent budget, decomposed
 -- ===========================================================================
 
 theorem badSched_iff_or {n : Nat} {schedule : Nat → Nat} {rented : ByzantineSlots}
@@ -141,7 +140,7 @@ theorem theftSlotsSched_card_le_exposed (n : Nat) (schedule : Nat → Nat)
     rw [Finset.coe_filter, Set.mem_setOf_eq] at hs hs'
     exact window_producer_inj hs.1 hs'.1 h
 
-/-- **The scheduled induced budget, decomposed** (the scheduled I3). A rent
+/-- **The scheduled induced budget, decomposed.** A rent
 budget of `R` slots per window and a current-generation theft rate of `T`
 exposed producers per window, with `R + T` within the `1/3` bound, give the
 **chain-independent** `ByzantineBounded` over `badSched` that every scheduled
@@ -165,10 +164,10 @@ theorem induced_byzantine_bounded_sched {n : Nat} {schedule : Nat → Nat}
     _ ≤ maxByzantine n := hRT
 
 -- ===========================================================================
--- Package A — fixed scheduled ("shadow") rotation, WITHOUT erasure (§10.1)
+-- Package A — fixed scheduled ("shadow") rotation, WITHOUT erasure
 -- ===========================================================================
 
-/-- **Package A** (§10.1): the assumption set of *fixed scheduled rotation
+/-- **Package A**: the assumption set of *fixed scheduled rotation
 without erasure*, as one structure. Its fields deliver every hypothesis of the
 scheduled main theorems beyond the structural ones:
 
@@ -182,7 +181,7 @@ scheduled main theorems beyond the structural ones:
 `j ≥ schedule s` floor in the exposure predicate, not assumed away. A3
 (just-in-time provisioning: no theft of not-yet-live generations) and A0 (cold
 root) are the instantiation-level justifications of `exposedBound` — named
-here, formalized nowhere (the §10.4 temporal seam, same as the default
+here, formalized nowhere (the temporal theft seam, same as the default
 model's `H-IND`). -/
 structure PackageA (n : Nat) (schedule : Nat → Nat) {Sig sk pk : Type}
     (ops : SigOps Sig sk pk) (registry : KeyRegistry pk) (Formed : Block → Prop)
@@ -208,7 +207,7 @@ theorem packageA_byzantine_bounded {n : Nat} {schedule : Nat → Nat}
 /-- **Package A ⊢ anchor-free light-client safety (tip-ancestor form).** Under
 Package A alone, two scheduled-validated chains sharing genesis with recent
 equal-height tips agree on the `n`-confirmed ancestor — no anchor, no `Δconf`,
-no chain-keyed budget. This is the §10.1 discharge as one implication. -/
+no chain-keyed budget. This is the Package A discharge as one implication. -/
 theorem packageA_recent_tip_ancestor_agreement
     {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
@@ -288,10 +287,10 @@ theorem packageA_recent_certified_suffix_agreement
     hB hB' hHeight hDeep hDeep'
 
 -- ===========================================================================
--- Package B — erasure + lockstep forced rotation (§10.2)
+-- Package B — erasure + lockstep forced rotation
 -- ===========================================================================
 
-/-- **Package B** (§10.2): erasure + lockstep forced rotation. With forced
+/-- **Package B**: erasure + lockstep forced rotation. With forced
 advancement (B1), the roster-wide generation is a function of position — so B
 licenses the *same* device as A, and formally **B assumes A plus one field**:
 
@@ -301,14 +300,14 @@ licenses the *same* device as A, and formally **B assumes A plus one field**:
   while-live value (the live-`1/3` budget); without it the census could keep
   growing after retirement.
 
-**Honest weight of the field (review-driven).** `erasure_freeze` is consumed
+**Honest weight of the field.** `erasure_freeze` is consumed
 by no proof — and for schedules in which every generation contains a full
 `n`-window (the flagship `s / R` with `R ≥ n`) it is **implied** by
 `exposedBound` (proven: `erasure_freeze_of_exposedBound`), so there `PackageB`
 is logically `PackageA`. `PackageB.toPackageA` therefore records an
 **assumption-set inclusion** (B assumes at least A) — documentary, not a
 nontrivial reduction; its value is stating B's mechanism. The genuinely-B
-discharge of §10.2 — no-mixing forces any fork to a single generation, so a
+discharge of Package B — no-mixing forces any fork to a single generation, so a
 per-generation census suffices *without* the cumulative reading — is a
 different proof shape requiring the unmodeled B1 no-mixing rule (validator
 scope note). Nor would a timed model derive the current `exposedBound` from
@@ -316,7 +315,7 @@ scope note). Nor would a timed model derive the current `exposedBound` from
 *different* producers lose keys in *different* generations satisfies
 `erasure_freeze` yet falsifies the cumulative `exposedBound` at genesis-era
 windows; a timed model would instead replace the budget's *shape* by a
-horizon-scoped one — the §10.4 seam. Both packages, like the default model,
+horizon-scoped one — the temporal theft seam. Both packages, like the default model,
 assume the budget in its cumulative reading. B3/B0 are as A3/A0: prose-level
 instantiation justifications. -/
 structure PackageB (n : Nat) (schedule : Nat → Nat) {Sig sk pk : Type}

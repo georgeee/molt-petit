@@ -981,7 +981,7 @@ structure SchedUnforgeable (n : Nat) (schedule : Nat → Nat) {Sig sk pk : Type}
 producer holds any stolen not-yet-rotated-out key — where "not yet rotated out"
 is judged by the **public schedule** `schedule s`, not by any chain. **This is a
 pure function of the slot: chain-independent, identical for the real chain and
-any fork.** That is what discharges the anchor (§10.0). -/
+any fork.** That is what discharges the anchor. -/
 def badSched (n : Nat) (schedule : Nat → Nat) (rented : ByzantineSlots)
     (Stolen : Nat → Nat → Prop) (s : Nat) : Prop :=
   rented s ∨ ∃ j, schedule s ≤ j ∧ Stolen (producerForSlot n s) j

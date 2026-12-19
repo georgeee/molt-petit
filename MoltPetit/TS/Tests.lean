@@ -1,7 +1,7 @@
 import Spec.TS
 
 /-!
-# Pass 24 Task (d) Guard Test
+# Density Window Clamp Guard Test
 
 Regression test: at n = 7, the genesis certificate followed by one block at
 slot 1 (height 1, prev = genesis id, correct key index, floor snapshot accepting it)

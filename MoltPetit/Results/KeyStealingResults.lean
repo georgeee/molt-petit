@@ -78,11 +78,11 @@ them:
   `H-IND` appears in the Lean only through this hypothesis — it is the
   instantiation-level justification of `hBudget`, not a formalized premise.
   Keying the predicate to `sc`'s in-force schedule (rather than `sc'`'s) is
-  reconciled inside the proof by the opt-A strong slot-induction: at each slot
+  reconciled inside the proof by strong slot-induction: at each slot
   the two chains' in-force indices are *proved equal* on the confirmed zone
   (`confirmed_mem_iff_le` → `inForce_agreement_of_confirmed_eq`) before the
   budgeted predicate is consulted — the choice of witness chain does not change
-  which slots the proof treats as corrupt. **I3 is closed**: `hBudget` need not
+  which slots the proof treats as corrupt. Moreover, `hBudget` need not
   be assumed jointly — `induced_byzantine_bounded`
   (`KeyStealingBudget.lean`) derives it from a rent budget `R` (slots per
   window) plus a theft rate `T` (exposed producers per window) with
@@ -185,7 +185,7 @@ Hypotheses, in order: `hEUF` the **primitive registry-level EUF-CMA**
 honest block; no forward security; the index pin is supplied internally by
 `rotated_key_dead` via `versionedUnforgeable_of_keyStealingEUFCMA`); `hHash`
 collision resistance on genesis-or-signed blocks; `hBudget` the induced Byzantine
-budget (P2-A, named); validator acceptance
+budget (named); validator acceptance
 of both chains; the genesis-or-signed coverage of each chain; recent tips; shared
 genesis; and the two same-height blocks with their `n`-deep witnesses. -/
 theorem keyrot_deep_block_agreement
@@ -283,7 +283,7 @@ anything, any slot, forever — captured by `Stolen`/`badKeyrotOn`, with `hEUF` 
 primitive registry-level EUF-CMA that re-assumes **no** forward security) and the
 **`n ≤ Δconf` confirmation-gated key rotation** (`hΔ`: a rotation only takes
 force once `Δconf`-deep; the σ-localized horizon route of
-`KeyStealingHorizonCore.lean` strengthened the opt-A `2n` gate to `n`). The
+`KeyStealingHorizonCore.lean` strengthened the `2n` gate to `n`). The
 defense is
 entirely the validator's **in-force index pin** (`validChainK'`) plus **recency**;
 no key-evolving signatures. It is the key-rotation analogue of the audited
@@ -310,7 +310,7 @@ patiently-harvested signature is out of scope); the agreement argument itself
 of this theorem as exactly the strength of a recency-scoped EUF-CMA.
 
 Remaining named seams (not folded in, see the module doc): the induced budget
-`hBudget` (I3), and the `H-ANCHOR`/I4 long-range exclusion above — so this is
+`hBudget` (`KeyStealingBudget.lean`), and the `H-ANCHOR` long-range exclusion above — so this is
 recent/confirmed-zone safety, exactly as its hypotheses state. -/
 theorem keyrot_recent_tip_ancestor_agreement
     {n Δconf : Nat} (hn : 1 ≤ n) (hΔ : n ≤ Δconf)

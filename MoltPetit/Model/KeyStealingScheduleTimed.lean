@@ -20,7 +20,7 @@ What is **derived** here:
   (a formal named hypothesis), a theft that poisons slot `s` occurred
   at real slot `r > s − R`. A window above the horizon is never charged for
   anything that happened more than one generation period before it opened.
-* `horizon_budget_of_timed` — **the timed I3**: the horizon budget
+* `horizon_budget_of_timed` — **the timed induced budget**: the horizon budget
   `ByzantineBoundedFrom H` that the `KeyStealingScheduleHorizon` theorems
   consume is derived from a rent rate and a **recent-theft census** rate
   (`recentTheftProducers`), both required only of windows from the horizon
@@ -50,7 +50,7 @@ What is **derived** here:
   in the deep past.
 * `theft_during_era_of_erasure` — with `ErasureTimed` (B2, formal: retired
   generations are not stealable), every theft is confined to its generation's
-  own era `[j·R, (j+1)·R)` — the "freeze" of §10.2, now a statement about
+  own era `[j·R, (j+1)·R)` — the `PackageB` "freeze", now a statement about
   real time.
 
 `PackageATimed` / `PackageBTimed` bundle the surfaces and rates and deliver
@@ -70,7 +70,7 @@ the horizon light-client conclusion end to end
   execution's future. Confining the census to thefts *before the client's
   validation time* requires re-plumbing the EUF-CMA surface itself with mint
   times (a `SchedTimedUnforgeable` whose conclusion keys on theft-before-mint
-  rather than theft-ever) — the natural next increment, not attempted here.
+  rather than theft-ever) — a natural further strengthening, not attempted here.
 * `NoPrematureTheft` / `NoPrematureMint` / `ErasureTimed` are named
   operational hypotheses (the formalizations of A3/B3 and B2), justified by
   just-in-time cold-root delegation and honest erasure; they are not further
@@ -99,7 +99,7 @@ def ErasureTimed (R : Nat) (stolenAt : Nat → Nat → Nat → Prop) : Prop :=
   ∀ i j r, stolenAt i j r → r < (j + 1) * R
 
 /-- Under A3 + erasure, every theft is confined to its generation's own era —
-the §10.2 "per-generation compromise freezes" claim, in real time. -/
+the `PackageB` "per-generation compromise freezes" claim, in real time. -/
 theorem theft_during_era_of_erasure {R : Nat}
     {stolenAt : Nat → Nat → Nat → Prop}
     (hA3 : NoPrematureTheft R stolenAt) (hEr : ErasureTimed R stolenAt)
@@ -169,10 +169,10 @@ theorem exposedSched_subset_recentTheft {n R : Nat} (hn : 0 < n) (hR : 0 < R)
   · omega
 
 -- ===========================================================================
--- The timed I3: the horizon budget from timed rates
+-- The timed induced budget: the horizon budget from timed rates
 -- ===========================================================================
 
-/-- **The horizon budget, derived from timed rates** (the timed I3). Under A3,
+/-- **The horizon budget, derived from timed rates.** Under A3,
 a rent rate `Rrent` and a recent-theft census rate `T` — both required only of
 windows from the horizon `H` on — deliver `ByzantineBoundedFrom H` for the
 flagship schedule: exactly the corruption hypothesis the
@@ -295,7 +295,7 @@ theorem sched_backdate_consistent (R r : Nat) :
 -- The timed packages
 -- ===========================================================================
 
-/-- **Package A, timed** (§10.1 with its temporal content formalized): the
+/-- **Package A, timed** (`PackageA` with its temporal content formalized): the
 flagship-schedule assumption set whose budget fields are *horizon-scoped and
 time-stamped*. Compared to `PackageA`: the schedule is pinned to `s / R`;
 `Stolen` is the projection of a time-stamped `stolenAt`; A3 is the formal
@@ -335,7 +335,7 @@ theorem packageATimed_horizon_budget {n R H : Nat} (hn : 0 < n) (hR : 0 < R)
 `PackageATimed` alone, two scheduled-validated chains with recent equal-height
 tips agree on the block `n` below each tip — no anchor, no `Δconf`, no shared
 genesis assumed, no budget below the horizon, no theft charged at-or-before
-`u − R` of any consulted window `u`. This is the §10.4 seam's deliverable in
+`u − R` of any consulted window `u`. This is the temporal-theft deliverable in
 one implication (the residuals are exactly the named fields — module doc). -/
 theorem packageATimed_recent_tip_ancestor_agreement
     {n R H : Nat} (hn : 1 ≤ n) (hR : 0 < R)
@@ -372,7 +372,7 @@ theorem packageATimed_recent_tip_ancestor_agreement
     hVal hVal' hFormed hFormed' hIds hTipS hTipS' hRecent hRecent' hLong hLong' hH hH'
     hTipHeight hB hB'
 
-/-- **Package B, timed** (§10.2 with its temporal content formalized):
+/-- **Package B, timed** (`PackageB` with its temporal content formalized):
 Package A (timed) plus the formal erasure field `notAfter` (`ErasureTimed`) —
 under which every theft is confined to its generation's own era
 (`theft_during_era_of_erasure`). As with the timeless packages, the

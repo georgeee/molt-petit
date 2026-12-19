@@ -364,8 +364,7 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.induced_byzantine_bounded_sched' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.induced_byzantine_bounded_sched
--- The two operational packages as Lean structures
--- (georgeee/mini-consensus-lean: KEY_ROTATION_SOUND §10.1/§10.2),
+-- The two operational packages as Lean structures,
 -- each delivering the anchor-free light-client conclusions in both forms. PackageB
 -- extends PackageA (erasure_freeze added), so PackageB.toPackageA records the
 -- assumption-set inclusion "B assumes A plus erasure"; the packageB_* proofs are
@@ -390,7 +389,7 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.schedule_div_full_window' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.schedule_div_full_window
--- The horizon-scoped budget (the top-window contraction, seam §10.4 part 1): the
+-- The horizon-scoped budget (the top-window contraction): the
 -- pigeonhole runs at the trailing matured window below the lower tip, so the budget
 -- is consulted only on windows from a horizon H one window below the tips — the
 -- retroactive reading (historical windows charged for later-generation thefts) is

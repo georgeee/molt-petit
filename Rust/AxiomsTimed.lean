@@ -3,7 +3,7 @@ import Rust.TimedResults_rust
 /-!
 # Pinned statement and axiom audit for the Rust timed certified theorem
 
-Owned by the reviewer. Do not edit. The `example` fixes the exact type of
+The `example` fixes the exact type of
 `Rust.rust_timed_certified_agreement`; the guard fails the build if the proof
 is incomplete or uses any non-classical axiom.
 -/

@@ -3,13 +3,11 @@ import MoltPetit.Model.KeyStealingSafety
 
 /-!
 # MoltPetit — honest-slot uniqueness under the key-stealing adversary
-(Phase 2, increments I2b + I2c)
 
 This module closes the finality↔uniqueness cycle for the strong key-stealing
-adversary (`georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` v3). The cross-chain honest-slot uniqueness
-property `honestSlotsUnique_keyrot` is derived by a **single strong induction on
-the slot** (opt-A, `georgeee/mini-consensus-lean: PHASE2_DESIGN.md` §7.5), discharged by the bounded safety
-core of `KeyStealingSafety.lean`.
+adversary. The cross-chain honest-slot uniqueness property
+`honestSlotsUnique_keyrot` is derived by a **single strong induction on the
+slot**, discharged by the bounded safety core of `KeyStealingSafety.lean`.
 
 * `chainUnionRecord` / `mem_chainUnionRecord` / `chainInRecord_left` /
   `chainInRecord_right` — the slot record built from the two stripped signed
@@ -26,7 +24,7 @@ core of `KeyStealingSafety.lean`.
   derived from the primitive. Strictly weaker than the no-back-dating assumption of an earlier model
   revision (since removed); it does
   **not** re-assume forward security.
-* `honestSlotsUnique_keyrot` — **P2-B**: cross-chain honest-slot uniqueness under
+* `honestSlotsUnique_keyrot` — cross-chain honest-slot uniqueness under
   the key-stealing adversary, with the corruption witness chain fixed to
   `stripSigs sc` (so the `sc`-side in-force premise is reflexive). The `sc'`-side
   in-force premise is reconciled across the two chains by `confirmed_mem_iff_le`
@@ -37,7 +35,7 @@ core of `KeyStealingSafety.lean`.
 namespace MoltPetit.Model
 
 -- ===========================================================================
--- I2b — the slot record over the two chains under test
+-- The slot record over the two chains under test
 -- ===========================================================================
 
 /-- The slot record built from the two stripped signed chains under test: the
@@ -66,8 +64,7 @@ theorem chainInRecord_right {σ : Type} {sc sc' : SignedChain σ} :
 
 /-- **Id injectivity over the union record**, from collision resistance on
 genesis-or-signed blocks (mirror of `Grounded.lean`'s `hInj`). `Signed`/`G` and
-the genesis-or-signed facts are threaded from the certificate plumbing in
-Phase 3. -/
+the genesis-or-signed facts are threaded from the certificate plumbing. -/
 theorem idInjective_keyrot {σ : Type} {sc sc' : SignedChain σ}
     {Signed : Block → Prop} {G : Block}
     (hHash : SignedHashInjective Signed G)
@@ -107,7 +104,7 @@ theorem chainsIdInjective_of_signedHashInjective {c c' : Chain}
   exact hHash (hB.elim (hSig B) (hSig' B)) (hB'.elim (hSig B') (hSig' B')) hid
 
 -- ===========================================================================
--- I2c — the versioned unforgeability surface + honest-slot uniqueness
+-- The versioned unforgeability surface + honest-slot uniqueness
 -- ===========================================================================
 
 /-- **Primitive registry-level EUF-CMA + honest-signing discipline in the
@@ -152,7 +149,7 @@ weak-subjectivity boundary `H-ANCHOR`.
 reduced to the timed model. An earlier model revision (since removed)
 derived the classical-adversary analogue `SigUnforgeableRecent` from a timed
 execution plus a no-back-dating assumption with real content. The key-stealing
-adversary deliberately **refuses** no-back-dating/forward security (`georgeee/mini-consensus-lean: KEY_ROTATION_SOUND.md` §1–2), so that
+adversary deliberately **refuses** no-back-dating/forward security, so that
 derivation is unavailable by design; `KeyStealingEUFCMA` is therefore taken as a
 named primitive. What the development **does** prove on top of it is the index-pin
 half: `versionedUnforgeable_of_keyStealingEUFCMA` discharges the "the verifying
@@ -218,11 +215,11 @@ theorem versionedUnforgeable_of_keyStealingEUFCMA
     have hDead := rotated_key_dead _ _ _ _ hVal hmem
     hEUF.unforgeable hVal hmem hRecent hDead.1 hNotRent (hNotStolen _ hDead.2)
 
-/-- **P2-B: honest-slot uniqueness under the key-stealing adversary.** With the
+/-- **Honest-slot uniqueness under the key-stealing adversary.** With the
 corruption witness chain fixed to `stripSigs sc` (so the `sc`-side in-force
 premise is reflexive with `¬ badKeyrotOn … s`), the two chains under test agree
 on the produced block of every honest slot. Proof: strong induction on the slot
-(opt-A) — the `sc'`-side in-force index is reconciled to the `sc`-side via
+— the `sc'`-side in-force index is reconciled to the `sc`-side via
 `confirmed_mem_iff_le`, whose uniqueness obligations land strictly below the
 current slot (`Δconf ≥ 2n`), exactly the induction hypothesis. -/
 theorem honestSlotsUnique_keyrot

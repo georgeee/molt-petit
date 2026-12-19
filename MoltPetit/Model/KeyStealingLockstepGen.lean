@@ -154,7 +154,7 @@ theorem alignedBounded_of_bounded {n : Nat} {bad : ByzantineSlots}
     (h : ByzantineBounded n bad) : AlignedBounded n bad :=
   fun W => h (W * n)
 
-/-- **The mode-3 I3, aligned form.** A rent rate `R` and a per-generation
+/-- **The lockstep-rotation induced budget, aligned form.** A rent rate `R` and a per-generation
 theft census `T`, with `R + T` within the `1/3` bound, give the
 chain-independent `AlignedBounded` over `badLockAt` — the per-generation
 census IS the budget here, with no cumulative reading anywhere. -/
@@ -750,7 +750,7 @@ theorem lockstepGen_shared_prefix_symmetric
 Under `LockstepPackageGen` alone, two chains accepted by the schedule-free
 lockstep validator, with recent tips, agree on the block `2n` below each
 tip — no shared genesis. Confirmation depth `2n` (against `n` for the
-cumulative D1′-thin form) is the aligned route's cost. -/
+cumulative `LockstepPackage` form) is the aligned route's cost. -/
 theorem lockstepGen_recent_tip_ancestor_agreement
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
@@ -879,15 +879,14 @@ cumulative exposure at window `0` (where `lagSched` is constantly `0`, so
 `1` are exposed (`0` by `j := 0`, `1` by `j := 1`). This is why the safety
 proof needed a new engine, not just a new budget field, and is the same
 counterexample `PackageB`'s own docstring already states
-(`KeyStealingScheduleBudget.lean:323-328`). A first Lean attempt at this
+(`KeyStealingScheduleBudget.lean`, `PackageB` docstring). A first Lean attempt at this
 witness ran into a `Finset.filter` decidability-instance diamond (the
 abstract `Stolen : Nat → Nat → Prop` in `exposedProducersSched`'s statement
 resolves to `Classical.propDecidable`, while re-deriving `card ≤ 1` for the
 concrete instance `Stolen := (· = ·)` pulls in the native `DecidableEq Nat`
 instance, and `apply`/`refine` disagree on which one the rewritten goal
-carries) that did not resolve within the item's budget; per the design's own
-risk mitigation, the witness is left as this prose argument rather than
-forced through.
+carries) that was not completed here, so the witness is left as this prose
+argument rather than forced through.
 -/
 
 end MoltPetit.Model

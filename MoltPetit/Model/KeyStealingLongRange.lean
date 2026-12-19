@@ -1,18 +1,17 @@
 import MoltPetit.Model.KeyStealingCert
 
 /-!
-# MoltPetit — old-key forks are long-range (increment I4, the provable core)
+# MoltPetit — old-key forks are long-range (the provable core)
 
 `H-ANCHOR` — the light client trusts only recent-tipped chains anchored after
 the rotations it relies on — is a *named assumption* (weak subjectivity) and
 stays one: nothing can refute a fork built entirely in the past. What **is**
-provable, and what this module proves, is the design note's §4B claim that was
-previously only asserted: **a fork that carries a rotated-out-key block past
-the rotation's confirmation cannot contain the announcement — it must branch
-strictly before it.** So old-key forks are not merely conjectured to be
-long-range; the validator's `≤`-pin *forces* them to be. What remains for
-`H-ANCHOR` is exactly (and only) ruling out forks that branch before the
-anchor — the irreducible weak-subjectivity residue.
+provable, and what this module proves, is that **a fork that carries a
+rotated-out-key block past the rotation's confirmation cannot contain the
+announcement — it must branch strictly before it.** So old-key forks are not
+merely conjectured to be long-range; the validator's `≤`-pin *forces* them to
+be. What remains for `H-ANCHOR` is exactly (and only) ruling out forks that
+branch before the anchor — the irreducible weak-subjectivity residue.
 
 * `oldkey_dead_after_confirmed_announcement` — on any single accepted chain, a
   block of producer `i` at least `Δconf` past an `i`-announcement declares at
@@ -51,7 +50,7 @@ theorem oldkey_dead_after_confirmed_announcement {n Δconf : Nat} {c : Chain}
     exact mem_keyIndex_le_floor n hAconf
   exact le_trans hfloor hpin
 
-/-- **Cross-chain form (I4's provable core).** An accepted fork `c'` that
+/-- **Cross-chain form (the provable core).** An accepted fork `c'` that
 shares the canonical chain's prefix up to at least the announcement's height
 obeys the announced version at every same-producer block `Δconf` past the
 announcement. **Contrapositive — the long-range statement**: an accepted fork
