@@ -1317,10 +1317,10 @@ delivers its own blocks as it likes.
 Each slot is $K$ ticks; real slot $r$ is ticks $[rK,\,(r{+}1)K)$. A run
 fixes a genesis $G$ at slot~$0$, a mode (mode-free, or mode 1, 2 or 3),
 a signing log (Definition~\ref{def:exec}), and nodes that hold full
-chains from $G$. A fixed subset of the honest nodes is
-\emph{connected} (\code{inNet}): the nodes the delivery premise of
-Theorem~\ref{thm:live-run} reaches. Both sets are the same for the
-whole run, and the clock bounds below hold for every honest node at
+chains from $G$. An honest node is \emph{connected} at a slot $s$
+(\code{inNet}) when the delivery premise of
+Theorem~\ref{thm:live-run} reaches it at~$s$; this may change from slot
+to slot. The clock bounds below hold for every honest node at
 every slot. In each slot $s \ge 1$ each honest node $p$ acts
 twice, on its own clock, which leads real time by at most $\sigma_t$
 ticks and lags it by at most $\delta_t$:
@@ -1381,8 +1381,8 @@ $\mathit{rosterGen}$, in mode~2 one that delegates the next generation
 early---is not honest for those slots: each such slot is a bad slot. In
 mode~2 that is the whole cost: the validator's Select is unchanged, and
 once it is back on schedule its slots count as before. A mode-3 node
-that ran Select against another $\mathit{rosterGen}$ is not a connected
-honest node of the run (see ``What it does not say'' below). All honest
+that ran Select against another $\mathit{rosterGen}$ is not covered:
+the run's nodes all run Select with the shared one. All honest
 operators following one $\mathit{rosterGen}$ is thus a premise of the
 mode-3 form, as it is of mode~3's theft theorems
 (Assumption~\ref{ass:rotation-honest}(b)); of the safety theorems,
@@ -1406,10 +1406,11 @@ $\mathit{rosterGen}(0) = 0$. Assume:
   $\sigma_t + \delta_t + d_{\mathrm{net}} + 1 \le K$;
 \item \emph{Delivery} (\code{hNet}): if slot $s$ is not late and its
   owner $p$ produces $b$ at $\mathit{pre}(p,s)$ on its chain $c$, then
-  $c$ followed by $b$ is among the chains every connected honest node
+  $c$ followed by $b$ is among the chains every honest node
   $v$ considers at each step $\mathit{post}(v,s')$ that is at least
-  $d_{\mathrm{net}}$ ticks later ($d_{\mathrm{net}}$ includes creating
-  and signing the block);
+  $d_{\mathrm{net}}$ ticks later and at whose slot $s'$ it is connected
+  ($d_{\mathrm{net}}$ includes creating and signing the block); a node
+  that reconnects thus receives the timely blocks it missed;
 \item \emph{Causal receipt} (\code{hRecvPreAvail},
   \code{hRecvPostAvail}): every block of every chain a node considers at
   a step was signed by that step's real slot
@@ -1431,15 +1432,17 @@ $\mathit{rosterGen}(0) = 0$. Assume:
   validator ($r \equiv s \pmod n$): a rental is charged at the real slot
   in which the signature is made, and only delivery may land later;
 \item \emph{Coverage} (\code{honest\_mapped}): every slot $s \ge 1$ that
-  is not bad belongs to a connected honest node.
+  is not bad belongs to an honest node connected at $s$ and at the last
+  slot among $1, \dots, s-1$ that is not bad, if there is one.
 \end{itemize}
 Then, for every slot $t$:
 \begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item[(a)] if $t \ge 1$ is not bad, its owner produces a block in slot
   $t$, and its chain extended by that block is valid for the mode;
 \item[(b)] after $\mathit{post}(v,t)$ (at $t = 0$: at the start), every
-  connected honest node $v$
-  holds a chain that is valid for the mode and has at least $1 + \mathit{hon}(t)$
+  honest node $v$ holds a chain that is valid for the mode; if $v$ is
+  connected at the last slot $g \le t$ that is not bad (or no slot
+  $1, \dots, t$ is), the chain has at least $1 + \mathit{hon}(t)$
   blocks, where $\mathit{hon}(t)$ counts the slots $1, \dots, t$ that are not bad.
 \end{enumerate}
 \end{theorem}
@@ -1447,15 +1450,15 @@ Then, for every slot $t$:
 \begin{theorem}[Finality in a timed run; Lean
 \code{liveness\_finality}, \code{liveness\_finality\_cross}]\label{thm:final}
 Under the hypotheses of Theorem~\ref{thm:live-run}, a block at least $n$
-blocks below the tip of a connected honest node $v$'s chain after
+blocks below the tip of an honest node $v$'s chain after
 $\mathit{post}(v,t)$ is at the same height on that node's chain after
-$\mathit{post}(v,t')$ for every $t' \ge t$. Any two connected honest
+$\mathit{post}(v,t')$ for every $t' \ge t$. Any two honest
 nodes' chains, after any two such steps, agree on every block at least
-$n$ blocks below both tips.
+$n$ blocks below both tips. Neither needs the node to be connected.
 \end{theorem}
 
 This is the sense of \emph{finality} in this paper: within the
-budget~$\beta$, a connected honest node of a timed run keeps, at the end
+budget~$\beta$, an honest node of a timed run keeps, at the end
 of every later slot, each block that was $n$ deep on its chain, in every
 mode. It is not the same-time agreement of Theorem~\ref{thm:lc}, which
 needs no synchronous network and holds within the safety budget $\fmax$;
@@ -1479,13 +1482,12 @@ lag, under one slot: $\Delta + 1$ bounds the tip's age in real slots.
 \paragraph{What it does not say.} The budget $\beta$ is about half of
 $\fmax$ ($\beta = 1$ at $n = 7$, where $\fmax = 2$); between the two,
 safety holds and liveness is not proved, and after a window over budget
-nothing is claimed. The connected honest nodes are fixed for the whole
-run: \emph{offline} and \emph{late} excuse one slot's block, not a
-node's Select steps, its clock or what it receives. A node that stops,
-leaves the clock bounds or misses a timely block is not a connected
-honest node of the run; by Coverage every slot it owns must then count
-as bad, also after it returns, and nothing is proved about how it
-rejoins. The run's nodes hold full chains and run the Select above:
+nothing is claimed. A node that stops or misses a timely block is not
+connected at those slots. By Coverage its own slots then count as bad
+until it is connected again at its slot and at the last good slot
+before; Delivery then gives it the blocks it missed, and (b) holds for
+it again. Delivery on reconnecting is thus a premise. The clock bounds
+are not per slot: a node whose clock leaves them is not covered. The run's nodes hold full chains and run the Select above:
 certificates, compaction and the reference producers are not covered.
 The theorem bounds a chain's length, not the age of its tip. The
 non-vacuity witness in Lean (\texttt{RunWitness.witness\_all\_modes\_nonvacuous},
