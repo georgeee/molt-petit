@@ -1408,7 +1408,7 @@ $\mathit{rosterGen}(0) = 0$. Assume:
   owner $p$ produces $b$ at $\mathit{pre}(p,s)$ on its chain $c$, then
   $c$ followed by $b$ is among the chains every honest node
   $v$ considers at each step $\mathit{post}(v,s')$ that is at least
-  $d_{\mathrm{net}}$ ticks later and at whose slot $s'$ it is connected
+  $d_{\mathrm{net}}$ ticks later and at whose slot $s'$ $v$ is connected
   ($d_{\mathrm{net}}$ includes creating and signing the block); a node
   that reconnects thus receives the timely blocks it missed;
 \item \emph{Causal receipt} (\code{hRecvPreAvail},
@@ -1441,8 +1441,8 @@ Then, for every slot $t$:
   $t$, and its chain extended by that block is valid for the mode;
 \item[(b)] after $\mathit{post}(v,t)$ (at $t = 0$: at the start), every
   honest node $v$ holds a chain that is valid for the mode; if $v$ is
-  connected at the last slot $g \le t$ that is not bad (or no slot
-  $1, \dots, t$ is), the chain has at least $1 + \mathit{hon}(t)$
+  connected at the last slot among $1, \dots, t$ that is not bad (or none
+  is), the chain has at least $1 + \mathit{hon}(t)$
   blocks, where $\mathit{hon}(t)$ counts the slots $1, \dots, t$ that are not bad.
 \end{enumerate}
 \end{theorem}
@@ -1484,9 +1484,10 @@ $\fmax$ ($\beta = 1$ at $n = 7$, where $\fmax = 2$); between the two,
 safety holds and liveness is not proved, and after a window over budget
 nothing is claimed. A node that stops or misses a timely block is not
 connected at those slots. By Coverage its own slots then count as bad
-until it is connected again at its slot and at the last good slot
-before; Delivery then gives it the blocks it missed, and (b) holds for
-it again. Delivery on reconnecting is thus a premise. The clock bounds
+until it is connected at its slot and at the last slot before it that
+is not bad (if any). At a slot that is not bad and at which it is
+connected, the length bound of~(b) holds for it again, through Delivery
+of the timely blocks it missed: delivery on reconnecting is a premise. The clock bounds
 are not per slot: a node whose clock leaves them is not covered. The run's nodes hold full chains and run the Select above:
 certificates, compaction and the reference producers are not covered.
 The theorem bounds a chain's length, not the age of its tip. The
