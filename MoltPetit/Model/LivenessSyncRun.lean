@@ -65,7 +65,7 @@ theorem TimedSyncRun.accepted_block_honest_of_not_bad
               by_cases hNow : n ≤ now
               · have hG := hL1Guard h3 hNow
                 simp [tipSlotD, hTip] at hG
-                exact hG
+                omega
               · omega
             have hValidSem : ValidChain n c := validChain_sound hValid
             have hOrdIdx : ∀ ⦃i j : Nat⦄ ⦃P C : Block⦄,
@@ -139,7 +139,7 @@ theorem TimedSyncRun.recordSet_finite
               omega
             have hExists : ∃ sh ∈ chainSlotsIn c (s + 1) n, sh ∉ badSlotsIn r.bad (s + 1) n := by
               by_contra hAll
-              push_neg at hAll
+              push Not at hAll
               have hSub : chainSlotsIn c (s + 1) n ⊆ badSlotsIn r.bad (s + 1) n :=
                 fun x hx => hAll x hx
               have hLe := Finset.card_le_card hSub
@@ -271,7 +271,7 @@ private lemma produceBlock_unfold_some
     cases hTip : c.getLast? with
     | none => simp [hTip] at h
     | some tip =>
-      rw [hTip] at h
+      simp only [hTip] at h
       by_cases hV : validChain n (c ++ [nextBlock s newId ch ki tip]) = true
       · rw [if_pos hV] at h
         cases h
@@ -633,12 +633,10 @@ theorem liveness_global_timed_k
   refine ⟨?_, ?_⟩
   · intro htPos htGood
     obtain ⟨hPS, p, b, hOwn, hIn, hP, hV, hK⟩ := hProd htPos htGood
-    simp only [ModeSpec.mode1] at hK
-    exact ⟨hPS, p, b, hOwn, hIn, hP, by simp [validChainK, hV, hK]⟩
+    exact ⟨hPS, p, b, hOwn, hIn, hP, by rw [validChainK, Bool.and_eq_true]; exact ⟨hV, hK⟩⟩
   · intro v
     obtain ⟨hV, hK, hLen⟩ := hPost v
-    simp only [ModeSpec.mode1] at hK
-    exact ⟨by simp [validChainK, hV, hK], hLen⟩
+    exact ⟨by rw [validChainK, Bool.and_eq_true]; exact ⟨hV, hK⟩, hLen⟩
 
 /-- Mode 2 (`Sched`) global synchronous liveness corollary (does not require `Monotone schedule`):
     concludes `validChain` + `schedPinned` and length growth. -/
@@ -689,14 +687,12 @@ theorem liveness_global_timed_lock
   refine ⟨?_, ?_⟩
   · intro htPos htGood
     obtain ⟨hPS, p, b, hOwn, hIn, hP, hV, hKL⟩ := hProd htPos htGood
-    simp only [ModeSpec.mode3, Bool.and_eq_true] at hKL
-    obtain ⟨hK, hL⟩ := hKL
-    exact ⟨hPS, p, b, hOwn, hIn, hP, by simp [validChainK, hV, hK], hL⟩
+    obtain ⟨hK, hL⟩ := Bool.and_eq_true _ _ |>.mp hKL
+    exact ⟨hPS, p, b, hOwn, hIn, hP, by rw [validChainK, Bool.and_eq_true]; exact ⟨hV, hK⟩, hL⟩
   · intro v
     obtain ⟨hV, hKL, hLen⟩ := hPost v
-    simp only [ModeSpec.mode3, Bool.and_eq_true] at hKL
-    obtain ⟨hK, hL⟩ := hKL
-    exact ⟨by simp [validChainK, hV, hK], hL, hLen⟩
+    obtain ⟨hK, hL⟩ := Bool.and_eq_true _ _ |>.mp hKL
+    exact ⟨by rw [validChainK, Bool.and_eq_true]; exact ⟨hV, hK⟩, hL, hLen⟩
 
 /-! ## Section 7: Non-Vacuity Witness (All 4 Modes, `n = 4, K = 4, σ_t = δ_t = d_net = 1, Δ = 2`) -/
 
