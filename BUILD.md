@@ -15,8 +15,6 @@ This file holds the repository layout, build commands and provenance. For what t
   - **TypeScript protocol**: `moltPetit.ts`, `tools/thales-reemission/`, `Spec/TS.lean` (emitted from `moltPetit.ts` via Thales (vendored with the deviations in `tools/thales-reemission/`)), and the other files in `MoltPetit/TS/` (`Bridge.lean`, `BridgeK.lean`, `Results.lean`) containing the proofs relating them to the model.
 - `rust-keyrot/` (`molt_petit_keyrot`): The plonky2 certificate prototype and the source of the paper's measurements (Table `tab:bench`). `src/mp_circuit.rs` runs the verified `valid_chain_be` from `rust/` in-circuit; `src/bench.rs` is the benchmark (`cargo run --release --bin bench`), `src/main.rs` the end-to-end demo (`cargo run --release --bin keyrot_demo`). Checked by `nix build .#checks.x86_64-linux.keyrot` (builds and tests; proves nothing about circuit soundness).
 - `nix/`, `flake.nix`, `flake.lock`, `NIX.md`: Hermetic toolchain pins for Charon, Aeneas, and Thales, and faithfulness checks.
-- `docs/review/`: Annotation and wording review records (`PAPER_WORDING_PROPOSED.md`, `ANNOTATION_REVIEW_REPORT.html`).
-- `docs/rollout/`: Planning and verification records for the post-annotation development (`ROLLOUT_PLAN.md`, `ROLLOUT_NOTES.md`, maps, designs, and verdicts).
 
 ## Building
 
