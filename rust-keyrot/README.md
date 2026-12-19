@@ -19,28 +19,31 @@ plus a runnable demo.
 ## Architecture (fold certificate)
 
 - **In-circuit step (`src/mp_circuit.rs`, `src/fold_circuit.rs`)**: `MpCircuit`
-  implements `molt_petit::Backend` with plonky2 targets, so the fold circuit
-  executes the verified `cert_step_*_be` functions from `../rust` (`molt_petit`)
-  at each block and composes them recursively into a constant-size certificate.
+  implements `molt_petit::Backend` and `molt_petit::BackendK` with plonky2
+  targets, so the fold circuit executes the verified `cert_step_*_be` functions
+  from `../rust` (`molt_petit`) at each block and composes them recursively into
+  a constant-size certificate.
 - **Signatures & delegation (`src/fold_crypto.rs`)**: supports SPHINCS+-128s
-  and XMSS over Poseidon with cold-root delegation (Merkle inclusion of the hot
-  key under the validator's cold root, signed by the cold key or rotation rule).
+  and XMSS over Poseidon with cold-root delegation: each validator's cold key
+  is committed at leaf `slot % n` of `ColdRootRegistry` (Merkle inclusion), and
+  a cold-signed `DelegationCert` binds `(producer, key_index, hot_pk)`.
   All block ids and commitments use Poseidon over Goldilocks.
 
 ## Running
 
-From the repository root using the lightweight `bench` devshell (or inside
-`rust-keyrot/` with `cargo` on `PATH`; `.cargo/config.toml` sets `RUSTC_BOOTSTRAP=1`):
+From `rust-keyrot/` using the lightweight `bench` devshell (or with `cargo` on
+`PATH`; `.cargo/config.toml` sets `RUSTC_BOOTSTRAP=1`):
 
 ```bash
-nix develop .#bench -c cargo run --release --bin keyrot_demo
-nix develop .#bench -c cargo test --release
+cd rust-keyrot
+nix develop ..#bench -c cargo run --release --bin keyrot_demo
+nix develop ..#bench -c cargo test --release
 ```
 
 ## Whole-chain demo (historical)
 
 The original whole-chain demo (`src/spec.rs`, `src/main.rs`) validates a chain
-from genesis in one circuit using `Spec::run` and `pok` / `pq_sig`
+from genesis in one circuit using `spec::run` and `pok` / `pq_sig`
 (Lamport-over-Poseidon) signatures:
 
 | Backend | `Num` / `Bool` | Effect |
@@ -94,7 +97,7 @@ exactly that one call with plonky2's native `verify_proof` (the recursion does
 the predecessor check). Beyond that call, the backend gadgets and the proof
 system are assumed, not proved (see the status note above).
 
-## Crypto dictionary (`molt_petit::Crypto`)
+### Crypto dictionary (`molt_petit::Crypto`, historical demo)
 
 | Interface | Concrete primitive |
 |---|---|

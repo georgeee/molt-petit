@@ -441,7 +441,11 @@
                 pkgs.cargo
                 pkgs.rustc
                 pkgs.git
+                pkgs.cacert
               ];
+              shellHook = ''
+                export SSL_CERT_FILE="''${SSL_CERT_FILE:-${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt}"
+              '';
             };
           }
           // lib.optionalAttrs (c ? thales) {

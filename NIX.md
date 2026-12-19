@@ -11,15 +11,6 @@ Lean is what the pinned toolchains emit from the current sources), never
 `nix run .#verify-lean`, which needs the network and therefore cannot be a
 check. Run both, or you have gated on half the claim.
 
-## Status of this document and of the flake
-
-`nix flake check` is the repository's faithfulness gate: it builds the pinned
-extraction toolchains (Charon+Aeneas and Thales), verifies that `Spec/Rust.lean`
-and `tools/thales-reemission/MoltPetit.emitted.lean` match the fresh emissions
-byte-for-byte, checks `Spec/TS.lean` against `vendored-deviations.patch`, and
-runs `tsc`, `cargo`, and `keyrot` (`rust-keyrot` build and tests). Pair it with
-`nix run .#verify-lean` for the Lean soundness half.
-
 ## Before anything works: the files must be git-tracked
 
 A `git+file` flake sees **git-tracked files only**. `flake.nix`, `flake.lock`,

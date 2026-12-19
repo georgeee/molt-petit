@@ -28,7 +28,7 @@ All commands run from the repository root unless noted otherwise.
 ```bash
 tools/check.sh
 ```
-The project's aggregate check: builds every Lean target (including the `#guard_msgs` axiom audits, notably for `Molt.timed_light_client_safety` and `MoltPaper.rust_deployed_agreement`), fails on any `sorry` or `axiom` declaration in this repository's sources, runs `tools/paper-check.sh` (`Spec/` holds no proof and imports only `Spec/`, Mathlib and Aeneas; every theorem the paper cites has `thm_xxx` and `xxx`, every cited definition is in `Spec/`, and every proof in `Spec/`, `Molt/`, `MoltPetit/`, `Rust/`, `Paper/` uses only `propext`, `Classical.choice` and `Quot.sound`), and builds the paper.
+The project's aggregate check: builds every Lean target (including the `#guard_msgs` axiom audits, notably for `Molt.timed_light_client_safety` and `Rust.rust_timed_certified_agreement`), fails on any `sorry` or `axiom` declaration in this repository's sources, runs `tools/paper-check.sh` (`Spec/` holds no proof and imports only `Spec/`, Mathlib and Aeneas; every theorem the paper cites has `thm_xxx` and `xxx`, every cited definition is in `Spec/`, and every proof in `Spec/`, `Molt/`, `MoltPetit/`, `Rust/`, `Paper/` uses only `propext`, `Classical.choice` and `Quot.sound`), and builds the paper.
 
 ### Lean Proofs
 ```bash
