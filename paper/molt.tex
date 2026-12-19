@@ -1442,8 +1442,9 @@ $\mathit{rosterGen}(0) = 0$. Assume:
   unexposed key's holder follows the protocol;
 \item \emph{Exposure is charged} (\code{hExpDecomp}): if the key of such
   a block's slot $s$ is exposed at real slot $r$, then $s$ is
-  adversarial, or the same validator's slot $R$ ($R \equiv s \pmod n$)
-  is rented, with $|R - r| \le 1$;
+  adversarial, or slot $r$ itself is rented and belongs to the same
+  validator ($r \equiv s \pmod n$): a rental is charged at the real slot
+  in which the signature is made, and only delivery may land later;
 \item \emph{Coverage} (\code{honest\_mapped}): every slot $s \ge 1$ that
   is not bad belongs to a connected honest node.
 \end{itemize}
