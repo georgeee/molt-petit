@@ -568,6 +568,32 @@ theorem liveness_global_timed
     have hChk := (postChain_runInv r hn hRecSub v.1 t).2.1
     exact ⟨hV, hChk, hLen⟩
 
+/-- A block at least `n` below an honest node's chain tip at slot `t` stays at the same height on that node's chain at every later slot. -/
+theorem liveness_finality
+    {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ c_max n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad)
+    (v : r.Honest) {t t' : Nat} (ht : t ≤ t')
+    {k : Nat} (hDeep : k + n < (r.postChain v.1 t).length) :
+    blockAt? (r.postChain v.1 t) k = blockAt? (r.postChain v.1 t') k :=
+  sync_finality hn (r.toSyncExecution hn hΔ hBudget) hBudget v ht hDeep
+
+/-- A block at least `n` below both honest nodes' chain tips agrees across honest nodes and slots. -/
+theorem liveness_finality_cross
+    {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ c_max n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad)
+    (v v' : r.Honest) (t t' : Nat)
+    {k : Nat}
+    (hDeep  : k + n < (r.postChain v.1 t).length)
+    (hDeep' : k + n < (r.postChain v'.1 t').length) :
+    blockAt? (r.postChain v.1 t) k = blockAt? (r.postChain v'.1 t') k :=
+  sync_finality_cross hn (r.toSyncExecution hn hΔ hBudget) hBudget v v' t t' hDeep hDeep'
+
 /-! ## Section 6: `ModeSpec` Constructors and Per-Mode Corollaries -/
 
 /-- Plain (unindexed) mode specification. -/
@@ -1117,5 +1143,7 @@ end RunWitness
 #print axioms liveness_global_timed_sched
 #print axioms liveness_global_timed_lock
 #print axioms timedRun_honestClockOn
+#print axioms liveness_finality
+#print axioms liveness_finality_cross
 
 end MoltPetit.Model
