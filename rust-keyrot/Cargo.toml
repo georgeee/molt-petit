@@ -2,7 +2,7 @@
 name = "molt_petit_keyrot"
 version = "0.1.0"
 edition = "2021"
-description = "Integration of the Molt Petit consensus with a plonky2 signed key-rotation chain (Lamport-over-Poseidon signatures, Poseidon hashing, plonky2 recursive proofs as certificates)."
+description = "Plonky2 recursive fold-certificate prototype for Molt Petit (SPHINCS+/XMSS signatures over Poseidon, cold-root delegation)."
 
 [lib]
 name = "molt_petit_keyrot"

@@ -13,24 +13,12 @@ check. Run both, or you have gated on half the claim.
 
 ## Status of this document and of the flake
 
-The flake was authored and validated **by evaluation and instantiation only**:
-`nix flake show`, `nix eval`, `nix derivation show`, and `nix build --dry-run`
-all succeed and produce the outputs listed below. **No derivation was ever
-realized** — the environment it was written in cannot run builders at all. So:
-
-- Every output below is known to *evaluate* and to *instantiate*.
-- No output below is known to *build*. Nothing here is a reported build result.
-- A first real `nix build` on a normal machine is the first true test. Budget
-  for build-time breakage in the two from-source halves (charon's cargo tree,
-  aeneas' OCaml tree) — both are upstream's own derivations, so a failure there
-  is most likely an upstream/nixpkgs-rev interaction, not this flake.
-
-Two independent confirmations that the *recipes* are right, from a from-scratch
-non-nix bootstrap of the same pins: the Charon+Aeneas emission is byte-identical
-to the vendored body of `Spec/Rust.lean`, and the Thales emission is
-byte-identical to `tools/thales-reemission/MoltPetit.emitted.lean`. The flake
-encodes those same two comparisons as `checks.rust-extraction` and
-`checks.ts-emission-golden`.
+`nix flake check` is the repository's faithfulness gate: it builds the pinned
+extraction toolchains (Charon+Aeneas and Thales), verifies that `Spec/Rust.lean`
+and `tools/thales-reemission/MoltPetit.emitted.lean` match the fresh emissions
+byte-for-byte, checks `Spec/TS.lean` against `vendored-deviations.patch`, and
+runs `tsc`, `cargo`, and `keyrot` (`rust-keyrot` build and tests). Pair it with
+`nix run .#verify-lean` for the Lean soundness half.
 
 ## Before anything works: the files must be git-tracked
 
@@ -51,7 +39,7 @@ All commands run from the repo root. Substitute your own system for
 
 | Command | What it produces | Purity | Cost |
 |---|---|---|---|
-| `nix build .#lean-from-rust` (= `.#default`) | `result/MoltPetit.lean`: the Aeneas emission from `rust/src/lib.rs`, i.e. the body of `Spec/Rust.lean` below its 16-line vendor header | **hermetic**, fully offline (`CARGO_NET_OFFLINE=1`; the crate has no dependencies) | the expensive one — see below |
+| `nix build .#lean-from-rust` (= `.#default`) | `result/MoltPetit.lean`: the Aeneas emission from `rust/src/lib.rs`, i.e. the body of `Spec/Rust.lean` below its vendor header | **hermetic**, fully offline (`CARGO_NET_OFFLINE=1`; the crate has no dependencies) | the expensive one — see below |
 | `nix build .#lean-from-ts` | `result/MoltPetit.lean`: the raw Thales emission from `moltPetit.ts` | **hermetic**, fully offline | Lean 4.29.0 release tarball, 537 MB, + a Lake build of Thales |
 | `nix build .#generated` | both of the above side by side (`result/rust/`, `result/ts/`); what `update-extracted` reads | hermetic | union of the two |
 | `nix build .#charon` / `.#aeneas` | the pinned extraction binaries, straight from upstream's own flakes | hermetic | as `lean-from-rust` |
@@ -95,7 +83,7 @@ All checks are **hermetic**. What each one pins:
   only check that actually needs the emitter, hence x86_64-linux only.
 - `ts-vendored-deviations` — `Spec/TS.lean` is that golden plus
   exactly the reviewed delta in `vendored-deviations.patch`, byte for byte.
-- `ts-deviation-sites` — *which* declarations deviate: exactly the nine named in
+- `ts-deviation-sites` — *which* declarations deviate: the declarations named in
   `nix/checks.nix`. Order-insensitive, so a block move is not mistaken for an
   edit (and cannot hide one).
 - `ts-golden-digest`, `thales-fixes-patch` — recorded digests. Tripwires, not
@@ -109,6 +97,9 @@ All checks are **hermetic**. What each one pins:
   aeneas rev in `lakefile.toml` == our `aeneas` input).
 - `tsc` — `moltPetit.ts` typechecks under `--strict`.
 - `cargo` — the `molt_petit` crate typechecks, fully offline.
+- `keyrot` — `rust-keyrot/` builds against `molt_petit` and its tests pass in
+  release mode (crates.io dependencies vendored from `Cargo.lock`; not in the
+  cheap subset).
 
 On systems without Thales you get a `ts-toolchain-unavailable` marker instead of
 `ts-emission-golden`, so the missing half is visible in the check list rather
@@ -125,7 +116,7 @@ what dominates):
 | `packages.lean-from-rust` (and so `checks.rust-extraction`, and `devShells.default`) | **405** | 852 MiB down / 4.1 GiB unpacked |
 | `packages.thales` | 3 | 8 MiB (+ the 537 MB Lean tarball, which is *built*, not fetched) |
 | `checks.ts-emission-golden` | 5 | 8 MiB |
-| `checks.tsc`, `.cargo`, `.pin-consistency`, `.ts-*` | 1–2 each | ~nothing |
+| `checks.tsc`, `.cargo`, `.pin-consistency`, `.ts-*` | 1–2 each | ~nothing (when nixpkgs is already in the store) |
 
 The 405 are charon's cargo tree and aeneas' OCaml 5.2.1 tree, from source,
 because neither upstream flake declares a public substituter. Expect tens of
@@ -158,7 +149,8 @@ in the sandbox or lie about being hermetic.
 
 ```bash
 nix develop            # elan, git, curl, cacert, tsc, node, cargo, rustc, patch,
-                       # charon, aeneas (+ thales on x86_64-linux)
+                       # python3, texliveMedium, charon, aeneas (+ thales on x86_64-linux)
+nix develop .#bench    # cargo, rustc, git only (for rust-keyrot/run-bench.sh)
 nix develop .#thales   # Lean 4.29.0 on PATH, for hacking on the emitter itself
 ```
 
@@ -196,7 +188,7 @@ are checked before the first write.
 
 Re-vendoring is **mandatory after any edit to `rust/src/lib.rs`, including a
 comment-only one**: Aeneas emits a `Source:` provenance comment per definition,
-so anything that shifts line counts shifts every one of its `Source:` comments (79 today) and fails
+so anything that shifts line counts shifts every one of its `Source:` comments and fails
 `rust-extraction`. Use `rust-extraction-modulo-loc` to confirm that line numbers
 are all that moved.
 
@@ -210,7 +202,7 @@ and "someone edited generated code by hand". `update-extracted` blesses whatever
 the current sources produce — running it is not evidence of anything. The
 evidence is `nix flake check` passing afterwards on a diff a human read, paired
 with `nix run .#verify-lean` proving the theorems still go through over the new
-bodies. `rust/extract.sh` remains the equivalent by-hand route.
+bodies. `rust/extract.sh` remains the equivalent by-hand route (building `.#charon` and `.#aeneas` from the flake by default).
 
 ## Placeholder hashes
 
@@ -232,13 +224,6 @@ TMPDIR=<dir with 3GB free> nix store prefetch-file --unpack --json \
 replace the `throw` in `flake.nix` with the resulting hash, and add
 `"aarch64-linux"` back to `leanSystems`. Darwin is absent for a different
 reason: the v4.29.0 macOS asset *names* were never verified.
-
-Because no derivation has ever been realized here, a first real build could
-still surface a hash that needs correcting — most plausibly the x86_64-linux
-tarball (recorded as `sha256-83gQ0VNh1jIpaBzH7FNO8aMXBNQySxDokkGD7Zl6/Vc=`,
-cross-checked between `nix store prefetch-file --unpack` and `nix flake
-prefetch`, but never consumed by an actual `fetchzip`). If it mismatches, the
-error names the expected and actual hashes; take the actual one.
 
 ## Why these pins
 

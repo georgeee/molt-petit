@@ -12,17 +12,36 @@ plus a runnable demo.
 > The plonky2 gadgets, the witness wiring and the proof system are outside the
 > formal verification, are tested mostly with honestly generated witnesses,
 > and have known issues (see *Known issues*). Do not rely on a certificate
-> from this crate against a dishonest prover. Parts of this README predate the
-> fold certificate (`src/fold_circuit.rs`) and its SPHINCS+/XMSS signatures;
-> the paper's Section 7 and *Fold certificate: tests, bounds and trust* below
-> describe the current design.
+> from this crate against a dishonest prover. The current design is the fold
+> certificate (`src/fold_circuit.rs`, `src/fold_crypto.rs`) described in Section 7
+> of the paper and *Fold certificate: tests, bounds and trust* below.
 
-## One validator, two backends (the key idea)
+## Architecture (fold certificate)
 
-plonky2 is a circuit DSL, not a CPU — it cannot *execute* compiled Rust. So
-rather than hand-writing a separate circuit (which could silently drift from the
-proven logic), the validator is written **once** over a small arithmetic/boolean
-[`Backend`](src/backend.rs) trait and instantiated two ways:
+- **In-circuit step (`src/mp_circuit.rs`, `src/fold_circuit.rs`)**: `MpCircuit`
+  implements `molt_petit::Backend` with plonky2 targets, so the fold circuit
+  executes the verified `cert_step_*_be` functions from `../rust` (`molt_petit`)
+  at each block and composes them recursively into a constant-size certificate.
+- **Signatures & delegation (`src/fold_crypto.rs`)**: supports SPHINCS+-128s
+  and XMSS over Poseidon with cold-root delegation (Merkle inclusion of the hot
+  key under the validator's cold root, signed by the cold key or rotation rule).
+  All block ids and commitments use Poseidon over Goldilocks.
+
+## Running
+
+From the repository root using the lightweight `bench` devshell (or inside
+`rust-keyrot/` with `cargo` on `PATH`; `.cargo/config.toml` sets `RUSTC_BOOTSTRAP=1`):
+
+```bash
+nix develop .#bench -c cargo run --release --bin keyrot_demo
+nix develop .#bench -c cargo test --release
+```
+
+## Whole-chain demo (historical)
+
+The original whole-chain demo (`src/spec.rs`, `src/main.rs`) validates a chain
+from genesis in one circuit using `Spec::run` and `pok` / `pq_sig`
+(Lamport-over-Poseidon) signatures:
 
 | Backend | `Num` / `Bool` | Effect |
 |---|---|---|
@@ -92,18 +111,6 @@ Signatures/proofs are wider than the consensus's 256-bit opaque `Hash` handles,
 so the handle is a Poseidon commitment and the real object lives in a side table
 in [`KeyRotCrypto`](src/crypto.rs).
 
-## Running
-
-`cargo`/`rustc` are not on `PATH` here; use the stable rustup toolchain directly
-(build settings — `RUSTC_BOOTSTRAP=1`, `bfd` linker — are in
-[`.cargo/config.toml`](.cargo/config.toml)):
-
-```bash
-export PATH=~/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin:$PATH
-cargo run --release      # the demo (native + circuit, n=7, 3 rotations)
-cargo test --release     # native-verify + recursive roundtrip tests
-```
-
 ## Reproducing the paper's measurements
 
 ```bash
@@ -111,7 +118,7 @@ rust-keyrot/run-bench.sh            # REPS=3, THREADS=<physical cores>, SKIP_TES
 ```
 
 It records the host (commit, CPU, memory, rustc), builds with the repository's
-nix devshell (or `cargo` on `PATH`), runs `cargo test --release`, then runs
+`nix develop .#bench` shell (or `cargo` on `PATH` / `BENCH_TC=path`), runs `cargo test --release`, then runs
 `bench` (Table 2) and `BENCH_FOLD=1 bench` (fold certificate) `REPS` times each,
 logging load averages around every run. `bench-out/<UTC time>/summary.txt` holds
 the medians: the Table 2 rows, the unsigned fold step per mode, and the signed
@@ -172,18 +179,3 @@ the certificate's claims rather than prove the circuit.
   from the division regression tests, the only
   key-rule rejection test is the mode-3 one; there is none for the mode-1
   floor, the mode-2 pin, density, slot order, parent id or the 2^40 range.
-
-## Notes / where to extend
-
-- Signatures are Lamport-over-Poseidon for now (isolated in
-  [`pq_sig`](src/pq_sig.rs)); the in-circuit-friendly upgrade path is WOTS+ over
-  Poseidon. `TREE_DEPTH = 3` (8 one-time signatures per key).
-- The validator transcription's *equivalence* to the Lean-proven Rust is not
-  itself machine-checked — that is the residual trust boundary plonky2 imposes.
-  The `Native` instantiation is cross-checked against `molt_petit::valid_chain`
-  at runtime to keep them honest.
-- Constant-size recursion (one fixed-size proof for unbounded chains) is the
-  natural next step: make `spec::run` an IVC step and discharge `cert_verify`
-  with plonky2's native `verify_proof`.
-- The plonky2 modules (`types`, `keyset`, `chain`, `pq_chain`, `pq_sig`) are
-  copied from the `plonky2-playground` prototype.

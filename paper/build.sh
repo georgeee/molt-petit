@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build molt.pdf via TeX Live from nixpkgs — no system LaTeX needed.
+# Build molt.pdf via latexmk on PATH (e.g. from `nix develop`).
 set -e
 cd "$(dirname "$0")"
 # Record the commit this PDF is built from (printed at the end of the paper
@@ -9,10 +9,8 @@ if [ "$rev" != unknown ] && [ -n "$(git status --porcelain -- . ../Spec ../Paper
   rev="$rev-dirty"
 fi
 printf '\\newcommand{\\moltbuild}{%s}\n' "$rev" > buildinfo.tex
-if command -v latexmk >/dev/null 2>&1; then
-  latexmk -pdf -interaction=nonstopmode -halt-on-error molt.tex
-elif [ -x /nix/store/xwg31kngm9c3p4cgqhjhyc0hzb8i24ji-texlive-2025-r78234-final-env/bin/latexmk ]; then
-  nix-run /nix/store/xwg31kngm9c3p4cgqhjhyc0hzb8i24ji-texlive-2025-r78234-final-env/bin/latexmk -pdf -interaction=nonstopmode -halt-on-error molt.tex
-else
-  nix-run nix shell github:NixOS/nixpkgs/c27cdad491a991b11ed731760aa2ef8db0cb0410#texliveMedium --command latexmk -pdf -interaction=nonstopmode -halt-on-error molt.tex
+if ! command -v latexmk >/dev/null 2>&1; then
+  echo "latexmk not found: install TeX Live (latexmk), or run inside nix develop" >&2
+  exit 1
 fi
+latexmk -pdf -interaction=nonstopmode -halt-on-error molt.tex

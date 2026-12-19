@@ -5,17 +5,25 @@
 # Charon and Aeneas are pinned to compatible revisions (Charon must match
 # the LLBC version Aeneas expects: charon 0.1.212 <-> this Aeneas).
 #   CHARON=...  AENEAS=...  ./extract.sh
-# By default they are taken from a local nix build under
-#   ~/work/aeneas-toolchain/result-charon-pinned, result-aeneas
-# built with:
-#   nix build github:AeneasVerif/charon/9dd7f23c8458b2366ce0b5ca7529c5ad4c5fb350
-#   nix build github:AeneasVerif/aeneas        # rev bf13c42…
+# By default they are built from this repository's pinned flake (`..#charon`, `..#aeneas`).
+# Override with CHARON=... AENEAS=... ./extract.sh if already on PATH or elsewhere.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-TC=${TC:-$HOME/work/aeneas-toolchain}
-CHARON=${CHARON:-$TC/result-charon-pinned/bin/charon}
-AENEAS=${AENEAS:-$TC/result-aeneas/bin/aeneas}
+if [ -z "${CHARON:-}" ]; then
+  if command -v charon >/dev/null 2>&1; then
+    CHARON=$(command -v charon)
+  else
+    CHARON="$(nix build --no-link --print-out-paths ..#charon)/bin/charon"
+  fi
+fi
+if [ -z "${AENEAS:-}" ]; then
+  if command -v aeneas >/dev/null 2>&1; then
+    AENEAS=$(command -v aeneas)
+  else
+    AENEAS="$(nix build --no-link --print-out-paths ..#aeneas)/bin/aeneas"
+  fi
+fi
 
 "$CHARON" cargo --preset=aeneas
 mkdir -p lean-out

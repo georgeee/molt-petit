@@ -18,16 +18,19 @@ turns producing blocks in time slots. It is built for clients that are offline
 most of the time, such as wallets, embedded devices and bridge contracts, and
 still need to act safely on the current state of the chain.
 
-Such a client needs only three things:
+Such a client needs only:
 
-1. the deployment's **genesis block**,
+1. the deployment's **genesis block**, the setup's verifier key and *n* cold
+   public keys (and, in Mode 2, the public rotation schedule),
 2. a **clock**, and
-3. a small, **constant-size certificate** plus a few recent signed blocks,
+3. a small, **constant-size certificate** plus at least one recent signed block,
    fetched from anyone.
 
-If the certificate verifies and the newest block is recent, the client can act
-on every block at least *n* blocks deep (*2n* in one rotation mode). It replays no history, trusts no
-service and follows no committee hand-offs.
+If the certificate verifies, at least one trailing signed block follows it, and
+the trailing suffix passes signature, id, link, density, recency, and future-tip
+checks, the client can act on every block at least *n* blocks deep (*2n* in one
+rotation mode). It replays no history, trusts no service and follows no
+committee hand-offs.
 
 ## What is special about it
 

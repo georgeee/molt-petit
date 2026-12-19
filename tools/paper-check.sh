@@ -11,7 +11,8 @@ cd "$(dirname "$0")/.."
 if command -v lake >/dev/null 2>&1; then
   LAKE=(lake)
 else
-  LAKE=(nix-run "$HOME/.elan/toolchains/$(sed 's|/|--|; s|:|---|' lean-toolchain)/bin/lake")
+  echo "lake not found: install elan, or run inside nix develop" >&2
+  exit 1
 fi
 python3 - <<'PY'
 import re, glob, sys
@@ -43,11 +44,11 @@ import re
 tex = open('paper/molt.tex').read()
 toks = re.findall(r'\\code\{([^}]*)\}', tex[tex.index('\\begin{document}'):])
 toks = {t.replace('\\_', '_').replace("$'$", "'") for t in toks}
-prose = {'typewriter', 'xxx', 'thm_xxx', 'MoltPaper.xxx'}
+prose = {'typewriter', 'xxx', 'thm_xxx', 'MoltPaper.xxx', 'P.xxx', 'P.thm_xxx', 'BENCH_FOLD=1'}
 toks = sorted(t for t in toks if t not in prose and not re.search(r'[/ ]|^\d|^#|\.(lean|ts|rs)$', t))
 open('.lake/paper-check/cited.txt', 'w').write('\n'.join(toks) + '\n')
 PY
-"${LAKE[@]}" build Spec Paper >/dev/null
+"${LAKE[@]}" build Spec MoltPetit Rust Molt Paper >/dev/null
 "${LAKE[@]}" env lean tools/paper/Check.lean
 if [ "${1:-}" = --bundle ]; then
   tar czf "$2" Spec/*.lean paper/molt.tex

@@ -424,13 +424,24 @@
                 pkgs.cargo # `cargo check` only; NOT charon's nightly
                 pkgs.rustc
                 pkgs.gnupatch
+                pkgs.python3
+                pkgs.texliveMedium
                 c.charonPkg
                 c.aeneasPkg
               ] ++ lib.optionals (c ? thales) [ c.thales ];
               shellHook = ''
                 export SSL_CERT_FILE="''${SSL_CERT_FILE:-${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt}"
-                echo "molt-petit dev shell: elan, charon, aeneas${lib.optionalString (c ? thales) ", thales"}, tsc, cargo"
+                echo "molt-petit dev shell: elan, charon, aeneas${lib.optionalString (c ? thales) ", thales"}, tsc, cargo, python3, latexmk"
               '';
+            };
+            # Lightweight Rust-only shell for rust-keyrot/run-bench.sh (avoids building charon/aeneas).
+            bench = pkgs.mkShell {
+              name = "molt-petit-bench";
+              packages = [
+                pkgs.cargo
+                pkgs.rustc
+                pkgs.git
+              ];
             };
           }
           // lib.optionalAttrs (c ? thales) {

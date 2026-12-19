@@ -11,10 +11,14 @@ This file holds the repository layout, build commands and provenance. For what t
 - `Molt/`, `Molt.lean`: The presentation layer re-exporting and packaging definitions and theorems under the paper's vocabulary, including the headline safety theorem `Molt.timed_light_client_safety`.
 - `MoltPetit/`, `MoltPetit.lean`: The formal protocol model, inductive state machine, and proof development.
 - Three-way correspondence:
-  - **Rust protocol**: `rust/src/lib.rs` (the standalone validator crate), `Spec/Rust.lean` (extracted from `rust/src/lib.rs` via Charon + Aeneas), and the other files in `Rust/` (`Bridge.lean`, `BridgeK.lean`, `Equiv.lean`, `Properties.lean`, `Results_rust.lean`, `TimedResults_rust.lean`, `Axioms.lean`, `AxiomsTimed.lean`) containing the proofs relating them to the model, including headline theorem `Rust.rust_timed_certified_agreement`.
-  - **TypeScript protocol**: `moltPetit.ts`, `tools/thales-reemission/`, `Spec/TS.lean` (emitted from `moltPetit.ts` via Thales (vendored with the deviations in `tools/thales-reemission/`)), and the other files in `MoltPetit/TS/` (`Bridge.lean`, `BridgeK.lean`, `Results.lean`) containing the proofs relating them to the model.
+  - **Rust protocol**: `rust/src/lib.rs` (the standalone validator crate), `Spec/Rust.lean` (extracted from `rust/src/lib.rs` via Charon + Aeneas), and the other files in `Rust/` (`Deployed.lean`, `FoldStep.lean`, `Bridge.lean`, `BridgeK.lean`, `Equiv.lean`, `Properties.lean`, `Results_rust.lean`, `TimedResults_rust.lean`, `Axioms.lean`, `AxiomsTimed.lean`) containing the proofs relating them to the model, including headline theorem `rust_deployed_agreement`.
+  - **TypeScript protocol**: `moltPetit.ts`, `tools/thales-reemission/`, `Spec/TS.lean` (emitted from `moltPetit.ts` via Thales (vendored with the deviations in `tools/thales-reemission/`)), and the other files in `MoltPetit/TS/` (`Bridge.lean`, `BridgeK.lean`, `Results.lean`, `TimedResults.lean`, `StateBridge.lean`, `AttestsBridge.lean`) containing the proofs relating them to the model.
 - `rust-keyrot/` (`molt_petit_keyrot`): The plonky2 certificate prototype and the source of the paper's measurements (Table `tab:bench`). `src/mp_circuit.rs` runs the verified `valid_chain_be` from `rust/` in-circuit; `src/bench.rs` is the benchmark (`cargo run --release --bin bench`), `src/main.rs` the end-to-end demo (`cargo run --release --bin keyrot_demo`). Checked by `nix build .#checks.x86_64-linux.keyrot` (builds and tests; proves nothing about circuit soundness).
 - `nix/`, `flake.nix`, `flake.lock`, `NIX.md`: Hermetic toolchain pins for Charon, Aeneas, and Thales, and faithfulness checks.
+
+## Prerequisites
+
+`elan` (for Lean `v4.30.0-rc2` via `lean-toolchain`), `python3`, and TeX Live with `latexmk` (or `SKIP_PAPER=1 tools/check.sh` to skip the PDF step); `nix develop` provides all of them.
 
 ## Building
 
@@ -24,7 +28,7 @@ All commands run from the repository root unless noted otherwise.
 ```bash
 tools/check.sh
 ```
-The project's aggregate check: builds every Lean target (including the `#guard_msgs` axiom audits, notably for `Molt.timed_light_client_safety` and `Rust.rust_timed_certified_agreement`), fails on any `sorry` or `axiom` declaration in this repository's sources, runs `tools/paper-check.sh` (`Spec/` holds no proof and imports only `Spec/`, Mathlib and Aeneas; every theorem the paper cites has `thm_xxx` and `xxx`, every cited definition is in `Spec/`, and every proof uses only `propext`, `Classical.choice` and `Quot.sound`), and builds the paper.
+The project's aggregate check: builds every Lean target (including the `#guard_msgs` axiom audits, notably for `Molt.timed_light_client_safety` and `MoltPaper.rust_deployed_agreement`), fails on any `sorry` or `axiom` declaration in this repository's sources, runs `tools/paper-check.sh` (`Spec/` holds no proof and imports only `Spec/`, Mathlib and Aeneas; every theorem the paper cites has `thm_xxx` and `xxx`, every cited definition is in `Spec/`, and every proof in `Spec/`, `Molt/`, `MoltPetit/`, `Rust/`, `Paper/` uses only `propext`, `Classical.choice` and `Quot.sound`), and builds the paper.
 
 ### Lean Proofs
 ```bash
@@ -42,17 +46,7 @@ nix build .#lean-from-ts     # Thales emission from moltPetit.ts
 nix flake check              # Verify extraction faithfulness against checked-in Lean
 ```
 
-To run only the lightweight check subset:
-```bash
-nix build .#checks.x86_64-linux.tsc \
-          .#checks.x86_64-linux.cargo \
-          .#checks.x86_64-linux.keyrot \
-          .#checks.x86_64-linux.pin-consistency \
-          .#checks.x86_64-linux.ts-golden-digest \
-          .#checks.x86_64-linux.ts-deviation-sites \
-          .#checks.x86_64-linux.ts-vendored-deviations \
-          .#checks.x86_64-linux.thales-fixes-patch
-```
+For the lightweight check subset and per-check costs (note that `keyrot` builds plonky2 and runs tests, so it is not in the cheap subset), see [NIX.md](NIX.md#checks).
 
 ### Proof Soundness Verification (Nix)
 ```bash

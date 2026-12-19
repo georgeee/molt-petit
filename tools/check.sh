@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 if command -v lake >/dev/null 2>&1; then
   LAKE=(lake)
 else
-  LAKE=(nix-run "$HOME/.elan/toolchains/$(sed 's|/|--|; s|:|---|' lean-toolchain)/bin/lake")
+  echo "lake not found: install elan, or run inside nix develop" >&2
+  exit 1
 fi
 
 echo "== lake build"
@@ -31,7 +32,9 @@ fi
 echo "== paper check (Spec/ purity, citations, axioms)"
 bash tools/paper-check.sh
 
-echo "== paper"
-bash paper/build.sh >/dev/null
+if [ "${SKIP_PAPER:-0}" != 1 ]; then
+  echo "== paper"
+  bash paper/build.sh >/dev/null
+fi
 
 echo "check: all green"

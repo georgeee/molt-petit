@@ -9,9 +9,11 @@
 #        SKIP_TESTS=1      skip `cargo test --release`
 #        LOAD_MAX=2        before each benchmark run, wait until the 1-minute
 #        SETTLE_MAX=1800   load average is below LOAD_MAX (at most SETTLE_MAX s)
+#        BENCH_TC=path     force `cargo` on PATH instead of `nix develop ..#bench`
 #
-# Toolchain: the repository's nix devshell if `nix` is available (pinned),
-# else `cargo` on PATH. Run from anywhere; it works inside rust-keyrot/ so
+# Toolchain: the repository's lightweight `bench` nix devshell if `nix` is
+# available (pinned cargo+rustc, without charon/aeneas), else `cargo` on PATH
+# (or BENCH_TC=path). Run from anywhere; it works inside rust-keyrot/ so
 # that .cargo/config.toml (RUSTC_BOOTSTRAP=1, needed by plonky2) applies.
 # Measure on an otherwise idle machine. The load average lags by about a
 # minute, so each benchmark run first waits for it to settle (this also lets
@@ -30,7 +32,10 @@ case $reps in ''|*[!0-9]*|0*) echo "REPS must be a positive integer" >&2; exit 1
 threads=${THREADS:-$( { lscpu -p=core,socket 2>/dev/null || true; } | awk '!/^#/' | sort -u | wc -l)}
 [ "$threads" -ge 1 ] 2>/dev/null || threads=$(nproc)
 load_max=${LOAD_MAX:-2}; settle_max=${SETTLE_MAX:-1800}; loaded=0
-if command -v nix >/dev/null 2>&1; then tc=(nix develop -c)
+if [ "${BENCH_TC:-}" = path ]; then
+  command -v cargo >/dev/null 2>&1 || { echo "BENCH_TC=path but cargo not on PATH" >&2; exit 1; }
+  tc=(env)
+elif command -v nix >/dev/null 2>&1; then tc=(nix develop "$here/..#bench" -c)
 elif command -v cargo >/dev/null 2>&1; then tc=(env)
 else echo "need nix or cargo" >&2; exit 1; fi
 # the benchmark selects its mode from these; start from a clean slate
@@ -59,7 +64,7 @@ ended() { # our own THREADS workers are still in the average: flag only the exce
 : > "$out/summary.txt"; : > "$out/load.txt"
 rm -f "$out"/table2-r*.log "$out"/fold-r*.log
 log "== host"
-log "commit    $(git -C "$here" rev-parse HEAD 2>/dev/null || echo unknown)$(git -C "$here" diff --quiet HEAD -- . 2>/dev/null || echo ' (dirty)')"
+log "commit    $(git -C "$here/.." rev-parse HEAD 2>/dev/null || echo unknown)$(git -C "$here/.." diff --quiet HEAD -- rust-keyrot rust 2>/dev/null || echo ' (dirty)')"
 log "cpu       $( { lscpu 2>/dev/null || true; } | awk -F': *' '/^Model name:/{print $2; exit}'), $(nproc) hw threads, RAYON_NUM_THREADS=$threads"
 log "memory    $(awk '/MemTotal/{printf "%.0f GiB", $2/1048576}' /proc/meminfo)"
 log "rustc     $("${tc[@]}" rustc -V 2>/dev/null | tail -1)"
