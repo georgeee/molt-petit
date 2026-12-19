@@ -6,6 +6,11 @@ import MoltPetit.Model.Soundness
 import MoltPetit.Model.Liveness
 import MoltPetit.Model.LivenessSync
 import MoltPetit.Model.LivenessSyncWitness
+import MoltPetit.Model.RentedStamp
+import MoltPetit.Model.LivenessSyncRunCore
+import MoltPetit.Model.LivenessSyncModes
+import MoltPetit.Model.LivenessSyncRunWitnessBase
+import MoltPetit.Model.LivenessSyncRun
 import MoltPetit.TS.Bridge
 import MoltPetit.Model.Grounded
 import MoltPetit.Results.Results
