@@ -25,9 +25,6 @@ and non-vacuity instances covering Plain + Modes 1, 2, 3 with `0 < σ_t ∧ 0 < 
 
 namespace MoltPetit.Model
 
-/-- Alias to `RentedStamp.cmax` (no duplication of the definition). -/
-abbrev c_max := RentedStamp.cmax
-
 /-! ## Section 1: Honest-Slot Block Characterization via RentedStamp -/
 
 /-- Every non-genesis block on an accepted chain whose slot is not bad (`¬ r.bad X.slot`)
@@ -301,9 +298,9 @@ private lemma produced_valid_check_filter
     intro B hB
     rcases hInv.2.2.2.1 B hB with hG | hAF
     · rw [hG]
-      exact (spec.genesis_ok r.gid).2
+      exact (r.hMode.genesis_ok r.gid).2
     · exact hAF.2
-  have hExt := spec.extend_ok (r.preChain p (k + 1)) tip (k + 1)
+  have hExt := r.hMode.extend_ok (r.preChain p (k + 1)) tip (k + 1)
     (r.newId p (k + 1)) (r.ch p (k + 1)) (r.kiOwn p)
     hInv.1 hInv.2.1 hPreFilt hTip hTipLt
   rw [← hBeq] at hExt
@@ -594,46 +591,37 @@ theorem liveness_finality_cross
     blockAt? (r.postChain v.1 t) k = blockAt? (r.postChain v'.1 t') k :=
   sync_finality_cross hn (r.toSyncExecution hn hΔ hBudget) hBudget v v' t t' hDeep hDeep'
 
-/-! ## Section 6: `ModeSpec` Constructors and Per-Mode Corollaries -/
+/-! ## Section 6: `ModeSpecOk` Soundness Proofs and Per-Mode Corollaries -/
 
-/-- Plain (unindexed) mode specification. -/
-def ModeSpec.plain (n : Nat) : ModeSpec n where
-  chainCheck := fun _ => true
-  blockFilter := fun _ => True
-  chooseKi := fun kiOwn s _ => kiOwn s
+/-- Plain (unindexed) mode soundness. -/
+def ModeSpec.plain_ok (n : Nat) : ModeSpecOk (ModeSpec.plain n) where
   genesis_ok := fun _ => ⟨rfl, trivial⟩
   extend_ok := fun _ _ _ _ _ _ _ _ _ _ _ => ⟨rfl, trivial⟩
 
-/-- Mode 1 (`K`, in-band monotone key index) specification. -/
-def ModeSpec.mode1 (n : Nat) : ModeSpec n where
-  chainCheck := keyMonoOk n
-  blockFilter := fun _ => True
-  chooseKi := fun kiOwn s c => max (kiOwn s) (keyFloor n c (producerForSlot n s))
+/-- Mode 1 (`K`, in-band monotone key index) soundness. -/
+def ModeSpec.mode1_ok (n : Nat) : ModeSpecOk (ModeSpec.mode1 n) where
   genesis_ok := fun gid => ⟨keyMonoOk_genesis n gid, trivial⟩
   extend_ok := fun _ _ _ _ _ _ _ hK _ hTip _ =>
     ⟨keyMonoOk_extend_floorAware hK hTip, trivial⟩
 
-/-- Mode 2 (`Sched`, scheduled key rotation) specification. -/
-def ModeSpec.mode2 (n : Nat) (schedule : Nat → Nat) (hG0 : schedule 0 = 0) : ModeSpec n where
-  chainCheck := schedPinned schedule
-  blockFilter := fun _ => True
-  chooseKi := fun _ s _ => schedule s
+/-- Mode 2 (`Sched`, scheduled key rotation) soundness. -/
+def ModeSpec.mode2_ok (n : Nat) (schedule : Nat → Nat) (hG0 : schedule 0 = 0) :
+    ModeSpecOk (ModeSpec.mode2 n schedule) where
   genesis_ok := fun gid => ⟨schedPinned_genesis hG0 gid, trivial⟩
   extend_ok := fun _ _ _ _ _ _ _ hP _ _ _ => ⟨schedPinned_extend hP, trivial⟩
 
-/-- Mode 3 (`Lock`, lockstep roster-generation rotation) specification. -/
-def ModeSpec.mode3 (n : Nat) (rosterGen : Nat → Nat)
-    (hMono : Monotone rosterGen) (hG0 : rosterGen 0 = 0) : ModeSpec n where
-  chainCheck := fun c => keyMonoOk n c && lockstepOk n c
-  blockFilter := fun B => B.keyIndex = rosterGen (B.slot / n)
-  chooseKi := fun _ s _ => rosterGen (s / n)
+/-- Mode 3 (`Lock`, lockstep roster-generation rotation) soundness. -/
+def ModeSpec.mode3_ok (n : Nat) (rosterGen : Nat → Nat)
+    (hMono : Monotone rosterGen) (hG0 : rosterGen 0 = 0) :
+    ModeSpecOk (ModeSpec.mode3 n rosterGen) where
   genesis_ok := fun gid =>
-    ⟨by simp [keyMonoOk_genesis, lockstepOk_genesis], by simp [genesisBlock, hG0]⟩
+    ⟨by simp [ModeSpec.mode3, keyMonoOk_genesis, lockstepOk_genesis],
+     by simp [ModeSpec.mode3, genesisBlock, hG0]⟩
   extend_ok := fun _ _ _ _ _ _ hV hChk hFilt hTip hLt => by
-    simp only [Bool.and_eq_true] at hChk
+    simp only [ModeSpec.mode3, Bool.and_eq_true] at hChk ⊢
     obtain ⟨hK', hL', hF'⟩ :=
       lockstep_extend_rosterGen hMono hV hChk.1 hChk.2 hFilt hTip hLt
-    exact ⟨by simp [hK', hL'], hF'⟩
+    exact ⟨⟨hK', hL'⟩, hF'⟩
 
 /-- Mode 1 (`K`) global synchronous liveness corollary: concludes `validChainK` and length
     growth `≥ 1 + honestSlotsIn r.bad 1 t`. -/
@@ -665,10 +653,10 @@ theorem liveness_global_timed_k
     exact ⟨by rw [validChainK, Bool.and_eq_true]; exact ⟨hV, hK⟩, hLen⟩
 
 /-- Mode 2 (`Sched`) global synchronous liveness corollary:
-    concludes `validChain` + `schedPinned` and length growth (only `hG0 : schedule 0 = 0` is needed). -/
+    concludes `validChain` + `schedPinned` and length growth (`hG0 : schedule 0 = 0` is carried in `r.hMode`). -/
 theorem liveness_global_timed_sched
-    {n Δ : Nat} {schedule : Nat → Nat} {hG0 : schedule 0 = 0}
-    (r : TimedSyncRun n (ModeSpec.mode2 n schedule hG0) Δ)
+    {n Δ : Nat} {schedule : Nat → Nat}
+    (r : TimedSyncRun n (ModeSpec.mode2 n schedule) Δ)
     (hn : 4 ≤ n)
     (hΔ : Δ + 1 ≤ c_max n)
     (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad) :
@@ -687,11 +675,10 @@ theorem liveness_global_timed_sched
   liveness_global_timed r hn hΔ hBudget
 
 /-- Mode 3 (`Lock`) global synchronous liveness corollary:
-    concludes `validChainK` + `lockstepOk` and length growth (from `hMono` and `hG0`). -/
+    concludes `validChainK` + `lockstepOk` and length growth (`hMono` and `hG0` are carried in `r.hMode`). -/
 theorem liveness_global_timed_lock
     {n Δ : Nat} {rosterGen : Nat → Nat}
-    {hMono : Monotone rosterGen} {hG0 : rosterGen 0 = 0}
-    (r : TimedSyncRun n (ModeSpec.mode3 n rosterGen hMono hG0) Δ)
+    (r : TimedSyncRun n (ModeSpec.mode3 n rosterGen) Δ)
     (hn : 4 ≤ n)
     (hΔ : Δ + 1 ≤ c_max n)
     (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad) :
@@ -927,7 +914,7 @@ private lemma mkWitnessCore_produced
       exact wChain_produce (k + 1) (Nat.succ_pos k) hGood
 
 /-- Full `TimedSyncRun 4 spec 2` witness builder with `K = 4, σ_t = δ_t = d_net = 1, Δ = 2`. -/
-def mkWitnessRun (spec : ModeSpec 4) (Adm : Block → Prop)
+def mkWitnessRun (spec : ModeSpec 4) (hMode : ModeSpecOk spec) (Adm : Block → Prop)
     (exposed : Exposure) (advBad : ByzantineSlots)
     (hBadEq : ∀ s, advBad s ↔ wBad s)
     (hSpecChain : ∀ t, spec.chainCheck (wChain t) = true)
@@ -940,6 +927,7 @@ def mkWitnessRun (spec : ModeSpec 4) (Adm : Block → Prop)
       (False ∧ r_sig % 4 = B.slot % 4) ∨ advBad B.slot) :
     TimedSyncRun 4 spec 2 where
   toTimedRunCore := mkWitnessCore spec Adm exposed advBad hBadEq
+  hMode := hMode
   hIdInj := by
     intro B1 B2 hS1 hS2 _ _ hId
     have h1 : ∃ k1, B1 = wBlk k1 := by
@@ -1023,7 +1011,7 @@ def mkWitnessRun (spec : ModeSpec 4) (Adm : Block → Prop)
       exact List.mem_map.mpr ⟨k + 1, List.mem_range.mpr (by omega), rfl⟩
 
 private lemma mkWitnessRun_budget
-    {spec : ModeSpec 4} {Adm : Block → Prop}
+    {spec : ModeSpec 4} {hMode : ModeSpecOk spec} {Adm : Block → Prop}
     {exposed : Exposure} {advBad : ByzantineSlots}
     {hBadEq : ∀ s, advBad s ↔ wBad s}
     {hSpecChain : ∀ t, spec.chainCheck (wChain t) = true}
@@ -1035,12 +1023,12 @@ private lemma mkWitnessRun_budget
       exposed B.slot r_sig →
       (False ∧ r_sig % 4 = B.slot % 4) ∨ advBad B.slot} :
     ByzantineBoundedG (livenessBudget 4) 4
-      (mkWitnessRun spec Adm exposed advBad hBadEq hSpecChain hSpecFilter
+      (mkWitnessRun spec hMode Adm exposed advBad hBadEq hSpecChain hSpecFilter
         hAdmBlk hSpecKi hExpDecomp).bad := by
   intro u
   have hEqFin :
       badSlotsIn
-        (mkWitnessRun spec Adm exposed advBad hBadEq hSpecChain hSpecFilter
+        (mkWitnessRun spec hMode Adm exposed advBad hBadEq hSpecChain hSpecFilter
           hAdmBlk hSpecKi hExpDecomp).bad u 4 =
       badSlotsIn wBad u 4 := by
     ext s
@@ -1051,14 +1039,14 @@ private lemma mkWitnessRun_budget
 
 /-- Plain mode non-vacuity run (`n = 4, K = 4, σ_t = δ_t = d_net = 1, Δ = 2`). -/
 def witnessPlain : TimedSyncRun 4 (ModeSpec.plain 4) 2 :=
-  mkWitnessRun (ModeSpec.plain 4) (fun _ => True)
+  mkWitnessRun (ModeSpec.plain 4) (ModeSpec.plain_ok 4) (fun _ => True)
     (fun s _ => wBad s) wBad (fun _ => Iff.rfl)
     (fun _ => rfl) (fun _ _ _ => trivial) (fun _ _ _ => trivial)
     (fun _ _ _ => rfl) (fun _ _ _ _ _ h => Or.inr h)
 
 /-- Mode 1 (`K`) non-vacuity run with `SignedFormed`, `mode1Exposed`, `mode1AdvBad`. -/
 def witnessMode1 : TimedSyncRun 4 (ModeSpec.mode1 4) 2 :=
-  mkWitnessRun (ModeSpec.mode1 4)
+  mkWitnessRun (ModeSpec.mode1 4) (ModeSpec.mode1_ok 4)
     (SignedFormed 4 unitSigOps unitRegistry (fun _ => True))
     (mode1Exposed 4 (fun i => i = 3) (fun _ => False) (fun _ => False) (fun _ _ => False))
     (mode1AdvBad 4 (fun i => i = 3) (fun _ => False) (fun _ _ => False))
@@ -1074,8 +1062,8 @@ def witnessMode1 : TimedSyncRun 4 (ModeSpec.mode1 4) 2 :=
     (fun _ _ _ _ _ h => mode1_exposed_decomp h)
 
 /-- Mode 2 (`Sched`) non-vacuity run with `SchedAdmissible`, `mode2Exposed`, `mode2AdvBad`. -/
-def witnessMode2 : TimedSyncRun 4 (ModeSpec.mode2 4 (fun s => s / 4) (by decide)) 2 :=
-  mkWitnessRun (ModeSpec.mode2 4 (fun s => s / 4) (by decide))
+def witnessMode2 : TimedSyncRun 4 (ModeSpec.mode2 4 (fun s => s / 4)) 2 :=
+  mkWitnessRun (ModeSpec.mode2 4 (fun s => s / 4)) (ModeSpec.mode2_ok 4 (fun s => s / 4) (by decide))
     (fun B => SchedAdmissible 4 (fun s => s / 4) unitSigOps unitRegistry B ∧ True)
     (mode2Exposed 4 (fun s => s / 4) (fun i => i = 3) (fun _ => False)
       (fun _ => False) (fun _ _ _ => False))
@@ -1091,8 +1079,8 @@ def witnessMode2 : TimedSyncRun 4 (ModeSpec.mode2 4 (fun s => s / 4) (by decide)
     (fun _ _ _ _ _ h => mode2_exposed_decomp h)
 
 /-- Mode 3 (`Lock`) non-vacuity run with `SignedFormed`, `mode3Exposed`, `mode3AdvBad`. -/
-def witnessMode3 : TimedSyncRun 4 (ModeSpec.mode3 4 id monotone_id rfl) 2 :=
-  mkWitnessRun (ModeSpec.mode3 4 id monotone_id rfl)
+def witnessMode3 : TimedSyncRun 4 (ModeSpec.mode3 4 id) 2 :=
+  mkWitnessRun (ModeSpec.mode3 4 id) (ModeSpec.mode3_ok 4 id monotone_id rfl)
     (SignedFormed 4 unitSigOps unitRegistry (fun _ => True))
     (mode3Exposed 4 id (fun i => i = 3) (fun _ => False) (fun _ => False) (fun _ _ _ => False))
     (mode3AdvBad 4 id (fun i => i = 3) (fun _ => False) (fun _ _ _ => False))

@@ -29,11 +29,7 @@ availability `sigSlot X ≤ rver`, recency `rver ≤ T.slot + cc` with
 
 namespace MoltPetit.Model.RentedStamp
 
-/-- Recency ceiling `c_max(n)`:
-`n - 1` for `n ≤ 8` (where `livenessBudget n = 1`) and
-`quorum n - livenessBudget n` for `n ≥ 9`. -/
-def cmax (n : Nat) : Nat :=
-  if n ≤ 8 then n - 1 else quorum n - livenessBudget n
+-- `cmax` is defined in `Spec.Model` (`MoltPetit.Model.cmax`).
 
 /-- Block `B` is a non-genesis rented-stamp block attributed to real slot `R`. -/
 def RentedAt (n : Nat) (G : Block) (sigSlot : Block → Nat)

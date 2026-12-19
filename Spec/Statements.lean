@@ -2474,6 +2474,106 @@ def thm_exposure_certified_agreement_ever_on : Prop :=
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
 
+/-- Paper: not cited by name (parametric timed synchronous liveness). -/
+def thm_liveness_global_timed : Prop :=
+  ∀ {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ cmax n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad),
+    ∀ t : Nat,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.produced p t = some b ∧
+          validChain n (r.preChain p t ++ [b]) = true ∧
+          spec.chainCheck (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Honest,
+        validChain n (r.postChain v.1 t) = true ∧
+        spec.chainCheck (r.postChain v.1 t) = true ∧
+        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
+
+/-- Paper: not cited by name (Mode 1 timed synchronous liveness). -/
+def thm_liveness_global_timed_k : Prop :=
+  ∀ {n Δ : Nat}
+    (r : TimedSyncRun n (ModeSpec.mode1 n) Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ cmax n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad),
+    ∀ t : Nat,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.produced p t = some b ∧
+          validChainK n (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Honest,
+        validChainK n (r.postChain v.1 t) = true ∧
+        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
+
+/-- Paper: not cited by name (Mode 2 timed synchronous liveness). -/
+def thm_liveness_global_timed_sched : Prop :=
+  ∀ {n Δ : Nat} {schedule : Nat → Nat}
+    (hG0 : schedule 0 = 0)
+    (r : TimedSyncRun n (ModeSpec.mode2 n schedule) Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ cmax n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad),
+    ∀ t : Nat,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.produced p t = some b ∧
+          validChain n (r.preChain p t ++ [b]) = true ∧
+          schedPinned schedule (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Honest,
+        validChain n (r.postChain v.1 t) = true ∧
+        schedPinned schedule (r.postChain v.1 t) = true ∧
+        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
+
+/-- Paper: not cited by name (Mode 3 timed synchronous liveness). -/
+def thm_liveness_global_timed_lock : Prop :=
+  ∀ {n Δ : Nat} {rosterGen : Nat → Nat}
+    (hMono : Monotone rosterGen) (hG0 : rosterGen 0 = 0)
+    (r : TimedSyncRun n (ModeSpec.mode3 n rosterGen) Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ cmax n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad),
+    ∀ t : Nat,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p ∧
+          r.produced p t = some b ∧
+          validChainK n (r.preChain p t ++ [b]) = true ∧
+          lockstepOk n (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Honest,
+        validChainK n (r.postChain v.1 t) = true ∧
+        lockstepOk n (r.postChain v.1 t) = true ∧
+        (r.postChain v.1 t).length ≥ 1 + honestSlotsIn r.bad 1 t
+
+/-- Paper: not cited by name (timed synchronous finality). -/
+def thm_liveness_finality : Prop :=
+  ∀ {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ c_max n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad)
+    (v : r.Honest) {t t' : Nat} (ht : t ≤ t')
+    {k : Nat} (hDeep : k + n < (r.postChain v.1 t).length),
+    blockAt? (r.postChain v.1 t) k = blockAt? (r.postChain v.1 t') k
+
+/-- Paper: not cited by name (cross-node timed synchronous finality). -/
+def thm_liveness_finality_cross : Prop :=
+  ∀ {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ c_max n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad)
+    (v v' : r.Honest) (t t' : Nat)
+    {k : Nat}
+    (hDeep  : k + n < (r.postChain v.1 t).length)
+    (hDeep' : k + n < (r.postChain v'.1 t').length),
+    blockAt? (r.postChain v.1 t) k = blockAt? (r.postChain v'.1 t') k
+
 end
 
 end MoltPaper

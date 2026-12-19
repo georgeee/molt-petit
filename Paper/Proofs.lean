@@ -1,4 +1,5 @@
 import MoltPetit.Model.Pass28
+import MoltPetit.Model.LivenessSyncRun
 import MoltPetit.TS.AttestsBridge
 import Spec.Statements
 import Molt
@@ -235,5 +236,31 @@ theorem rust_produce_block_deployed_lock_live : thm_rust_produce_block_deployed_
   @Rust.rust_produce_block_deployed_lock_live
 theorem rust_produce_block_deployed_k_live : thm_rust_produce_block_deployed_k_live :=
   @Rust.rust_produce_block_deployed_k_live
+
+theorem liveness_global_timed : thm_liveness_global_timed :=
+  fun r hn hΔ hBudget t =>
+    let ⟨hProd, hPost⟩ := MoltPetit.Model.liveness_global_timed r hn hΔ hBudget t
+    ⟨fun ht hb => (hProd ht hb).2, hPost⟩
+
+theorem liveness_global_timed_k : thm_liveness_global_timed_k :=
+  fun r hn hΔ hBudget t =>
+    let ⟨hProd, hPost⟩ := MoltPetit.Model.liveness_global_timed_k r hn hΔ hBudget t
+    ⟨fun ht hb => (hProd ht hb).2, hPost⟩
+
+theorem liveness_global_timed_sched : thm_liveness_global_timed_sched :=
+  fun _ r hn hΔ hBudget t =>
+    let ⟨hProd, hPost⟩ := MoltPetit.Model.liveness_global_timed_sched r hn hΔ hBudget t
+    ⟨fun ht hb => (hProd ht hb).2, hPost⟩
+
+theorem liveness_global_timed_lock : thm_liveness_global_timed_lock :=
+  fun _ _ r hn hΔ hBudget t =>
+    let ⟨hProd, hPost⟩ := MoltPetit.Model.liveness_global_timed_lock r hn hΔ hBudget t
+    ⟨fun ht hb => (hProd ht hb).2, hPost⟩
+
+theorem liveness_finality : thm_liveness_finality :=
+  @MoltPetit.Model.liveness_finality
+
+theorem liveness_finality_cross : thm_liveness_finality_cross :=
+  @MoltPetit.Model.liveness_finality_cross
 
 end MoltPaper

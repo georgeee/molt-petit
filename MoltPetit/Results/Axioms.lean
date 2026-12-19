@@ -22,6 +22,7 @@ import MoltPetit.Model.KeyStealingScheduleCert
 import MoltPetit.Model.KeyStealingScheduleBudget
 import MoltPetit.Model.KeyStealingScheduleHorizon
 import MoltPetit.Model.KeyStealingScheduleTimed
+import MoltPetit.Model.LivenessSyncRun
 
 /-!
 # Axiom audit — model and TypeScript results
@@ -520,3 +521,25 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.keyrot_recent_tip_ancestor_mem_anchored' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.keyrot_recent_tip_ancestor_mem_anchored
+
+-- ---------------------------------------------------------------------------
+-- Timed synchronous liveness and finality
+-- ---------------------------------------------------------------------------
+/-- info: 'MoltPetit.Model.liveness_global_timed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.liveness_global_timed
+/-- info: 'MoltPetit.Model.liveness_global_timed_k' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.liveness_global_timed_k
+/-- info: 'MoltPetit.Model.liveness_global_timed_sched' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.liveness_global_timed_sched
+/-- info: 'MoltPetit.Model.liveness_global_timed_lock' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.liveness_global_timed_lock
+/-- info: 'MoltPetit.Model.liveness_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.liveness_finality
+/-- info: 'MoltPetit.Model.liveness_finality_cross' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.liveness_finality_cross
