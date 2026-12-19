@@ -157,10 +157,12 @@ noncomputable def TimedRunCore.produced {n Δ : Nat} {spec : ModeSpec n}
       (spec.chooseKi (r.kiOwn p) s c) c
   else none
 
-/-- Proposition that `B` was produced honestly at real slot `r_sig = pre p s / K`. -/
+/-- Proposition that `B` was produced honestly at some tick `τ ∈ [pre p s, pre p s + d_net]`
+    in real slot `r_sig = τ / K`. -/
 def TimedRunCore.HonestPart {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedRunCore n spec Δ) (r_sig : Nat) (B : Block) : Prop :=
-  ∃ (p : r.Owner) (s : Nat), r.produced p s = some B ∧ r.pre p s / r.K = r_sig
+  ∃ (p : r.Owner) (s τ : Nat),
+    r.produced p s = some B ∧ r.pre p s ≤ τ ∧ τ ≤ r.pre p s + r.d_net ∧ τ / r.K = r_sig
 
 open Classical in
 /-- Earliest real slot at which `B` was logged (0 for genesis `G`). -/
@@ -226,7 +228,9 @@ structure TimedSyncRun (n : Nat) (spec : ModeSpec n) (Δ : Nat)
   /-- Assumes every honestly produced block satisfies `Adm`. -/
   hHonAdm        : ∀ (p : Owner) (s : Nat) (b : Block),
                      toTimedRunCore.produced p s = some b → Adm b
-  /-- Unforgeability: any unexposed logged admissible block passing `blockFilter` was produced honestly at `r_sig`. -/
+  /-- (U) timed unforgeability together with honest protocol adherence: a block signed under an
+      unexposed key is an honest node's block, signed between its start (`pre p s`) and
+      start + `d_net` (`pre p s + d_net`). -/
   hUnforge       : ∀ (r_sig : Nat) (B : Block),
                      B ∈ log r_sig → Adm B → spec.blockFilter B → B ≠ genesisBlock gid →
                      ¬ exposed B.slot r_sig → toTimedRunCore.HonestPart r_sig B
@@ -254,6 +258,20 @@ lemma pre_div_le {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
   by_contra hGt
   have hGe : s + 1 ≤ r.pre p s / r.K := by omega
   have hMul : r.K * (s + 1) ≤ r.K * (r.pre p s / r.K) := Nat.mul_le_mul_left r.K hGe
+  have hExpand : r.K * (s + 1) = s * r.K + r.K := by
+    rw [Nat.mul_comm, Nat.add_mul, Nat.one_mul]
+  omega
+
+/-- Under `hT`, any tick `τ ≤ pre p s + d_net` satisfies `τ / K ≤ s` for `1 ≤ s`. -/
+lemma tau_div_le_of_le_pre_add_dnet {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
+    (p : r.Owner) (s τ : Nat) (hs : 1 ≤ s) (hτ : τ ≤ r.pre p s + r.d_net) :
+    τ / r.K ≤ s := by
+  have hT := r.hT
+  have hHi := r.hPreHi p s hs
+  have hMod := Nat.div_add_mod τ r.K
+  by_contra hGt
+  have hGe : s + 1 ≤ τ / r.K := by omega
+  have hMul : r.K * (s + 1) ≤ r.K * (τ / r.K) := Nat.mul_le_mul_left r.K hGe
   have hExpand : r.K * (s + 1) = s * r.K + r.K := by
     rw [Nat.mul_comm, Nat.add_mul, Nat.one_mul]
   omega
@@ -359,9 +377,10 @@ theorem timedRun_honestClockOn
   by_cases hG : B = r.G
   · subst hG
     simp [TimedRunCore.G, genesisBlock]
-  · obtain ⟨p, s, hProd, hDiv⟩ :=
+  · obtain ⟨p, s, τ, hProd, hPreLe, _hτLe, hDiv⟩ :=
       r.hUnforge r_sig B hLog hAdmFilt.1 hAdmFilt.2 hG hUnexp
     obtain ⟨hSlot, hs, _, _⟩ := produced_slot_eq r.toTimedRunCore hProd
+    have hPreDiv : r.pre p s / r.K ≤ τ / r.K := Nat.div_le_div_right hPreLe
     have hCeil := slot_le_pre_div_add_ceil r p s hs
     omega
 
@@ -742,15 +761,17 @@ lemma accepted_hClass {n Δ : Nat} {spec : ModeSpec n}
     accepted_sigSlot_mem r.toTimedRunCore hAcc hX hNeG
   by_cases hExp : r.exposed X.slot (sigSlot r.log r.G X)
   · exact Or.inr (r.hExpDecomp (sigSlot r.log r.G X) X hAdmFilt.1 hAdmFilt.2 hNeG hExp)
-  · obtain ⟨p, s, hProd, hDiv⟩ :=
+  · obtain ⟨p, s, τ, hProd, hPreLe, hτLe, hDiv⟩ :=
       r.hUnforge (sigSlot r.log r.G X) X hLog hAdmFilt.1 hAdmFilt.2 hNeG hExp
     obtain ⟨hSlot, hs, _, _⟩ := produced_slot_eq r.toTimedRunCore hProd
     left
     refine ⟨?_, ?_⟩
     · rw [← hDiv, hSlot]
-      exact pre_div_le r p s hs
+      exact tau_div_le_of_le_pre_add_dnet r p s τ hs hτLe
     · rw [← hDiv, hSlot]
-      exact slot_le_pre_div_add_one r p s hs
+      have hPreDiv : r.pre p s / r.K ≤ τ / r.K := Nat.div_le_div_right hPreLe
+      have hSlotLe := slot_le_pre_div_add_one r p s hs
+      omega
 
 /-- Recency bound in the `rver = now + 1`, `cc = Δ + 1` form expected by `RentedStamp.rented_exact`. -/
 lemma accepted_hRec {n Δ : Nat} {spec : ModeSpec n}

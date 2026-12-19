@@ -156,10 +156,10 @@ theorem TimedSyncRun.recordSet_finite
               exact hShNotBad ⟨⟨by omega, by omega⟩, by rwa [← hHslot]⟩
             have hHonH : r.HonestPart (sigSlot r.log r.G H) H :=
               r.accepted_block_honest_of_not_bad hn hΔ hBudget hAcc hHmem hHneG hHgood
-            obtain ⟨pH, sH, hProdH, hPreEq⟩ := hHonH
+            obtain ⟨pH, sH, τH, hProdH, _, hτLe, hPreEq⟩ := hHonH
             obtain ⟨hSlotH, hOneH, _, _⟩ := produced_slot_eq r.toTimedRunCore hProdH
             have hSigLe : sigSlot r.log r.G H ≤ s + n := by
-              have hDiv := pre_div_le r pH sH hOneH
+              have hDiv := tau_div_le_of_le_pre_add_dnet r pH sH τH hOneH hτLe
               omega
             have hHlog : H ∈ r.log (sigSlot r.log r.G H) :=
               accepted_sigSlot_mem r.toTimedRunCore hAcc hHmem hHneG
@@ -236,7 +236,7 @@ private lemma recordSet_honest_produced
       omega
     have hGoodB : ¬ r.bad B.slot := by rwa [hSlot]
     have hHon := r.accepted_block_honest_of_not_bad hn hΔ hBudget hAcc hBmem hNeG hGoodB
-    obtain ⟨p, s', hProd, _⟩ := hHon
+    obtain ⟨p, s', _τ, hProd, _⟩ := hHon
     obtain ⟨hSlot', _, _, _⟩ := produced_slot_eq r.toTimedRunCore hProd
     have hEqS : s' = s := by omega
     subst hEqS
@@ -973,7 +973,9 @@ def mkWitnessRun (spec : ModeSpec 4) (Adm : Block → Prop)
     intro r_sig B hLog _ _ _ _
     obtain ⟨hrPos, hrGood, rfl⟩ := (wLog_mem_iff r_sig B).mp hLog
     have hLt : r_sig % 4 < 3 := by omega
-    refine ⟨⟨r_sig % 4, hLt⟩, r_sig, ?_, by simp [mkWitnessCore]⟩
+    refine ⟨⟨r_sig % 4, hLt⟩, r_sig,
+      (mkWitnessCore spec Adm exposed advBad hBadEq).pre ⟨r_sig % 4, hLt⟩ r_sig,
+      ?_, le_rfl, Nat.le_add_right _ _, by simp [mkWitnessCore]⟩
     exact (mkWitnessCore_produced spec Adm exposed advBad hBadEq hSpecChain hSpecFilter hAdmBlk
       hSpecKi ⟨r_sig % 4, hLt⟩ r_sig (wBlk r_sig)).mpr ⟨hrPos, hrGood, rfl, rfl⟩
   hExpDecomp := hExpDecomp
