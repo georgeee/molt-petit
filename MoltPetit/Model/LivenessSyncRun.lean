@@ -39,7 +39,7 @@ theorem TimedSyncRun.accepted_block_honest_of_not_bad
     {now : Nat} {c : Chain} (hAcc : r.Accepted now c)
     {X : Block} (hX : X ∈ c) (hNeG : X ≠ r.G) (hGood : ¬ r.bad X.slot) :
     r.HonestPart (sigSlot r.log r.G X) X := by
-  obtain ⟨hValid, _hChk, hHead, hAdmAll, _hTipLe, _hRec, hL1Guard, _hAvailAll⟩ := hAcc
+  have ⟨hValid, _hChk, hHead, hAdmAll, _hTipLe, _hRec, hL1Guard, _hAvailAll⟩ := hAcc
   set r0 := sigSlot r.log r.G X with hr0Def
   have hAdmFilt : r.Adm X ∧ spec.blockFilter X := by
     rcases hAdmAll X hX with hEq | hAF
@@ -111,7 +111,7 @@ theorem TimedSyncRun.recordSet_finite
     · exact Or.inl hEqG
     · right
       have hAvailBound : AvailableAt r.log r.G B (s + n + Δ) := by
-        obtain ⟨hValid, _hChk, hHead, hAdmAll, _hTipLe, hRec, _hL1, hAvailAll⟩ := hAcc
+        have ⟨hValid, _hChk, hHead, hAdmAll, _hTipLe, hRec, _hL1, hAvailAll⟩ := hAcc
         have hNeNil : c ≠ [] := by
           intro hNil
           simp [hNil] at hHead
@@ -152,9 +152,8 @@ theorem TimedSyncRun.recordSet_finite
               simp [TimedRunCore.G, genesisBlock] at hHlo
             have hHgood : ¬ r.bad H.slot := by
               intro hBadH
-              apply hShNotBad
-              rw [← hHslot]
-              exact Finset.mem_filter.mpr ⟨Finset.mem_Ico.mpr ⟨hHlo, hHhi⟩, hBadH⟩
+              simp only [badSlotsIn, Finset.mem_filter, Finset.mem_Ico] at hShNotBad
+              exact hShNotBad ⟨⟨by omega, by omega⟩, by rwa [← hHslot]⟩
             have hHonH : r.HonestPart (sigSlot r.log r.G H) H :=
               r.accepted_block_honest_of_not_bad hn hΔ hBudget hAcc hHmem hHneG hHgood
             obtain ⟨pH, sH, hProdH, hPreEq⟩ := hHonH
@@ -267,16 +266,18 @@ private lemma produceBlock_unfold_some
       b = nextBlock s newId ch ki tip ∧
       validChain n (c ++ [b]) = true := by
   unfold produceBlock? at h
-  split_ifs at h with hMe
-  · cases hTip : c.getLast? with
+  by_cases hMe : producerForSlot n s = me
+  · rw [if_pos hMe] at h
+    cases hTip : c.getLast? with
     | none => simp [hTip] at h
     | some tip =>
-      simp only [hTip] at h
-      split_ifs at h with hV
-      · cases h
-        exact ⟨tip, hMe, hTip, rfl, hV⟩
-      · simp at h
-  · simp at h
+      rw [hTip] at h
+      by_cases hV : validChain n (c ++ [nextBlock s newId ch ki tip]) = true
+      · rw [if_pos hV] at h
+        cases h
+        exact ⟨tip, hMe, by simp [hTip], rfl, hV⟩
+      · simp [hV] at h
+  · simp [hMe] at h
 
 private lemma produced_valid_check_filter
     {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
@@ -354,10 +355,10 @@ private lemma timedRun_honest_delivery
       rcases List.mem_append.mp hB with hInPre | hInSing
       · exact hPreInv.2.2.2.1 B hInPre
       · simp only [List.mem_singleton] at hInSing
-        subst hInSing
+        rw [hInSing]
         exact Or.inr ⟨r.hHonAdm v_p.1 (k + 1) b' hProduced, hB'Filt⟩
     have hCandTip : tipSlotD (r.preChain v_p.1 (k + 1) ++ [b']) = k + 1 := by
-      simp [tipSlotD, List.getLast?_concat, hB'Slot]
+      simp [tipSlotD, hB'Slot]
     have hFold := foldl_sel_ge_mem n Δ (k + 1) spec r.G r.Adm
       (r.recvPost v.1 (k + 1)) (r.preChain v.1 (k + 1)) (r.preChain v_p.1 (k + 1) ++ [b'])
       hMemPost hCandV hCandChk hCandHead hCandAdm
@@ -427,9 +428,10 @@ noncomputable def TimedSyncRun.toSyncExecution
         cases s with
         | zero =>
           have hEqG := recordSet_zero_eq_G r.toTimedRunCore hB
+          obtain ⟨w0⟩ := r.honestNonempty
           have hS_ne :
               { h : Nat | ∃ w : r.Honest, (r.postChain w.1 0).length = h }.Nonempty :=
-            ⟨_, Classical.arbitrary r.Honest, rfl⟩
+            ⟨_, w0, rfl⟩
           obtain ⟨w, hw⟩ := Nat.sInf_mem hS_ne
           have hMinEq :
               @minHonestHeight r.Honest r.honestNonempty (fun v t => r.postChain v.1 t) 0 =
@@ -458,9 +460,10 @@ noncomputable def TimedSyncRun.toSyncExecution
             have hSeq := hExtSem.1 hBAt
             simp only [List.length_append, List.length_singleton] at hSeq ⊢
             omega
+          obtain ⟨w0⟩ := r.honestNonempty
           have hS_ne :
               { h : Nat | ∃ w : r.Honest, (r.postChain w.1 (k + 1)).length = h }.Nonempty :=
-            ⟨_, Classical.arbitrary r.Honest, rfl⟩
+            ⟨_, w0, rfl⟩
           obtain ⟨w, hw⟩ := Nat.sInf_mem hS_ne
           have hDel := timedRun_honest_delivery r hn hRecSub (Nat.succ_pos k) hGood hHonOf
             hProdUnf w
@@ -552,7 +555,9 @@ theorem liveness_global_timed
         (ki2 := spec.chooseKi (r.kiOwn v_p.1) t (r.preChain v_p.1 t))
         hProd0
     have hProduced : r.produced v_p.1 t = some b := by
-      simp [TimedRunCore.produced, htPos, hNotOff, hOwner, hProdB]
+      unfold TimedRunCore.produced
+      rw [if_pos ⟨htPos, hNotOff, hOwner⟩]
+      exact hProdB
     cases t with
     | zero => omega
     | succ k =>
@@ -628,9 +633,11 @@ theorem liveness_global_timed_k
   refine ⟨?_, ?_⟩
   · intro htPos htGood
     obtain ⟨hPS, p, b, hOwn, hIn, hP, hV, hK⟩ := hProd htPos htGood
+    simp only [ModeSpec.mode1] at hK
     exact ⟨hPS, p, b, hOwn, hIn, hP, by simp [validChainK, hV, hK]⟩
   · intro v
     obtain ⟨hV, hK, hLen⟩ := hPost v
+    simp only [ModeSpec.mode1] at hK
     exact ⟨by simp [validChainK, hV, hK], hLen⟩
 
 /-- Mode 2 (`Sched`) global synchronous liveness corollary (does not require `Monotone schedule`):
@@ -683,11 +690,13 @@ theorem liveness_global_timed_lock
   · intro htPos htGood
     obtain ⟨hPS, p, b, hOwn, hIn, hP, hV, hKL⟩ := hProd htPos htGood
     simp only [ModeSpec.mode3, Bool.and_eq_true] at hKL
-    exact ⟨hPS, p, b, hOwn, hIn, hP, by simp [validChainK, hV, hKL.1], hKL.2⟩
+    obtain ⟨hK, hL⟩ := hKL
+    exact ⟨hPS, p, b, hOwn, hIn, hP, by simp [validChainK, hV, hK], hL⟩
   · intro v
     obtain ⟨hV, hKL, hLen⟩ := hPost v
     simp only [ModeSpec.mode3, Bool.and_eq_true] at hKL
-    exact ⟨by simp [validChainK, hV, hKL.1], hKL.2, hLen⟩
+    obtain ⟨hK, hL⟩ := hKL
+    exact ⟨by simp [validChainK, hV, hK], hL, hLen⟩
 
 /-! ## Section 7: Non-Vacuity Witness (All 4 Modes, `n = 4, K = 4, σ_t = δ_t = d_net = 1, Δ = 2`) -/
 
@@ -785,7 +794,7 @@ private lemma mkWitnessCore_postChain
   intro t
   induction t with
   | zero =>
-    simp [TimedRunCore.postChain, TimedRunCore.G, wChain, wBlk_zero]
+    simp [TimedRunCore.postChain, TimedRunCore.G, mkWitnessCore, wChain, wBlk_zero]
   | succ t ih =>
     simp only [TimedRunCore.postChain, mkWitnessCore, List.foldl_nil] at ih ⊢
     rw [ih]
@@ -853,8 +862,9 @@ private lemma mkWitnessCore_produced
     split_ifs at hProd with hCond
     obtain ⟨hs, _hOff, hOwn⟩ := hCond
     simp only [mkWitnessCore, producerForSlot] at hOwn
-    split_ifs at hOwn with hLt
-    · cases hOwn
+    by_cases hLt : s % 4 < 3
+    · rw [dif_pos hLt] at hOwn
+      cases hOwn
       have hGood : s % 4 ≠ 3 := by omega
       cases s with
       | zero => omega
@@ -866,10 +876,13 @@ private lemma mkWitnessCore_produced
         simp only [Nat.add_sub_cancel] at hKi
         simp only [mkWitnessCore, producerForSlot] at hProd
         rw [hKi] at hProd
-        rw [wChain_produce (k + 1) (Nat.succ_pos k) hGood] at hProd
+        have hWP := wChain_produce (k + 1) (Nat.succ_pos k) hGood
+        simp only [Nat.add_sub_cancel] at hWP
+        rw [hWP] at hProd
         cases hProd
         exact ⟨Nat.succ_pos k, hGood, rfl, rfl⟩
-    · simp at hOwn
+    · rw [dif_neg hLt] at hOwn
+      cases hOwn
   · rintro ⟨hs, hGood, hPval, rfl⟩
     cases s with
     | zero => omega
@@ -943,7 +956,7 @@ def mkWitnessRun (spec : ModeSpec 4) (Adm : Block → Prop)
     · right
       refine ⟨k, by split_ifs at hPrev <;> omega, ?_⟩
       exact (wLog_mem_iff k (wBlk k)).mpr ⟨by omega, by split_ifs at hPrev <;> omega, rfl⟩
-  hT := by decide
+  hT := by simp [mkWitnessCore]
   hPreLo := fun _ s _ => by simp [mkWitnessCore]; omega
   hPreHi := fun _ s _ => by simp [mkWitnessCore]; omega
   hPostLo := fun _ s _ => by simp [mkWitnessCore]; omega
@@ -970,7 +983,6 @@ def mkWitnessRun (spec : ModeSpec 4) (Adm : Block → Prop)
     have hDiv : (mkWitnessCore spec Adm exposed advBad hBadEq).pre p s /
         (mkWitnessCore spec Adm exposed advBad hBadEq).K = s := by
       simp [mkWitnessCore]
-      omega
     rw [hDiv]
     exact (wLog_mem_iff s (wBlk s)).mpr ⟨hs, hGood, rfl⟩
   hHonAdm := by
@@ -983,7 +995,7 @@ def mkWitnessRun (spec : ModeSpec 4) (Adm : Block → Prop)
     intro r_sig B hLog _ _ _ _
     obtain ⟨hrPos, hrGood, rfl⟩ := (wLog_mem_iff r_sig B).mp hLog
     have hLt : r_sig % 4 < 3 := by omega
-    refine ⟨⟨r_sig % 4, hLt⟩, r_sig, ?_, by simp [mkWitnessCore]; omega⟩
+    refine ⟨⟨r_sig % 4, hLt⟩, r_sig, ?_, by simp [mkWitnessCore]⟩
     exact (mkWitnessCore_produced spec Adm exposed advBad hBadEq hSpecChain hSpecFilter hAdmBlk
       hSpecKi ⟨r_sig % 4, hLt⟩ r_sig (wBlk r_sig)).mpr ⟨hrPos, hrGood, rfl, rfl⟩
   hExpDecomp := hExpDecomp
