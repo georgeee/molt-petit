@@ -61,14 +61,13 @@ All safety claims are machine-checked in Lean~4, under the assumptions
 listed in Section~\ref{sec:assumptions} (plus, under key theft,
 those of Section~\ref{sec:rotation}) and a few implementation
 assumptions named in Section~\ref{sec:impl}. The main safety theorem
-and its form for each rotation mode cover the Rust client that ships,
-end to end: from the certificate it verifies, through the block ids and
+and its form for each rotation mode cover the reference Rust client:
+from the certificate's attested state, through the block ids and
 recency it checks itself, to the blocks it accepts. The recursive
 certificate runs a verified step per block, written in the same source
 and proved to build exactly the claims the theorems assume. The proof
-system and the circuits built on it are outside the formal verification:
-our certificate prototype demonstrates the algorithm and measures its
-cost, and is not production grade.
+system and the circuits are outside the formal verification; our
+certificate prototype measures their cost and is not production grade.
 
 The attacker may obtain validators' signing keys at any time --- by
 theft or by a temporary break-in --- and sign anything with them. Safety
@@ -111,17 +110,12 @@ Section~\ref{sec:rotation}). Two clients that follow this rule at
 the same time never act on conflicting blocks; Section~\ref{sec:lc}
 says what holds for clients checking at different times.
 
-This guarantee is a machine-checked theorem about the Rust validator
-code that actually ships (\code{rust\_deployed\_agreement}), under the
+This guarantee is a machine-checked theorem about the reference Rust
+client in the artifact (\code{rust\_deployed\_agreement}), under the
 assumptions of Section~\ref{sec:assumptions}. That code checks the
 certificate, the block ids and the recency itself. A TypeScript client
-has weaker theorems, for the base links-and-density rule (without
-key-rotation checks) only: one (\code{ts\_deployed\_agreement}) takes the
-certificate's soundness as given, while a second
-(\code{ts\_deployed\_state\_agreement}) decodes the certificate's tip
-fields and recent slots and assumes they match the output of the Rust
-fold circuit, which builds the recursive certificate one block per
-proof (Section~\ref{sec:impl}).
+has weaker theorems, for the mode-free rule (without key-rotation
+checks) only (Section~\ref{sec:impl}).
 
 \paragraph{The design.} A fixed roster of $n$ validators takes turns
 producing blocks, one per time slot, in a public order, with no votes and
@@ -149,21 +143,18 @@ them, each with a short list of operator duties and clients that may
 sleep as long as they like, provided their clock is right when they
 wake (Assumption~\ref{ass:clock}, Section~\ref{sec:opmodel}).
 
-\paragraph{Proofs about the shipped client.} The client is one Rust
+\paragraph{Proofs about the reference client.} The client is one Rust
 file. We translate it into Lean~4 (with Charon and Aeneas) and prove the
 translation sound against the model. The safety theorem, in every
-rotation mode, therefore holds for the code that runs, from the
+rotation mode, therefore holds for that code, from the
 certificate it verifies to the blocks it accepts, with signature checking
 modelled as an ideal functionality (Section~\ref{sec:assumptions}). The
 other key-rotation results are proved for the model. The same source
 holds the recursive certificate's step: per block, it checks links,
 density and the mode's key rule, and is proved to build exactly the
 claims the theorems assume; the circuit around it recomputes the block's
-id and verifies its signature. The proof system and the circuits are
-outside the formal verification: the prototype certificate demonstrates
-the algorithm and its cost, and is not production grade. The TypeScript
-client, with the weaker theorems above, keeps the result independent of
-one implementation. No proof uses an
+id and verifies its signature. The TypeScript client's weaker theorems
+give a second check of the mode-free rule. No proof uses an
 axiom beyond Lean's standard ones; every assumption is an explicit
 hypothesis of the theorem that needs it.
 
@@ -191,7 +182,7 @@ its producer's key signed it. A node holds a constant-size certificate
 plus the recent signed blocks produced after it. A verifier accepts a
 chain only if it is valid, has at least one signed block after the
 certificate, and its newest block is recent on the verifier's own clock
-(within the recency window defined in Section~\ref{sec:verifier-rule}).
+(within the recency bound $\Delta$ defined in Section~\ref{sec:verifier-rule}).
 It then trusts every block at least $n$ deep---or $2n$ deep in mode~3 when
 faults are counted per key generation---counting backwards across the
 signed blocks and the certified history (Section~\ref{sec:rotation}).
@@ -222,9 +213,8 @@ lockstep switch in mode~3.
 
 \paragraph{Mode 1: reactive rotation.}
 Validators rotate whenever they choose, routinely or after losing a key.
-Nobody knows in advance when a rotation will happen. Clients keep the
-genesis and a clock and get the lost-key guarantee above, and nothing
-more.
+Nobody knows in advance when a rotation will happen. Clients get the
+lost-key contract above, and nothing more.
 
 Mode 1 is \textbf{not safe against theft}. An attacker who steals the
 retired keys of enough validators can forge a recent fork that branches
@@ -236,15 +226,15 @@ The key version in force at each slot is a \emph{public function of the
 slot}, published before the deployment starts. Everyone knows the whole
 schedule in advance, and the validator rejects versions below it.
 
-In every mode, each validator has one offline master key (a \emph{cold root})
-that certifies its signing keys (Section~\ref{sec:protocol}). Mode~2 adds
+In every mode, each validator's signing keys are certified by its
+offline cold root (Section~\ref{sec:holds}). Mode~2 adds
 timing: the operator issues each period's key (a \emph{generation}) just
 before that period (its \emph{era}) begins. The theft theorem accounts for this through its
 fault budget instead of assuming it (Section~\ref{sec:rotation}).
 
-The client keeps the genesis, a clock, and the schedule. It may stay
-offline as long as it likes and sync whenever it wakes up. There is no
-trusted checkpoint, no required check-in rhythm, and no key erasure.
+The client also holds the schedule. The contract above then holds under
+theft too, with no trusted checkpoint, no required check-in rhythm and
+no key erasure.
 
 \paragraph{Mode 3: lockstep rotation.}
 There is no schedule at all. The roster moves one shared generation
@@ -252,17 +242,16 @@ counter forward whenever it chooses. The slots are cut into fixed $n$-slot
 \emph{grid windows} (which do not slide). A valid chain never mixes generations inside one
 window, and the counter never goes back. At each switch, retired keys
 are physically destroyed, in hardware security modules or RAM-only
-storage; storage that does not truly erase does not qualify.
+storage; storage that does not truly erase, such as flash, does not
+qualify.
 
-The client keeps the genesis and a clock, even less than in mode 2, and
-may sleep as long as it likes. The price is paid by operators: they must
+The client holds no schedule (less than in mode~2), and the contract
+above holds under theft. The price is paid by operators: they must
 coordinate the switches, and erasure must be real. In return, mode~3
 may count faults per generation (Section~\ref{sec:rotation}); erasure
 narrows that count further, to thefts made before a key's retirement.
 
-\paragraph{The modes compared.} When keys are only lost and never stolen,
-all three modes give the same client contract---keep only the genesis
-and a clock, with no erasure (Theorem~\ref{thm:lc}). Under theft, mode~1 trusts
+\paragraph{The modes compared.} Under theft, mode~1 trusts
 keys not to be stolen; mode~2 trusts a pre-published schedule and counts
 key handling in its fault budget (Theorem~\ref{thm:sched}); mode~3 trusts
 roster coordination and a per-generation theft budget at depth~$2n$
@@ -314,7 +303,7 @@ $\tau$ & slot length (seconds) & \S\ref{sec:protocol}, \S\ref{sec:liveness}, \S\
 $\Delta$, $\mathit{lead}$ & recency bound, for clients and Select: a tip at most $\Delta$ slots old on the local clock; and at most $\mathit{lead} = \sigma + \delta$ slots ahead (clients only) & \S\ref{sec:verifier-rule}, \S\ref{sec:liveness} \\
 $c_{\max}(n)$ & liveness cap: $\Delta + 1 \le c_{\max}(n)$ & Thm.~\ref{thm:live-run} \\
 $K$, $\sigma_t$, $\delta_t$, $d_{\mathrm{net}}$ & ticks per slot; honest clock lead and lag; delivery bound (ticks) & Def.~\ref{def:run} \\
-$\delta$, $\varphi = \Delta + \delta$ & verifier clock error; tip age bound in real time (plus check gap $g = |R - R'|$ for two clients, $g = 0$ for simultaneous checks) & \S\ref{sec:verifier-rule}, Asm.~\ref{ass:clock} \\
+$\delta$, $\varphi = \Delta + \delta$ & verifier clock error; tip age bound in real time (plus check gap $\gamma = |R - R'|$ for two clients, $\gamma = 0$ for simultaneous checks) & \S\ref{sec:verifier-rule}, Asm.~\ref{ass:clock} \\
 $R$, $\mathit{now}$ & verifier check time (real slots) and local clock reading (slots) & \S\ref{sec:assumptions} \\
 $\ell$, $\sigma$ & how far back the budget looks; how far honest clocks may run ahead & Asm.~\ref{ass:budget}--\ref{ass:sig} \\
 $\mathit{keyFor}(i,j)$, \code{keyIndex} & validator $i$'s public key at
@@ -360,9 +349,8 @@ A \emph{chain} is a sequence of blocks starting at a genesis block
 (height zero, no parent). Heights go up by one, slots strictly increase,
 and each block points to its parent's id (\code{linksOk},
 \code{genesisOk}). The deployment fixes the genesis at slot~$0$, so its
-producer is validator~$0$ (with the genesis built into the prototype's
-certificate unchecked: slot~$0$, height zero and validator~$0$'s
-signature are the setup's duty); the full-chain validators require only
+producer is validator~$0$ (the genesis is a setup input,
+Section~\ref{sec:assumptions}); the full-chain validators require only
 height zero and no parent.
 
 \subsection{The density rule}
@@ -391,10 +379,8 @@ signatures, certificates and key rotation layered on top.
 One more rule uses \code{keyIndex}: along a chain, a validator's key
 version never goes down (\code{keyMonoOk}), so the chain's order is the
 agreed order of rotations. With structure and density it makes
-\code{validChainK}. It is mode 1's pin; mode 2 replaces it with the
-schedule pin, and mode 3 keeps it and adds the lockstep rule
-(Section~\ref{sec:rotation}), and Theorem~\ref{thm:lc} uses no
-key-version rule.
+\code{validChainK}. It is mode~1's pin; the other modes' pins are in
+Section~\ref{sec:rotation}.
 
 \subsection{What a node holds}\label{sec:holds}
 
@@ -459,8 +445,8 @@ Every certificate-level theorem in this paper requires at least one signed
 block after the certificate; a bare certificate is rejected by the deployed
 client and covered by none of them. The model theorems take the suffix checks (links, density, signatures,
 recency, and the mode's key check) as hypotheses, together with formed
-ids for the suffix blocks (the model treats ids as opaque); the deployed
-Rust client checks all of them itself, recomputing every id, the
+ids for the suffix blocks (Definition~\ref{def:exec}); the deployed
+Rust client checks all of them itself, the
 TypeScript one all but the key checks
 (Section~\ref{sec:impl}).
 
@@ -473,8 +459,8 @@ Both halves are needed. Validity without recency lets in forks signed
 with keys that leaked long afterwards: the long-range attack. Recency
 without validity means nothing.
 
-Choosing $\Delta$ is a trade against the fault budget: a leaked key counts
-against a window until $\varphi$ slots after it
+Choosing $\Delta$ is a trade: a larger $\Delta$ tolerates slower
+delivery, but a leaked key counts against a window until $\varphi$ slots after it
 (Assumption~\ref{ass:budget}). For example, with the prototype's $n = 7$ and a
 $\tau = 4$\,s slot (which its measured per-block signing and proving fits,
 circuit construction aside; Section~\ref{sec:impl}),
@@ -487,11 +473,9 @@ $\Delta + 1 \le c_{\max}(n)$, which is $\Delta \le 5$ at $n = 7$
 \label{sec:rules}
 
 A node runs three rules on its certified chain: validate, produce and
-select. All three are pure functions, with no I/O and no hidden state.
-That is what lets one Rust source of validation and production serve as
-the reference implementation, its Lean translation (proved against the
-model) and the circuit's step
-(Section~\ref{sec:impl}); selection is specified in the model only (its TypeScript copy is
+select. All three are pure functions, with no I/O and no hidden state;
+validation and production share one Rust source (Section~\ref{sec:impl}),
+while selection is specified in the model only (its TypeScript copy is
 unproved). A fourth activity, compaction, runs the prover and is
 described last; safety does not depend on it.
 
@@ -519,9 +503,7 @@ its full-chain validator also keeps \code{keyMonoOk};
 Section~\ref{sec:rotation}). Theorem~\ref{thm:lc}
 needs none of them. We call the rule without a key-version check the
 \emph{mode-free} rule: every chain a mode's check accepts also passes it,
-and a client may run it alone. The model treats ids as opaque; the
-deployed client also recomputes every suffix block's id
-(Section~\ref{sec:impl}).
+and a client may run it alone.
 
 The model re-checks density from the genesis (\code{validChain}). A
 running node checks only the windows that complete with each new block.
@@ -628,9 +610,8 @@ the budget prevent signing blocks more than $\ell$ slots early on chains
 past the first window, which keeps every signing time inside its window's
 budget stretch in the exposure-budget safety theorems
 (Theorems~\ref{thm:lc}, \ref{thm:keyloss} and~\ref{thm:sched}, the
-key-loss corollaries, and their deployed forms). Lemma~\ref{lem:forge},
-which states the no-early-signing bound for arbitrarily short chains as
-well, additionally requires $\ell \ge n - 1$.
+key-loss corollaries, and their deployed forms). Only
+Lemma~\ref{lem:forge} additionally requires $\ell \ge n - 1$.
 For the usual $n = 3\fmax + 1 \ge 4$,
 $\ell = \quorum + \sigma = 2\fmax + 1 + \sigma$ suffices for agreement;
 for $n \le 3$, $\fmax = 0$ and the results tolerate no exposure.
@@ -666,8 +647,7 @@ and signs again under a new version must still refuse every slot it
 already signed. A slow clock costs only liveness.
 
 Part (d) is why ids include the parent's signature, and it concerns
-\emph{formed} blocks: the genesis, and blocks whose id hashes a
-verifying signature on a formed parent (\code{FormedFrom},
+formed blocks (Definition~\ref{def:exec}; \code{FormedFrom},
 \code{TSFormed}). The producer signs the id, and the id hashes the parent's signature; so
 nobody can sign a formed child before a verifying signature on its parent
 exists, unless they can predict a verifying signature they have not seen
@@ -705,8 +685,7 @@ directly on the two full chains (\code{ChainsIdInjective}) rather than
 on the admissible blocks of the signing log: the model's
 full-chain forms carry no formed-id hypothesis, and in the
 certified-history form the formed-id predicate is left unconstrained, so
-it does no work. The deployed client recomputes ids along its suffix
-(Section~\ref{sec:impl}).
+it does no work.
 
 \begin{assumption}[Certificate soundness]\label{ass:cert}
 A certificate that verifies vouches for a claim built from the genesis
@@ -733,8 +712,7 @@ assumption, adding its key-version check to each step
 In the deployed Rust implementation (Section~\ref{sec:impl}), a recursive
 fold circuit checks one verified step per block so that
 Assumption~\ref{ass:cert} (and its mode forms -m1 to -m3) reduces to the soundness of
-the proof system and the fold circuit, which are outside the formal
-verification (Section~\ref{sec:impl}); the model's
+the proof system and the fold circuit; the model's
 certificate theorems take the grounded history that
 Assumption~\ref{ass:cert} or its form -m2 or -m3 yields; the deployed theorems
 take the fold attestation (\code{AttestsCore}, or the mode's) in its
@@ -771,15 +749,13 @@ The verifier accepts a newest block when $\mathit{now} \le
 \mathit{tip.slot} + \Delta$, so at check time $R$ the tip is at most
 $\varphi = \Delta + \delta$ slots old in real time. When comparing two
 clients that check at real times $R$ and $R'$ (readings $\mathit{now}$
-and $\mathit{now}'$) separated by $g = |R - R'|$ slots, both chains are
+and $\mathit{now}'$) separated by $\gamma = |R - R'|$ slots, both chains are
 evaluated at the later time $\max(R, R')$: Assumption~\ref{ass:clock} for
-each client gives $\max(R, R') \le \min(\mathit{now}, \mathit{now}') + \delta + g$,
+each client gives $\max(R, R') \le \min(\mathit{now}, \mathit{now}') + \delta + \gamma$,
 so Theorem~\ref{thm:lc} and the two-client deployed theorems apply with
-$\varphi = \Delta + \delta + g$ (matching Lean's hypotheses
+$\varphi = \Delta + \delta + \gamma$ (matching Lean's hypotheses
 $\max(R, R') + \Delta \le \mathit{now} + \varphi$ and
-$\max(R, R') + \Delta \le \mathit{now}' + \varphi$). A larger $\Delta$
-tolerates slower delivery, at the price of a longer stretch in which
-exposure counts against each window.
+$\max(R, R') + \Delta \le \mathit{now}' + \varphi$).
 
 \begin{assumption}[Honest cover, for local liveness only]\label{ass:delivery}
 In every window that newly completes at the producer's slot, every honest
@@ -858,9 +834,8 @@ least $n$ blocks below the tip of the shorter chain.
 
 It also covers a chain the node \emph{produced}, as long as production
 runs the same validator (Section~\ref{sec:rules}). The theorem compares two chains
-checked at one real time $R$. Clients that check at different times are
-covered when the earlier chain is still recent at the later time: apply
-it there to both. Anything stronger needs the honest chain to keep
+checked at one real time $R$; clients checking at different times are
+covered by the bound after Assumption~\ref{ass:clock}. Anything stronger needs the honest chain to keep
 growing between the two checks, which is network liveness: for the
 nodes of a timed run, Theorem~\ref{thm:final} gives it (a block $n$ deep
 is never reverted); for light clients that check rarely we state no such
@@ -875,9 +850,8 @@ pairs differ, each slot's key was
 exposed at one of the two signing times (\code{honest\_once}). Each
 signature was made by time $R$, at most $\varphi$ slots after the window,
 and by a long-chain form of Lemma~\ref{lem:forge} inside the Lean proof
-(which drops $\ell \ge n - 1$,
-since the claim is vacuous unless both chains have more than $n$ blocks,
-forcing both tips to slot at least $n > n - 1$) no
+(which needs no $\ell \ge n - 1$, since the claim is vacuous unless
+both chains have more than $n$ blocks) no
 earlier than $\ell$ slots before it.
 That is $\fmax + 1$ exposed slots within one budget stretch, which the
 budget forbids. So the chains share a block in the window, and shared ids
@@ -908,9 +882,7 @@ signed only after its parent exists.
 \code{rust\_deployed\_no\_early\_signing}]\label{lem:forge}
 Assume parent-first signing (\code{ChainOrderOn},
 Assumption~\ref{ass:sig}(d)), honest clocks for unexposed keys
-(\code{HonestClockOn}: an admissible block signed while its slot's key
-is unexposed is for a slot at most $\sigma$ ahead;
-Assumption~\ref{ass:sig}(a) with the clock half of (c)), and the exposure
+(\code{HonestClockOn}, as in Theorem~\ref{thm:lc}), and the exposure
 budget with the lookback conditions $\ell \ge n - 1$ and
 $\ell \ge n + \fmax + \sigma + 1 - \quorum$
 (\code{ExposureBounded}, Assumption~\ref{ass:budget}). Take a valid chain from $G$ whose blocks other than $G$
@@ -942,9 +914,7 @@ exposed block in the window fall in its exposure stretch (at most $\fmax$
 exposed slots in total). Under $\ell \ge n + \fmax + \sigma + 1 - \quorum$,
 even with~$G$ those slots reach at most $\quorum - 1 < \quorum$ blocks;
 the remaining boundary cases (small~$n$ and $v > r + \ell$) are
-discharged in the Lean proof of \code{no\_early\_signing}. The case
-$B.\mathit{slot} < n$ arises only when $\ell \ge n - 1$ is relaxed, which
-the agreement theorems' proofs do through a long-chain form of the lemma.
+discharged in the Lean proof of \code{no\_early\_signing}.
 
 \subsection{Key rotation}
 \label{sec:rotation}
@@ -955,8 +925,8 @@ rather than merely old. It comes from the chain (mode~1), a fixed
 schedule (mode~2), or a roster counter read off the signatures (mode~3);
 that choice decides what a light client must hold.
 
-\paragraph{Lost keys, in every mode.} A destroyed key is held by no one,
-so losing it exposes nothing and charges nothing to the budget, provided
+\paragraph{Lost keys, in every mode.} As Section~\ref{sec:opmodel} says,
+a lost key exposes nothing and charges nothing to the budget, provided
 the signing record survives (Assumption~\ref{ass:sig}(c)). Loss needs no
 new hypothesis; this is how a deployment reads
 Assumption~\ref{ass:budget}. Theorem~\ref{thm:lc}'s assumptions are
@@ -1008,9 +978,8 @@ cold root (\code{liveness\_produce\_signed\_blockK}).
 \begin{theorem}[Mode 1 under key loss; Lean
 \code{keyrot\_loss\_agreement}]\label{thm:keyloss}
 Under the signing, clock, budget and unforgeability assumptions of
-Theorem~\ref{thm:lc}, with a block admissible
-when it verifies under the version it states (\code{SignedDeclared}) and
-has a formed id: two chains from $G$ that pass the mode-1
+Theorem~\ref{thm:lc}, with admissibility as in the first form of
+Definition~\ref{def:exec} (\code{SignedDeclared}): two chains from $G$ that pass the mode-1
 validator (\code{validSignedChainK}), with
 formed ids and recent tips, agree on every
 block at least $n$ blocks below the tip of the shorter chain.
@@ -1021,8 +990,7 @@ only on chains that contain its retirement. Validators stop guarding
 retired keys; an attacker who later steals those of a quorum builds a
 dense fork from a point before the rotations, with recent slots. It
 passes the mode-1 validator and the recency check, and no budget on the
-real chain rules it out. A deployment that must survive theft runs mode
-2 or 3.
+real chain rules it out.
 
 \subsubsection*{Mode 2: rotate on a schedule}
 
@@ -1042,11 +1010,10 @@ Slot $s$, of validator $i = s \bmod n$, is \emph{exposed} at real time
 $r$ (\code{schedExposed}) when the attacker controls $i$
 ($\mathit{Controlled}(i, r)$), or someone other than $i$ can sign with a
 key of $i$ of version $j \ge \mathit{gen}(s)$ ($\mathit{Stolen}(i, j, r)$).
-Both may change over time arbitrarily. A block is \emph{admissible} when
-it verifies under the version it states, that version is at least
-$\mathit{gen}$ of its slot (\code{SchedAdmissible}), and it is
-formed; a block signed with a key already retired for its slot
-is not.
+Both may change over time arbitrarily. Admissibility is
+Definition~\ref{def:exec}'s mode-2 form (\code{SchedAdmissible}): the
+stated version is at least $\mathit{gen}$ of its slot, so a block signed
+with a key already retired for its slot is not admissible.
 
 \begin{theorem}[Mode 2 under key theft; Lean
 \code{sched\_exposure\_agreement},\hfil\penalty0
@@ -1085,8 +1052,8 @@ version independence keeps that list as short as what was taken.
 \paragraph{Operator duties.} Keep one offline cold root per validator,
 and delegate each generation's key just in time for its era; a theft then
 costs only the rest of that era. Longer eras mean fewer ceremonies but
-longer exposure of a stolen live key. If a validator loses its generation-$j$
-live key, because the pin is a lower bound
+longer exposure of a stolen signing key. If a validator loses its generation-$j$
+signing key, because the pin is a lower bound
 ($\mathit{gen}(\mathit{slot}) \le \mathit{keyIndex}$), its operator may
 immediately delegate generation $j{+}1$ from the cold root and sign with
 $j{+}1$ for both the remainder of era~$j$ and era~$j{+}1$
@@ -1099,34 +1066,23 @@ next era, its missed slots counting as failing slots
 (Theorem~\ref{thm:live-run}, which also counts the early delegation's
 slots as bad, since its honest nodes follow the schedule). The model has one key per version
 (\code{KeyRegistry}); a deployment that instead re-delegates a fresh key
-for the \emph{same} generation~$j$ must count both in $\mathit{Stolen}$. What breaks first: a schedule taken from the network
-(a zero schedule would readmit every retired key); theft of the current
-generation, which exposes its validator's slots until its era ends; a
-stolen cold root, which
-costs its validator for good.
+for the \emph{same} generation~$j$ must count both in $\mathit{Stolen}$.
 
-\paragraph{A mode-2 deployment.} At setup each validator makes its cold
-root offline and the deployment publishes $\mathit{gen}$, with $E$ a
-week of slots, say. Every week each cold root signs one delegation for
-the coming generation and goes back in the safe. Wallets hold the
-genesis, a clock and $\mathit{gen}$, and may sleep for months. What must
-hold: Assumption~\ref{ass:sig} for admissible blocks, collision
-resistance, the clock, and the budget over mode-2 exposure, sized for a
-stolen live key counting the rest of its week plus the window's
-stretch. What you get: by Theorem~\ref{thm:sched} and the parent-id
-links (\code{same\_block\_same\_prefix}), any two accepted recent chains
-agree on everything at least $n$ blocks below the tip of the shorter
-chain, whatever happened
-while the wallet slept. The prototype's recursive certificate checks the pin
-at each step, the deployed Rust client checks it on the suffix, and
-Theorem~\ref{thm:sched} holds for that client end to end
+\paragraph{A mode-2 deployment.} With $E$ a week of slots, say, each
+cold root signs one delegation a week for the coming generation, and
+wallets hold the genesis, a clock and $\mathit{gen}$ and may sleep for
+months. By Theorem~\ref{thm:sched} and the parent-id links
+(\code{same\_block\_same\_prefix}), any two accepted recent chains agree
+on everything at least $n$ blocks below the tip of the shorter chain,
+whatever happened while the wallet slept. The prototype's recursive
+certificate checks the pin at each step, the Rust client checks it on
+the suffix, and Theorem~\ref{thm:sched} holds for that client
 (\code{rust\_deployed\_sched\_agreement}).
 
 \subsubsection*{Mode 3: rotate together, at any time}
 
-There is no schedule. The roster moves one shared generation counter
-forward whenever it decides to, after an incident or by governance.
-Validity enforces only the discipline of the switch (\code{lockstepOk},
+As in Section~\ref{sec:opmodel}, the roster moves one shared generation
+counter forward, after an incident or by governance. Validity enforces only the discipline of the switch (\code{lockstepOk},
 \code{validSignedChainLock}): within each grid window (slots
 $[Wn,\,Wn{+}n)$, a fixed grid), all blocks state the same generation,
 and it never goes down from one grid window to the next. The verifier
@@ -1143,7 +1099,7 @@ to sign for other slots counts as stolen). With nothing stolen, only rented slot
 
 \begin{assumption}[Honest custody, per key]\label{ass:rotation-honest}
 Used by mode~3. Fix a clock reading $\mathit{now}$ and the recency
-window $\Delta$.
+bound $\Delta$.
 \begin{enumerate}
 \item[(a)] \emph{Unforgeability, per key version.} Take any signed chain
   whose signatures, links and window density check (no key-version rule
@@ -1164,13 +1120,12 @@ lifetime assumption packages in Theorems~\ref{thm:lock-gen}
 and~\ref{thm:lock}.)}
 \end{assumption}
 
-It is assumed rather than derived because it reasons per key version:
-without a fixed schedule, a validator has multiple key versions that
-could sign at slot $s$, so a predicate that tracks validators rather
+The assumption is stated per key version because, without a fixed
+schedule, several versions of one validator could sign at slot $s$; a predicate that tracks validators rather
 than versions (\code{badSched}: rented, or its producer has a stolen key at or above
 the scheduled version) marks the slot bad even while an unstolen version stays unforgeable (\code{badSched\_single\_key\_safe\_not\_enough} exhibits
 such an instance). Scoping unforgeability to recent chains at
-$\mathit{now}$ that pass the base checks (a superset of the chains a
+$\mathit{now}$ that pass the mode-free rule (a superset of the chains a
 mode-3 verifier accepts) is weaker than assuming it unconditionally,
 and is enough because the theorems only ever inspect chains a verifier
 accepts as recent. Mode~3's theft theorems include no real-time clock model
@@ -1179,7 +1134,7 @@ recency directly in terms of the verifiers' clock readings rather than
 bounding real signing times.
 
 \begin{definition}[Recent grid window]\label{def:recent-window}
-Fix a clock reading $\mathit{now}$ and recency window $\Delta$. A grid
+Fix a clock reading $\mathit{now}$ and recency bound $\Delta$. A grid
 window $W$ (slots $[Wn,\, Wn+n)$) is \emph{recent} if
 $\mathit{now} + 2 \le (W + 2)n + \Delta$.
 \end{definition}
@@ -1295,22 +1250,18 @@ holds for generations below window~$0$'s counter
 the weaker requirement and the one to plan with.
 
 \paragraph{Two clients with separate clock readings.}
-Theorems~\ref{thm:lock-gen} and~\ref{thm:lock} as stated above compare
-two chains checked at the same local clock reading~$\mathit{now}$. In
-practice, two light clients check at different times or have slightly
-skewed clocks, so one accepts at reading~$\mathit{now}$ and the other at
-a separate reading~$\mathit{now}'$ (as in the two-client discussion after Assumption~\ref{ass:clock}).
-The two-reading model theorem
+Theorems~\ref{thm:lock-gen} and~\ref{thm:lock} as stated compare two
+chains checked at one clock reading~$\mathit{now}$. The two-reading
+model theorem
 (\code{lockstepGen\_recent\_certified\_history\_agreement\_two\_readings})
 and all three deployed mode-3 theft theorems allow separate readings
-$\mathit{now}$ and $\mathit{now}'$: because any tip or grid window
+$\mathit{now}$ and $\mathit{now}'$: since any tip or grid window
 recent at either reading is also recent at the earlier one, they
 evaluate Assumption~\ref{ass:rotation-honest} at
 $\min(\mathit{now}, \mathit{now}')$. The per-generation and timed forms
-(\code{lockstepGen\_recent\_certified\_history\_agreement\_two\_readings},
-\code{rust\_deployed\_lock\_agreement},
-\code{rust\_deployed\_lock\_timed\_agreement}) likewise evaluate the
-recent-window budget at $\min(\mathit{now}, \mathit{now}')$, whereas
+(the model theorem above, \code{rust\_deployed\_lock\_agreement},
+\code{rust\_deployed\_lock\_timed\_agreement}) also evaluate the
+recent-window budget there, whereas
 \code{rust\_deployed\_lock\_lifetime\_agreement} keeps
 Theorem~\ref{thm:lock}'s global \code{LockstepPackage} budget over all
 windows.
@@ -1356,25 +1307,22 @@ Assumption~\ref{ass:rotation-honest} as given. So a deployment budgets
 $\fmax$ validators whose generation-$j$ key is stolen \emph{before $j$
 retires}. A theft at real slot~$r$ is judged by $r$'s grid window, so
 ``erased at the switch'' means before the first grid window at the new
-generation starts. Keys in a hardware module, or only ever in
-RAM, qualify; flash storage, which does not erase by overwriting, does
-not. A signer whose clock lags still holds its generation-$j$ key for up
+generation starts (Section~\ref{sec:opmodel} says what storage
+qualifies). A signer whose clock lags still holds its generation-$j$ key for up
 to that lag after the switch; the assumption counts no theft in that
 interval, so the key must stay out of reach until it is erased.
 
-\paragraph{A mode-3 deployment.} Each validator signs from a hardware
-module that destroys retired generations on a switch; the genesis states
-the counter's starting value. Switches are agreed out of band, and every
-honest signer moves at the agreed grid-window boundary. Clients hold the
-genesis and a clock, and nothing that changes after setup (see
-Section~\ref{sec:impl} for the deployed client's fixed state), may sleep for any time, and sync from
-a certificate plus a suffix. What you get: any two accepted recent chains
-agree on every block at least $2n$ blocks below the tip of the shorter
-chain (Theorem~\ref{thm:lock-gen}), with no schedule and no trusted
-checkpoint. The prototype's recursive certificate carries the tip
-generation and checks the lockstep rule (\code{GroundedCertLock}), the
-deployed Rust client checks it on the suffix, and Theorem~\ref{thm:lock-gen}
-holds for that client end to end (\code{rust\_deployed\_lock\_agreement}).
+\paragraph{A mode-3 deployment.} The genesis states the counter's
+starting value; switches are agreed out of band, and every honest signer
+moves at the agreed grid-window boundary. Clients hold nothing that
+changes after setup (Section~\ref{sec:impl} lists the client's fixed
+state), and any two accepted recent chains agree on every block at least
+$2n$ blocks below the tip of the shorter chain
+(Theorem~\ref{thm:lock-gen}). The prototype's recursive certificate
+carries the tip generation and checks the lockstep rule
+(\code{GroundedCertLock}), the Rust client checks it on the suffix, and
+Theorem~\ref{thm:lock-gen} holds for that client
+(\code{rust\_deployed\_lock\_agreement}).
 
 \subsection{Liveness, and the slot time}
 \label{sec:liveness}
@@ -1594,7 +1542,8 @@ against the model: a chain the code accepts is valid in the model
 \code{rust\_valid\_chain\_k\_sound}).
 
 \emph{The deployed client.} \code{validate\_deployed} is what a light
-client runs. It verifies the certificate and decodes its claim from the
+client runs (in Lean names, ``deployed'' marks the client entry point,
+not a running deployment). It verifies the certificate and decodes its claim from the
 certificate's public state. It checks the suffix's signatures, its links
 and the density of the windows it completes. It recomputes every suffix
 block's id, with each parent's signature threaded in, starting from the
@@ -1606,15 +1555,16 @@ is further ahead is not adopted yet rather than invalid: the client
 checks it again at later readings. The intended setting is
 $\mathit{lead} = \sigma + \delta$, so that a block from an honest
 producer whose clock runs ahead still passes a verifier whose clock
-runs behind; the prototype's benchmark passes $\mathit{lead} = 10$. Its fixed state,
+runs behind. Its fixed state,
 set up once and never looked up on the network, is the fold circuit's
-verifier data (with the genesis built in), the $n$ cold public keys,
+verifier data (with the genesis built in), the $n$ cold-root public keys,
 $n$, the mode (and $E$ in mode~2), $\Delta$, $\mathit{lead}$, and a clock; the prototype
-checks only the number of cold keys, not that they match the circuit's
+checks only the number of cold-root keys, not that they match the circuit's
 commitment, so whoever supplies this setup is trusted. Its per-mode forms
-add the mode's key rule on the suffix: the floors decoded from the
-certificate (mode~1), the schedule pin (mode~2), or the lockstep rule
-(mode~3). For it, the deployed safety theorems
+add the mode's key rule on the suffix (Section~\ref{sec:rotation}; in
+mode~1, against the floors decoded from the certificate).
+
+For it, the deployed safety theorems
 (Section~\ref{sec:results}) derive the claim, ids, recency and key rule
 rather than assuming them, taking instead a fold attestation (a signed
 history folds from $G$ to the certificate's public state;
@@ -1631,15 +1581,11 @@ the two-client bound after Assumption~\ref{ass:clock}
 single-client form \code{rust\_deployed\_no\_early\_signing} has no clock
 condition and quantifies over the real time $R$ by which the chain's
 blocks exist, which it takes from Assumption~\ref{ass:sig}(b)
-(\code{hbridge}). Mode~3's theft forms
-(\code{rust\_deployed\_lock\_agreement},
-\code{rust\_deployed\_lock\_timed\_agreement},
-\code{rust\_deployed\_lock\_lifetime\_agreement}) have no clock
-condition, with Assumption~\ref{ass:rotation-honest} (and, in the first
-two, the recent-window budget) evaluated at the earlier of the two clock
-readings, while the lifetime form keeps its global budget over all
-windows; all three also take id injectivity on the two full chains
-(\code{ChainsIdInjective}, Assumption~\ref{ass:hash}) as a hypothesis.
+(\code{hbridge}). Mode~3's three theft forms have no real-time clock
+condition; their two readings are handled as in
+Section~\ref{sec:rotation}, and all three take \code{ChainsIdInjective}
+(Assumption~\ref{ass:hash}).
+
 All these and the fold theorems assume $n < 2^{63}-1$ so the
 quorum calculation cannot overflow; mode~2's theft, fold, and
 deployed-producer theorems also assume $E \ge 1$, and
@@ -1677,14 +1623,9 @@ wrapping.
 \code{rust-keyrot/src/fold\_crypto.rs} instantiates the client's
 cryptography with the fold certificate: each validator signs in its own
 \code{ValidatorSigner}, and a keyless \code{FoldVerifier} checks
-signatures and certificates received as bytes. It keeps the imported
-signatures in an in-memory table keyed by their handles, and checks a
-block's signature natively, in its own process: it recomputes the handle,
-checks the producer index and key version, verifies the producer's
-delegation against its cold key, and verifies the block signature over
-the block id. A test runs that client
-end to end on a folded chain whose genesis is signed by validator~0, as
-the theorems' genesis hypotheses require.
+signatures and certificates received as bytes. It checks a block's
+signature natively, in its own process: the producer's delegation
+against its cold root, then the block signature over the block id.
 
 \emph{The circuits.} The same source has a validator generic over its
 backend (\code{valid\_chain\_be}); over plonky2 it checks a whole chain
@@ -1697,17 +1638,16 @@ The \emph{fold certificate} (\code{rust-keyrot/src/fold\_circuit.rs}) is
 the recursive certificate a client relies on. Each proof verifies the previous proof of the
 same circuit, or starts from genesis (a circuit constant) and runs one
 step from the verified crate on one block (\code{cert\_step\_k\_be} and its
-twins): links, windows completed (against a buffer of the last $n-1$ blocks'
-slots), and the mode's key rule. It computes the block's id as a Poseidon
-hash of its fields and the previous tip signature, splitting 64-bit values
-into canonical 32-bit halves (plonky2's field prime
-is below $2^{64}$). It verifies the block's \emph{signature
+twins): links, windows completed (against the boundary buffer of the
+last $n-1$ blocks' slots), and the mode's key rule. It computes the
+block's id as a Poseidon hash of its fields and the previous tip
+signature. It verifies the block's \emph{signature
 subproof} (a separate proof of one signature), requiring its
 message to equal that id, and a \emph{delegation subproof}: the
 producer's cold root, a leaf of a committed Merkle root of the $n$ cold
-roots, signed the producer, key version and hot key. The signature bundle's digest
-becomes the tip signature; the public inputs expose the fold state:
-tip, tip signature, slot buffer, and floors (mode~1) or generation (mode~3).
+roots, signed the producer, key version and signing key. The signature
+bundle's digest becomes the tip signature; the public inputs expose the
+fold state: tip, tip signature, boundary buffer, and floors (mode~1) or generation (mode~3).
 
 \emph{Soundness, completeness, and composition.} Steps are proved to build
 the model's certificate claims (\code{cert\_fold\_k\_sound},
@@ -1741,12 +1681,10 @@ signer persists its leaf counter to disk before releasing a signature.
 In the prototype a missing counter file loads as empty, so losing or
 rolling back that file reuses leaves: it is a key exposure, not a key
 loss, and the validator must rotate before signing again. The prototype
-also ships no once-per-slot signing record (Assumption~\ref{ass:sig}(c));
+also has no once-per-slot signing record (Assumption~\ref{ass:sig}(c));
 the node's signing loop is trusted for it.
-The fold circuit hashes a payload hash's 64-bit words as range-checked
-32-bit halves, so any payload hash folds.
 Table~\ref{tab:bench} uses SPHINCS+; the fold benchmark measures SPHINCS+
-and XMSS in separate runs as the per-block hot-key scheme (with SPHINCS+
+and XMSS in separate runs as the per-block signing-key scheme (with SPHINCS+
 cold roots for the once-per-key delegation in both).
 
 \emph{A TypeScript twin.} \code{moltPetit.ts} is translated to Lean by an
@@ -1760,35 +1698,26 @@ the TypeScript verifier accepts carries a grounded claim and a signed
 tip (\code{GroundedCert}, \code{TSTipSigned}), which the Rust theorem
 derives from the fold circuit's output (\code{AttestsCore}), and it also
 takes, for the two certificates it compares, their grounded histories
-(\code{GroundedHistory}) as hypotheses. A second deployed entry point,
-\code{validateDeployedState}, connects TypeScript's suffix check to the
-Rust fold circuit. It decodes the certificate's state (\code{CertState},
-whose fields are signed integers) into a claim (\code{claimOfState}) and
-runs the same checks. That state keeps only the boundary buffer's
-slots while the claim's tail holds full blocks, so \code{tailOfBuffer}
-pads the other tail fields with zeros and \code{prev} with none. Its theorem (\code{ts\_deployed\_state\_agreement}) drops the
-assumption that every verifying certificate is grounded. Under the
-timing, clock, and exposure assumptions on TypeScript blocks, it assumes
-(like \code{rust\_deployed\_agreement}) Rust's $n < 2^{63}-1$ quorum
-bound, a well-formed signed slot-$0$ genesis (\code{hG}, \code{hSigG}),
-and a Rust fold attestation (\code{AttestsCore}) per accepted
-certificate rather than deriving it from certificate verification, and
-concludes depth-$n$ agreement on the Rust-attested prefix followed by the
-TypeScript suffix. For each certificate, it still assumes the decoded
-signed-integer tip fields are nonnegative, matching views
-(\code{tsStateView} equals \code{stateView}: tip id, slot, height, and
-recent tail slots, so placeholder fields are ignored), and TypeScript
-tip-signature acceptance wherever Rust's tip signature verifies on a
-Rust-formed block. Across all blocks, it also assumes that every block
-Rust accepts as signed and formed is signed and formed for TypeScript.
-All three TypeScript theorems are stated for suffixes translated from
-model chains, so every integer field of a suffix block is nonnegative.
-Both deployed TypeScript theorems cover only the mode-free rule; TypeScript has
-no counterparts to the per-mode Rust theorems. Neither relying on the
-Rust fold circuit for the prefix nor stopping at the mode-free rule is
-fundamental; adding per-mode TypeScript deployed validators and deriving
-the prefix attestation from TypeScript certificate verification are future
-work. The vendored output corrects
+(\code{GroundedHistory}) as hypotheses. A second entry point,
+\code{validateDeployedState}, decodes the Rust fold circuit's public
+state (\code{CertState}, into a claim by \code{claimOfState};
+\code{tailOfBuffer} pads the fields that state lacks) instead of
+assuming grounded certificates. Its theorem
+(\code{ts\_deployed\_state\_agreement}) assumes, besides the timing,
+clock and exposure assumptions on TypeScript blocks and, like
+\code{rust\_deployed\_agreement}, Rust's $n < 2^{63}-1$ quorum bound and
+a well-formed signed slot-$0$ genesis (\code{hG}, \code{hSigG}): a Rust
+fold attestation (\code{AttestsCore}) per accepted certificate,
+nonnegative decoded tip fields matching Rust's (\code{tsStateView}
+equals \code{stateView}), and that TypeScript accepts every tip
+signature and every signed, formed block Rust accepts. It concludes
+depth-$n$ agreement on the Rust-attested prefix followed by the
+TypeScript suffix. All three TypeScript theorems are stated for
+suffixes translated from model chains; the full hypothesis lists are in
+\code{Spec/}.
+Both deployed TypeScript theorems cover only the mode-free rule;
+per-mode TypeScript validators and deriving the prefix attestation from
+TypeScript certificate verification are future work. The vendored output corrects
 recorded compiler bugs by hand (\code{tools/thales-reemission/}); those
 corrections are part of the trusted base. The TypeScript
 \code{verify} receives slot, height, parent and id, checked under the key \code{keyFor} picks for the block's version, so the contents hash is bound only through the id.
@@ -1832,18 +1761,15 @@ certificate, 8 recursive subproofs (4-block chain) & $5.7$\,s & $2^{15}$ \\
 \end{tabular}
 \caption{Prototype measurements (\code{rust-keyrot/src/bench.rs}, $n = 7$).
 Rows~2 and~3 time proving with the circuit already built; rows~1, 4
-and~5 include building it; row~6 sums proving-only node times and a
-final certificate that includes building it. Row~5 passes a 4-block chain ($< n$, so
-window density is vacuous there) with 2 decoupled signature subproofs per
-block (not tied to blocks or keys; 8 total), whereas rows~1 and~4 pass
-8- and 7-block chains (row~4 with 8 inline signatures). Row~6 is
-extrapolated, not a run over 2048 subproofs: it proves one tree node per
-level (11 levels, each node aggregating the level below's proof with
-itself) and a final certificate over a 4-block chain, and sums those
-times. That is the tree's latency only with one prover per node at each
-level, and it leaves out the leaf subproofs (row~2) and signing. Even so, the verified consensus rule is under $2\%$ of
-any certificate that carries signatures (row~1 against rows~4--6), and a
-balanced tree keeps latency logarithmic in the subproof count.}
+and~5 include building it. Row~5's 4-block chain ($< n$, so window
+density is vacuous there) carries 2 decoupled signature subproofs per
+block (8 total). Row~6 is extrapolated, not run: it sums one proving-only
+tree node per level (11 levels) and a final 4-block certificate that
+includes building it, which is the tree's latency only with one prover
+per node at each level, without the leaf subproofs (row~2) and signing.
+Even so, the verified consensus rule is under $2\%$ of any certificate
+that carries signatures (row~1 against rows~4--6), and a balanced tree
+keeps latency logarithmic in the subproof count.}
 \label{tab:bench}
 \end{table}
 
@@ -1855,11 +1781,8 @@ Unsigned, a step has $2^{13}$ rows and proves in $0.69$--$0.73$\,s; signed,
 it also verifies the signature and delegation subproofs ($2^{14}$ rows,
 $+0.7$--$0.8$\,s). A fold proof verifies in about 5\,ms and is
 143\,KiB at any chain length.
-\emph{Method.} One script, \code{rust-keyrot/run-bench.sh}, reruns all
-of it: it records the commit, processor and load, builds with the pinned
-toolchain (the nix devshell; without nix it uses the \code{cargo} on the
-path and records the compiler version), tests, then runs both benchmarks three times (each once
-the load settles, flagging outside load) and reports medians. Times are
+One script (\code{rust-keyrot/run-bench.sh}) reruns all measurements
+(its mechanics are in \code{rust-keyrot/README.md}). Times are
 wall-clock, one prover thread per physical core. A signed block's cost is
 the producer's signature, its subproof and the fold proof (not circuit
 construction, which the prototype redoes per step, nor the delegation
@@ -1869,23 +1792,12 @@ slot $n = 7$, an era boundary in mode~2); across the three runs ($3 \times 9 = 2
 the median per-block cost is $2.8$--$2.9$\,s with SPHINCS+ (max $3.5$\,s)
 and $1.6$\,s with XMSS (max $2.0$\,s).
 
-So consensus is nearly free next to the signatures. Applying
-Section~\ref{sec:liveness}'s prover-timing model to an incremental
-certificate with Table~\ref{tab:bench}'s unit costs (one that verifies the
-previous certificate plus the new blocks' subproofs;
-Table~\ref{tab:bench}'s own circuits re-check the whole chain and are not
-incremental), take as the per-block cost one subproof plus
-its check, as a block carries one signature (row~5 packs two per block)
-($p = 0.64 + 0.43 = 1.07$\,s) and, as a stand-in, the whole
-certificate, circuit construction included, as the fixed part
-($F = 5.7$\,s). At $n = 7$ the threshold
-$p + 2F/n$ is $2.70$\,s, rounded up. A fold certificate has no fixed part
+So consensus is nearly free next to the signatures. A fold certificate has no fixed part
 ($F = 0$), so a slot of at least its per-block cost is sufficient (the
 necessity theorem has no instance at $F = 0$): at most $3.5$\,s per
 signed block (signature, subproof and fold proof, which verifies the
 delegation subproof; circuit construction excluded), within a
-$\tau = 4$\,s slot (half a slot with XMSS).
-We give no inline threshold, having not measured its per-block cost. If
+$\tau = 4$\,s slot (half a slot with XMSS). If
 stateful signatures are acceptable, XMSS~\cite{xmssrfc} over the same
 gadgets shrinks the in-circuit verifier from $2^{13}$ to $2^{10}$ rows and
 would make the inline certificate of Table~\ref{tab:bench} (row~4; that
@@ -1967,8 +1879,7 @@ forms and \code{produce\_block\_deployed}, and their TypeScript
 counterparts), which was mirrored into the Lean by hand pending
 re-extraction;
 for the recursive certificate, the proof system and the circuits built on
-it, which are outside the formal verification
-(Section~\ref{sec:impl}); both Rust crates (\code{rust/} and \code{rust-keyrot/})
+it (Section~\ref{sec:impl}); both Rust crates (\code{rust/} and \code{rust-keyrot/})
 built with overflow checks on in every profile; the node's
 signing loop (the once-per-slot record, the clock); and that the named
 assumptions, the only way cryptography enters, match the deployed
