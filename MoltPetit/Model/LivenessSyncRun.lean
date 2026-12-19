@@ -495,7 +495,7 @@ noncomputable def TimedSyncRun.toSyncExecution
         intro s t B B' hBrec hB'rec hId
         have ⟨hS, hA⟩ := recordSet_signed_adm r.toTimedRunCore (hRecToSet s B hBrec)
         have ⟨hS', hA'⟩ := recordSet_signed_adm r.toTimedRunCore (hRecToSet t B' hB'rec)
-        exact r.hCustodyId.id_inj hS hS' hA hA' hId
+        exact r.hIdInj hS hS' hA hA' hId
       pre_honest_strict := fun v t _ =>
         (preChain_runInv r hn hRecSub v.1 t).2.2.2.2.1
       honest_record_from_pre := by
@@ -914,27 +914,20 @@ def mkWitnessRun (spec : ModeSpec 4) (Adm : Block → Prop)
       (False ∧ r_sig % 4 = B.slot % 4) ∨ advBad B.slot) :
     TimedSyncRun 4 spec 2 where
   toTimedRunCore := mkWitnessCore spec Adm exposed advBad hBadEq
-  hCustodyId :=
-    { honest_once := by
-        intro r1 r2 B1 B2 h1 h2 _ _ hSlot _ _
-        obtain ⟨_, _, rfl⟩ := (wLog_mem_iff r1 B1).mp h1
-        obtain ⟨_, _, rfl⟩ := (wLog_mem_iff r2 B2).mp h2
-        simp only [wBlk] at hSlot
-        rw [hSlot]
-      id_inj := by
-        intro B1 B2 hS1 hS2 _ _ hId
-        have h1 : ∃ k1, B1 = wBlk k1 := by
-          rcases hS1 with rfl | ⟨r1, hr1⟩
-          · exact ⟨0, wBlk_zero.symm⟩
-          · exact ⟨r1, ((wLog_mem_iff r1 B1).mp hr1).2.2⟩
-        have h2 : ∃ k2, B2 = wBlk k2 := by
-          rcases hS2 with rfl | ⟨r2, hr2⟩
-          · exact ⟨0, wBlk_zero.symm⟩
-          · exact ⟨r2, ((wLog_mem_iff r2 B2).mp hr2).2.2⟩
-        obtain ⟨k1, rfl⟩ := h1
-        obtain ⟨k2, rfl⟩ := h2
-        simp only [wBlk] at hId
-        rw [hId] }
+  hIdInj := by
+    intro B1 B2 hS1 hS2 _ _ hId
+    have h1 : ∃ k1, B1 = wBlk k1 := by
+      rcases hS1 with rfl | ⟨r1, hr1⟩
+      · exact ⟨0, wBlk_zero.symm⟩
+      · exact ⟨r1, ((wLog_mem_iff r1 B1).mp hr1).2.2⟩
+    have h2 : ∃ k2, B2 = wBlk k2 := by
+      rcases hS2 with rfl | ⟨r2, hr2⟩
+      · exact ⟨0, wBlk_zero.symm⟩
+      · exact ⟨r2, ((wLog_mem_iff r2 B2).mp hr2).2.2⟩
+    obtain ⟨k1, rfl⟩ := h1
+    obtain ⟨k2, rfl⟩ := h2
+    simp only [wBlk] at hId
+    rw [hId]
   hChainOrder := by
     intro r B C hBlog _ hCsigned _ hPrev
     obtain ⟨hrPos, hrGood, rfl⟩ := (wLog_mem_iff r B).mp hBlog
@@ -957,7 +950,6 @@ def mkWitnessRun (spec : ModeSpec 4) (Adm : Block → Prop)
   hPreHi := fun _ s _ => by simp [mkWitnessCore]; omega
   hPostLo := fun _ s _ => by simp [mkWitnessCore]; omega
   hPostHi := fun _ s _ => by simp [mkWitnessCore]; omega
-  hOrder := fun _ s _ => by simp [mkWitnessCore]; omega
   hRecvPreAvail := fun _ _ _ _ hMem => by simp [mkWitnessCore] at hMem
   hRecvPostAvail := by
     intro p s c _ hMem B hB
@@ -971,16 +963,6 @@ def mkWitnessRun (spec : ModeSpec 4) (Adm : Block → Prop)
     · right
       refine ⟨j, by simp [mkWitnessCore]; omega, ?_⟩
       exact (wLog_mem_iff j (wBlk j)).mpr ⟨by omega, hjGood, rfl⟩
-  hHonLog := by
-    intro p s b hProd
-    obtain ⟨hs, hGood, _, rfl⟩ :=
-      (mkWitnessCore_produced spec Adm exposed advBad hBadEq hSpecChain hSpecFilter hAdmBlk
-        hSpecKi p s b).mp hProd
-    have hDiv : (mkWitnessCore spec Adm exposed advBad hBadEq).pre p s /
-        (mkWitnessCore spec Adm exposed advBad hBadEq).K = s := by
-      simp [mkWitnessCore]
-    rw [hDiv]
-    exact (wLog_mem_iff s (wBlk s)).mpr ⟨hs, hGood, rfl⟩
   hHonAdm := by
     intro p s b hProd
     obtain ⟨hs, hGood, _, rfl⟩ :=

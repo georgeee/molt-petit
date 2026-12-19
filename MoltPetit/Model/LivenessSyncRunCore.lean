@@ -174,20 +174,20 @@ def RunChainInv {n Δ : Nat} {spec : ModeSpec n}
     exposure decomposition, and network delivery hypotheses. -/
 structure TimedSyncRun (n : Nat) (spec : ModeSpec n) (Δ : Nat)
     extends TimedRunCore n spec Δ where
-  hCustodyId     : SigningCustodyIdOn Adm exposed log (genesisBlock gid)
+  hIdInj         : ∀ ⦃B B' : Block⦄, SignedEver log (genesisBlock gid) B →
+                     SignedEver log (genesisBlock gid) B' →
+                     (B = genesisBlock gid ∨ Adm B) → (B' = genesisBlock gid ∨ Adm B') →
+                     B.id = B'.id → B = B'
   hChainOrder    : ChainOrderOn Adm log (genesisBlock gid)
   hT             : σ_t + δ_t + d_net + 1 ≤ K
   hPreLo         : ∀ (p : Owner) (s : Nat), 1 ≤ s → s * K ≤ pre p s + σ_t
   hPreHi         : ∀ (p : Owner) (s : Nat), 1 ≤ s → pre p s ≤ s * K + δ_t
   hPostLo        : ∀ (p : Owner) (s : Nat), 1 ≤ s → (s + 1) * K ≤ post p s + σ_t + 1
   hPostHi        : ∀ (p : Owner) (s : Nat), 1 ≤ s → post p s + 1 ≤ (s + 1) * K + δ_t
-  hOrder         : ∀ (p : Owner) (s : Nat), 1 ≤ s → post p s ≤ pre p (s + 1)
   hRecvPreAvail  : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPre p s →
                      ∀ B ∈ c, AvailableAt log (genesisBlock gid) B (pre p s / K)
   hRecvPostAvail : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPost p s →
                      ∀ B ∈ c, AvailableAt log (genesisBlock gid) B (post p s / K)
-  hHonLog        : ∀ (p : Owner) (s : Nat) (b : Block),
-                     toTimedRunCore.produced p s = some b → b ∈ log (pre p s / K)
   hHonAdm        : ∀ (p : Owner) (s : Nat) (b : Block),
                      toTimedRunCore.produced p s = some b → Adm b
   hUnforge       : ∀ (r_sig : Nat) (B : Block),
