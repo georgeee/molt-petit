@@ -542,3 +542,15 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.liveness_finality_cross' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.liveness_finality_cross
+/-- info: 'MoltPetit.Model.timed_safety_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.timed_safety_finality
+/-- info: 'MoltPetit.Model.timed_safety_finality_cross' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.timed_safety_finality_cross
+/-- info: 'MoltPetit.Model.timed_run_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.timed_run_finality
+/-- info: 'MoltPetit.Model.timed_run_finality_cross' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.timed_run_finality_cross

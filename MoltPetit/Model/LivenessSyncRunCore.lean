@@ -42,6 +42,18 @@ def TimedRunCore.Accepted {n Δ : Nat} {spec : ModeSpec n}
   (3 ≤ Δ + 1 → n ≤ now → n - 1 ≤ tipSlotD c) ∧
   (∀ B ∈ c, AvailableAt r.log r.G B (now + 1))
 
+/-- Safety-only counterpart of `TimedRunCore.Accepted` for `TimedSafetyRun`. -/
+def TimedSafetyRun.Accepted {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ) (now : Nat) (c : Chain) : Prop :=
+  validChain n c = true ∧
+  spec.chainCheck c = true ∧
+  c.head? = some r.G ∧
+  (∀ B ∈ c, B = r.G ∨ (r.Adm B ∧ spec.blockFilter B)) ∧
+  tipSlotD c ≤ now ∧
+  now ≤ tipSlotD c + Δ ∧
+  (3 ≤ Δ + 1 → n ≤ now → n - 1 ≤ tipSlotD c) ∧
+  (∀ B ∈ c, AvailableAt r.log r.G B (now + 1))
+
 /-- Set of blocks stamped `s` appearing on some chain admissible at some `now` (plus genesis at slot `0`). -/
 def TimedRunCore.recordSet {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedRunCore n spec Δ) (s : Nat) : Set Block :=
@@ -59,8 +71,8 @@ def RunChainInv {n Δ : Nat} {spec : ModeSpec n}
 
 /-! ## Timing, production slot, and `HonestClockOn` lemmas -/
 
-/-- Under `hT`, `pre p s / K ≤ s` for every `1 ≤ s`. -/
-lemma pre_div_le {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
+/-- Under `hT`, `pre p s / K ≤ s` for every `1 ≤ s` (`TimedSafetyRun`). -/
+lemma safety_pre_div_le {n Δ : Nat} {spec : ModeSpec n} (r : TimedSafetyRun n spec Δ)
     (p : r.Owner) (s : Nat) (hs : 1 ≤ s) :
     r.pre p s / r.K ≤ s := by
   have hT := r.hT
@@ -73,8 +85,16 @@ lemma pre_div_le {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
     rw [Nat.mul_comm, Nat.add_mul, Nat.one_mul]
   omega
 
-/-- Under `hT`, any tick `τ ≤ pre p s + d_net` satisfies `τ / K ≤ s` for `1 ≤ s`. -/
-lemma tau_div_le_of_le_pre_add_dnet {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
+/-- Under `hT`, `pre p s / K ≤ s` for every `1 ≤ s`. -/
+lemma pre_div_le {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
+    (p : r.Owner) (s : Nat) (hs : 1 ≤ s) :
+    r.pre p s / r.K ≤ s :=
+  safety_pre_div_le r.toSafetyRun p s hs
+
+/-- Under `hT`, any tick `τ ≤ pre p s + d_net` satisfies `τ / K ≤ s` for `1 ≤ s`
+    (`TimedSafetyRun`). -/
+lemma safety_tau_div_le_of_le_pre_add_dnet {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ)
     (p : r.Owner) (s τ : Nat) (hs : 1 ≤ s) (hτ : τ ≤ r.pre p s + r.d_net) :
     τ / r.K ≤ s := by
   have hT := r.hT
@@ -87,8 +107,14 @@ lemma tau_div_le_of_le_pre_add_dnet {n Δ : Nat} {spec : ModeSpec n} (r : TimedS
     rw [Nat.mul_comm, Nat.add_mul, Nat.one_mul]
   omega
 
-/-- Under `(T)`, `post p s / K ≤ s + 1` for every `1 ≤ s`. -/
-lemma post_div_le {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
+/-- Under `hT`, any tick `τ ≤ pre p s + d_net` satisfies `τ / K ≤ s` for `1 ≤ s`. -/
+lemma tau_div_le_of_le_pre_add_dnet {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
+    (p : r.Owner) (s τ : Nat) (hs : 1 ≤ s) (hτ : τ ≤ r.pre p s + r.d_net) :
+    τ / r.K ≤ s :=
+  safety_tau_div_le_of_le_pre_add_dnet r.toSafetyRun p s τ hs hτ
+
+/-- Under `(T)`, `post p s / K ≤ s + 1` for every `1 ≤ s` (`TimedSafetyRun`). -/
+lemma safety_post_div_le {n Δ : Nat} {spec : ModeSpec n} (r : TimedSafetyRun n spec Δ)
     (p : r.Owner) (s : Nat) (hs : 1 ≤ s) :
     r.post p s / r.K ≤ s + 1 := by
   have hT := r.hT
@@ -101,9 +127,15 @@ lemma post_div_le {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
     rw [Nat.mul_comm, show s + 2 = (s + 1) + 1 from rfl, Nat.add_mul, Nat.one_mul]
   omega
 
-/-- Under `(T)` and `hPreLo`, `s ≤ pre p s / K + ⌈σ_t / K⌉`. -/
-lemma slot_le_pre_div_add_ceil {n Δ : Nat} {spec : ModeSpec n}
-    (r : TimedSyncRun n spec Δ) (p : r.Owner) (s : Nat) (hs : 1 ≤ s) :
+/-- Under `(T)`, `post p s / K ≤ s + 1` for every `1 ≤ s`. -/
+lemma post_div_le {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ)
+    (p : r.Owner) (s : Nat) (hs : 1 ≤ s) :
+    r.post p s / r.K ≤ s + 1 :=
+  safety_post_div_le r.toSafetyRun p s hs
+
+/-- Under `(T)` and `hPreLo`, `s ≤ pre p s / K + ⌈σ_t / K⌉` (`TimedSafetyRun`). -/
+lemma safety_slot_le_pre_div_add_ceil {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ) (p : r.Owner) (s : Nat) (hs : 1 ≤ s) :
     s ≤ r.pre p s / r.K + (r.σ_t + r.K - 1) / r.K := by
   have hT := r.hT
   have hK : 0 < r.K := by omega
@@ -122,6 +154,12 @@ lemma slot_le_pre_div_add_ceil {n Δ : Nat} {spec : ModeSpec n}
       r.K * (r.pre p s / r.K) + r.K * ((r.σ_t + r.K - 1) / r.K) + r.K := by
     rw [Nat.mul_add, Nat.mul_add, Nat.mul_one]
   omega
+
+/-- Under `(T)` and `hPreLo`, `s ≤ pre p s / K + ⌈σ_t / K⌉`. -/
+lemma slot_le_pre_div_add_ceil {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ) (p : r.Owner) (s : Nat) (hs : 1 ≤ s) :
+    s ≤ r.pre p s / r.K + (r.σ_t + r.K - 1) / r.K :=
+  safety_slot_le_pre_div_add_ceil r.toSafetyRun p s hs
 
 /-- Under `(T)` (`σ_t + 1 ≤ K`), `s ≤ pre p s / K + 1`. -/
 lemma slot_le_pre_div_add_one {n Δ : Nat} {spec : ModeSpec n}
@@ -178,22 +216,57 @@ lemma timing_implies_delivery {n Δ : Nat} {spec : ModeSpec n}
     rw [Nat.add_mul, Nat.one_mul]
   omega
 
-/-- Derived honest-clock bound: unexposed admissible blocks satisfying `spec.blockFilter`
-    have stamp at most `⌈σ_t / K⌉` ahead of their signing slot. -/
-theorem timedRun_honestClockOn
-    {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ) :
+/-- Any honestly produced block at slot `s` carries stamp `s ≥ 1`, differs from genesis,
+    and pins `p` as the owner of `producerForSlot n s` (`TimedSafetyRun`). -/
+lemma safety_produced_slot_eq {n Δ : Nat} {spec : ModeSpec n} (r : TimedSafetyRun n spec Δ)
+    {p : r.Owner} {s : Nat} {B : Block}
+    (hProd : r.produced p s = some B) :
+    B.slot = s ∧ 1 ≤ s ∧ B ≠ r.G ∧ r.ownerOf (producerForSlot n s) = some p := by
+  unfold TimedSafetyRun.produced safetyProduced at hProd
+  split_ifs at hProd with hCond
+  rcases hCond with ⟨hs, _, hOwn⟩
+  unfold produceBlock? at hProd
+  simp only [↓reduceIte] at hProd
+  cases hLast : (safetyPreChain n Δ spec r.G r.Adm r.recvPre r.postChain p s).getLast? with
+  | none => simp [hLast] at hProd
+  | some tip =>
+    simp only [hLast] at hProd
+    split_ifs at hProd
+    injection hProd with hEq
+    subst hEq
+    refine ⟨rfl, hs, ?_, hOwn⟩
+    intro hG
+    have hSlot : (nextBlock s (r.newId p s) (r.ch p s)
+        (spec.chooseKi (r.kiOwn p) s
+          (safetyPreChain n Δ spec r.G r.Adm r.recvPre r.postChain p s)) tip).slot = r.G.slot :=
+      congrArg Block.slot hG
+    simp [nextBlock, TimedSafetyRun.G, genesisBlock] at hSlot
+    omega
+
+/-- Derived honest-clock bound for `TimedSafetyRun`: unexposed admissible blocks passing
+    `spec.blockFilter` have stamp at most `⌈σ_t / K⌉` ahead of their signing slot. -/
+theorem safetyRun_honestClockOn
+    {n Δ : Nat} {spec : ModeSpec n} (r : TimedSafetyRun n spec Δ) :
     HonestClockOn (fun B => r.Adm B ∧ spec.blockFilter B)
       ((r.σ_t + r.K - 1) / r.K) r.exposed r.log := by
   intro r_sig B hLog hAdmFilt hUnexp
   by_cases hG : B = r.G
   · subst hG
-    simp [TimedRunCore.G, genesisBlock]
+    simp [TimedSafetyRun.G, genesisBlock]
   · obtain ⟨p, s, τ, hProd, hPreLe, _hτLe, hDiv⟩ :=
       r.hUnforge r_sig B hLog hAdmFilt.1 hAdmFilt.2 hG hUnexp
-    obtain ⟨hSlot, hs, _, _⟩ := produced_slot_eq r.toTimedRunCore hProd
+    obtain ⟨hSlot, hs, _, _⟩ := safety_produced_slot_eq r hProd
     have hPreDiv : r.pre p s / r.K ≤ τ / r.K := Nat.div_le_div_right hPreLe
-    have hCeil := slot_le_pre_div_add_ceil r p s hs
+    have hCeil := safety_slot_le_pre_div_add_ceil r p s hs
     omega
+
+/-- Derived honest-clock bound: unexposed admissible blocks satisfying `spec.blockFilter`
+    have stamp at most `⌈σ_t / K⌉` ahead of their signing slot. -/
+theorem timedRun_honestClockOn
+    {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ) :
+    HonestClockOn (fun B => r.Adm B ∧ spec.blockFilter B)
+      ((r.σ_t + r.K - 1) / r.K) r.exposed r.log :=
+  safetyRun_honestClockOn r.toSafetyRun
 
 /-! ## Selection and fold lemmas -/
 
@@ -616,5 +689,170 @@ lemma accepted_small_now_exact {n Δ : Nat} {spec : ModeSpec n}
   · have hSig_lt : sigSlot r.log r.G X < n := by omega
     rw [Nat.mod_eq_of_lt hSig_lt, hX_mod] at hMod
     exact hMod.symm
+
+/-! ## Exposure-bounded cross-time safety helpers -/
+
+/-- Recency bound for `TimedSafetyRun.Accepted`. -/
+lemma safety_accepted_hRec {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ) {now : Nat} {c : Chain} {tip : Block}
+    (hAcc : r.Accepted now c) (hTip : c.getLast? = some tip) :
+    now + 1 ≤ tip.slot + (Δ + 1) := by
+  have hRec := hAcc.2.2.2.2.2.1
+  have hTipEq : tipSlotD c = tip.slot := by simp [tipSlotD, hTip]
+  omega
+
+/-- Every `TimedSafetyRun` induces a `SigningExecutionOn` over admissible blocks passing
+    `spec.blockFilter`. -/
+theorem safetyRun_signingExecutionOn
+    {n Δ : Nat} {spec : ModeSpec n} (r : TimedSafetyRun n spec Δ) :
+    SigningExecutionOn (fun B => r.Adm B ∧ spec.blockFilter B) r.exposed r.log r.G where
+  honest_once := by
+    intro r₁ r₂ B B' hLog₁ hLog₂ hAdm₁ hAdm₂ hSlot hUnexp₁ hUnexp₂
+    by_cases hBG : B = r.G <;> by_cases hB'G : B' = r.G
+    · rw [hBG, hB'G]
+    · obtain ⟨p', s', τ', hProd', _⟩ :=
+        r.hUnforge r₂ B' hLog₂ hAdm₂.1 hAdm₂.2 hB'G (by rw [← hSlot]; exact hUnexp₂)
+      obtain ⟨hSlot', hs', _, _⟩ := safety_produced_slot_eq r hProd'
+      have hB0 : B.slot = 0 := by rw [hBG]; rfl
+      omega
+    · obtain ⟨p, s, τ, hProd, _⟩ :=
+        r.hUnforge r₁ B hLog₁ hAdm₁.1 hAdm₁.2 hBG hUnexp₁
+      obtain ⟨hSlot1, hs, _, _⟩ := safety_produced_slot_eq r hProd
+      have hB'0 : B'.slot = 0 := by rw [hB'G]; rfl
+      omega
+    · obtain ⟨p, s, τ, hProd, _⟩ :=
+        r.hUnforge r₁ B hLog₁ hAdm₁.1 hAdm₁.2 hBG hUnexp₁
+      obtain ⟨p', s', τ', hProd', _⟩ :=
+        r.hUnforge r₂ B' hLog₂ hAdm₂.1 hAdm₂.2 hB'G (by rw [← hSlot]; exact hUnexp₂)
+      obtain ⟨hSlot1, _, _, hOwn⟩ := safety_produced_slot_eq r hProd
+      obtain ⟨hSlot2, _, _, hOwn'⟩ := safety_produced_slot_eq r hProd'
+      have hsEq : s = s' := by omega
+      subst hsEq
+      have hpEq : p = p' := Option.some.inj (hOwn.symm.trans hOwn')
+      subst hpEq
+      exact Option.some.inj (hProd.symm.trans hProd')
+  chain_order := fun _ _ _ hr hB hCsigned hC hprev =>
+    r.hChainOrder hr hB.1 hCsigned (hC.elim Or.inl (fun h => Or.inr h.1)) hprev
+  id_inj := fun _ _ hB hB' hAdmB hAdmB' hid =>
+    r.hIdInj hB hB' (hAdmB.elim Or.inl (fun h => Or.inr h.1))
+      (hAdmB'.elim Or.inl (fun h => Or.inr h.1)) hid
+
+/-- Every `TimedSyncRun` induces a `SigningExecutionOn` over admissible blocks passing
+    `spec.blockFilter`. -/
+theorem timedRun_signingExecutionOn
+    {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ) :
+    SigningExecutionOn (fun B => r.Adm B ∧ spec.blockFilter B) r.exposed r.log r.G :=
+  safetyRun_signingExecutionOn r.toSafetyRun
+
+/-- Derived honest signing lag bound for `TimedSafetyRun`: every unexposed admissible block
+    passing `spec.blockFilter` was signed no later than its stamp (`δ_s = 0`). -/
+theorem safetyRun_honestLagOn
+    {n Δ : Nat} {spec : ModeSpec n} (r : TimedSafetyRun n spec Δ) :
+    HonestLagOn (fun B => r.Adm B ∧ spec.blockFilter B) 0 r.exposed r.log r.G := by
+  intro r_sig B hLog hAdmFilt hNeG hUnexp
+  obtain ⟨p, s, τ, hProd, _, hτLe, hDiv⟩ :=
+    r.hUnforge r_sig B hLog hAdmFilt.1 hAdmFilt.2 hNeG hUnexp
+  obtain ⟨hSlot, hs, _, _⟩ := safety_produced_slot_eq r hProd
+  have hDivLe := safety_tau_div_le_of_le_pre_add_dnet r p s τ hs hτLe
+  omega
+
+/-- Derived honest signing lag bound: every unexposed admissible block passing `spec.blockFilter`
+    was signed no later than its stamp (`δ_s = 0`). -/
+theorem timedRun_honestLagOn
+    {n Δ : Nat} {spec : ModeSpec n} (r : TimedSyncRun n spec Δ) :
+    HonestLagOn (fun B => r.Adm B ∧ spec.blockFilter B) 0 r.exposed r.log r.G :=
+  safetyRun_honestLagOn r.toSafetyRun
+
+private lemma sel_preserves_genesis_or_accepted {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ) (now : Nat) (cur cand : Chain)
+    (hCur : cur = [r.G] ∨ ∃ now₀ ≤ now, r.Accepted now₀ cur)
+    (hAvail : ∀ B ∈ cand, AvailableAt r.log r.G B (now + 1)) :
+    let res := sel n Δ now spec r.G r.Adm cur cand
+    res = [r.G] ∨ ∃ now₀ ≤ now, r.Accepted now₀ res := by
+  dsimp only
+  unfold sel
+  split_ifs with h
+  · rcases h with ⟨hV, hChk, hHead, hAdm, hTipLe, hRec, hL1, _⟩
+    exact Or.inr ⟨now, le_rfl, ⟨hV, hChk, hHead, hAdm, hTipLe, hRec, hL1, hAvail⟩⟩
+  · exact hCur
+
+private lemma foldl_sel_genesis_or_accepted {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ) (now : Nat) (cs : List Chain) (cur : Chain)
+    (hCur : cur = [r.G] ∨ ∃ now₀ ≤ now, r.Accepted now₀ cur)
+    (hAvail : ∀ cand ∈ cs, ∀ B ∈ cand, AvailableAt r.log r.G B (now + 1)) :
+    let res := cs.foldl (sel n Δ now spec r.G r.Adm) cur
+    res = [r.G] ∨ ∃ now₀ ≤ now, r.Accepted now₀ res := by
+  induction cs generalizing cur with
+  | nil => exact hCur
+  | cons cand rest ih =>
+    dsimp only [List.foldl]
+    refine ih (sel n Δ now spec r.G r.Adm cur cand) ?_ ?_
+    · exact sel_preserves_genesis_or_accepted r now cur cand hCur
+        (hAvail cand (List.mem_cons_self ..))
+    · intro c hc
+      exact hAvail c (List.mem_cons_of_mem _ hc)
+
+/-- Every `postChain p t` of a `TimedSafetyRun` is either `[r.G]` or was accepted at some
+    slot `now ≤ t`. Holds for all `n` with no liveness/delivery/mode assumptions. -/
+theorem safety_postChain_eq_genesis_or_accepted {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ) (p : r.Owner) :
+    ∀ t : Nat, r.postChain p t = [r.G] ∨ ∃ now ≤ t, r.Accepted now (r.postChain p t)
+  | 0 => Or.inl (r.hPostZero p)
+  | t + 1 => by
+    have ih := safety_postChain_eq_genesis_or_accepted r p t
+    let preC := (r.recvPre p (t + 1)).foldl (sel n Δ t spec r.G r.Adm) (r.postChain p t)
+    have hPre : preC = [r.G] ∨ ∃ now ≤ t, r.Accepted now preC :=
+      foldl_sel_genesis_or_accepted r t (r.recvPre p (t + 1)) (r.postChain p t) ih
+        (fun cand hCand B hB =>
+          availableAt_mono (safety_pre_div_le r p (t + 1) (by omega))
+            (r.hRecvPreAvail p (t + 1) cand (by omega) hCand B hB))
+    have hPre' : preC = [r.G] ∨ ∃ now ≤ t + 1, r.Accepted now preC := by
+      rcases hPre with hG | ⟨now, hnow, hAcc⟩
+      · exact Or.inl hG
+      · exact Or.inr ⟨now, le_trans hnow (Nat.le_succ t), hAcc⟩
+    rw [r.hPostSucc p t]
+    exact foldl_sel_genesis_or_accepted r (t + 1) (r.recvPost p (t + 1)) preC hPre'
+      (fun cand hCand B hB =>
+        availableAt_mono (safety_post_div_le r p (t + 1) (by omega))
+          (r.hRecvPostAvail p (t + 1) cand (by omega) hCand B hB))
+
+/-- Every `postChain p t` is either the singleton genesis chain `[r.G]` or was accepted
+    at some slot `now ≤ t`. Holds for all `n` with no liveness/delivery/mode assumptions. -/
+theorem postChain_eq_genesis_or_accepted {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ) (p : r.Owner) :
+    ∀ t : Nat, r.postChain p t = [r.G] ∨ ∃ now ≤ t, r.Accepted now (r.postChain p t) :=
+  safety_postChain_eq_genesis_or_accepted r.toSafetyRun p
+
+private lemma foldl_sel_length_le (n Δ now : Nat) (spec : ModeSpec n) (G : Block)
+    (Adm : Block → Prop) (cs : List Chain) (cur : Chain) :
+    cur.length ≤ (cs.foldl (sel n Δ now spec G Adm) cur).length := by
+  rcases foldl_sel_mono n Δ now spec G Adm cs cur with hLt | ⟨hEq, _⟩
+  · exact Nat.le_of_lt hLt
+  · exact Nat.le_of_eq hEq.symm
+
+/-- Chain length of `r.postChain v t` is nondecreasing in `t` (`TimedSafetyRun`). -/
+theorem safetyRun_postChain_length_mono {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ) (v : r.Owner) {t t' : Nat} (ht : t ≤ t') :
+    (r.postChain v t).length ≤ (r.postChain v t').length := by
+  obtain ⟨d, rfl⟩ : ∃ d, t' = t + d := ⟨t' - t, by omega⟩
+  clear ht
+  induction d with
+  | zero => exact le_rfl
+  | succ d ih =>
+    let preC := (r.recvPre v (t + d + 1)).foldl (sel n Δ (t + d) spec r.G r.Adm)
+      (r.postChain v (t + d))
+    have h1 : (r.postChain v (t + d)).length ≤ preC.length :=
+      foldl_sel_length_le n Δ (t + d) spec r.G r.Adm (r.recvPre v (t + d + 1))
+        (r.postChain v (t + d))
+    have h2 : preC.length ≤ (r.postChain v (t + d + 1)).length := by
+      rw [r.hPostSucc v (t + d)]
+      exact foldl_sel_length_le n Δ (t + d + 1) spec r.G r.Adm (r.recvPost v (t + d + 1)) preC
+    exact le_trans ih (le_trans h1 h2)
+
+/-- Chain length of `r.postChain v t` is nondecreasing in `t`. -/
+theorem timedRun_postChain_length_mono {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ) (v : r.Owner) {t t' : Nat} (ht : t ≤ t') :
+    (r.postChain v t).length ≤ (r.postChain v t').length :=
+  safetyRun_postChain_length_mono r.toSafetyRun v ht
 
 end MoltPetit.Model

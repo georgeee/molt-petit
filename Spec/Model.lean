@@ -1597,4 +1597,150 @@ structure TimedSyncRun (n : Nat) (spec : ModeSpec n) (Δ : Nat)
                        pre p s + d_net ≤ post v s' →
                        toTimedRunCore.preChain p s ++ [b] ∈ recvPost v s'
 
+/-- Pre-slot chain helper over raw run components (no liveness/delivery assumptions). -/
+noncomputable def safetyPreChain {Owner : Type} (n Δ : Nat) (spec : ModeSpec n)
+    (G : Block) (Adm : Block → Prop)
+    (recvPre : Owner → Nat → List Chain) (postChain : Owner → Nat → Chain)
+    (p : Owner) : Nat → Chain
+  | 0 => [G]
+  | s + 1 => (recvPre p (s + 1)).foldl (sel n Δ s spec G Adm) (postChain p s)
+
+open Classical in
+/-- Block production helper over raw run components. -/
+noncomputable def safetyProduced {Owner : Type} (n Δ : Nat) (spec : ModeSpec n)
+    (G : Block) (Adm : Block → Prop) (offline : ByzantineSlots)
+    (ownerOf : Nat → Option Owner) (newId ch kiOwn : Owner → Nat → Nat)
+    (recvPre : Owner → Nat → List Chain) (postChain : Owner → Nat → Chain)
+    (p : Owner) (s : Nat) : Option Block :=
+  if 1 ≤ s ∧ ¬ offline s ∧ ownerOf (producerForSlot n s) = some p then
+    let c := safetyPreChain n Δ spec G Adm recvPre postChain p s
+    produceBlock? n (producerForSlot n s) s (newId p s) (ch p s)
+      (spec.chooseKi (kiOwn p) s c) c
+  else none
+
+/-- Standalone safety-only timed run structure, syntactically free of liveness, delivery,
+    coverage (`honest_mapped`), mode soundness (`hMode`), and exposure-decomposition
+    (`hExpDecomp`) hypotheses. -/
+structure TimedSafetyRun (n : Nat) (spec : ModeSpec n) (Δ : Nat) where
+  Owner          : Type
+  ownerOf        : Nat → Option Owner
+  gid            : Nat
+  Adm            : Block → Prop
+  exposed        : Exposure
+  offline        : ByzantineSlots
+  log            : TimedLog
+  K              : Nat
+  σ_t            : Nat
+  δ_t            : Nat
+  d_net          : Nat
+  pre            : Owner → Nat → Nat
+  post           : Owner → Nat → Nat
+  newId          : Owner → Nat → Nat
+  ch             : Owner → Nat → Nat
+  kiOwn          : Owner → Nat → Nat
+  recvPre        : Owner → Nat → List Chain
+  recvPost       : Owner → Nat → List Chain
+  postChain      : Owner → Nat → Chain
+  hPostZero      : ∀ p : Owner, postChain p 0 = [genesisBlock gid]
+  hPostSucc      : ∀ (p : Owner) (s : Nat),
+                     postChain p (s + 1) =
+                       let preC := (recvPre p (s + 1)).foldl
+                         (sel n Δ s spec (genesisBlock gid) Adm) (postChain p s)
+                       (recvPost p (s + 1)).foldl
+                         (sel n Δ (s + 1) spec (genesisBlock gid) Adm) preC
+  hIdInj         : ∀ ⦃B B' : Block⦄, SignedEver log (genesisBlock gid) B →
+                     SignedEver log (genesisBlock gid) B' →
+                     (B = genesisBlock gid ∨ Adm B) → (B' = genesisBlock gid ∨ Adm B') →
+                     B.id = B'.id → B = B'
+  hChainOrder    : ChainOrderOn Adm log (genesisBlock gid)
+  hT             : σ_t + δ_t + d_net + 1 ≤ K
+  hPreLo         : ∀ (p : Owner) (s : Nat), 1 ≤ s → s * K ≤ pre p s + σ_t
+  hPreHi         : ∀ (p : Owner) (s : Nat), 1 ≤ s → pre p s ≤ s * K + δ_t
+  hPostHi        : ∀ (p : Owner) (s : Nat), 1 ≤ s → post p s + 1 ≤ (s + 1) * K + δ_t
+  hRecvPreAvail  : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPre p s →
+                     ∀ B ∈ c, AvailableAt log (genesisBlock gid) B (pre p s / K)
+  hRecvPostAvail : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPost p s →
+                     ∀ B ∈ c, AvailableAt log (genesisBlock gid) B (post p s / K)
+  hUnforge       : ∀ (r_sig : Nat) (B : Block),
+                     B ∈ log r_sig → Adm B → spec.blockFilter B → B ≠ genesisBlock gid →
+                     ¬ exposed B.slot r_sig →
+                     ∃ (p : Owner) (s τ : Nat),
+                       safetyProduced n Δ spec (genesisBlock gid) Adm offline ownerOf
+                         newId ch kiOwn recvPre postChain p s = some B ∧
+                       pre p s ≤ τ ∧ τ ≤ pre p s + d_net ∧ τ / K = r_sig
+
+/-- Genesis block of a `TimedSafetyRun`. -/
+def TimedSafetyRun.G {n Δ : Nat} {spec : ModeSpec n} (r : TimedSafetyRun n spec Δ) : Block :=
+  genesisBlock r.gid
+
+/-- Pre-slot chain of a `TimedSafetyRun`. -/
+noncomputable def TimedSafetyRun.preChain {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ) (p : r.Owner) : Nat → Chain :=
+  safetyPreChain n Δ spec r.G r.Adm r.recvPre r.postChain p
+
+/-- Honest block production of a `TimedSafetyRun`. -/
+noncomputable def TimedSafetyRun.produced {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ) (p : r.Owner) (s : Nat) : Option Block :=
+  safetyProduced n Δ spec r.G r.Adm r.offline r.ownerOf
+    r.newId r.ch r.kiOwn r.recvPre r.postChain p s
+
+/-- Proposition that `B` was produced honestly at some tick `τ ∈ [pre p s, pre p s + d_net]`
+    in real slot `r_sig = τ / K`. -/
+def TimedSafetyRun.HonestPart {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ) (r_sig : Nat) (B : Block) : Prop :=
+  ∃ (p : r.Owner) (s τ : Nat),
+    r.produced p s = some B ∧ r.pre p s ≤ τ ∧ τ ≤ r.pre p s + r.d_net ∧ τ / r.K = r_sig
+
+open Classical in
+/-- Forgetful projection from `TimedSyncRun` to `TimedSafetyRun` (drops all liveness,
+    delivery, coverage, mode-soundness, and exposure-decomposition fields);
+    `r.toSafetyRun.postChain` is definitionally `r.postChain`. -/
+noncomputable def TimedSyncRun.toSafetyRun {n Δ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ) : TimedSafetyRun n spec Δ where
+  Owner := r.Owner
+  ownerOf := r.ownerOf
+  gid := r.gid
+  Adm := r.Adm
+  exposed := r.exposed
+  offline := r.offline
+  log := r.log
+  K := r.K
+  σ_t := r.σ_t
+  δ_t := r.δ_t
+  d_net := r.d_net
+  pre := r.pre
+  post := r.post
+  newId := r.newId
+  ch := r.ch
+  kiOwn := r.kiOwn
+  recvPre := r.recvPre
+  recvPost := r.recvPost
+  postChain := r.postChain
+  hPostZero := fun _ => rfl
+  hPostSucc := fun _ _ => rfl
+  hIdInj := r.hIdInj
+  hChainOrder := r.hChainOrder
+  hT := r.hT
+  hPreLo := r.hPreLo
+  hPreHi := r.hPreHi
+  hPostHi := r.hPostHi
+  hRecvPreAvail := r.hRecvPreAvail
+  hRecvPostAvail := r.hRecvPostAvail
+  hUnforge := fun r_sig B hLog hAdm hFilt hNeG hUnexp =>
+    let ⟨p, s, τ, hProd, hPre, hTau, hDiv⟩ := r.hUnforge r_sig B hLog hAdm hFilt hNeG hUnexp
+    ⟨p, s, τ,
+      Nat.casesOn
+        (motive := fun k =>
+          r.toTimedRunCore.produced p k = some B →
+          safetyProduced n Δ spec (genesisBlock r.gid) r.Adm r.offline r.ownerOf
+            r.newId r.ch r.kiOwn r.recvPre r.postChain p k = some B)
+        s
+        (fun h =>
+          have hNone : r.toTimedRunCore.produced p 0 = none :=
+            if_neg (fun c : 1 ≤ 0 ∧ _ => Nat.not_succ_le_zero 0 c.1)
+          nomatch (Eq.trans (Eq.symm hNone) h))
+        (fun _ h => h)
+        hProd,
+      hPre, hTau, hDiv⟩
+
 end MoltPetit.Model

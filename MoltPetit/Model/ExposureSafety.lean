@@ -1144,4 +1144,280 @@ theorem exposure_agreement {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     hc hc' hHead hHead' (fun _ _ _ => trivial) (fun _ _ _ => trivial)
     hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
 
+/-- Honest signing lag bound, for admissible non-genesis blocks only:
+    any unexposed block logged at `r` satisfies `r ≤ B.slot + δ_s`. -/
+def HonestLagOn (Adm : Block → Prop) (δ_s : Nat) (exposed : Exposure)
+    (log : TimedLog) (G : Block) : Prop :=
+  ∀ ⦃r : Nat⦄ ⦃B : Block⦄, B ∈ log r → Adm B → B ≠ G → ¬ exposed B.slot r → r ≤ B.slot + δ_s
+
+section CrossTime
+
+open Classical
+
+private noncomputable def firstSigSlot (log : TimedLog) (G B : Block) : Nat :=
+  if B = G then 0 else sInf { r : Nat | B ∈ log r }
+
+private theorem firstSigSlot_mem {log : TimedLog} {G B : Block} {R : Nat}
+    (hAvail : AvailableAt log G B R) (hNeG : B ≠ G) :
+    B ∈ log (firstSigSlot log G B) := by
+  rcases hAvail with rfl | ⟨r, _, hr⟩
+  · exact absurd rfl hNeG
+  · simp only [firstSigSlot, hNeG, ↓reduceIte]
+    exact Nat.sInf_mem (⟨r, hr⟩ : { r : Nat | B ∈ log r }.Nonempty)
+
+private theorem firstSigSlot_le_of_avail {log : TimedLog} {G B : Block} {R : Nat}
+    (hAvail : AvailableAt log G B R) :
+    firstSigSlot log G B ≤ R := by
+  rcases hAvail with rfl | ⟨r, hr, hrlog⟩
+  · simp [firstSigSlot]
+  · by_cases hG : B = G
+    · simp [firstSigSlot, hG]
+    · simp only [firstSigSlot, hG, ↓reduceIte]
+      exact le_trans (Nat.sInf_le hrlog) hr
+
+private theorem slot_le_tip_of_mem {c : Chain} (hS : StrictSlots c)
+    {tip B : Block} (hTip : c.getLast? = some tip) (hB : B ∈ c) :
+    B.slot ≤ tip.slot := by
+  obtain ⟨m, hm⟩ := exists_blockAt_of_mem hB
+  have hTipAt := blockAt_getLast hTip
+  have hm_le : m ≤ c.length - 1 := by
+    unfold blockAt? at hm
+    exact Nat.le_pred_of_lt (List.getElem?_eq_some_iff.mp hm).1
+  have hgap := slot_ge_of_height_gap hS hm hTipAt hm_le
+  omega
+
+private theorem exposure_agreement_cross_time_on_le {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
+    (hexec : SigningExecutionOn Adm exposed log G)
+    (hClock : HonestClockOn Adm σ exposed log)
+    (hLag : HonestLagOn Adm δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {c₁ c₂ : Chain} (hc₁ : ValidChain n c₁) (hc₂ : ValidChain n c₂)
+    (hHead₁ : blockAt? c₁ 0 = some G) (hHead₂ : blockAt? c₂ 0 = some G)
+    (hAdm₁ : ∀ B ∈ c₁, B ≠ G → Adm B) (hAdm₂ : ∀ B ∈ c₂, B ≠ G → Adm B)
+    {R₁ R₂ : Nat}
+    (hAvail₁ : ∀ B ∈ c₁, AvailableAt log G B R₁)
+    (hAvail₂ : ∀ B ∈ c₂, AvailableAt log G B R₂)
+    {tip₁ tip₂ : Block}
+    (hTip₁ : c₁.getLast? = some tip₁) (hTip₂ : c₂.getLast? = some tip₂)
+    (hRecent₁ : R₁ ≤ tip₁.slot + φ) (hRecent₂ : R₂ ≤ tip₂.slot + φ)
+    (hTipLe : tip₁.slot ≤ tip₂.slot)
+    {k : Nat} (hDeep₁ : k + n < c₁.length) :
+    blockAt? c₁ k = blockAt? c₂ k := by
+  let r₀ : Block → Nat := firstSigSlot log G
+  have hTipAt₁ : blockAt? c₁ (c₁.length - 1) = some tip₁ := blockAt_getLast hTip₁
+  have hTipAt₂ : blockAt? c₂ (c₂.length - 1) = some tip₂ := blockAt_getLast hTip₂
+  have hTip₁_ge : G.slot + n ≤ tip₁.slot := by
+    have hgap := slot_ge_of_height_gap hc₁.2.1 hHead₁ hTipAt₁ (by omega)
+    omega
+  have hTip₂_ge : G.slot + n ≤ tip₂.slot := by
+    have hgap := slot_ge_of_height_gap hc₂.2.1 hHead₂ hTipAt₂ (by omega)
+    omega
+  let v₀ : Nat := tip₁.slot + 1 - n
+  have hv₀_add : v₀ + n = tip₁.slot + 1 := by omega
+  have hG_lt_v₀ : G.slot < v₀ := by omega
+  let P : Set Nat :=
+    { s : Nat | tip₁.slot < s ∧ ∃ H ∈ c₂, H.slot = s ∧ ¬ exposed s (r₀ H) }
+  have hAnchor : ∃ w : Nat,
+      v₀ ≤ w ∧
+      w + n ≤ tip₂.slot + 1 ∧
+      R₁ < w + n + φ ∧
+      ∀ Y ∈ c₂, Y.slot ∈ Finset.Ico w (w + n) →
+        Y ≠ G ∧ r₀ Y < w + n + φ ∧ (¬ exposed Y.slot (r₀ Y) → Y.slot ≤ tip₁.slot) := by
+    by_cases hP : P.Nonempty
+    · let sH := sInf P
+      have hsH_mem : sH ∈ P := Nat.sInf_mem hP
+      obtain ⟨hsH_gt, H, hHc₂, hHslot, hHunexp⟩ := hsH_mem
+      have hH_le_tip₂ : H.slot ≤ tip₂.slot := slot_le_tip_of_mem hc₂.2.1 hTip₂ hHc₂
+      refine ⟨sH - n, by omega, by omega, by omega, ?_⟩
+      intro Y hYc₂ hYico
+      have hYico' := Finset.mem_Ico.mp hYico
+      have hYneG : Y ≠ G := by
+        intro hYG
+        rw [hYG] at hYico'
+        omega
+      have hHneG : H ≠ G := by
+        intro hHG
+        rw [hHG] at hHslot
+        omega
+      have hHlog : H ∈ log (r₀ H) := firstSigSlot_mem (hAvail₂ H hHc₂) hHneG
+      have hrH_le : r₀ H ≤ H.slot + δ_s :=
+        hLag hHlog (hAdm₂ H hHc₂ hHneG) hHneG (by rw [hHslot]; exact hHunexp)
+      obtain ⟨mH, hmH⟩ := exists_blockAt_of_mem hHc₂
+      have hYavail : AvailableAt log G Y (r₀ H) :=
+        availableAt_of_slot_le hexec.toChainOrder hc₂ hHead₂ hAdm₂ hAvail₂ hmH hHlog hYc₂
+          (by omega)
+      have hrY_le : r₀ Y ≤ r₀ H := firstSigSlot_le_of_avail hYavail
+      refine ⟨hYneG, by omega, ?_⟩
+      intro hYunexp
+      by_contra hGt
+      have hY_in_P : Y.slot ∈ P := ⟨by omega, Y, hYc₂, rfl, hYunexp⟩
+      have hsH_le : sH ≤ Y.slot := Nat.sInf_le hY_in_P
+      omega
+    · refine ⟨tip₂.slot + 1 - n, by omega, by omega, by omega, ?_⟩
+      intro Y hYc₂ hYico
+      have hYico' := Finset.mem_Ico.mp hYico
+      have hYneG : Y ≠ G := by
+        intro hYG
+        rw [hYG] at hYico'
+        omega
+      have hrY_le : r₀ Y ≤ R₂ := firstSigSlot_le_of_avail (hAvail₂ Y hYc₂)
+      refine ⟨hYneG, by omega, ?_⟩
+      intro hYunexp
+      by_contra hGt
+      exact hP ⟨Y.slot, by omega, Y, hYc₂, rfl, hYunexp⟩
+  obtain ⟨w, hw_ge, hw_le, hR₁_lt, hY_bound⟩ := hAnchor
+  let S₁ : Finset Nat := chainSlotsIn c₁ v₀ n
+  let S₂ : Finset Nat := chainSlotsIn c₂ w n
+  have hS₁_card : quorum n ≤ S₁.card := by
+    rw [chainSlotsIn_card hc₁.2.1 v₀ n]
+    exact hc₁.2.2.2 hTipAt₁ v₀ (by omega)
+  have hS₂_card : quorum n ≤ S₂.card := by
+    rw [chainSlotsIn_card hc₂.2.1 w n]
+    exact hc₂.2.2.2 hTipAt₂ w hw_le
+  let unexpAt : Nat → Prop := fun s => ∀ Y ∈ c₂, Y.slot = s → ¬ exposed s (r₀ Y)
+  let H₂ : Finset Nat := S₂.filter unexpAt
+  let E₂ : Finset Nat := S₂.filter (fun s => ¬ unexpAt s)
+  have hH₂_add_E₂ : H₂.card + E₂.card = S₂.card :=
+    Finset.card_filter_add_card_filter_not unexpAt
+  have hDisj : Disjoint H₂ E₂ := Finset.disjoint_filter_filter_not S₂ S₂ unexpAt
+  have hH₂_sub : H₂ ⊆ Finset.Ico v₀ (v₀ + n) := by
+    intro s hs
+    have hsS₂ : s ∈ S₂ := (Finset.mem_filter.mp hs).1
+    have hsUnexp : unexpAt s := (Finset.mem_filter.mp hs).2
+    obtain ⟨Y, hYc₂, hYwin, rfl⟩ := mem_chainSlotsIn.mp hsS₂
+    have hYico : Y.slot ∈ Finset.Ico w (w + n) := Finset.mem_Ico.mpr hYwin
+    have ⟨_, _, hLeTip₁⟩ := hY_bound Y hYc₂ hYico
+    have hYle := hLeTip₁ (hsUnexp Y hYc₂ rfl)
+    exact Finset.mem_Ico.mpr ⟨by omega, by omega⟩
+  let F : Finset Nat :=
+    (Finset.Ico w (w + n)).filter (fun s => ∃ r', w ≤ r' + ℓ ∧ r' < w + n + φ ∧ exposed s r')
+  have hF_card : F.card ≤ maxByzantine n := hBudget w
+  have hE₂_sub_F : E₂ ⊆ F := by
+    intro s hs
+    have hsS₂ : s ∈ S₂ := (Finset.mem_filter.mp hs).1
+    have hsNotUnexp : ¬ unexpAt s := (Finset.mem_filter.mp hs).2
+    have hsIco : s ∈ Finset.Ico w (w + n) := chainSlotsIn_subset_Ico hsS₂
+    simp only [unexpAt] at hsNotUnexp
+    push Not at hsNotUnexp
+    obtain ⟨Y, hYc₂, hYslot, hYexp⟩ := hsNotUnexp
+    have hYico : Y.slot ∈ Finset.Ico w (w + n) := by rw [hYslot]; exact hsIco
+    have ⟨hYneG, hrY_lt, _⟩ := hY_bound Y hYc₂ hYico
+    have hYlog : Y ∈ log (r₀ Y) := firstSigSlot_mem (hAvail₂ Y hYc₂) hYneG
+    have hYearly : Y.slot ≤ r₀ Y + ℓ :=
+      exposure_no_early_signing_long_on hn hexec.toChainOrder hClock hBudget hL'
+        hc₂ hHead₂ hAdm₂ hAvail₂ hTip₂ (by omega) hYc₂ hYneG hYlog
+    refine Finset.mem_filter.mpr ⟨hsIco, r₀ Y, ?_, hrY_lt, hYexp⟩
+    have := (Finset.mem_Ico.mp hsIco).1
+    omega
+  have hUnionSub : S₁ ∪ H₂ ⊆ Finset.Ico v₀ (v₀ + n) :=
+    Finset.union_subset chainSlotsIn_subset_Ico hH₂_sub
+  have hUnionCard : (S₁ ∪ H₂).card ≤ n := by
+    have := Finset.card_le_card hUnionSub
+    rw [Nat.card_Ico] at this
+    omega
+  have hCardLower : maxByzantine n + 1 ≤ (S₁ ∩ H₂).card + E₂.card := by
+    have := Finset.card_inter_add_card_union S₁ H₂
+    have h2q := two_quorum_sub_n_ge n hn
+    omega
+  have hCommon : ∃ s ∈ S₁ ∩ H₂, ∀ X ∈ c₁, ∀ Y ∈ c₂, X.slot = s → Y.slot = s → X = Y := by
+    by_contra hNone
+    push Not at hNone
+    have hInter_sub_F : S₁ ∩ H₂ ⊆ F := by
+      intro s hs
+      have hsS₁ : s ∈ S₁ := (Finset.mem_inter.mp hs).1
+      have hsH₂ : s ∈ H₂ := (Finset.mem_inter.mp hs).2
+      have hsS₂ : s ∈ S₂ := (Finset.mem_filter.mp hsH₂).1
+      have hsUnexp : unexpAt s := (Finset.mem_filter.mp hsH₂).2
+      have hsIco : s ∈ Finset.Ico w (w + n) := chainSlotsIn_subset_Ico hsS₂
+      obtain ⟨X, hXc₁, Y, hYc₂, hXslot, hYslot, hNe⟩ := hNone s hs
+      have hXneG : X ≠ G := by
+        intro hXG
+        have := (Finset.mem_Ico.mp (chainSlotsIn_subset_Ico hsS₁)).1
+        rw [← hXslot, hXG] at this
+        omega
+      have hYneG : Y ≠ G := by
+        intro hYG
+        have := (Finset.mem_Ico.mp hsIco).1
+        rw [← hYslot, hYG] at this
+        omega
+      have hXlog : X ∈ log (r₀ X) := firstSigSlot_mem (hAvail₁ X hXc₁) hXneG
+      have hYlog : Y ∈ log (r₀ Y) := firstSigSlot_mem (hAvail₂ Y hYc₂) hYneG
+      have hYunexp : ¬ exposed s (r₀ Y) := hsUnexp Y hYc₂ hYslot
+      have hXexp : exposed s (r₀ X) := by
+        by_contra hXunexp
+        have hEq := hexec.honest_once hXlog hYlog (hAdm₁ X hXc₁ hXneG) (hAdm₂ Y hYc₂ hYneG)
+          (by rw [hXslot, hYslot]) (by rw [hXslot]; exact hXunexp) (by rw [hXslot]; exact hYunexp)
+        exact hNe hEq
+      have hXearly : X.slot ≤ r₀ X + ℓ :=
+        exposure_no_early_signing_long_on hn hexec.toChainOrder hClock hBudget hL'
+          hc₁ hHead₁ hAdm₁ hAvail₁ hTip₁ (by omega) hXc₁ hXneG hXlog
+      have hrX_le : r₀ X ≤ R₁ := firstSigSlot_le_of_avail (hAvail₁ X hXc₁)
+      refine Finset.mem_filter.mpr ⟨hsIco, r₀ X, ?_, by omega, hXexp⟩
+      have := (Finset.mem_Ico.mp hsIco).1
+      omega
+    have hDisjInter : Disjoint (S₁ ∩ H₂) E₂ :=
+      Disjoint.mono_left Finset.inter_subset_right hDisj
+    have hUnionCardEq : ((S₁ ∩ H₂) ∪ E₂).card = (S₁ ∩ H₂).card + E₂.card :=
+      Finset.card_union_of_disjoint hDisjInter
+    have hSubF : (S₁ ∩ H₂) ∪ E₂ ⊆ F := Finset.union_subset hInter_sub_F hE₂_sub_F
+    have hLeF := Finset.card_le_card hSubF
+    omega
+  obtain ⟨s, hs, hAgree⟩ := hCommon
+  have hsS₁ : s ∈ S₁ := (Finset.mem_inter.mp hs).1
+  have hsS₂ : s ∈ S₂ := (Finset.mem_filter.mp (Finset.mem_inter.mp hs).2).1
+  obtain ⟨X, hXc₁, ⟨hXwin_lo, _⟩, rfl⟩ := mem_chainSlotsIn.mp hsS₁
+  obtain ⟨Y, hYc₂, _, hYslot⟩ := mem_chainSlotsIn.mp hsS₂
+  have hXY : X = Y := hAgree X hXc₁ Y hYc₂ rfl hYslot
+  subst hXY
+  obtain ⟨j, hj⟩ := exists_blockAt_of_mem hXc₁
+  obtain ⟨j', hj'⟩ := exists_blockAt_of_mem hYc₂
+  have hAvail₁' : ∀ B ∈ c₁, AvailableAt log G B (max R₁ R₂) :=
+    fun B hB => availableAt_mono (le_max_left R₁ R₂) (hAvail₁ B hB)
+  have hAvail₂' : ∀ B ∈ c₂, AvailableAt log G B (max R₁ R₂) :=
+    fun B hB => availableAt_mono (le_max_right R₁ R₂) (hAvail₂ B hB)
+  have ⟨hjj', hPrefix⟩ := common_prefix_of_mem_both hexec.toCustodyId hc₁ hc₂ hAdm₁ hAdm₂
+    hAvail₁' hAvail₂' hj hj'
+  have hj_le : j ≤ c₁.length - 1 := by
+    unfold blockAt? at hj
+    exact Nat.le_pred_of_lt (List.getElem?_eq_some_iff.mp hj).1
+  have hgap := slot_ge_of_height_gap hc₁.2.1 hj hTipAt₁ hj_le
+  have hk_le_j : k ≤ j := by omega
+  exact hPrefix k hk_le_j
+
+/-- Cross-time agreement under `ExposureBounded`: two fresh valid chains (possibly available at
+    different real slots `R₁` and `R₂` and with different tip slots) agree at every height `k` at
+    least `n` below both tips, provided unexposed honest blocks satisfy `HonestLagOn` with
+    `δ_s < φ`. -/
+theorem exposure_agreement_cross_time_on {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
+    (hexec : SigningExecutionOn Adm exposed log G)
+    (hClock : HonestClockOn Adm σ exposed log)
+    (hLag : HonestLagOn Adm δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {c₁ c₂ : Chain} (hc₁ : ValidChain n c₁) (hc₂ : ValidChain n c₂)
+    (hHead₁ : blockAt? c₁ 0 = some G) (hHead₂ : blockAt? c₂ 0 = some G)
+    (hAdm₁ : ∀ B ∈ c₁, B ≠ G → Adm B) (hAdm₂ : ∀ B ∈ c₂, B ≠ G → Adm B)
+    {R₁ R₂ : Nat}
+    (hAvail₁ : ∀ B ∈ c₁, AvailableAt log G B R₁)
+    (hAvail₂ : ∀ B ∈ c₂, AvailableAt log G B R₂)
+    {tip₁ tip₂ : Block}
+    (hTip₁ : c₁.getLast? = some tip₁) (hTip₂ : c₂.getLast? = some tip₂)
+    (hRecent₁ : R₁ ≤ tip₁.slot + φ) (hRecent₂ : R₂ ≤ tip₂.slot + φ)
+    {k : Nat} (hDeep₁ : k + n < c₁.length) (hDeep₂ : k + n < c₂.length) :
+    blockAt? c₁ k = blockAt? c₂ k := by
+  rcases le_total tip₁.slot tip₂.slot with hle | hle
+  · exact exposure_agreement_cross_time_on_le hn hexec hClock hLag hLagLt hBudget hL'
+      hc₁ hc₂ hHead₁ hHead₂ hAdm₁ hAdm₂ hAvail₁ hAvail₂ hTip₁ hTip₂ hRecent₁ hRecent₂
+      hle hDeep₁
+  · exact (exposure_agreement_cross_time_on_le hn hexec hClock hLag hLagLt hBudget hL'
+      hc₂ hc₁ hHead₂ hHead₁ hAdm₂ hAdm₁ hAvail₂ hAvail₁ hTip₂ hTip₁ hRecent₂ hRecent₁
+      hle hDeep₂).symm
+
+end CrossTime
+
 end MoltPetit.Model

@@ -263,4 +263,16 @@ theorem liveness_finality : thm_liveness_finality :=
 theorem liveness_finality_cross : thm_liveness_finality_cross :=
   @MoltPetit.Model.liveness_finality_cross
 
+theorem timed_safety_finality : thm_timed_safety_finality :=
+  @MoltPetit.Model.timed_safety_finality
+
+theorem timed_safety_finality_cross : thm_timed_safety_finality_cross :=
+  @MoltPetit.Model.timed_safety_finality_cross
+
+theorem timed_run_finality : thm_timed_run_finality :=
+  @MoltPetit.Model.timed_run_finality
+
+theorem timed_run_finality_cross : thm_timed_run_finality_cross :=
+  @MoltPetit.Model.timed_run_finality_cross
+
 end MoltPaper

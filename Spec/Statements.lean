@@ -2554,7 +2554,7 @@ def thm_liveness_global_timed_lock : Prop :=
         ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
           (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t)
 
-/-- Paper: thm:final. -/
+/-- Paper: cited in sec:liveness (below thm:final). -/
 def thm_liveness_finality : Prop :=
   ∀ {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedSyncRun n spec Δ)
@@ -2565,13 +2565,65 @@ def thm_liveness_finality : Prop :=
     {k : Nat} (hDeep : k + n < (r.postChain v t).length),
     blockAt? (r.postChain v t) k = blockAt? (r.postChain v t') k
 
-/-- Paper: thm:final. -/
+/-- Paper: not cited by name; related to thm:final. -/
 def thm_liveness_finality_cross : Prop :=
   ∀ {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedSyncRun n spec Δ)
     (hn : 4 ≤ n)
     (hΔ : Δ + 1 ≤ c_max n)
     (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad)
+    (v v' : r.Owner) (t t' : Nat)
+    {k : Nat}
+    (hDeep  : k + n < (r.postChain v t).length)
+    (hDeep' : k + n < (r.postChain v' t').length),
+    blockAt? (r.postChain v t) k = blockAt? (r.postChain v' t') k
+
+/-- Paper: thm:final. Single-node non-reversion for safety-only timed runs under `ExposureBounded` (`fmax`). -/
+def thm_timed_safety_finality : Prop :=
+  ∀ {n Δ ℓ φ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ)
+    (hn : 1 ≤ n)
+    (hφ : Δ + 1 ≤ φ)
+    (hBudget : ExposureBounded n ℓ φ r.exposed)
+    (hL' : n + maxByzantine n + (r.σ_t + r.K - 1) / r.K + 1 ≤ quorum n + ℓ)
+    (v : r.Owner) {t t' : Nat} (ht : t ≤ t')
+    {k : Nat} (hDeep : k + n < (r.postChain v t).length),
+    blockAt? (r.postChain v t) k = blockAt? (r.postChain v t') k
+
+/-- Paper: thm:final. Cross-node, cross-time agreement for safety-only timed runs under `ExposureBounded` (`fmax`). -/
+def thm_timed_safety_finality_cross : Prop :=
+  ∀ {n Δ ℓ φ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ)
+    (hn : 1 ≤ n)
+    (hφ : Δ + 1 ≤ φ)
+    (hBudget : ExposureBounded n ℓ φ r.exposed)
+    (hL' : n + maxByzantine n + (r.σ_t + r.K - 1) / r.K + 1 ≤ quorum n + ℓ)
+    (v v' : r.Owner) (t t' : Nat)
+    {k : Nat}
+    (hDeep  : k + n < (r.postChain v t).length)
+    (hDeep' : k + n < (r.postChain v' t').length),
+    blockAt? (r.postChain v t) k = blockAt? (r.postChain v' t') k
+
+/-- Paper: not cited by name; TimedSyncRun corollary of thm:final. Single-node non-reversion for timed runs under `ExposureBounded` (`fmax`). -/
+def thm_timed_run_finality : Prop :=
+  ∀ {n Δ ℓ φ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ)
+    (hn : 1 ≤ n)
+    (hφ : Δ + 1 ≤ φ)
+    (hBudget : ExposureBounded n ℓ φ r.exposed)
+    (hL' : n + maxByzantine n + (r.σ_t + r.K - 1) / r.K + 1 ≤ quorum n + ℓ)
+    (v : r.Owner) {t t' : Nat} (ht : t ≤ t')
+    {k : Nat} (hDeep : k + n < (r.postChain v t).length),
+    blockAt? (r.postChain v t) k = blockAt? (r.postChain v t') k
+
+/-- Paper: not cited by name; TimedSyncRun corollary of thm:final. Cross-node, cross-time agreement for timed runs under `ExposureBounded` (`fmax`). -/
+def thm_timed_run_finality_cross : Prop :=
+  ∀ {n Δ ℓ φ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ)
+    (hn : 1 ≤ n)
+    (hφ : Δ + 1 ≤ φ)
+    (hBudget : ExposureBounded n ℓ φ r.exposed)
+    (hL' : n + maxByzantine n + (r.σ_t + r.K - 1) / r.K + 1 ≤ quorum n + ℓ)
     (v v' : r.Owner) (t t' : Nat)
     {k : Nat}
     (hDeep  : k + n < (r.postChain v t).length)

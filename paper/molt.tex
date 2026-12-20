@@ -105,14 +105,14 @@ It then trusts every block at least $n$ blocks deep (or $2n$ deep in one deploym
 Chains recent at the same time agree on every block that deep.
 
 Safety holds under the classical Byzantine budget: fewer than $n/3$ exposed slots in every window.
+Under the same budget, honest full nodes with bounded clock error never revert a block $n$ deep.
 All safety claims are machine-checked in Lean~4 under the assumptions of Sections~\ref{sec:assumptions} and~\ref{sec:rotation} and the trusted base of Section~\ref{sec:limitations}.
 The main safety theorem and its form for each rotation mode cover the reference Rust client: from the certificate's attested state, through block ids and recency, to accepted blocks.
 The recursive certificate runs a verified step per block from the same source, proved to build the exact claims the theorems assume.
 The proof system and the circuits are outside the formal verification; our certificate prototype measures their cost and is not production grade.
 
-Liveness is proved under a smaller budget of about $n/6$ bad slots per window, with bounded clock error and delivery.
-Then honest full nodes' chains keep growing and never revert a block $n$ deep.
-This result covers the model only: the reference Rust client implements validation and block production, but not chain selection.
+Liveness is proved under a smaller budget of about $n/6$ bad slots per window, with bounded clock error and delivery: then honest full nodes' chains keep growing.
+The full-node results (no reversion and liveness) cover the model only: the reference Rust client implements validation and block production, but not chain selection.
 
 An attacker may obtain signing keys at any time, temporarily or permanently, and sign anything with them.
 Safety holds while few enough keys are exposed around each window's own time.
@@ -174,7 +174,7 @@ Its safety theorem (\code{rust\_deployed\_agreement}) and all rotation-mode vari
 (In Lean names, ``deployed'' marks the client entry point.)
 One check, the future-tip bound, is mirrored into Lean by hand (Section~\ref{sec:limitations}).
 The same Rust source supplies the certificate's per-block step, proved in Lean~4 to build the claims the theorems require.
-Lean~4 also proves liveness and finality, under the smaller budget of about $n/6$ bad slots per window, in the model only (Section~\ref{sec:liveness}).
+Lean~4 also proves, in the model only, that honest full nodes never revert an $n$-deep block under the same $n/3$ budget, and that their chains keep growing under the smaller budget of about $n/6$ bad slots per window (Section~\ref{sec:liveness}).
 The reference Rust client implements validation and block production, but not the chain selection rule these results need.
 All proofs use only Lean's standard axioms; Section~\ref{sec:impl} covers the unverified prototype circuits and measurements.
 
@@ -586,8 +586,8 @@ Then the two full chains agree on every block at least $n$ blocks below the tip 
 
 This also covers a produced chain if production runs Section~\ref{sec:rules}'s validator.
 Theorem~\ref{thm:lc} compares chains checked at one real time $R$; different check times follow Assumption~\ref{ass:clock}'s $\varphi = \Delta + \delta + \gamma$ bound.
-Stronger persistence needs network liveness.
-For timed-run nodes, Theorem~\ref{thm:final} gives it ($n$-deep blocks never revert); for light clients that check rarely we state no such theorem.
+Persistence over time needs more than the light-client assumptions.
+For timed-run nodes, Theorem~\ref{thm:final} gives it within $\fmax$ ($n$-deep blocks never revert); for light clients that check rarely we state no such theorem.
 
 \paragraph{Why it holds.}
 Consider the $n$-slot window ending at the earlier tip's slot.
@@ -911,26 +911,35 @@ Then, for every slot $t$:
 \end{theorem}
 
 \begin{theorem}[Finality in a timed run; Lean
-\code{liveness\_finality}, \code{liveness\_finality\_cross}]\label{thm:final}
-Under Theorem~\ref{thm:live-run}'s hypotheses, a block at least $n$ blocks below an honest node $v$'s tip after $\mathit{post}(v,t)$ remains at the same height on $v$'s chain after $\mathit{post}(v,t')$ for every $t' \ge t$.
+\code{timed\_safety\_finality}, \code{timed\_safety\_finality\_cross}]\label{thm:final}
+Take a timed run (Definition~\ref{def:run}; Lean \code{TimedSafetyRun}) with only these premises of Theorem~\ref{thm:live-run}: Timing, Causal receipt, Parent first, distinct ids, and Timed unforgeability.
+Assume the exposure budget of Assumption~\ref{ass:budget} (at most $\fmax$ exposed slots per window) with $\varphi \ge \Delta + 1$ and $\ell \ge n + \fmax + \sigma + 1 - \quorum$, where $\sigma = \lceil \sigma_t / K \rceil$.
+Then a block at least $n$ blocks below an honest node $v$'s tip after $\mathit{post}(v,t)$ remains at the same height on $v$'s chain after $\mathit{post}(v,t')$ for every $t' \ge t$.
 Any two honest nodes' chains, after any two such steps, agree on every block at least $n$ blocks below both tips.
-Neither requires the node to be connected.
+Neither needs the liveness budget $\beta$, Delivery, Coverage, or the node to be connected.
 \end{theorem}
 
-This is \emph{finality}: within $\beta$, an honest timed-run node keeps every $n$-deep block forever, in every mode.
-It differs from Theorem~\ref{thm:lc}'s same-time agreement.
-That theorem needs no synchronous network and holds within $\fmax$ for light clients checking now and then (Section~\ref{sec:lc}).
+This is \emph{finality}: within the classical budget $\fmax$, an honest timed-run node keeps every $n$-deep block forever, in every mode.
+It strengthens \code{liveness\_finality}, which also assumed the liveness budget.
+It differs from Theorem~\ref{thm:lc}'s same-time agreement, which compares chains at one moment and covers light clients checking now and then (Section~\ref{sec:lc}).
+Comparing a node's chains across time also uses honest nodes signing no later than their own slot (Timing and Timed unforgeability).
+\emph{Why it holds.} Take the chain with the earlier tip, the window ending at that tip, and the other chain.
+If the other chain has an honestly signed block after that tip, take the first such block: the window before it was signed by then, and its blocks past the earlier tip are exposed.
+Otherwise the other chain's last window is recent.
+Either way that window's blocks were signed early enough to count against the budget.
+Theorem~\ref{thm:lc}'s counting argument then finds a block that both chains share within the earlier chain's last window, so the chains cannot differ deeper.
 
 \paragraph{What is derived and what it does not say.}
-The theorem derives honest cover (Assumption~\ref{ass:delivery}), Assumption~\ref{ass:sig}(c)'s clock lead $\sigma = \lceil \sigma_t / K \rceil \le 1$, and once-per-slot signing (via timed unforgeability).
-Lookback $\ell$ and erasure\iftriagehide\else~(Assumption~\ref{ass:erasure})\fi~play no part.
+Theorem~\ref{thm:live-run} derives honest cover (Assumption~\ref{ass:delivery}), Assumption~\ref{ass:sig}(c)'s clock lead $\sigma = \lceil \sigma_t / K \rceil \le 1$, and once-per-slot signing (via timed unforgeability).
+Lookback $\ell$ plays no part in it, and erasure\iftriagehide\else~(Assumption~\ref{ass:erasure})\fi~in neither theorem.
 However, $\beta$ is roughly half of $\fmax$ ($\beta = 1$ at $n = 7$, where $\fmax = 2$).
-Between $\beta$ and $\fmax$, safety holds and liveness is not proved, and after a window over budget nothing is claimed.
+Between $\beta$ and $\fmax$, safety and finality hold but liveness is not proved: the chain may halt.
+Liveness needs every window within $\beta$, and finality every window within $\fmax$.
 A disconnected node's own slots count as bad until it is connected at its slot and at the last non-bad slot before it (if any).
 At any non-bad slot where it is connected, bound~(b) holds for it again via Delivery of the missed timely blocks; delivery on reconnecting is a premise.
 Clock bounds apply per run, so nodes leaving them are uncovered.
-The theorem covers only full chains running Select with recency, not certificates, compaction, or reference producers.
-It also bounds chain length rather than tip age.
+Both theorems cover only full chains running Select with recency, not certificates, compaction, or reference producers.
+Theorem~\ref{thm:live-run} also bounds chain length rather than tip age.
 
 \begin{triage}{T3}{Timed-run recency intuition, non-vacuity witness, and per-mode local liveness}
 \paragraph{Why the recency bound.}
@@ -1195,7 +1204,7 @@ Trusted software and build components:
 Named assumptions (all else unchecked):
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item the deployment assumptions of Section~\ref{sec:assumptions} (Assumptions~\ref{ass:budget}--\ref{ass:clock}, plus Assumption~\ref{ass:delivery} for local liveness);
-\item Theorem~\ref{thm:live-run}'s premises for timed-run liveness and finality (clock bounds, delivery, timed unforgeability with honest conduct, exposure charging, coverage) and a Select with recency that no reference code runs;
+\item Theorem~\ref{thm:live-run}'s premises for timed-run liveness (clock bounds, delivery, timed unforgeability with honest conduct, exposure charging, coverage), of which finality uses the clock bounds and timed unforgeability, and a Select with recency that no reference code runs;
 \item honest custody per key (Assumption~\ref{ass:rotation-honest}) for mode~3, version independence under theft, and that a lost key exposes nothing;
 \item the roster's commitment to the cold roots (a Merkle root in the prototype, the circuit's trust anchor) and authentic client clock and setup data; and
 \item mode~3 operator duties (moving together, physically erasing retired keys, keeping cold roots offline).

@@ -583,6 +583,118 @@ theorem liveness_finality_cross
     blockAt? (r.postChain v t) k = blockAt? (r.postChain v' t') k :=
   dyn_sync_finality_cross hn (r.toDynSyncExecution hn hΔ hBudget) hBudget v v' t t' hDeep hDeep'
 
+/-- (B) Cross-node, cross-time agreement for safety-only timed runs under `ExposureBounded`
+    (`fmax`), syntactically free of `livenessBudget`, `Δ + 1 ≤ c_max n`, `hNet`,
+    `honest_mapped`, `hMode`, `hPostLo`, `hHonAdm`, and `hExpDecomp`. -/
+theorem timed_safety_finality_cross
+    {n Δ ℓ φ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ)
+    (hn : 1 ≤ n)
+    (hφ : Δ + 1 ≤ φ)
+    (hBudget : ExposureBounded n ℓ φ r.exposed)
+    (hL' : n + maxByzantine n + (r.σ_t + r.K - 1) / r.K + 1 ≤ quorum n + ℓ)
+    (v v' : r.Owner) (t t' : Nat)
+    {k : Nat}
+    (hDeep  : k + n < (r.postChain v t).length)
+    (hDeep' : k + n < (r.postChain v' t').length) :
+    blockAt? (r.postChain v t) k = blockAt? (r.postChain v' t') k := by
+  have hAcc₁ : ∃ now ≤ t, r.Accepted now (r.postChain v t) := by
+    rcases safety_postChain_eq_genesis_or_accepted r v t with hG | hAcc
+    · rw [hG] at hDeep; simp at hDeep; omega
+    · exact hAcc
+  have hAcc₂ : ∃ now ≤ t', r.Accepted now (r.postChain v' t') := by
+    rcases safety_postChain_eq_genesis_or_accepted r v' t' with hG | hAcc
+    · rw [hG] at hDeep'; simp at hDeep'; omega
+    · exact hAcc
+  obtain ⟨now₁, _, hA₁⟩ := hAcc₁
+  obtain ⟨now₂, _, hA₂⟩ := hAcc₂
+  have hc₁ : ValidChain n (r.postChain v t) := validChain_sound hA₁.1
+  have hc₂ : ValidChain n (r.postChain v' t') := validChain_sound hA₂.1
+  have hHead₁ : blockAt? (r.postChain v t) 0 = some r.G := by
+    unfold blockAt?
+    rw [← List.head?_eq_getElem?]
+    exact hA₁.2.2.1
+  have hHead₂ : blockAt? (r.postChain v' t') 0 = some r.G := by
+    unfold blockAt?
+    rw [← List.head?_eq_getElem?]
+    exact hA₂.2.2.1
+  have hAdm₁ : ∀ B ∈ r.postChain v t, B ≠ r.G → r.Adm B ∧ spec.blockFilter B := by
+    intro B hB hNeG
+    rcases hA₁.2.2.2.1 B hB with hG | hAF
+    · exact absurd hG hNeG
+    · exact hAF
+  have hAdm₂ : ∀ B ∈ r.postChain v' t', B ≠ r.G → r.Adm B ∧ spec.blockFilter B := by
+    intro B hB hNeG
+    rcases hA₂.2.2.2.1 B hB with hG | hAF
+    · exact absurd hG hNeG
+    · exact hAF
+  have hNeNil₁ : r.postChain v t ≠ [] := by
+    intro hNil
+    have hH := hA₁.2.2.1
+    simp [hNil] at hH
+  have hNeNil₂ : r.postChain v' t' ≠ [] := by
+    intro hNil
+    have hH := hA₂.2.2.1
+    simp [hNil] at hH
+  cases hTip₁ : (r.postChain v t).getLast? with
+  | none => exact absurd (List.getLast?_eq_none_iff.mp hTip₁) hNeNil₁
+  | some tip₁ =>
+    cases hTip₂ : (r.postChain v' t').getLast? with
+    | none => exact absurd (List.getLast?_eq_none_iff.mp hTip₂) hNeNil₂
+    | some tip₂ =>
+      have hRec₁ : now₁ + 1 ≤ tip₁.slot + φ :=
+        le_trans (safety_accepted_hRec r hA₁ hTip₁) (Nat.add_le_add_left hφ tip₁.slot)
+      have hRec₂ : now₂ + 1 ≤ tip₂.slot + φ :=
+        le_trans (safety_accepted_hRec r hA₂ hTip₂) (Nat.add_le_add_left hφ tip₂.slot)
+      exact exposure_agreement_cross_time_on hn (safetyRun_signingExecutionOn r)
+        (safetyRun_honestClockOn r) (safetyRun_honestLagOn r) (by omega)
+        hBudget hL' hc₁ hc₂ hHead₁ hHead₂ hAdm₁ hAdm₂
+        hA₁.2.2.2.2.2.2.2 hA₂.2.2.2.2.2.2.2
+        hTip₁ hTip₂ hRec₁ hRec₂ hDeep hDeep'
+
+/-- (A) Single-node non-reversion for safety-only timed runs under `ExposureBounded` (`fmax`). -/
+theorem timed_safety_finality
+    {n Δ ℓ φ : Nat} {spec : ModeSpec n}
+    (r : TimedSafetyRun n spec Δ)
+    (hn : 1 ≤ n)
+    (hφ : Δ + 1 ≤ φ)
+    (hBudget : ExposureBounded n ℓ φ r.exposed)
+    (hL' : n + maxByzantine n + (r.σ_t + r.K - 1) / r.K + 1 ≤ quorum n + ℓ)
+    (v : r.Owner) {t t' : Nat} (ht : t ≤ t')
+    {k : Nat} (hDeep : k + n < (r.postChain v t).length) :
+    blockAt? (r.postChain v t) k = blockAt? (r.postChain v t') k :=
+  timed_safety_finality_cross r hn hφ hBudget hL' v v t t' hDeep
+    (lt_of_lt_of_le hDeep (safetyRun_postChain_length_mono r v ht))
+
+/-- (B) Cross-node, cross-time agreement for timed runs under `ExposureBounded` (`fmax`),
+    without `livenessBudget`, `Δ + 1 ≤ c_max n`, or liveness/delivery. -/
+theorem timed_run_finality_cross
+    {n Δ ℓ φ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ)
+    (hn : 1 ≤ n)
+    (hφ : Δ + 1 ≤ φ)
+    (hBudget : ExposureBounded n ℓ φ r.exposed)
+    (hL' : n + maxByzantine n + (r.σ_t + r.K - 1) / r.K + 1 ≤ quorum n + ℓ)
+    (v v' : r.Owner) (t t' : Nat)
+    {k : Nat}
+    (hDeep  : k + n < (r.postChain v t).length)
+    (hDeep' : k + n < (r.postChain v' t').length) :
+    blockAt? (r.postChain v t) k = blockAt? (r.postChain v' t') k :=
+  timed_safety_finality_cross r.toSafetyRun hn hφ hBudget hL' v v' t t' hDeep hDeep'
+
+/-- (A) Single-node non-reversion for timed runs under `ExposureBounded` (`fmax`). -/
+theorem timed_run_finality
+    {n Δ ℓ φ : Nat} {spec : ModeSpec n}
+    (r : TimedSyncRun n spec Δ)
+    (hn : 1 ≤ n)
+    (hφ : Δ + 1 ≤ φ)
+    (hBudget : ExposureBounded n ℓ φ r.exposed)
+    (hL' : n + maxByzantine n + (r.σ_t + r.K - 1) / r.K + 1 ≤ quorum n + ℓ)
+    (v : r.Owner) {t t' : Nat} (ht : t ≤ t')
+    {k : Nat} (hDeep : k + n < (r.postChain v t).length) :
+    blockAt? (r.postChain v t) k = blockAt? (r.postChain v t') k :=
+  timed_safety_finality r.toSafetyRun hn hφ hBudget hL' v ht hDeep
+
 /-! ## Section 6: `ModeSpecOk` Soundness Proofs and Per-Mode Corollaries -/
 
 /-- Plain (unindexed) mode soundness. -/
@@ -1379,5 +1491,9 @@ end RunWitness
 #print axioms timedRun_honestClockOn
 #print axioms liveness_finality
 #print axioms liveness_finality_cross
+#print axioms timed_safety_finality
+#print axioms timed_safety_finality_cross
+#print axioms timed_run_finality
+#print axioms timed_run_finality_cross
 
 end MoltPetit.Model
