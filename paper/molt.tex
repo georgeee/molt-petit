@@ -113,7 +113,7 @@ The proof system and the circuits are outside the formal verification; our certi
 
 Liveness is proved under a smaller budget of about $n/6$ bad slots per window, with bounded clock error and delivery: then honest full nodes' chains keep growing.
 This budget is tight: with one more bad slot per window an attacker can halt the chain, and for $n = 7, 8$ and $n \ge 10$ it can do so while safety still holds.
-The full-node results (no reversion and liveness) cover the model only: the reference Rust client implements validation and block production, but not chain selection.
+The reference Rust client also implements full-chain selection, proved equal to the model's Select: single-node no reversion and liveness carry over to nodes whose Select runs it (with model block production), for slots up to about $1.8 \cdot 10^{19}$; with signature checks in Rust, liveness needs only valid signatures on honestly made chains and genesis.
 
 An attacker may obtain signing keys at any time, temporarily or permanently, and sign anything with them.
 Safety holds while few enough keys are exposed around each window's own time.
@@ -175,8 +175,8 @@ Its safety theorem (\code{rust\_deployed\_agreement}) and all rotation-mode vari
 (In Lean names, ``deployed'' marks the client entry point.)
 One check, the future-tip bound, is mirrored into Lean by hand (Section~\ref{sec:limitations}).
 The same Rust source supplies the certificate's per-block step, proved in Lean~4 to build the claims the theorems require.
-Lean~4 also proves, in the model only, that honest full nodes never revert an $n$-deep block under the same $n/3$ budget, and that their chains keep growing under the smaller budget of about $n/6$ bad slots per window (Section~\ref{sec:liveness}).
-The reference Rust client implements validation and block production, but not the chain selection rule these results need.
+Lean~4 also proves that honest full nodes never revert an $n$-deep block under the same $n/3$ budget, and that their chains keep growing under the smaller budget of about $n/6$ bad slots per window (Section~\ref{sec:liveness}).
+Both carry over up to a 64-bit slot horizon to nodes running the reference Rust client's full-chain selection (with model block production), which is proved equal to the model's Select (Section~\ref{sec:impl}).
 All proofs use only Lean's standard axioms; Section~\ref{sec:impl} covers the unverified prototype circuits and measurements.
 
 \paragraph{The price.}
@@ -389,7 +389,7 @@ With $n = 7$ and $\tau = 4$\,s, $\Delta = 5$ accepts tips up to about $20$\,s ol
 \label{sec:rules}
 
 A node runs three pure functions with no I/O or hidden state: validate, produce, and select.
-Validation and production share one Rust source (Section~\ref{sec:impl}), whereas selection is specified in the model only\iftriagehide\else~(its TypeScript copy is unproved)\fi.
+All three share one Rust source (Section~\ref{sec:impl})\iftriagehide\else; selection's TypeScript copy is unproved\fi.
 A fourth activity, compaction, runs the prover; safety does not depend on it.
 
 \paragraph{Validate} (\code{validateCertifiedChain}).
@@ -561,7 +561,8 @@ That includes Theorem~\ref{thm:lc} (mode-free, plus modes~2 and~3 under key loss
 It also covers Theorems~\ref{thm:keyloss} and~\ref{thm:sched}, and Theorem~\ref{thm:lock-gen} for mode~3\iftriagehide\else~(plus Theorem~\ref{thm:lock} in Triage~T1 and timed erasure in Triage~T2)\fi.
 Only two parts of Theorem~\ref{thm:lock-gen} stay model-only: its genesis-free and sharp-depth forms.
 Certified forms and the Rust client always pin genesis and use the safe uniform depth~$2n$ instead of tip-dependent $n$ to $2n - 1$.
-Local production liveness holds for the reference producer too; timed-run liveness, finality, and the remaining results are proved for the model only.
+Local production liveness holds for the reference producer too.
+Timed-run liveness and single-node finality also hold for nodes whose Select runs the Rust selection, up to a 64-bit slot horizon (Section~\ref{sec:impl}); two-node finality and the remaining results are proved for the model only.
 
 \subsection{Light-client safety}
 \label{sec:lc}
@@ -869,7 +870,7 @@ At a step with slot $\mathit{now}$, a node holding chain $c$ switches to a recei
 \item it is better: $c'$ is longer than $c$, or as long with a later tip.
 \end{enumerate}
 This adds the mode's validity, mode~3's generation rule, and rules 3--4 to Section~\ref{sec:rules}'s Select (\code{selectCertifiedChain}) on full chains.
-No reference code is proved to run it.
+Section~\ref{sec:impl} proves the reference Rust full-chain selection equal to it (up to 64-bit bounds, with mode~3's generation rule supplied by the caller).
 
 \begin{definition}[Bad slots, liveness budget]\label{def:bad}
 In a timed run, a slot $s \ge 1$ is \emph{bad} if it is:
@@ -997,7 +998,7 @@ Only $n/2$ new blocks can arrive meanwhile, capping the uncovered suffix at $n$ 
 \section{Implementation and measurements}
 \label{sec:impl}
 
-\paragraph{One source: client, producer and certificate step.}
+\paragraph{One source: client, producer, selection, and certificate step.}
 The reference implementation is one Rust file, \code{rust/src/lib.rs}, translated to Lean~4 via Charon and Aeneas.
 Its native validator is proved sound against the model (\code{rust\_valid\_chain\_sound}; mode~1: \code{rust\_valid\_chain\_k\_sound}).
 
@@ -1022,6 +1023,16 @@ Mode~2 theft, fold, and producer theorems also assume $E \ge 1$.
 Under the same depth hypotheses, \code{rust\_deployed\_sched\_agreement} also concludes that every block of both full chains satisfies $\mathit{gen}(\mathit{slot}) \le \mathit{keyIndex}$.
 The companion producer, \code{produce\_block\_deployed}, checks the mode-free rule and has local-liveness theorems\iftriagehide\else~(Triage~T5)\fi.
 Lean treats integer overflow as failure, so Rust builds keep overflow checks on.
+
+\paragraph{Chain selection.}
+The same file implements Select: \code{select\_chain} (and its list fold \code{select\_chain\_list}) on full chains, with recency, in all four modes; \code{select\_signed\_chain}, which first checks every block's signature; \code{select\_certified\_chain} on certified chains (mode-free, without recency); and \code{select\_deployed} on deployed certified chains (with recency, startup guard, and all four modes).
+Under 64-bit bounds ($1 \le n < 2^{63} - 1$, $E \ge 1$ in mode~2, and non-overflowing chains or suffixes) and matching crypto checks, Lean proves \code{select\_chain} and \code{select\_chain\_list} equal to the model's Select with recency, \code{select\_certified\_chain} equal to the model's \code{selectCertifiedChain} (on valid-form inputs), and \code{select\_signed\_chain} equal to the model's Select with recency on candidates whose signatures check (Lean: \code{Rust/Select.lean}).
+With no extra assumptions, \code{select\_signed\_chain}, \code{select\_certified\_chain}, and \code{select\_deployed} are also proved sound: each either keeps the current chain or switches to a candidate that passes its Rust validation and selection checks (for \code{select\_deployed}, mode-aware \code{validate\_deployed} with $\mathit{lead} = 0$, the startup guard, and $\mathit{tip.slot} \le \mathit{now} \le \mathit{tip.slot} + \Delta$).
+For full-chain nodes over any 64-bit slot horizon $H$ with $H + 1 + n \le 2^{64} - 1$ (about $1.8 \cdot 10^{19}$ slots), timed-run liveness and single-node finality (including safety-only finality without delivery or liveness-budget assumptions) carry over to \code{select\_chain\_list} for all slots up to $H$, and timed-run liveness carries over to \code{select\_signed\_chain} up to $H$ (Lean: \code{Rust/SelectTimed.lean}).
+With \code{select\_signed\_chain}, chains with bad signatures may arrive freely and are dropped at runtime; assuming the run's admissibility agrees with Rust signature checks on 64-bit blocks, the only signature assumption is that honestly made chains, and genesis, carry valid signatures.
+Without signature checks (\code{select\_chain\_list}), the caller must pass only admissible chains; in mode~3, both variants also assume candidates (with valid signatures for \code{select\_signed\_chain}) follow mode~3's generation rule.
+Blocks are still produced as in the model, and two-node finality is proved for the model only.
+A concrete run in Lean shows that the signed-liveness assumptions can all hold together, with a bad-signature chain on the network.
 
 \begin{triage}{T5}{Reference Rust producer}
 The producer, \code{produce\_block\_deployed}, checks the mode-free rule.
@@ -1222,7 +1233,8 @@ Trusted software and build components:
 Named assumptions (all else unchecked):
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item the deployment assumptions of Section~\ref{sec:assumptions} (Assumptions~\ref{ass:budget}--\ref{ass:clock}, plus Assumption~\ref{ass:delivery} for local liveness);
-\item Theorem~\ref{thm:live-run}'s premises for timed-run liveness (clock bounds, delivery, timed unforgeability with honest conduct, exposure charging, coverage), of which finality uses the clock bounds and timed unforgeability, and a Select with recency that no reference code runs;
+\item Theorem~\ref{thm:live-run}'s premises for timed-run liveness (clock bounds, delivery, timed unforgeability with honest conduct, exposure charging, coverage), of which finality uses the clock bounds and timed unforgeability, and that nodes run a Select with recency (the Rust full-chain selection is proved equal to it);
+\item for the Rust selection results: slots up to a horizon $H$ with $H + 1 + n \le 2^{64} - 1$ (plus $1 \le n < 2^{63} - 1$, $E \ge 1$ in mode~2, and non-overflowing candidate chains); for \code{select\_signed\_chain} (liveness), admissibility matching Rust signature checks on 64-bit blocks and valid signatures on honestly made chains and genesis; for unsigned \code{select\_chain} (liveness and single-node finality), admissible candidates from the caller; and in mode~3, candidates meeting its generation rule (with block production still in the model);
 \item honest custody per key (Assumption~\ref{ass:rotation-honest}) for mode~3, version independence under theft, and that a lost key exposes nothing;
 \item the roster's commitment to the cold roots (a Merkle root in the prototype, the circuit's trust anchor) and authentic client clock and setup data; and
 \item mode~3 operator duties (moving together, physically erasing retired keys, keeping cold roots offline).
