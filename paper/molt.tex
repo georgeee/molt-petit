@@ -12,22 +12,56 @@
 \usepackage{graphicx}
 
 \definecolor{yakink}{HTML}{3A3733}
-\definecolor{triagebg}{HTML}{FFF8E7}
-\definecolor{triagebar}{HTML}{C67A00}
-\definecolor{triagetext}{HTML}{5A3A00}
+% Triage blocks: optional material on a light-blue background (the look of
+% 25% blue over white), headed by its ID, and split across pages as needed.
+\definecolor{triagebg}{HTML}{DCEBFA}
+\definecolor{triagetext}{HTML}{1F4E79}
 
 \newif\iftriagehide
 \newcommand{\triagehide}{\triagehidetrue}
 
+\newbox\triageBox
+\newbox\triagePiece
+\newbox\triageTry
+\newdimen\triageAvail
+\newcommand{\triageEmit}[1]{%
+  \noindent{\setlength{\fboxsep}{6pt}\colorbox{triagebg}{\box#1}}\par}
+\newcommand{\triageOut}{%
+  \triageAvail=\dimexpr\pagegoal-\pagetotal-12pt-\baselineskip\relax
+  \ifdim\pagegoal=\maxdimen \triageAvail=\dimexpr\textheight-12pt\relax\fi
+  \ifdim\dimexpr\ht\triageBox+\dp\triageBox\relax>\triageAvail
+    \ifdim\triageAvail<4\baselineskip
+      \let\triageNext\triageNewPage
+    \else
+      % Split a copy first; if this page would get under three lines, move on.
+      \setbox\triageTry=\copy\triageBox
+      \setbox\triagePiece=\vsplit\triageTry to \triageAvail
+      \setbox\triagePiece=\vbox{\unvbox\triagePiece}%
+      \ifdim\dimexpr\ht\triagePiece+\dp\triagePiece\relax<3\baselineskip
+        \let\triageNext\triageNewPage
+      \else
+        \setbox\triageBox=\box\triageTry
+        \triageEmit\triagePiece
+        \let\triageNext\triageNewPage
+      \fi
+    \fi
+  \else
+    \triageEmit\triageBox
+    \let\triageNext\relax
+  \fi
+  \triageNext}
+\newcommand{\triageNewPage}{\newpage\triageOut}
+
 \NewDocumentEnvironment{triage}{m m +b}{%
   \iftriagehide\else
     \par\medskip
-    \noindent\colorbox{triagebg}{%
-      \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
-        \textbf{\color{triagetext}Triage #1: #2}}}%
-    \par\nopagebreak\smallskip
-    {\color{yakink}#3}%
-    \par\nopagebreak\noindent{\color{triagebar}\rule{\linewidth}{0.6pt}}\par\medskip
+    \setbox\triageBox=\vbox{%
+      \hsize=\dimexpr\linewidth-12pt\relax \linewidth=\hsize \columnwidth=\hsize
+      \noindent{\large\bfseries\color{triagetext}#1}\quad
+      {\bfseries\color{triagetext}#2}\par\nobreak\smallskip
+      {\color{yakink}#3}\par}%
+    {\vbadness=10000 \splittopskip=\topskip \splitmaxdepth=\maxdepth \triageOut}%
+    \medskip
   \fi
 }{}
 
