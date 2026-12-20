@@ -3,10 +3,10 @@
 //! The Rust analogue of `moltPetit.ts`, written in the fragment of Rust that
 //! Charon + Aeneas translate to Lean 4. The *validator* functions mirror the
 //! TypeScript reference check-for-check (`valid_chain`,
-//! `validate_certified_chain`); block production (`produce_block`,
+//! `validate_certified_chain`) and chain selection (`select_chain`,
+//! `select_certified_chain`, `select_deployed`); block production (`produce_block`,
 //! `produce_block_cert`) is deliberately narrower — this crate omits
-//! compaction (`produce_block_cert` does no compaction) and chain selection
-//! (there is no `select_chain`). The two references also differ in signature
+//! compaction (`produce_block_cert` does no compaction). The two references also differ in signature
 //! preimage scope: TS verifies over `(slot, height, prev, id)` with `keyIndex`
 //! bound via the id, while Rust signs the whole `Block`.
 //!
@@ -1393,5 +1393,329 @@ pub fn produce_block_deployed<C: CryptoD>(
         CertifiedChain::CC(cert, new_suffix)
     } else {
         CertifiedChain::Invalid
+    }
+}
+
+// ===========================================================================
+// Chain selection (plain/mode full-chain `selCond`, certified
+// `selectCertifiedChain`, and deployed `CryptoD` selection).
+// ===========================================================================
+
+/// Consensus mode selector for `select_chain` and `select_deployed`.
+pub enum SelectMode {
+    Plain,
+    KeyMono,
+    Sched(u64),
+    Lock,
+}
+
+/// Optional `Hash` equality without `PartialEq` (avoids Aeneas opaque axioms).
+fn opt_hash_eq(x: &Option<Hash>, y: &Option<Hash>) -> bool {
+    match x {
+        None => match y {
+            None => true,
+            Some(_) => false,
+        },
+        Some(xh) => match y {
+            None => false,
+            Some(yh) => hash_eq(xh, yh),
+        },
+    }
+}
+
+/// Field-wise block equality without `PartialEq`.
+pub fn block_eq(a: &Block, b: &Block) -> bool {
+    a.slot == b.slot
+        && a.height == b.height
+        && opt_hash_eq(&a.prev, &b.prev)
+        && hash_eq(&a.id, &b.id)
+        && hash_eq(&a.contents_hash, &b.contents_hash)
+        && a.key_index == b.key_index
+}
+
+/// Check `c.head? == some g` (matches `selCond` genesis pin).
+pub fn head_eq(c: &Chain, g: &Block) -> bool {
+    match c {
+        Chain::Nil => false,
+        Chain::Cons(b, _) => block_eq(b, g),
+    }
+}
+
+/// Number of blocks in a chain (matches `Chain.length` in `selCond`).
+pub fn chain_len(c: &Chain) -> u64 {
+    match c {
+        Chain::Nil => 0,
+        Chain::Cons(_, tl) => 1 + chain_len(tl),
+    }
+}
+
+/// Tip slot of a signed suffix, starting from the certified claim's tip slot
+/// (counterpart of existing `signed_tip_height_from`).
+fn signed_tip_slot_from(cur: u64, sc: &SignedChain) -> u64 {
+    match sc {
+        SignedChain::SNil => cur,
+        SignedChain::SCons(b, _, tl) => signed_tip_slot_from(b.slot, tl),
+    }
+}
+
+/// Lexicographic chain preference: taller/longer, or equal with later tip slot.
+/// Shared by `selectCertifiedChain` and `selCond`.
+pub fn chain_better(cur_rank: u64, cur_slot: u64, cand_rank: u64, cand_slot: u64) -> bool {
+    cand_rank > cur_rank || (cand_rank == cur_rank && cand_slot > cur_slot)
+}
+
+/// Start-up recency guard from `selCond`:
+/// `3 <= delta + 1 -> n <= now -> n - 1 <= tip`, overflow- and underflow-free.
+pub fn startup_ok(n: u64, delta: u64, now: u64, tip: u64) -> bool {
+    if delta >= 2 && now >= n && n >= 1 {
+        tip >= n - 1
+    } else {
+        true
+    }
+}
+
+/// Full-chain Mode 3 lockstep check, reusing `lockstep_from`.
+pub fn lockstep_ok(n: u64, c: &Chain) -> bool {
+    match c {
+        Chain::Nil => true,
+        Chain::Cons(b, tl) => lockstep_from(n, b.slot, b.key_index, tl),
+    }
+}
+
+/// Mode-specific full-chain check (reuses `key_mono_ok`, `sched_pin_ok`, `lockstep_from`).
+pub fn mode_chain_ok(n: u64, mode: &SelectMode, c: &Chain) -> bool {
+    match mode {
+        SelectMode::Plain => true,
+        SelectMode::KeyMono => key_mono_ok(n, c),
+        SelectMode::Sched(era) => sched_pin_ok(*era, c),
+        SelectMode::Lock => key_mono_ok(n, c) && lockstep_ok(n, c),
+    }
+}
+
+/// Decision predicate for full-chain `selCond` (all computable clauses).
+pub fn should_select_chain(
+    n: u64,
+    delta: u64,
+    now: u64,
+    mode: &SelectMode,
+    g: &Block,
+    cur: &Chain,
+    cand: &Chain,
+) -> bool {
+    let cand_tip = tip_slot_from(0, cand);
+    let cur_tip = tip_slot_from(0, cur);
+    let cand_len = chain_len(cand);
+    let cur_len = chain_len(cur);
+    valid_chain(n, cand)
+        && mode_chain_ok(n, mode, cand)
+        && head_eq(cand, g)
+        && cand_tip <= now
+        && recent_ok(now, delta, cand_tip)
+        && startup_ok(n, delta, now, cand_tip)
+        && chain_better(cur_len, cur_tip, cand_len, cand_tip)
+}
+
+/// Full-chain selection step (Rust mirror of `MoltPetit.Model.sel`).
+pub fn select_chain(
+    n: u64,
+    delta: u64,
+    now: u64,
+    mode: &SelectMode,
+    g: &Block,
+    cur: Chain,
+    cand: Chain,
+) -> Chain {
+    if should_select_chain(n, delta, now, mode, g, &cur, &cand) {
+        cand
+    } else {
+        cur
+    }
+}
+
+/// Decision predicate for signed full-chain selection (`sigs_ok` + `should_select_chain`).
+pub fn should_select_signed_chain<C: Crypto>(
+    n: u64,
+    delta: u64,
+    now: u64,
+    mode: &SelectMode,
+    g: &Block,
+    crypto: &C,
+    cur: &Chain,
+    cand: &SignedChain,
+) -> bool {
+    let stripped = strip_sigs(cand);
+    sigs_ok(n, crypto, cand)
+        && should_select_chain(n, delta, now, mode, g, cur, &stripped)
+}
+
+/// Signed full-chain selection step: checks signatures with `sigs_ok` and selects
+/// the stripped chain via `should_select_chain`.
+pub fn select_signed_chain<C: Crypto>(
+    n: u64,
+    delta: u64,
+    now: u64,
+    mode: &SelectMode,
+    g: &Block,
+    crypto: &C,
+    cur: Chain,
+    cand: SignedChain,
+) -> Chain {
+    let stripped = strip_sigs(&cand);
+    if sigs_ok(n, crypto, &cand)
+        && should_select_chain(n, delta, now, mode, g, &cur, &stripped)
+    {
+        stripped
+    } else {
+        cur
+    }
+}
+
+/// Algebraic list of candidate chains for batch folding (`TimedRunCore.preChain`/`postChain`).
+pub enum ChainList {
+    CNil,
+    CCons(Chain, Box<ChainList>),
+}
+
+/// Fold `select_chain` over a list of received candidate chains.
+pub fn select_chain_list(
+    n: u64,
+    delta: u64,
+    now: u64,
+    mode: &SelectMode,
+    g: &Block,
+    cur: Chain,
+    cands: ChainList,
+) -> Chain {
+    match cands {
+        ChainList::CNil => cur,
+        ChainList::CCons(cand, rest) => {
+            let next = select_chain(n, delta, now, mode, g, cur, cand);
+            select_chain_list(n, delta, now, mode, g, next, *rest)
+        }
+    }
+}
+
+/// Decision predicate for abstract certified chain selection (`selectCertifiedChain`).
+pub fn should_select_certified<C: Crypto>(
+    n: u64,
+    now: u64,
+    crypto: &C,
+    cur: &CertifiedChain,
+    cand: &CertifiedChain,
+) -> bool {
+    if validate_certified_chain(n, crypto, cand) {
+        match cand {
+            CertifiedChain::Invalid => false,
+            CertifiedChain::CC(cand_cert, cand_sfx) => {
+                let cand_cl = crypto.cert_claim(cand_cert);
+                let cand_slot = signed_tip_slot_from(cand_cl.tip_slot, cand_sfx);
+                if cand_slot <= now {
+                    let cand_height = signed_tip_height_from(cand_cl.tip_height, cand_sfx);
+                    match cur {
+                        CertifiedChain::Invalid => true,
+                        CertifiedChain::CC(cur_cert, cur_sfx) => {
+                            let cur_cl = crypto.cert_claim(cur_cert);
+                            let cur_height = signed_tip_height_from(cur_cl.tip_height, cur_sfx);
+                            let cur_slot = signed_tip_slot_from(cur_cl.tip_slot, cur_sfx);
+                            chain_better(cur_height, cur_slot, cand_height, cand_slot)
+                        }
+                    }
+                } else {
+                    false
+                }
+            }
+        }
+    } else {
+        false
+    }
+}
+
+/// Certified chain selection (Rust mirror of `MoltPetit.Model.selectCertifiedChain`).
+pub fn select_certified_chain<C: Crypto>(
+    n: u64,
+    now: u64,
+    crypto: &C,
+    cur: CertifiedChain,
+    cand: CertifiedChain,
+) -> CertifiedChain {
+    if should_select_certified(n, now, crypto, &cur, &cand) {
+        cand
+    } else {
+        cur
+    }
+}
+
+/// Mode-dispatched deployed validator wrapper (reuses `validate_deployed*`).
+pub fn validate_deployed_mode<C: CryptoD>(
+    n: u64,
+    now: u64,
+    delta: u64,
+    lead: u64,
+    mode: &SelectMode,
+    crypto: &C,
+    cert: &Hash,
+    suffix: &SignedChain,
+) -> bool {
+    match mode {
+        SelectMode::Plain => validate_deployed(n, now, delta, lead, crypto, cert, suffix),
+        SelectMode::KeyMono => validate_deployed_k(n, now, delta, lead, crypto, cert, suffix),
+        SelectMode::Sched(era) => {
+            validate_deployed_sched(n, *era, now, delta, lead, crypto, cert, suffix)
+        }
+        SelectMode::Lock => validate_deployed_lock(n, now, delta, lead, crypto, cert, suffix),
+    }
+}
+
+/// Decision predicate for deployed certified chain selection (`CryptoD` + recency + startup + mode).
+pub fn should_select_deployed<C: CryptoD>(
+    n: u64,
+    delta: u64,
+    now: u64,
+    mode: &SelectMode,
+    crypto: &C,
+    cur: &CertifiedChain,
+    cand: &CertifiedChain,
+) -> bool {
+    match cand {
+        CertifiedChain::Invalid => false,
+        CertifiedChain::CC(cand_cert, cand_sfx) => {
+            if validate_deployed_mode(n, now, delta, 0, mode, crypto, cand_cert, cand_sfx) {
+                let cand_st = crypto.cert_state(cand_cert);
+                let cand_slot = signed_tip_slot_from(cand_st.tip_slot, cand_sfx);
+                let cand_height = signed_tip_height_from(cand_st.tip_height, cand_sfx);
+                if startup_ok(n, delta, now, cand_slot) {
+                    match cur {
+                        CertifiedChain::Invalid => true,
+                        CertifiedChain::CC(cur_cert, cur_sfx) => {
+                            let cur_st = crypto.cert_state(cur_cert);
+                            let cur_height = signed_tip_height_from(cur_st.tip_height, cur_sfx);
+                            let cur_slot = signed_tip_slot_from(cur_st.tip_slot, cur_sfx);
+                            chain_better(cur_height, cur_slot, cand_height, cand_slot)
+                        }
+                    }
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        }
+    }
+}
+
+/// Deployed certified chain selection step (recency + startup + mode-aware).
+pub fn select_deployed<C: CryptoD>(
+    n: u64,
+    delta: u64,
+    now: u64,
+    mode: &SelectMode,
+    crypto: &C,
+    cur: CertifiedChain,
+    cand: CertifiedChain,
+) -> CertifiedChain {
+    if should_select_deployed(n, delta, now, mode, crypto, &cur, &cand) {
+        cand
+    } else {
+        cur
     }
 }

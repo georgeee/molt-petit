@@ -1690,4 +1690,343 @@ def produce_block_deployed
     then ok (CertifiedChain.CC cert new_suffix)
     else ok CertifiedChain.Invalid
 
+/-- [molt_petit::SelectMode]
+    Source: 'src/lib.rs', lines 1405:0-1410:1
+    Visibility: public -/
+@[discriminant isize]
+inductive SelectMode where
+| Plain : SelectMode
+| KeyMono : SelectMode
+| Sched : Std.U64 → SelectMode
+| Lock : SelectMode
+
+/-- [molt_petit::opt_hash_eq]:
+    Source: 'src/lib.rs', lines 1413:0-1424:1 -/
+def opt_hash_eq (x : Option Hash) (y : Option Hash) : Result Bool := do
+  match x with
+  | none => match y with
+            | none => ok true
+            | some _ => ok false
+  | some xh => match y with
+               | none => ok false
+               | some yh => hash_eq xh yh
+
+/-- [molt_petit::block_eq]:
+    Source: 'src/lib.rs', lines 1427:0-1434:1
+    Visibility: public -/
+def block_eq (a : Block) (b : Block) : Result Bool := do
+  if a.slot = b.slot
+  then
+    if a.height = b.height
+    then
+      let b1 ← opt_hash_eq a.prev b.prev
+      if b1
+      then
+        let b2 ← hash_eq a.id b.id
+        if b2
+        then
+          let b3 ← hash_eq a.contents_hash b.contents_hash
+          if b3
+          then ok (a.key_index = b.key_index)
+          else ok false
+        else ok false
+      else ok false
+    else ok false
+  else ok false
+
+/-- [molt_petit::head_eq]:
+    Source: 'src/lib.rs', lines 1437:0-1442:1
+    Visibility: public -/
+def head_eq (c : Chain) (g : Block) : Result Bool := do
+  match c with
+  | Chain.Nil => ok false
+  | Chain.Cons b _ => block_eq b g
+
+/-- [molt_petit::chain_len]:
+    Source: 'src/lib.rs', lines 1445:0-1450:1
+    Visibility: public -/
+def chain_len (c : Chain) : Result Std.U64 := do
+  match c with
+  | Chain.Nil => ok 0#u64
+  | Chain.Cons _ tl => let i ← chain_len tl
+                       1#u64 + i
+partial_fixpoint
+
+/-- [molt_petit::signed_tip_slot_from]:
+    Source: 'src/lib.rs', lines 1454:0-1459:1 -/
+def signed_tip_slot_from
+  (cur : Std.U64) (sc : SignedChain) : Result Std.U64 := do
+  match sc with
+  | SignedChain.SNil => ok cur
+  | SignedChain.SCons b _ tl => signed_tip_slot_from b.slot tl
+partial_fixpoint
+
+/-- [molt_petit::chain_better]:
+    Source: 'src/lib.rs', lines 1463:0-1465:1
+    Visibility: public -/
+def chain_better
+  (cur_rank : Std.U64) (cur_slot : Std.U64) (cand_rank : Std.U64)
+  (cand_slot : Std.U64) :
+  Result Bool
+  := do
+  if cand_rank > cur_rank
+  then ok true
+  else if cand_rank = cur_rank
+       then ok (cand_slot > cur_slot)
+       else ok false
+
+/-- [molt_petit::startup_ok]:
+    Source: 'src/lib.rs', lines 1469:0-1475:1
+    Visibility: public -/
+def startup_ok
+  (n : Std.U64) (delta : Std.U64) (now : Std.U64) (tip : Std.U64) :
+  Result Bool
+  := do
+  if delta >= 2#u64
+  then
+    if now >= n
+    then if n >= 1#u64
+         then let i ← n - 1#u64
+              ok (tip >= i)
+         else ok true
+    else ok true
+  else ok true
+
+/-- [molt_petit::lockstep_ok]:
+    Source: 'src/lib.rs', lines 1478:0-1483:1
+    Visibility: public -/
+def lockstep_ok (n : Std.U64) (c : Chain) : Result Bool := do
+  match c with
+  | Chain.Nil => ok true
+  | Chain.Cons b tl => lockstep_from n b.slot b.key_index tl
+
+/-- [molt_petit::mode_chain_ok]:
+    Source: 'src/lib.rs', lines 1486:0-1493:1
+    Visibility: public -/
+def mode_chain_ok
+  (n : Std.U64) (mode : SelectMode) (c : Chain) : Result Bool := do
+  match mode with
+  | SelectMode.Plain => ok true
+  | SelectMode.KeyMono => key_mono_ok n c
+  | SelectMode.Sched era => sched_pin_ok era c
+  | SelectMode.Lock =>
+    let b ← key_mono_ok n c
+    if b
+    then lockstep_ok n c
+    else ok false
+
+/-- [molt_petit::should_select_chain]:
+    Source: 'src/lib.rs', lines 1496:0-1516:1
+    Visibility: public -/
+def should_select_chain
+  (n : Std.U64) (delta : Std.U64) (now : Std.U64) (mode : SelectMode)
+  (g : Block) (cur : Chain) (cand : Chain) :
+  Result Bool
+  := do
+  let cand_tip ← tip_slot_from 0#u64 cand
+  let cur_tip ← tip_slot_from 0#u64 cur
+  let cand_len ← chain_len cand
+  let cur_len ← chain_len cur
+  let b ← valid_chain n cand
+  if b
+  then
+    let b1 ← mode_chain_ok n mode cand
+    if b1
+    then
+      let b2 ← head_eq cand g
+      if b2
+      then
+        if cand_tip <= now
+        then
+          let b3 ← recent_ok now delta cand_tip
+          if b3
+          then
+            let b4 ← startup_ok n delta now cand_tip
+            if b4
+            then chain_better cur_len cur_tip cand_len cand_tip
+            else ok false
+          else ok false
+        else ok false
+      else ok false
+    else ok false
+  else ok false
+
+/-- [molt_petit::select_chain]:
+    Source: 'src/lib.rs', lines 1519:0-1533:1
+    Visibility: public -/
+def select_chain
+  (n : Std.U64) (delta : Std.U64) (now : Std.U64) (mode : SelectMode)
+  (g : Block) (cur : Chain) (cand : Chain) :
+  Result Chain
+  := do
+  let b ← should_select_chain n delta now mode g cur cand
+  if b
+  then ok cand
+  else ok cur
+
+/-- [molt_petit::should_select_signed_chain]:
+    Source: 'src/lib.rs', lines 1536:0-1549:1
+    Visibility: public -/
+def should_select_signed_chain
+  {C : Type} (CryptoInst : Crypto C) (n : Std.U64) (delta : Std.U64)
+  (now : Std.U64) (mode : SelectMode) (g : Block) (crypto : C) (cur : Chain)
+  (cand : SignedChain) :
+  Result Bool
+  := do
+  let stripped ← strip_sigs cand
+  let b ← sigs_ok CryptoInst n crypto cand
+  if b
+  then should_select_chain n delta now mode g cur stripped
+  else ok false
+
+/-- [molt_petit::select_signed_chain]:
+    Source: 'src/lib.rs', lines 1553:0-1571:1
+    Visibility: public -/
+def select_signed_chain
+  {C : Type} (CryptoInst : Crypto C) (n : Std.U64) (delta : Std.U64)
+  (now : Std.U64) (mode : SelectMode) (g : Block) (crypto : C) (cur : Chain)
+  (cand : SignedChain) :
+  Result Chain
+  := do
+  let stripped ← strip_sigs cand
+  let b ← sigs_ok CryptoInst n crypto cand
+  if b
+  then
+    let b1 ← should_select_chain n delta now mode g cur stripped
+    if b1
+    then ok stripped
+    else ok cur
+  else ok cur
+
+/-- [molt_petit::ChainList]
+    Source: 'src/lib.rs', lines 1574:0-1577:1
+    Visibility: public -/
+@[discriminant isize]
+inductive ChainList where
+| CNil : ChainList
+| CCons : Chain → ChainList → ChainList
+
+/-- [molt_petit::select_chain_list]:
+    Source: 'src/lib.rs', lines 1580:0-1596:1
+    Visibility: public -/
+def select_chain_list
+  (n : Std.U64) (delta : Std.U64) (now : Std.U64) (mode : SelectMode)
+  (g : Block) (cur : Chain) (cands : ChainList) :
+  Result Chain
+  := do
+  match cands with
+  | ChainList.CNil => ok cur
+  | ChainList.CCons cand rest =>
+    let next ← select_chain n delta now mode g cur cand
+    select_chain_list n delta now mode g next rest
+partial_fixpoint
+
+/-- [molt_petit::should_select_certified]:
+    Source: 'src/lib.rs', lines 1599:0-1631:1
+    Visibility: public -/
+def should_select_certified
+  {C : Type} (CryptoInst : Crypto C) (n : Std.U64) (now : Std.U64) (crypto : C)
+  (cur : CertifiedChain) (cand : CertifiedChain) :
+  Result Bool
+  := do
+  let b ← validate_certified_chain CryptoInst n crypto cand
+  if b
+  then
+    match cand with
+    | CertifiedChain.Invalid => ok false
+    | CertifiedChain.CC cand_cert cand_sfx =>
+      let cand_cl ← CryptoInst.cert_claim crypto cand_cert
+      let cand_slot ← signed_tip_slot_from cand_cl.tip_slot cand_sfx
+      if cand_slot <= now
+      then
+        let cand_height ← signed_tip_height_from cand_cl.tip_height cand_sfx
+        match cur with
+        | CertifiedChain.Invalid => ok true
+        | CertifiedChain.CC cur_cert cur_sfx =>
+          let cur_cl ← CryptoInst.cert_claim crypto cur_cert
+          let cur_height ← signed_tip_height_from cur_cl.tip_height cur_sfx
+          let cur_slot ← signed_tip_slot_from cur_cl.tip_slot cur_sfx
+          chain_better cur_height cur_slot cand_height cand_slot
+      else ok false
+  else ok false
+
+/-- [molt_petit::select_certified_chain]:
+    Source: 'src/lib.rs', lines 1634:0-1646:1
+    Visibility: public -/
+def select_certified_chain
+  {C : Type} (CryptoInst : Crypto C) (n : Std.U64) (now : Std.U64) (crypto : C)
+  (cur : CertifiedChain) (cand : CertifiedChain) :
+  Result CertifiedChain
+  := do
+  let b ← should_select_certified CryptoInst n now crypto cur cand
+  if b
+  then ok cand
+  else ok cur
+
+/-- [molt_petit::validate_deployed_mode]:
+    Source: 'src/lib.rs', lines 1649:0-1667:1
+    Visibility: public -/
+def validate_deployed_mode
+  {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (now : Std.U64)
+  (delta : Std.U64) (lead : Std.U64) (mode : SelectMode) (crypto : C)
+  (cert : Hash) (suffix : SignedChain) :
+  Result Bool
+  := do
+  match mode with
+  | SelectMode.Plain =>
+    validate_deployed CryptoDInst n now delta lead crypto cert suffix
+  | SelectMode.KeyMono =>
+    validate_deployed_k CryptoDInst n now delta lead crypto cert suffix
+  | SelectMode.Sched era =>
+    validate_deployed_sched CryptoDInst n era now delta lead crypto cert suffix
+  | SelectMode.Lock =>
+    validate_deployed_lock CryptoDInst n now delta lead crypto cert suffix
+
+/-- [molt_petit::should_select_deployed]:
+    Source: 'src/lib.rs', lines 1670:0-1704:1
+    Visibility: public -/
+def should_select_deployed
+  {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (delta : Std.U64)
+  (now : Std.U64) (mode : SelectMode) (crypto : C) (cur : CertifiedChain)
+  (cand : CertifiedChain) :
+  Result Bool
+  := do
+  match cand with
+  | CertifiedChain.Invalid => ok false
+  | CertifiedChain.CC cand_cert cand_sfx =>
+    let b ←
+      validate_deployed_mode CryptoDInst n now delta 0#u64 mode crypto
+        cand_cert cand_sfx
+    if b
+    then
+      let cand_st ← CryptoDInst.cert_state crypto cand_cert
+      let cand_slot ← signed_tip_slot_from cand_st.tip_slot cand_sfx
+      let cand_height ← signed_tip_height_from cand_st.tip_height cand_sfx
+      let b1 ← startup_ok n delta now cand_slot
+      if b1
+      then
+        match cur with
+        | CertifiedChain.Invalid => ok true
+        | CertifiedChain.CC cur_cert cur_sfx =>
+          let cur_st ← CryptoDInst.cert_state crypto cur_cert
+          let cur_height ← signed_tip_height_from cur_st.tip_height cur_sfx
+          let cur_slot ← signed_tip_slot_from cur_st.tip_slot cur_sfx
+          chain_better cur_height cur_slot cand_height cand_slot
+      else ok false
+    else ok false
+
+/-- [molt_petit::select_deployed]:
+    Source: 'src/lib.rs', lines 1707:0-1721:1
+    Visibility: public -/
+def select_deployed
+  {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (delta : Std.U64)
+  (now : Std.U64) (mode : SelectMode) (crypto : C) (cur : CertifiedChain)
+  (cand : CertifiedChain) :
+  Result CertifiedChain
+  := do
+  let b ← should_select_deployed CryptoDInst n delta now mode crypto cur cand
+  if b
+  then ok cand
+  else ok cur
+
 end molt_petit
