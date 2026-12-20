@@ -2649,7 +2649,7 @@ def thm_not_liveness_global_timed_over_budget : Prop :=
             ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
               (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t))
 
-/-- Paper: not cited by name; tightness of `thm_liveness_global_timed`. Explicit Attack B run for `n ≥ 6` and arbitrary `Δ`, halting permanently at `n + livenessBudget n + 1` (and meeting the safety budgets for `n ≥ 7, n ≠ 9`). -/
+/-- Paper: not cited by name; tightness of `thm_liveness_global_timed`. Explicit fresh-tip tie-break attack run for `n ≥ 6` and arbitrary `Δ`, halting permanently at `n + livenessBudget n + 1` (and meeting the safety budgets for `n ≥ 7, n ≠ 9`). -/
 def thm_liveness_budget_tight : Prop :=
   ∀ (n Δ : Nat) (hn : 6 ≤ n) (spec : ModeSpec n) (hMode : ModeSpecOk spec),
     ∃ (r : TimedSyncRun n spec Δ),

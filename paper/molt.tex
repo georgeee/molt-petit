@@ -173,7 +173,6 @@ Under key theft, Section~\ref{sec:rotation} adds version independence and mode~3
 We translate the single-file Rust client into Lean~4 with Charon and Aeneas and prove the translation sound against our model.
 Its safety theorem (\code{rust\_deployed\_agreement}) and all rotation-mode variants therefore hold for that code.
 (In Lean names, ``deployed'' marks the client entry point.)
-One check, the future-tip bound, is mirrored into Lean by hand (Section~\ref{sec:limitations}).
 The same Rust source supplies the certificate's per-block step, proved in Lean~4 to build the claims the theorems require.
 Lean~4 also proves that honest full nodes with bounded clock error never revert an $n$-deep block under the same budget of fewer than $n/3$, and that, with bounded delivery too, their chains keep growing under the smaller budget of about $n/6$ bad slots per window (Section~\ref{sec:liveness}).
 Both carry over up to a 64-bit slot horizon to nodes running the reference Rust client's full-chain selection (with model block production), which is proved equal to the model's Select (Section~\ref{sec:impl}).
@@ -1225,7 +1224,6 @@ Certificates attest only a payload hash, not payload availability or validity.
 Trusted software and build components:
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item the Lean kernel and pinned translators (Charon + Aeneas\iftriagehide\else; Thales with its compiler patch and hand corrections for TypeScript in Triage~T6\fi);
-\item the hand-mirrored future-tip check (in Rust, \code{future\_ok} and the $\mathit{lead}$ parameter of \code{validate\_deployed}, its per-mode forms, and \code{produce\_block\_deployed}\iftriagehide\else; in TypeScript, \code{futureOk} and $\mathit{lead}$ of \code{validateDeployed} and \code{validateDeployedState}\fi), whose Lean text is written by hand rather than emitted by the translators; the repository's \code{nix flake check} flags this mismatch and fails;
 \item the proof system and circuits built on it (Section~\ref{sec:impl});
 \item both Rust crates built with overflow checks on (Section~\ref{sec:impl}), and the node's signing loop (persistent once-per-slot record and clock); and
 \item matching deployed cryptographic primitives to the named assumptions (the prototype's signatures run over Poseidon and are not the standardized ones; Section~\ref{sec:impl}).
