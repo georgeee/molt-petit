@@ -101,20 +101,24 @@ A chain is valid only if every past $n$-slot window holds blocks from at least t
 A light client keeps only a clock and fixed setup data: the certificate verifier data (with genesis built in), the $n$ root public keys, and a few parameters.
 From any peer, it downloads a constant-size certificate (143\,KiB in our prototype) and at least one trailing signed block.
 It checks that both verify and that the newest block is recent.
-It then trusts every block at least $n$ blocks deep, or $2n$ deep in one rotation mode under its per-generation theft budget (Section~\ref{sec:opmodel}).
+It then trusts every block at least $n$ blocks deep (or $2n$ deep in one deployment option).
 Chains recent at the same time agree on every block that deep.
-In the model, with bounded clock error and delivery and at most about $n/6$ bad slots per window, honest full nodes' chains keep growing and never revert a block that deep; no reference code is proved to run the selection rule this needs.
 
+Safety holds under the classical Byzantine budget: fewer than $n/3$ exposed slots in every window.
 All safety claims are machine-checked in Lean~4 under the assumptions of Sections~\ref{sec:assumptions} and~\ref{sec:rotation} and the trusted base of Section~\ref{sec:limitations}.
 The main safety theorem and its form for each rotation mode cover the reference Rust client: from the certificate's attested state, through block ids and recency, to accepted blocks.
 The recursive certificate runs a verified step per block from the same source, proved to build the exact claims the theorems assume.
 The proof system and the circuits are outside the formal verification; our certificate prototype measures their cost and is not production grade.
 
+Liveness is proved under a smaller budget of about $n/6$ bad slots per window, with bounded clock error and delivery.
+Then honest full nodes' chains keep growing and never revert a block $n$ deep.
+This result covers the model only: the reference Rust client implements validation and block production, but not chain selection.
+
 An attacker may obtain signing keys at any time, temporarily or permanently, and sign anything with them.
 Safety holds while few enough keys are exposed around each window's own time.
 The recency check makes keys leaked long after their slots useless, and no valid chain can run far ahead of real time.
-Validators can rotate keys inside the protocol: every mode recovers from lost keys, and two stay safe under permanent key theft given stated operator duties.
-Clients need no extra state except, in one of those two modes, the public rotation schedule.
+Validators can rotate keys inside the protocol: every mode recovers from lost keys, and two modes stay safe under permanent key theft given stated operator duties.
+Clients need no extra state except, in one of those two modes, the pre-configured key rotation schedule.
 In whole-chain benchmark circuits with post-quantum signatures on ordinary hardware, the verified consensus rule adds under $2\%$ to certificate production time.
 \end{abstract}
 
@@ -124,18 +128,21 @@ Offline light clients such as wallets, bridges, and embedded devices must verify
 Mina~\cite{mina} showed how a constant-size recursive proof solves this for a stake-based chain with probabilistic settlement.
 Molt Petit targets deterministic, fixed-depth BFT agreement with a single stateless check.
 
+Molt Petit has three operation modes (Section~\ref{sec:opmodel}).
+They differ in their operational requirements and in the protection they give against key theft.
+Within the fault budget, all modes handle well an attacker who takes temporary control of a node without stealing its signing key, which we call \emph{rental}.
+All modes also handle key loss without theft.
+
 \paragraph{What a client keeps and checks.}
-A light client's fixed parameters are $n$, quorum $\quorum = \lceil 2n/3 \rceil$, recency bound $\Delta$, future-tip bound $\mathit{lead}$, and in mode~2 the public schedule (Sections~\ref{sec:opmodel} and~\ref{sec:impl}).
+A light client's fixed parameters are $n$, quorum $\quorum = \lceil 2n/3 \rceil$, recency bound $\Delta$, future-tip bound $\mathit{lead}$, and in mode~2 the pre-configured key rotation schedule (Sections~\ref{sec:opmodel} and~\ref{sec:impl}).
 When waking up, the client fetches the recursive certificate and a trailing suffix of signed blocks from any untrusted peer.
-It runs four checks:
+It runs three checks:
 \begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item the certificate verifies;
-\item the suffix is non-empty and passes link, block-id, signature, density, and mode-pin checks;
-\item the newest block is recent ($\mathit{now} \le \mathit{tip.slot} + \Delta$); and
-\item that block is not too far ahead ($\mathit{tip.slot} \le \mathit{now} + \mathit{lead}$).
+\item the suffix is non-empty and passes structural checks (parent hashes link, block ids match their hashes, signatures verify, each block uses an allowed key generation, and every complete window holds enough blocks); and
+\item the newest block's slot is close to the client's clock: $\mathit{tip.slot} - \mathit{lead} \le \mathit{now} \le \mathit{tip.slot} + \Delta$.
 \end{enumerate}
-Once all four pass, the client acts on every block at least $n$ blocks below the tip ($2n$ below under mode~3's per-generation theft budget).
-Section~\ref{sec:lc} explains what holds when two clients check at different times.
+Once all three pass, the client acts on every block at least $n$ blocks below the tip ($2n$ below under mode~3's per-generation theft budget).
 
 \paragraph{How the protocol works.}
 Instead of voting rounds or view changes, the protocol makes block density a chain validity rule (Section~\ref{sec:protocol}).
@@ -167,8 +174,8 @@ Its safety theorem (\code{rust\_deployed\_agreement}) and all rotation-mode vari
 (In Lean names, ``deployed'' marks the client entry point.)
 One check, the future-tip bound, is mirrored into Lean by hand (Section~\ref{sec:limitations}).
 The same Rust source supplies the certificate's per-block step, proved in Lean~4 to build the claims the theorems require.
-Lean~4 also proves liveness and finality in the model only (Section~\ref{sec:liveness}).
-No reference code is proved to run the selection rule this needs.
+Lean~4 also proves liveness and finality, under the smaller budget of about $n/6$ bad slots per window, in the model only (Section~\ref{sec:liveness}).
+The reference Rust client implements validation and block production, but not the chain selection rule these results need.
 All proofs use only Lean's standard axioms; Section~\ref{sec:impl} covers the unverified prototype circuits and measurements.
 
 \paragraph{The price.}
@@ -205,7 +212,7 @@ An attacker who steals enough retired keys can forge a recent fork that branches
 Deployments that must survive key theft use mode~2 or mode~3.
 
 \paragraph{Mode 2: scheduled rotation.}
-The required key version at each slot is a public function $\mathit{gen}(\mathit{slot})$, published before deployment starts.
+The required key version at each slot is given by a pre-configured key rotation schedule $\mathit{gen}(\mathit{slot})$, published before deployment starts.
 The validator rule rejects versions below $\mathit{gen}(\mathit{slot})$ (Theorem~\ref{thm:sched}).
 In all modes, each validator's offline cold root certifies its signing keys (Section~\ref{sec:holds}).
 In mode~2, the operator issues each era's key just before that era begins.
@@ -349,7 +356,7 @@ A signature verifies only if the honest holder or a leaked-key holder already pr
 A deployment's \emph{pin} constrains each block's \code{keyIndex}:
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \emph{Mode~1 (reactive):} along a chain, each validator's key version never decreases (\code{keyMonoOk}; with chain validity, Definition~\ref{def:density}, \code{validChainK}).
-\item \emph{Mode~2 (scheduled):} $\mathit{gen}(\mathit{slot}) \le \mathit{keyIndex}$ for a fixed public schedule $\mathit{gen}$ (in Rust, $\mathit{gen}(s) = \lfloor s/E \rfloor$ with era length $E \ge 1$).
+\item \emph{Mode~2 (scheduled):} $\mathit{gen}(\mathit{slot}) \le \mathit{keyIndex}$ for a pre-configured key rotation schedule $\mathit{gen}$ (in Rust, $\mathit{gen}(s) = \lfloor s/E \rfloor$ with era length $E \ge 1$).
 \item \emph{Mode~3 (lockstep):} slots partition into fixed $n$-slot \emph{grid windows} $[Wn,\, Wn{+}n)$; blocks in one grid window share one generation, which never decreases across grid windows (\code{lockstepOk}).
 \end{itemize}
 Omitting any key-version check gives the \emph{mode-free} rule.
