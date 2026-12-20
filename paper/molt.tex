@@ -112,6 +112,7 @@ The recursive certificate runs a verified step per block from the same source, p
 The proof system and the circuits are outside the formal verification; our certificate prototype measures their cost and is not production grade.
 
 Liveness is proved under a smaller budget of about $n/6$ bad slots per window, with bounded clock error and delivery: then honest full nodes' chains keep growing.
+This budget is tight: with one more bad slot per window an attacker can halt the chain, and for $n = 7, 8$ and $n \ge 10$ it can do so while safety still holds.
 The full-node results (no reversion and liveness) cover the model only: the reference Rust client implements validation and block production, but not chain selection.
 
 An attacker may obtain signing keys at any time, temporarily or permanently, and sign anything with them.
@@ -933,13 +934,30 @@ Theorem~\ref{thm:lc}'s counting argument then finds a block that both chains sha
 Theorem~\ref{thm:live-run} derives honest cover (Assumption~\ref{ass:delivery}), Assumption~\ref{ass:sig}(c)'s clock lead $\sigma = \lceil \sigma_t / K \rceil \le 1$, and once-per-slot signing (via timed unforgeability).
 Lookback $\ell$ plays no part in it, and erasure\iftriagehide\else~(Assumption~\ref{ass:erasure})\fi~in neither theorem.
 However, $\beta$ is roughly half of $\fmax$ ($\beta = 1$ at $n = 7$, where $\fmax = 2$).
-Between $\beta$ and $\fmax$, safety and finality hold but liveness is not proved: the chain may halt.
+Between $\beta$ and $\fmax$, safety and finality hold but liveness can fail: the chain can halt (Theorem~\ref{thm:tight}).
 Liveness needs every window within $\beta$, and finality every window within $\fmax$.
 A disconnected node's own slots count as bad until it is connected at its slot and at the last non-bad slot before it (if any).
 At any non-bad slot where it is connected, bound~(b) holds for it again via Delivery of the missed timely blocks; delivery on reconnecting is a premise.
 Clock bounds apply per run, so nodes leaving them are uncovered.
 Both theorems cover only full chains running Select with recency, not certificates, compaction, or reference producers.
 Theorem~\ref{thm:live-run} also bounds chain length rather than tip age.
+
+\begin{theorem}[The liveness budget is tight; Lean
+\code{not\_liveness\_global\_timed\_over\_budget},
+\code{liveness\_budget\_tight},
+\code{liveness\_budget\_tight\_inside\_safety}]\label{thm:tight}
+Fix $n \ge 4$, any mode as in Theorem~\ref{thm:live-run}, and $\Delta$ with $\Delta + 1 \le c_{\max}(n)$ (including $\Delta = 0$).
+Theorem~\ref{thm:live-run} fails if its budget allows $\beta + 1$ bad slots per window instead of $\beta$: some timed run meeting all its other premises halts.
+From some slot on (slot $n + \beta + 1$ for $n \ge 6$), no owner produces a block, although that slot is not bad, and every honest node stays connected yet its chain stays shorter than bound~(b).
+For $n = 7, 8$ and $n \ge 10$, where $\beta + 1 \le \fmax$, the same run also stays within the safety and exposure budgets (for every $\ell$ and $\varphi$).
+\end{theorem}
+
+\emph{Why it holds.} For $n \ge 6$, the attacker holds $\beta + 1$ seats.
+It builds a private fork in its early slots and releases it at a later slot of its own: the fork is as long as the honest chain and has a later tip, so Select switches to it and honest blocks are dropped.
+Its seats then stay silent.
+A complete $n$-slot window now holds fewer than $\lceil 2n/3 \rceil$ blocks, which no valid chain allows, so no honest block can extend the chain.
+For $n = 4, 5$, silence alone is enough.
+The bound is about the budget, not about $\Delta$: the run works for every allowed $\Delta$.
 
 \begin{triage}{T3}{Timed-run recency intuition, non-vacuity witness, and per-mode local liveness}
 \paragraph{Why the recency bound.}
@@ -1181,7 +1199,7 @@ A slow client clock adds to $\varphi$, so waking clients need authenticated time
 Both $\sigma$ and $\delta$ count whole slots (any nonzero clock error counts as a slot).
 A shared clock source across more than $\fmax$ validators can break the exposure budget (Assumption~\ref{ass:budget}).
 Outages, targeted floods, late blocks, recovery, mode-2 era boundaries, and split mode-3 switches all draw on one slack of $n - \quorum$ slots per window.
-Liveness holds only while these plus attacker slots stay within $\beta$ per window (Theorem~\ref{thm:live-run}; one of two slack slots at $n = 7$).
+Liveness holds only while these plus attacker slots stay within $\beta$ per window (Theorems~\ref{thm:live-run} and~\ref{thm:tight}; one of two slack slots at $n = 7$).
 $n$ trades that slack and $\fmax$ against state size and confirmation time ($\ge n\tau$, or $2n\tau$ under mode~3's per-generation budget).
 We measured only $n = 7$, with no network of nodes.
 Correlated faults count in full.
