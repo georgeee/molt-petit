@@ -11,6 +11,7 @@ import MoltPetit.Model.LivenessSyncRunCore
 import MoltPetit.Model.LivenessSyncModes
 import MoltPetit.Model.LivenessSyncRunWitnessBase
 import MoltPetit.Model.LivenessSyncRun
+import MoltPetit.Model.LivenessTightCorollaries
 import MoltPetit.TS.Bridge
 import MoltPetit.Model.Grounded
 import MoltPetit.Results.Results

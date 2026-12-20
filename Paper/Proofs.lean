@@ -1,5 +1,6 @@
 import MoltPetit.Model.Pass28
 import MoltPetit.Model.LivenessSyncRun
+import MoltPetit.Model.LivenessTightCorollaries
 import MoltPetit.TS.AttestsBridge
 import Spec.Statements
 import Molt
@@ -274,5 +275,17 @@ theorem timed_run_finality : thm_timed_run_finality :=
 
 theorem timed_run_finality_cross : thm_timed_run_finality_cross :=
   @MoltPetit.Model.timed_run_finality_cross
+
+theorem not_liveness_global_timed_over_budget : thm_not_liveness_global_timed_over_budget :=
+  @MoltPetit.Model.LivenessTight.not_liveness_global_timed_over_budget
+
+theorem liveness_budget_tight : thm_liveness_budget_tight :=
+  @MoltPetit.Model.LivenessTight.liveness_budget_tight
+
+theorem liveness_budget_tight_inside_safety : thm_liveness_budget_tight_inside_safety :=
+  @MoltPetit.Model.LivenessTight.liveness_budget_tight_inside_safety
+
+theorem liveness_budget_tight_n7 : thm_liveness_budget_tight_n7 :=
+  @MoltPetit.Model.LivenessTight.liveness_budget_tight_n7
 
 end MoltPaper

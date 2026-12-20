@@ -23,6 +23,7 @@ import MoltPetit.Model.KeyStealingScheduleBudget
 import MoltPetit.Model.KeyStealingScheduleHorizon
 import MoltPetit.Model.KeyStealingScheduleTimed
 import MoltPetit.Model.LivenessSyncRun
+import MoltPetit.Model.LivenessTightCorollaries
 
 /-!
 # Axiom audit — model and TypeScript results
@@ -548,6 +549,52 @@ axiom-hygiene claim. The Rust path is audited in `Rust/Axioms.lean`.
 /-- info: 'MoltPetit.Model.timed_safety_finality_cross' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.timed_safety_finality_cross
+
+-- ---------------------------------------------------------------------------
+-- Liveness budget tightness (Attack B counterexample & headline negation)
+-- ---------------------------------------------------------------------------
+/-- info: 'MoltPetit.Model.LivenessTight.liveness_budget_tight' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.LivenessTight.liveness_budget_tight
+/-- info: 'MoltPetit.Model.LivenessTight.liveness_budget_tight_all_n' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.LivenessTight.liveness_budget_tight_all_n
+/--
+info: 'MoltPetit.Model.LivenessTight.not_liveness_global_timed_over_budget' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs in
+#print axioms MoltPetit.Model.LivenessTight.not_liveness_global_timed_over_budget
+/--
+info: 'MoltPetit.Model.LivenessTight.not_thm_liveness_global_timed_at_budget_plus_one' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs in
+#print axioms MoltPetit.Model.LivenessTight.not_thm_liveness_global_timed_at_budget_plus_one
+/--
+info: 'MoltPetit.Model.LivenessTight.liveness_budget_tight_inside_safety' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs in
+#print axioms MoltPetit.Model.LivenessTight.liveness_budget_tight_inside_safety
+/-- info: 'MoltPetit.Model.LivenessTight.liveness_budget_tight_n7' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.LivenessTight.liveness_budget_tight_n7
+/-- info: 'MoltPetit.Model.LivenessTight.liveness_budget_tight_plain' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.LivenessTight.liveness_budget_tight_plain
+/-- info: 'MoltPetit.Model.LivenessTight.liveness_budget_tight_k' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.LivenessTight.liveness_budget_tight_k
+/-- info: 'MoltPetit.Model.LivenessTight.liveness_budget_tight_sched' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.LivenessTight.liveness_budget_tight_sched
+/-- info: 'MoltPetit.Model.LivenessTight.liveness_budget_tight_lock' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.LivenessTight.liveness_budget_tight_lock
 /-- info: 'MoltPetit.Model.timed_run_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.timed_run_finality
