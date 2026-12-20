@@ -2630,7 +2630,7 @@ def thm_timed_run_finality_cross : Prop :=
     (hDeep' : k + n < (r.postChain v' t').length),
     blockAt? (r.postChain v t) k = blockAt? (r.postChain v' t') k
 
-/-- Paper: not cited by name; tightness of `thm_liveness_global_timed`. For every `n ≥ 4`, every recency bound `Δ + 1 ≤ cmax n`, and every sound mode specification, raising the bad-slot budget by one (`livenessBudget n + 1`) falsifies global synchronous liveness. -/
+/-- Paper: thm:tight; tightness of `thm_liveness_global_timed`. For every `n ≥ 4`, every recency bound `Δ + 1 ≤ cmax n`, and every sound mode specification, raising the bad-slot budget by one (`livenessBudget n + 1`) falsifies global synchronous liveness. -/
 def thm_not_liveness_global_timed_over_budget : Prop :=
   ∀ (n Δ : Nat) (hn : 4 ≤ n) (hΔ : Δ + 1 ≤ cmax n)
     (spec : ModeSpec n) (hMode : ModeSpecOk spec),
@@ -2649,7 +2649,7 @@ def thm_not_liveness_global_timed_over_budget : Prop :=
             ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
               (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t))
 
-/-- Paper: not cited by name; tightness of `thm_liveness_global_timed`. Explicit fresh-tip tie-break attack run for `n ≥ 6` and arbitrary `Δ`, halting permanently at `n + livenessBudget n + 1` (and meeting the safety budgets for `n ≥ 7, n ≠ 9`). -/
+/-- Paper: thm:tight; tightness of `thm_liveness_global_timed`. Explicit fresh-tip tie-break attack run for `n ≥ 6` and arbitrary `Δ`, halting permanently at `n + livenessBudget n + 1` (and meeting the safety budgets for `n ≥ 7, n ≠ 9`). -/
 def thm_liveness_budget_tight : Prop :=
   ∀ (n Δ : Nat) (hn : 6 ≤ n) (spec : ModeSpec n) (hMode : ModeSpecOk spec),
     ∃ (r : TimedSyncRun n spec Δ),
@@ -2663,7 +2663,7 @@ def thm_liveness_budget_tight : Prop :=
       (∀ t ≥ t_halt, ∀ v : r.Owner,
         (r.postChain v t).length < 1 + honestSlotsIn r.bad 1 t)
 
-/-- Paper: not cited by name; tightness of `thm_liveness_global_timed` inside the safety budget (`n ≥ 7, n ≠ 9`). Safety (`ByzantineBounded` and `ExposureBounded`) holds while liveness fails permanently. -/
+/-- Paper: thm:tight; tightness of `thm_liveness_global_timed` inside the safety budget (`n ≥ 7, n ≠ 9`). Safety (`ByzantineBounded` and `ExposureBounded`) holds while liveness fails permanently. -/
 def thm_liveness_budget_tight_inside_safety : Prop :=
   ∀ (n Δ : Nat) (hn7 : 7 ≤ n) (hne9 : n ≠ 9) (spec : ModeSpec n) (hMode : ModeSpecOk spec),
     ∃ (r : TimedSyncRun n spec Δ),
