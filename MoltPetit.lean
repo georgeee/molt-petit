@@ -12,6 +12,8 @@ import MoltPetit.Model.LivenessSyncModes
 import MoltPetit.Model.LivenessSyncRunWitnessBase
 import MoltPetit.Model.LivenessSyncRun
 import MoltPetit.Model.LivenessTightCorollaries
+import MoltPetit.Model.SymbolicBridge
+import MoltPetit.Model.SymbolicWitness
 import MoltPetit.TS.Bridge
 import MoltPetit.Model.Grounded
 import MoltPetit.Results.Results

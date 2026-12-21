@@ -1,6 +1,8 @@
 import MoltPetit.Model.Pass28
 import MoltPetit.Model.LivenessSyncRun
 import MoltPetit.Model.LivenessTightCorollaries
+import MoltPetit.Model.SymbolicBridge
+import MoltPetit.Model.SymbolicWitness
 import MoltPetit.TS.AttestsBridge
 import Spec.Statements
 import Molt
@@ -287,5 +289,23 @@ theorem liveness_budget_tight_inside_safety : thm_liveness_budget_tight_inside_s
 
 theorem liveness_budget_tight_n7 : thm_liveness_budget_tight_n7 :=
   @MoltPetit.Model.LivenessTight.liveness_budget_tight_n7
+
+theorem symbolic_liveness_global_timed : thm_symbolic_liveness_global_timed :=
+  @MoltPetit.Model.symbolic_liveness_global_timed
+
+theorem symbolic_timed_safety_finality : thm_symbolic_timed_safety_finality :=
+  @MoltPetit.Model.symbolic_timed_safety_finality
+
+theorem symbolic_exposure_agreement_on : thm_symbolic_exposure_agreement_on :=
+  @MoltPetit.Model.symbolic_exposure_agreement_on
+
+theorem symbolic_no_early_signing : thm_symbolic_no_early_signing :=
+  @MoltPetit.Model.symbolic_no_early_signing
+
+theorem symbolic_exposure_certified_agreement_on : thm_symbolic_exposure_certified_agreement_on :=
+  @MoltPetit.Model.symbolic_exposure_certified_agreement_on
+
+theorem symbolic_sync_run_nonvacuous : thm_symbolic_sync_run_nonvacuous :=
+  @MoltPetit.Model.symbolic_sync_run_nonvacuous
 
 end MoltPaper

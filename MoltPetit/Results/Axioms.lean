@@ -24,6 +24,8 @@ import MoltPetit.Model.KeyStealingScheduleHorizon
 import MoltPetit.Model.KeyStealingScheduleTimed
 import MoltPetit.Model.LivenessSyncRun
 import MoltPetit.Model.LivenessTightCorollaries
+import MoltPetit.Model.SymbolicBridge
+import MoltPetit.Model.SymbolicWitness
 
 /-!
 # Axiom audit — model and TypeScript results
@@ -601,3 +603,49 @@ info: 'MoltPetit.Model.LivenessTight.liveness_budget_tight_inside_safety' depend
 /-- info: 'MoltPetit.Model.timed_run_finality_cross' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.timed_run_finality_cross
+
+-- ---------------------------------------------------------------------------
+-- Symbolic (Dolev-Yao) crypto layer & bridged headline theorems
+-- ---------------------------------------------------------------------------
+/-- info: 'MoltPetit.Model.symbolic_liveness_global_timed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_liveness_global_timed
+/-- info: 'MoltPetit.Model.symbolic_timed_safety_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_timed_safety_finality
+/-- info: 'MoltPetit.Model.symbolic_exposure_agreement_on' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_exposure_agreement_on
+/-- info: 'MoltPetit.Model.symbolic_no_early_signing' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_no_early_signing
+/-- info: 'MoltPetit.Model.symbolic_exposure_certified_agreement_on' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_exposure_certified_agreement_on
+/-- info: 'MoltPetit.Model.sym_chainOrderOn' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.sym_chainOrderOn
+/-- info: 'MoltPetit.Model.sym_id_inj' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.sym_id_inj
+/-- info: 'MoltPetit.Model.sym_hbridge_nonGen' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.sym_hbridge_nonGen
+/-- info: 'MoltPetit.Model.sym_availableAt_of_signedAt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.sym_availableAt_of_signedAt
+/-- info: 'MoltPetit.Model.symTwoBlock_hbridge' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symTwoBlock_hbridge
+/-- info: 'MoltPetit.Model.symTwoBlock_safety_nonvacuous' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symTwoBlock_safety_nonvacuous
+/-- info: 'MoltPetit.Model.symWitnessPlain_bad_budget' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symWitnessPlain_bad_budget
+/-- info: 'MoltPetit.Model.symWitnessPlain_liveness_nonvacuous' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symWitnessPlain_liveness_nonvacuous
+/-- info: 'MoltPetit.Model.symbolic_sync_run_nonvacuous' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_sync_run_nonvacuous

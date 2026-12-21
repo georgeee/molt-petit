@@ -1,4 +1,5 @@
 import Spec.Model
+import Spec.SymbolicCrypto
 import Spec.RustBridge
 
 /-!
@@ -2686,6 +2687,117 @@ def thm_liveness_budget_tight_n7 : Prop :=
     ¬ r.bad 9 ∧
     (∀ p : r.Owner, r.produced p 9 = none) ∧
     (∀ v : r.Owner, (r.postChain v 9).length < 1 + honestSlotsIn r.bad 1 9)
+
+/-- Paper: symbolic-crypto corollary of `thm_liveness_global_timed` (`thm:live-run`, generic form); derives `hIdInj`, `hChainOrder`, and `hRecvPreAvail`/`hRecvPostAvail` from Dolev–Yao `SymFormed`/`SymEventValid`/`SymSignedAtNonGen`, while projecting `hUnforge` from `hCustody` + `hHonestProd` and assuming `honest_mapped`, `hMode`, `hExpDecomp`, `hNet`, and `hBudget`. -/
+def thm_symbolic_liveness_global_timed : Prop :=
+  ∀ {n Δ : Nat} {spec : ModeSpec n}
+    (r : SymbolicSyncRun n spec Δ)
+    (hn : 4 ≤ n)
+    (hΔ : Δ + 1 ≤ cmax n)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad),
+    ∀ t : Nat,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p t ∧
+          r.produced p t = some b ∧
+          validChain n (r.preChain p t ++ [b]) = true ∧
+          spec.chainCheck (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Owner,
+        validChain n (r.postChain v t) = true ∧
+        spec.chainCheck (r.postChain v t) = true ∧
+        ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
+          (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t)
+
+/-- Paper: symbolic-crypto corollary of `thm_timed_safety_finality` (`thm:final`); derives `hIdInj`, `hChainOrder`, and `hRecvPreAvail`/`hRecvPostAvail` from Dolev–Yao `SymFormed`/`SymEventValid`/`SymSignedAtNonGen`, while projecting `hUnforge` from `hCustody` + `hHonestProd` and assuming `hBudget` and `hL'`. -/
+def thm_symbolic_timed_safety_finality : Prop :=
+  ∀ {n Δ ℓ φ : Nat} {spec : ModeSpec n}
+    (r : SymbolicSafetyRun n spec Δ)
+    (hn : 1 ≤ n)
+    (hφ : Δ + 1 ≤ φ)
+    (hBudget : ExposureBounded n ℓ φ r.exposed)
+    (hL' : n + maxByzantine n + (r.σ_t + r.K - 1) / r.K + 1 ≤ quorum n + ℓ)
+    (v : r.Owner) {t t' : Nat} (ht : t ≤ t')
+    {k : Nat} (hDeep : k + n < (r.postChain v t).length),
+    blockAt? (r.postChain v t) k = blockAt? (r.postChain v t') k
+
+/-- Paper: symbolic-crypto corollary of `thm_exposure_agreement_on` (full-chain core of `thm:lc`); derives `ChainOrderOn`, `id_inj`, and `hAvail`/`hAvail'` via `sym_availableAt_of_signedAt` from `hSigned`/`hSigned'`, while projecting `honest_once` from `hCustody` + `hHonOnce` and assuming `HonestClockOn`, `ExposureBounded`, and `Adm` on both chains. -/
+def thm_symbolic_exposure_agreement_on : Prop :=
+  ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {G : Block}
+    (hexec : SymbolicExecution Adm exposed G)
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.events))
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {c c' : Chain} (hc : ValidChain n c) (hc' : ValidChain n c')
+    (hHead : blockAt? c 0 = some G) (hHead' : blockAt? c' 0 = some G)
+    (hAdm : ∀ B ∈ c, B ≠ G → Adm B) (hAdm' : ∀ B ∈ c', B ≠ G → Adm B)
+    {R : Nat}
+    (hSigned : ∀ B ∈ c, B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B)
+    (hSigned' : ∀ B ∈ c', B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B)
+    {tip tip' : Block}
+    (hTip : c.getLast? = some tip) (hTip' : c'.getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ) (hRecent' : R ≤ tip'.slot + φ)
+    {h : Nat} (hDeep : h + n < c.length) (hDeep' : h + n < c'.length),
+    blockAt? c h = blockAt? c' h
+
+/-- Paper: symbolic-crypto corollary of `thm_no_early_signing` (`lem:forge`); derives `ChainOrderOn` and `hAvail` via `sym_availableAt_of_signedAt` from `hSigned`, while assuming `HonestClockOn`, `ExposureBounded`, and `Adm` on `c`. -/
+def thm_symbolic_no_early_signing : Prop :=
+  ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {G : Block}
+    (hexec : SymbolicExecution Adm exposed G)
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.events))
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {c : Chain} (hc : ValidChain n c) (hHead : blockAt? c 0 = some G)
+    (hAdm : ∀ B ∈ c, B ≠ G → Adm B)
+    {R : Nat}
+    (hSigned : ∀ B ∈ c, B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B)
+    {B : Block} (hB : B ∈ c) (hBG : B ≠ G)
+    {r : Nat} (hr : B ∈ traceLog hexec.events r),
+    B.slot ≤ r + ℓ
+
+/-- Paper: symbolic-crypto corollary of `thm_exposure_certified_agreement_on` (`thm:lc`); derives `ChainOrderOn`, `id_inj`, and `hbridge` (`sym_hbridge_nonGen` on `SymSignedAtNonGen`), while projecting `honest_once` from `hCustody` + `hHonOnce` and assuming `HonestClockOn`, `ExposureBounded`, and `Adm` on the certified suffix/history. -/
+def thm_symbolic_exposure_certified_agreement_on : Prop :=
+  ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {G : Block}
+    (hexec : SymbolicExecution Adm exposed G)
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.events))
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+      quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧ s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+      quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned : ∀ B ∈ s₁ :: srest,
+      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Adm B)
+    (hSigned' : ∀ B ∈ s₁' :: srest',
+      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Adm B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc : GroundedHistory n
+      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Adm B) G cl c)
+    (hc' : GroundedHistory n
+      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Adm B) G cl' c')
+    {h : Nat}
+    (hDeep : h + n < (c ++ s₁ :: srest).length)
+    (hDeep' : h + n < (c' ++ s₁' :: srest').length),
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
+
+/-- Paper: not cited by name; non-vacuity of `thm_symbolic_liveness_global_timed` (there exists a `SymbolicSyncRun 4 (ModeSpec.plain 4) 2` meeting `livenessBudget 4`, so all premises of `thm_symbolic_liveness_global_timed` are jointly satisfiable). -/
+def thm_symbolic_sync_run_nonvacuous : Prop :=
+  ∃ r : SymbolicSyncRun 4 (ModeSpec.plain 4) 2,
+    (4 : Nat) ≤ 4 ∧ 2 + 1 ≤ cmax 4 ∧
+    ByzantineBoundedG (livenessBudget 4) 4 r.bad
 
 end
 
