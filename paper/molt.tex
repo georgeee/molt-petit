@@ -113,7 +113,7 @@ The proof system and the circuits are outside the formal verification; our certi
 
 Liveness is proved under a smaller budget of about $n/6$ bad slots per window, with bounded clock error and delivery: then honest full nodes' chains keep growing.
 This budget is tight: with one more bad slot per window an attacker can halt the chain, and for $n = 7, 8$ and $n \ge 10$ it can do so while safety still holds.
-The reference Rust client also implements full-chain selection, proved equal to the model's Select: single-node no reversion and liveness carry over to nodes whose Select runs it (with model block production), for slots up to about $1.8 \cdot 10^{19}$; with signature checks in Rust, liveness needs only valid signatures on honestly made chains and genesis.
+For the reference Rust client (on full chains, with model block production), liveness is proved for slots up to about $1.8 \cdot 10^{19}$ (Section~\ref{sec:impl}).
 
 An attacker may obtain signing keys at any time, temporarily or permanently, and sign anything with them.
 Safety holds while few enough keys are exposed around each window's own time.
@@ -152,23 +152,19 @@ Every complete $n$-slot window must hold at least $\quorum$ blocks.
 Because $2\quorum > n + \fmax$ (where $\fmax = \lfloor (n{-}1)/3 \rfloor$), any two valid chains completing a window share at least $\fmax + 1$ slots.
 At most $\fmax$ slots are exposed around that window's real time.
 Therefore at least one shared slot is honestly signed once, forcing both chains to agree below it.
-Recency bounds how late a block in a recent chain can be signed, making keys leaked much later useless.
 Density and parent-first signing keep any valid chain from being signed far ahead of real time (Section~\ref{sec:timed}).
 Full nodes avoid storing old blocks by folding the prefix behind the suffix into the recursive certificate (Section~\ref{sec:holds}).
-
-\paragraph{Key rotation.}
-Section~\ref{sec:opmodel} defines the three rotation modes and the operator duties required to survive key loss or theft.
 
 \paragraph{What is proved, and what is not.}
 In the exposure model, safety rests on five named assumptions (Section~\ref{sec:assumptions}):
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item at most $\fmax$ exposed slots per window stretch, with lookback $\ell$ (Assumption~\ref{ass:budget});
-\item unforgeable, parent-ordered signatures, persistent once-per-slot honest signing records, and honest clock lead at most $\sigma$ (Assumption~\ref{ass:sig});
+\item signatures: a block that verifies was signed by the time it is checked, and, while its key is not exposed, only by the key's honest holder; no block is signed before its parent; an honest validator signs at most one block per slot, ever (so its record of signed slots must survive restarts and key loss), and its clock runs at most $\sigma$ slots ahead (Assumption~\ref{ass:sig});
 \item collision-resistant block-id hashes (Assumption~\ref{ass:hash});
 \item a sound certificate covering the prefix below the suffix (Assumption~\ref{ass:cert}); and
 \item light-client clock error at most $\delta$ (Assumption~\ref{ass:clock}).
 \end{itemize}
-Under key theft, Section~\ref{sec:rotation} adds version independence and mode~3's per-key custody and budget assumptions.
+Under key theft, Section~\ref{sec:rotation} adds the version independence assumption (stealing one key version reveals nothing about later versions) and mode~3's per-key custody and budget assumptions.
 
 We translate the single-file Rust client into Lean~4 with Charon and Aeneas and prove the translation sound against our model.
 Its safety theorem (\code{rust\_deployed\_agreement}) and all rotation-mode variants therefore hold for that code.
@@ -176,7 +172,8 @@ Its safety theorem (\code{rust\_deployed\_agreement}) and all rotation-mode vari
 The same Rust source supplies the certificate's per-block step, proved in Lean~4 to build the claims the theorems require.
 Lean~4 also proves that honest full nodes with bounded clock error never revert an $n$-deep block under the same budget of fewer than $n/3$, and that, with bounded delivery too, their chains keep growing under the smaller budget of about $n/6$ bad slots per window (Section~\ref{sec:liveness}).
 Both carry over up to a 64-bit slot horizon to nodes running the reference Rust client's full-chain selection (with model block production), which is proved equal to the model's Select (Section~\ref{sec:impl}).
-All proofs use only Lean's standard axioms; Section~\ref{sec:impl} covers the unverified prototype circuits and measurements.
+All proofs use only Lean's standard axioms.
+The proof system and the prototype certificate circuits are not verified in Lean; Section~\ref{sec:impl} describes them and measures their cost.
 
 \paragraph{The price.}
 Simplicity has clear trade-offs (Section~\ref{sec:limitations}).
