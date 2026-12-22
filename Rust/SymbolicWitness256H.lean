@@ -16,82 +16,82 @@ namespace Rust
 
 open Aeneas Std Result MoltPetit.Model
 
-private def witRosterGen : Nat → Nat := fun s => s
+def witRosterGen : Nat → Nat := fun s => s
 
-private def witH0 : molt_petit.Hash := ⟨0#u64, 0#u64, 0#u64, 0#u64⟩
-private def witH1 : molt_petit.Hash := ⟨1#u64, 0#u64, 0#u64, 0#u64⟩
-private def witH2 : molt_petit.Hash := ⟨2#u64, 0#u64, 0#u64, 0#u64⟩
-private def witH3 : molt_petit.Hash := ⟨3#u64, 0#u64, 0#u64, 0#u64⟩
-private def witH4 : molt_petit.Hash := ⟨4#u64, 0#u64, 0#u64, 0#u64⟩
-private def witH5 : molt_petit.Hash := ⟨5#u64, 0#u64, 0#u64, 0#u64⟩
-private def witH6 : molt_petit.Hash := ⟨6#u64, 0#u64, 0#u64, 0#u64⟩
-private def witH7 : molt_petit.Hash := ⟨7#u64, 0#u64, 0#u64, 0#u64⟩
+def witH0 : molt_petit.Hash := ⟨0#u64, 0#u64, 0#u64, 0#u64⟩
+def witH1 : molt_petit.Hash := ⟨1#u64, 0#u64, 0#u64, 0#u64⟩
+def witH2 : molt_petit.Hash := ⟨2#u64, 0#u64, 0#u64, 0#u64⟩
+def witH3 : molt_petit.Hash := ⟨3#u64, 0#u64, 0#u64, 0#u64⟩
+def witH4 : molt_petit.Hash := ⟨4#u64, 0#u64, 0#u64, 0#u64⟩
+def witH5 : molt_petit.Hash := ⟨5#u64, 0#u64, 0#u64, 0#u64⟩
+def witH6 : molt_petit.Hash := ⟨6#u64, 0#u64, 0#u64, 0#u64⟩
+def witH7 : molt_petit.Hash := ⟨7#u64, 0#u64, 0#u64, 0#u64⟩
 
-private def witG : molt_petit.Block :=
+def witG : molt_petit.Block :=
   { slot := 0#u64, height := 0#u64, prev := none, id := witH0,
     contents_hash := witH0, key_index := 0#u64 }
 
-private def witB1 : molt_petit.Block :=
+def witB1 : molt_petit.Block :=
   { slot := 1#u64, height := 1#u64, prev := some witH0, id := witH1,
     contents_hash := witH0, key_index := 0#u64 }
 
-private def witB2 : molt_petit.Block :=
+def witB2 : molt_petit.Block :=
   { slot := 2#u64, height := 2#u64, prev := some witH1, id := witH2,
     contents_hash := witH0, key_index := 0#u64 }
 
-private def witB4 : molt_petit.Block :=
+def witB4 : molt_petit.Block :=
   { slot := 4#u64, height := 3#u64, prev := some witH2, id := witH3,
     contents_hash := witH0, key_index := 0#u64 }
 
-private def witB5 : molt_petit.Block :=
+def witB5 : molt_petit.Block :=
   { slot := 5#u64, height := 4#u64, prev := some witH3, id := witH4,
     contents_hash := witH0, key_index := 0#u64 }
 
-private def witB6 : molt_petit.Block :=
+def witB6 : molt_petit.Block :=
   { slot := 6#u64, height := 5#u64, prev := some witH4, id := witH5,
     contents_hash := witH0, key_index := 0#u64 }
 
-private def witB8 : molt_petit.Block :=
+def witB8 : molt_petit.Block :=
   { slot := 8#u64, height := 6#u64, prev := some witH5, id := witH6,
     contents_hash := witH0, key_index := 0#u64 }
 
-private def mB0 : MoltPetit.Model.Block := toModelBlock witG
-private def mB1 : MoltPetit.Model.Block := toModelBlock witB1
-private def mB2 : MoltPetit.Model.Block := toModelBlock witB2
-private def mB4 : MoltPetit.Model.Block := toModelBlock witB4
-private def mB5 : MoltPetit.Model.Block := toModelBlock witB5
-private def mB6 : MoltPetit.Model.Block := toModelBlock witB6
-private def mB8 : MoltPetit.Model.Block := toModelBlock witB8
+def mB0 : MoltPetit.Model.Block := toModelBlock witG
+def mB1 : MoltPetit.Model.Block := toModelBlock witB1
+def mB2 : MoltPetit.Model.Block := toModelBlock witB2
+def mB4 : MoltPetit.Model.Block := toModelBlock witB4
+def mB5 : MoltPetit.Model.Block := toModelBlock witB5
+def mB6 : MoltPetit.Model.Block := toModelBlock witB6
+def mB8 : MoltPetit.Model.Block := toModelBlock witB8
 
-private def pre0 : SymTerm := genesisPreimage 0 mB0
-private def idT0 : SymTerm := SymTerm.hash pre0
-private def sig0 : SymTerm := SymTerm.sig (symKeyOf 4 mB0).1 (symKeyOf 4 mB0).2 (blockMsg mB0 idT0)
+def pre0 : SymTerm := genesisPreimage 0 mB0
+def idT0 : SymTerm := SymTerm.hash pre0
+def sig0 : SymTerm := SymTerm.sig (symKeyOf 4 mB0).1 (symKeyOf 4 mB0).2 (blockMsg mB0 idT0)
 
-private def pre1 : SymTerm := blockPreimage mB1 sig0
-private def idT1 : SymTerm := SymTerm.hash pre1
-private def sig1 : SymTerm := SymTerm.sig (symKeyOf 4 mB1).1 (symKeyOf 4 mB1).2 (blockMsg mB1 idT1)
+def pre1 : SymTerm := blockPreimage mB1 sig0
+def idT1 : SymTerm := SymTerm.hash pre1
+def sig1 : SymTerm := SymTerm.sig (symKeyOf 4 mB1).1 (symKeyOf 4 mB1).2 (blockMsg mB1 idT1)
 
-private def pre2 : SymTerm := blockPreimage mB2 sig1
-private def idT2 : SymTerm := SymTerm.hash pre2
-private def sig2 : SymTerm := SymTerm.sig (symKeyOf 4 mB2).1 (symKeyOf 4 mB2).2 (blockMsg mB2 idT2)
+def pre2 : SymTerm := blockPreimage mB2 sig1
+def idT2 : SymTerm := SymTerm.hash pre2
+def sig2 : SymTerm := SymTerm.sig (symKeyOf 4 mB2).1 (symKeyOf 4 mB2).2 (blockMsg mB2 idT2)
 
-private def pre4 : SymTerm := blockPreimage mB4 sig2
-private def idT4 : SymTerm := SymTerm.hash pre4
-private def sig4 : SymTerm := SymTerm.sig (symKeyOf 4 mB4).1 (symKeyOf 4 mB4).2 (blockMsg mB4 idT4)
+def pre4 : SymTerm := blockPreimage mB4 sig2
+def idT4 : SymTerm := SymTerm.hash pre4
+def sig4 : SymTerm := SymTerm.sig (symKeyOf 4 mB4).1 (symKeyOf 4 mB4).2 (blockMsg mB4 idT4)
 
-private def pre5 : SymTerm := blockPreimage mB5 sig4
-private def idT5 : SymTerm := SymTerm.hash pre5
-private def sig5 : SymTerm := SymTerm.sig (symKeyOf 4 mB5).1 (symKeyOf 4 mB5).2 (blockMsg mB5 idT5)
+def pre5 : SymTerm := blockPreimage mB5 sig4
+def idT5 : SymTerm := SymTerm.hash pre5
+def sig5 : SymTerm := SymTerm.sig (symKeyOf 4 mB5).1 (symKeyOf 4 mB5).2 (blockMsg mB5 idT5)
 
-private def pre6 : SymTerm := blockPreimage mB6 sig5
-private def idT6 : SymTerm := SymTerm.hash pre6
-private def sig6 : SymTerm := SymTerm.sig (symKeyOf 4 mB6).1 (symKeyOf 4 mB6).2 (blockMsg mB6 idT6)
+def pre6 : SymTerm := blockPreimage mB6 sig5
+def idT6 : SymTerm := SymTerm.hash pre6
+def sig6 : SymTerm := SymTerm.sig (symKeyOf 4 mB6).1 (symKeyOf 4 mB6).2 (blockMsg mB6 idT6)
 
-private def pre8 : SymTerm := blockPreimage mB8 sig6
-private def idT8 : SymTerm := SymTerm.hash pre8
-private def sig8 : SymTerm := SymTerm.sig (symKeyOf 4 mB8).1 (symKeyOf 4 mB8).2 (blockMsg mB8 idT8)
+def pre8 : SymTerm := blockPreimage mB8 sig6
+def idT8 : SymTerm := SymTerm.hash pre8
+def sig8 : SymTerm := SymTerm.sig (symKeyOf 4 mB8).1 (symKeyOf 4 mB8).2 (blockMsg mB8 idT8)
 
-private def witH256 (t : SymTerm) : molt_petit.Hash :=
+def witH256 (t : SymTerm) : molt_petit.Hash :=
   if t = pre0 then witH0
   else if t = pre1 then witH1
   else if t = pre2 then witH2
@@ -101,7 +101,7 @@ private def witH256 (t : SymTerm) : molt_petit.Hash :=
   else if t = pre8 then witH6
   else witH7
 
-private def witEvents : Nat → List SymEvent
+def witEvents : Nat → List SymEvent
   | 1 => [{ block := mB1, key := symKeyOf 4 mB1, formed := true, parentSig := sig0, honest := true }]
   | 2 => [{ block := mB2, key := symKeyOf 4 mB2, formed := true, parentSig := sig1, honest := true }]
   | 4 => [{ block := mB4, key := symKeyOf 4 mB4, formed := true, parentSig := sig2, honest := true }]
@@ -110,7 +110,7 @@ private def witEvents : Nat → List SymEvent
   | 8 => [{ block := mB8, key := symKeyOf 4 mB8, formed := true, parentSig := sig6, honest := true }]
   | _ => []
 
-private def witSlotIdx : Nat → Nat
+def witSlotIdx : Nat → Nat
   | 0 => 0
   | 1 => 1
   | 2 => 2
@@ -121,7 +121,7 @@ private def witSlotIdx : Nat → Nat
   | 7 => 5
   | _ => 6
 
-private def canonM : Nat → MoltPetit.Model.Chain
+def canonM : Nat → MoltPetit.Model.Chain
   | 0 => [mB0]
   | 1 => [mB0, mB1]
   | 2 => [mB0, mB1, mB2]
@@ -130,7 +130,7 @@ private def canonM : Nat → MoltPetit.Model.Chain
   | 5 => [mB0, mB1, mB2, mB4, mB5, mB6]
   | _ => [mB0, mB1, mB2, mB4, mB5, mB6, mB8]
 
-private def witChainR : Nat → molt_petit.Chain
+def witChainR : Nat → molt_petit.Chain
   | 0 => .Cons witG .Nil
   | 1 => .Cons witG (.Cons witB1 .Nil)
   | 2 => .Cons witG (.Cons witB1 (.Cons witB2 .Nil))
@@ -139,9 +139,9 @@ private def witChainR : Nat → molt_petit.Chain
   | 5 => .Cons witG (.Cons witB1 (.Cons witB2 (.Cons witB4 (.Cons witB5 (.Cons witB6 .Nil)))))
   | _ => .Cons witG (.Cons witB1 (.Cons witB2 (.Cons witB4 (.Cons witB5 (.Cons witB6 (.Cons witB8 .Nil))))))
 
-private def witRecvPreM (_ : Unit) (_ : Nat) : List MoltPetit.Model.Chain := []
+def witRecvPreM (_ : Unit) (_ : Nat) : List MoltPetit.Model.Chain := []
 
-private def witRecvPostM (_ : Unit) : Nat → List MoltPetit.Model.Chain
+def witRecvPostM (_ : Unit) : Nat → List MoltPetit.Model.Chain
   | 1 => [canonM 1]
   | 2 => [canonM 1, canonM 2]
   | 3 => [canonM 1, canonM 2]
@@ -152,7 +152,7 @@ private def witRecvPostM (_ : Unit) : Nat → List MoltPetit.Model.Chain
   | 8 => [canonM 1, canonM 2, canonM 3, canonM 4, canonM 5, canonM 6]
   | _ => []
 
-private def witPostChainM (_ : Unit) (s : Nat) : MoltPetit.Model.Chain :=
+def witPostChainM (_ : Unit) (s : Nat) : MoltPetit.Model.Chain :=
   canonM (witSlotIdx s)
 
 private def witNewId (_ : Unit) : Nat → Nat
@@ -164,24 +164,24 @@ private def witNewId (_ : Unit) : Nat → Nat
   | 8 => 6
   | _ => 0
 
-private def witAdm (B : MoltPetit.Model.Block) : Prop :=
+def witAdm (B : MoltPetit.Model.Block) : Prop :=
   B = mB1 ∨ B = mB2 ∨ B = mB4 ∨ B = mB5 ∨ B = mB6 ∨ B = mB8
 
-private lemma witH256_pre0 : witH256 pre0 = witH0 := by simp [witH256]
-private lemma witH256_pre1 : witH256 pre1 = witH1 := by
+lemma witH256_pre0 : witH256 pre0 = witH0 := by simp [witH256]
+lemma witH256_pre1 : witH256 pre1 = witH1 := by
   simp [witH256, (by decide : pre1 ≠ pre0)]
-private lemma witH256_pre2 : witH256 pre2 = witH2 := by
+lemma witH256_pre2 : witH256 pre2 = witH2 := by
   simp [witH256, (by decide : pre2 ≠ pre0), (by decide : pre2 ≠ pre1)]
-private lemma witH256_pre4 : witH256 pre4 = witH3 := by
+lemma witH256_pre4 : witH256 pre4 = witH3 := by
   simp [witH256, (by decide : pre4 ≠ pre0), (by decide : pre4 ≠ pre1),
     (by decide : pre4 ≠ pre2)]
-private lemma witH256_pre5 : witH256 pre5 = witH4 := by
+lemma witH256_pre5 : witH256 pre5 = witH4 := by
   simp [witH256, (by decide : pre5 ≠ pre0), (by decide : pre5 ≠ pre1),
     (by decide : pre5 ≠ pre2), (by decide : pre5 ≠ pre4)]
-private lemma witH256_pre6 : witH256 pre6 = witH5 := by
+lemma witH256_pre6 : witH256 pre6 = witH5 := by
   simp [witH256, (by decide : pre6 ≠ pre0), (by decide : pre6 ≠ pre1),
     (by decide : pre6 ≠ pre2), (by decide : pre6 ≠ pre4), (by decide : pre6 ≠ pre5)]
-private lemma witH256_pre8 : witH256 pre8 = witH6 := by
+lemma witH256_pre8 : witH256 pre8 = witH6 := by
   simp [witH256, (by decide : pre8 ≠ pre0), (by decide : pre8 ≠ pre1),
     (by decide : pre8 ≠ pre2), (by decide : pre8 ≠ pre4), (by decide : pre8 ≠ pre5),
     (by decide : pre8 ≠ pre6)]
@@ -192,11 +192,11 @@ private lemma wit_mkGenesisId_eq : mkGenesisId256 witH256 0 = 0 := by
   rw [hPre, witH256_pre0]
   decide
 
-private lemma wit_genesis_eq : genesisBlock (mkGenesisId256 witH256 0) = mB0 := by
+lemma wit_genesis_eq : genesisBlock (mkGenesisId256 witH256 0) = mB0 := by
   rw [wit_mkGenesisId_eq]
   decide
 
-private lemma wit_pre_in_occ :
+lemma wit_pre_in_occ :
     pre0 ∈ OccPreimages256H witEvents 8 0 mB0 ∅ ∧
     pre1 ∈ OccPreimages256H witEvents 8 0 mB0 ∅ ∧
     pre2 ∈ OccPreimages256H witEvents 8 0 mB0 ∅ ∧
@@ -274,7 +274,7 @@ private lemma derivable_pair6 {pub : Set SymTerm}
   Derivable.pair (Derivable.nat 1)
     (Derivable.pair ha (Derivable.pair hb (Derivable.pair hc (Derivable.pair hd (Derivable.pair he hf)))))
 
-private lemma wit_validEv :
+lemma wit_validEv :
     ∀ r ≤ 9, ∀ (k : Fin (witEvents r).length),
       SymEventValid256 witH256 (OccPreimages256H witEvents 8 0 mB0 ∅)
         witEvents (symKeyOf 4) 0 mB0 r k := by
@@ -365,7 +365,7 @@ private lemma wit_sel_keep_eq {now : Nat} {cur cand : MoltPetit.Model.Chain}
   · rcases h.2.2.2.2.2.2.2 with hGt | ⟨_, hSlotGt⟩ <;> omega
   · rfl
 
-private lemma wit_canonM_adm (k : Nat) :
+lemma wit_canonM_adm (k : Nat) :
     ∀ B ∈ canonM k, B = mB0 ∨ (witAdm B ∧ True) := by
   intro B hB
   rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ 6 ≤ k) with
@@ -429,7 +429,7 @@ private lemma wit_sel_canonM_step {now : Nat} {a b : Nat}
   rcases (by omega : a = 0 ∨ a = 1 ∨ a = 2 ∨ a = 3 ∨ a = 4 ∨ a = 5) with
     rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
-private lemma wit_hPostSucc :
+lemma wit_hPostSucc :
     ∀ (_p : Unit) (s : Nat), s + 1 ≤ 8 →
       witPostChainM () (s + 1) =
         let preC := (witRecvPreM () (s + 1)).foldl
@@ -542,7 +542,7 @@ private lemma wit_preChain_canon (s : Nat) (hs : s ≤ 8) :
   rcases (by omega : s = 0 ∨ s = 1 ∨ s = 2 ∨ s = 3 ∨ s = 4 ∨ s = 5 ∨ s = 6 ∨ s = 7 ∨ s = 8) with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
-private noncomputable def witRun :
+noncomputable def witRun :
     SymbolicSyncRun256H 4 (toModelMode256 4 witRosterGen .Plain) 2 8 where
   Owner := Unit
   ownerOf := fun _ => some ()
@@ -860,9 +860,9 @@ private noncomputable def witRun :
       rw [hCat]
       rcases (by omega : s' = 8) with rfl; simp [witRecvPostM]
 
-private lemma wit_u64_le {m : Nat} (hm : m ≤ 20) : m ≤ U64.max := by scalar_tac
+lemma wit_u64_le {m : Nat} (hm : m ≤ 20) : m ≤ U64.max := by scalar_tac
 
-private lemma wit_canonM_ov (k : Nat) : ChainNoOverflow256 4#u64 (canonM k) := by
+lemma wit_canonM_ov (k : Nat) : ChainNoOverflow256 4#u64 (canonM k) := by
   have hLen : (canonM k).length ≤ 20 := by
     rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ 6 ≤ k) with
       rfl | rfl | rfl | rfl | rfl | rfl | hk
@@ -894,7 +894,7 @@ private lemma wit_toModelChainR (k : Nat) : toModelChain (witChainR k) = canonM 
     | 0 | 1 | 2 | 3 | 4 | 5 => omega
     | _ + 6 => rfl
 
-private lemma wit_toModelBlock_inj {a b : molt_petit.Block} (h : toModelBlock a = toModelBlock b) :
+lemma wit_toModelBlock_inj {a b : molt_petit.Block} (h : toModelBlock a = toModelBlock b) :
     a = b := by
   cases a with | mk sa ha pa ia ca ka =>
   cases b with | mk sb hb pb ib cb kb =>
@@ -911,7 +911,7 @@ private lemma wit_toModelBlock_inj {a b : molt_petit.Block} (h : toModelBlock a 
   subst hPrev hs hh hi hc hk
   rfl
 
-private lemma wit_toModelChain_inj :
+lemma wit_toModelChain_inj :
     ∀ {c₁ c₂ : molt_petit.Chain}, toModelChain c₁ = toModelChain c₂ → c₁ = c₂
   | .Nil, .Nil, _ => rfl
   | .Cons a t₁, .Cons b t₂, h => by
@@ -926,7 +926,7 @@ private lemma wit_toChainList_eq (cs : molt_petit.ChainList) :
   | CNil => rfl
   | CCons _ _ ih => simp only [toChainList, toChainList256, ih]
 
-private lemma wit_foldl_adm_eq
+lemma wit_foldl_adm_eq
     {n delta now : Nat} {spec : MoltPetit.Model.ModeSpec n} {G : MoltPetit.Model.Block}
     {Adm₁ Adm₂ : MoltPetit.Model.Block → Prop} :
     ∀ (l : List MoltPetit.Model.Chain) (acc : MoltPetit.Model.Chain),
@@ -966,7 +966,7 @@ private def witRecvPostRust (_ : Unit) : Nat → molt_petit.ChainList
   | 8 => .CCons (witChainR 1) (.CCons (witChainR 2) (.CCons (witChainR 3) (.CCons (witChainR 4) (.CCons (witChainR 5) (.CCons (witChainR 6) .CNil)))))
   | _ => .CNil
 
-private def witPreRust (_ : Unit) : Nat → molt_petit.Chain
+def witPreRust (_ : Unit) : Nat → molt_petit.Chain
   | 0 => witChainR 0
   | 1 => witChainR 0
   | 2 => witChainR 1
@@ -977,7 +977,7 @@ private def witPreRust (_ : Unit) : Nat → molt_petit.Chain
   | 7 => witChainR 5
   | _ => witChainR 5
 
-private def witPostRust (_ : Unit) (s : Nat) : molt_petit.Chain := witChainR (witSlotIdx s)
+def witPostRust (_ : Unit) (s : Nat) : molt_petit.Chain := witChainR (witSlotIdx s)
 
 private lemma wit_recvPostRust_spec (s : Nat) (hs : s ≤ 8) (c : molt_petit.Chain)
     (hc : c ∈ toChainList256 (witRecvPostRust () s)) :
@@ -1405,7 +1405,7 @@ private def witSignedExec :
       simpa only [witRecvPreM, List.foldl_nil, toModelMode, toModelMode256] using hSucc
     rw [hres, wit_toModelChain_inj hResM']
 
-private lemma wit_budget :
+lemma wit_budget :
     ByzantineBoundedG (livenessBudget (4#u64).val) (4#u64).val (badUpTo witRun.bad 8) := by
   intro u
   by_cases h3 : u ≤ 3

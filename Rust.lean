@@ -24,3 +24,10 @@ import Rust.AxiomsSymbolic256
 import Rust.SymbolicSelectTimedH
 import Rust.SymbolicWitness256H
 import Rust.AxiomsSymbolic256H
+import Rust.Wire
+import Rust.SelectWireTimed
+import Rust.SymbolicWire
+import Rust.SymbolicSelectWireTimedH
+import Rust.SymbolicWireWitnessCrypto256H
+import Rust.SymbolicWireWitness256H
+import Rust.AxiomsWire

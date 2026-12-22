@@ -11,9 +11,11 @@ import MoltPetit.TS.SymbolicTSBridge
 import MoltPetit.TS.AttestsBridge
 import Spec.Statements
 import Spec.SymbolicCrypto256H
+import Spec.SymbolicWire256H
 import Molt
 import Rust
 import Rust.SymbolicSelectTimedH
+import Rust.SymbolicSelectWireTimedH
 
 /-!
 # The paper's results, proved
@@ -461,5 +463,15 @@ theorem symbolic_rust_select_signed_chain_timed_liveness :
     thm_symbolic_rust_select_signed_chain_timed_liveness :=
   @Rust.symbolic_rust_select_signed_chain_timed_liveness
 -- END SYMBOLIC-256H (SYM2G)
+
+-- BEGIN SYMBOLIC-WIRE-256H
+theorem symbolic_rust_select_wire_chain_timed_liveness :
+    thm_symbolic_rust_select_wire_chain_timed_liveness :=
+  @Rust.thm_symbolic_rust_select_wire_chain_timed_liveness
+
+theorem symbolic_rust_select_wire_chain_timed_finality :
+    thm_symbolic_rust_select_wire_chain_timed_finality :=
+  @Rust.symbolic_rust_select_wire_chain_timed_finality
+-- END SYMBOLIC-WIRE-256H
 
 end MoltPaper

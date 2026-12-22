@@ -4,6 +4,7 @@ import Spec.SymbolicCryptoExt
 import Spec.RustBridge
 import Spec.SymbolicCrypto256
 import Spec.SymbolicCrypto256H
+import Spec.SymbolicWire256H
 
 /-!
 # The paper's results, as statements
@@ -4158,5 +4159,79 @@ def thm_symbolic_rust_select_signed_chain_timed_liveness : Prop :=
           (Rust.toModelChain (exec.rustPost v t)).length ≥
             1 + MoltPetit.Model.honestSlotsIn r.bad 1 t)
 -- END SYMBOLIC-256H
+
+-- BEGIN SYMBOLIC-WIRE-256H
+/-- Paper: 256-bit symbolic-crypto wire-format liveness corollary (`select_wire_chain_list`), eliminating `hPreAdm`/`hPostAdm` via `build_full_signed_chain` reconstruction, check-time holding, and `suffixPreimages256` collision resistance (`Hash256InjOn`). -/
+def thm_symbolic_rust_select_wire_chain_timed_liveness : Prop :=
+  ∀ {C : Type} (I : molt_petit.CryptoD C) (crypto : C)
+    {pk sk : Type}
+    (sigOps : MoltPetit.Model.SigOps molt_petit.Hash sk pk)
+    (registry : MoltPetit.Model.KeyRegistry pk)
+    (sigOfHash : molt_petit.Hash → Option MoltPetit.Model.SymTerm)
+    (hSig : ∀ (n : Aeneas.Std.U64) (b : molt_petit.Block) (s : molt_petit.Hash),
+      0 < n.val →
+      ∃ i key, molt_petit.producer_for_slot n b.slot = Aeneas.Std.Result.ok i ∧
+        I.CryptoInst.key_for crypto i b.key_index = Aeneas.Std.Result.ok key ∧
+        I.CryptoInst.verify crypto key b s =
+          Aeneas.Std.Result.ok (sigOps.verify
+            (registry (MoltPetit.Model.producerForSlot n.val b.slot.val) b.key_index.val)
+            (Rust.toModelBlock b) s))
+    {n delta : Aeneas.Std.U64} (hn : 4 ≤ n.val) (hnMax : 2 * n.val + 2 ≤ Aeneas.Std.U64.max)
+    {mode : molt_petit.SelectMode} {rosterGen : Nat → Nat}
+    (hEra : ∀ era, mode = .Sched era → 0 < era.val)
+    {H : Nat}
+    (r : MoltPetit.Model.SymbolicSyncRun256H n.val (Rust.toModelMode256 n.val rosterGen mode) delta.val H)
+    {g : molt_petit.Block} {sG : molt_petit.Hash} (hH : H + 1 + n.val ≤ Aeneas.Std.U64.max)
+    (exec : Rust.SymbolicRustWireSignedTimedExecution I crypto sigOps registry sigOfHash r g sG)
+    (hΔ : delta.val + 1 ≤ MoltPetit.Model.c_max n.val)
+    (hBudget : MoltPetit.Model.ByzantineBoundedG (MoltPetit.Model.livenessBudget n.val) n.val
+      (MoltPetit.Model.badUpTo r.bad H)),
+    ∀ t : Nat, t ≤ H →
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : MoltPetit.Model.Block),
+          r.ownerOf (MoltPetit.Model.producerForSlot n.val t) = some p ∧ r.inNet p t ∧
+          r.produced p t = some b ∧
+          MoltPetit.Model.validChain n.val (Rust.toModelChain (exec.rustPre p t) ++ [b]) = true ∧
+          (Rust.toModelMode256 n.val rosterGen mode).chainCheck
+            (Rust.toModelChain (exec.rustPre p t) ++ [b]) = true) ∧
+      ∀ v : r.Owner,
+        MoltPetit.Model.validChain n.val (Rust.toModelChain (exec.rustPost v t)) = true ∧
+        (Rust.toModelMode256 n.val rosterGen mode).chainCheck
+          (Rust.toModelChain (exec.rustPost v t)) = true ∧
+        ((1 ≤ MoltPetit.Model.lastHonest r.bad t →
+            r.inNet v (MoltPetit.Model.lastHonest r.bad t)) →
+          (Rust.toModelChain (exec.rustPost v t)).length ≥
+            1 + MoltPetit.Model.honestSlotsIn r.bad 1 t)
+
+/-- Paper: 256-bit symbolic-crypto wire-format finality corollary (`select_wire_chain_list`). -/
+def thm_symbolic_rust_select_wire_chain_timed_finality : Prop :=
+  ∀ {C : Type} (I : molt_petit.CryptoD C) (crypto : C)
+    {pk sk : Type}
+    (sigOps : MoltPetit.Model.SigOps molt_petit.Hash sk pk)
+    (registry : MoltPetit.Model.KeyRegistry pk)
+    (sigOfHash : molt_petit.Hash → Option MoltPetit.Model.SymTerm)
+    (hSig : ∀ (n : Aeneas.Std.U64) (b : molt_petit.Block) (s : molt_petit.Hash),
+      0 < n.val →
+      ∃ i key, molt_petit.producer_for_slot n b.slot = Aeneas.Std.Result.ok i ∧
+        I.CryptoInst.key_for crypto i b.key_index = Aeneas.Std.Result.ok key ∧
+        I.CryptoInst.verify crypto key b s =
+          Aeneas.Std.Result.ok (sigOps.verify
+            (registry (MoltPetit.Model.producerForSlot n.val b.slot.val) b.key_index.val)
+            (Rust.toModelBlock b) s))
+    {n delta : Aeneas.Std.U64} (hn : 4 ≤ n.val) (hnMax : 2 * n.val + 2 ≤ Aeneas.Std.U64.max)
+    {mode : molt_petit.SelectMode} {rosterGen : Nat → Nat}
+    (hEra : ∀ era, mode = .Sched era → 0 < era.val)
+    {H : Nat}
+    (r : MoltPetit.Model.SymbolicSyncRun256H n.val (Rust.toModelMode256 n.val rosterGen mode) delta.val H)
+    {g : molt_petit.Block} {sG : molt_petit.Hash} (hH : H + 1 + n.val ≤ Aeneas.Std.U64.max)
+    (exec : Rust.SymbolicRustWireSignedTimedExecution I crypto sigOps registry sigOfHash r g sG)
+    (hΔ : delta.val + 1 ≤ MoltPetit.Model.c_max n.val)
+    (hBudget : MoltPetit.Model.ByzantineBoundedG (MoltPetit.Model.livenessBudget n.val) n.val
+      (MoltPetit.Model.badUpTo r.bad H))
+    (v : r.Owner) {t t' : Nat} (ht : t ≤ t') (ht' : t' ≤ H)
+    {k : Nat} (hDeep : k + n.val < (Rust.toModelChain (exec.rustPost v t)).length),
+    MoltPetit.Model.blockAt? (Rust.toModelChain (exec.rustPost v t)) k =
+      MoltPetit.Model.blockAt? (Rust.toModelChain (exec.rustPost v t')) k
+-- END SYMBOLIC-WIRE-256H
 
 end MoltPaper

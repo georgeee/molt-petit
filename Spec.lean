@@ -5,4 +5,5 @@ import Spec.SymbolicCryptoExt
 import Spec.Rust
 import Spec.RustBridge
 import Spec.SymbolicCrypto256H
+import Spec.SymbolicWire256H
 import Spec.Statements
