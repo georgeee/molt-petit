@@ -138,87 +138,126 @@ private lemma twoEvents_get_2 (k : Fin (twoEvents 2).length) :
   subst hk
   exact ⟨rfl, rfl⟩
 
+-- Prop-field proofs kept separate so ids are never evaluated.
+private lemma twoExec_hGFormed :
+    twoG.prev = Option.none ∧
+    twoG.id = termToNat (SymTerm.hash (genesisPreimage 0 twoG)) :=
+  ⟨rfl, rfl⟩
+
+private lemma twoExec_hAdm :
+    ∀ ⦃B : Block⦄, twoAdm B → SymFormed (symKeyOf 1) 0 twoG B := by
+  rintro B (rfl | rfl)
+  · exact ⟨twoIdT1, twoB1_formed⟩
+  · exact ⟨twoIdT2, twoB2_formed⟩
+
+private lemma twoSig1_eq_ev1 : twoSig1 = twoEv1.sigTerm :=
+  (congrArg (SymTerm.sig (symKeyOf 1 twoB1).1 (symKeyOf 1 twoB1).2)
+    (congrArg (blockMsg twoB1) twoB1_idTerm_eq)).symm
+
+private lemma twoExec_hValidEv :
+    ∀ (r : Nat) (k : Fin (twoEvents r).length),
+      SymEventValid twoEvents (symKeyOf 1) 0 twoG r k := by
+  intro r k
+  match r with
+  | 0 => exact Fin.elim0 k
+  | 1 =>
+    obtain ⟨hk, hEv⟩ := twoEvents_get_1 k
+    have hFormed : twoEv1.formed = true := rfl
+    dsimp only [SymEventValid]
+    rw [hEv, hk]
+    simp only [hFormed, ↓reduceIte]
+    have hs : twoSigG ∈ publishedBefore twoEvents (symKeyOf 1) 0 twoG 1 0 :=
+      Or.inl (Or.inr rfl)
+    have hId : twoEv1.block.id = termToNat twoEv1.idTerm := by
+      change twoB1.id = termToNat (SymTerm.hash (blockPreimage twoB1 twoSigG))
+      exact twoB1_id_eq
+    exact ⟨hId, derivable_blockPreimage_hash twoB1 hs⟩
+  | 2 =>
+    obtain ⟨hk, hEv⟩ := twoEvents_get_2 k
+    have hFormed : twoEv2.formed = true := rfl
+    dsimp only [SymEventValid]
+    rw [hEv, hk]
+    simp only [hFormed, ↓reduceIte]
+    have hEvMem : twoEv1 ∈ twoEvents 1 := List.mem_singleton.mpr rfl
+    have hs : twoSig1 ∈ publishedBefore twoEvents (symKeyOf 1) 0 twoG 2 0 :=
+      Or.inr (Or.inl ⟨1, by omega, twoEv1, hEvMem, Or.inr twoSig1_eq_ev1⟩)
+    have hId : twoEv2.block.id = termToNat twoEv2.idTerm := by
+      change twoB2.id = termToNat (SymTerm.hash (blockPreimage twoB2 twoSig1))
+      exact twoB2_id_eq
+    exact ⟨hId, derivable_blockPreimage_hash twoB2 hs⟩
+  | _ + 3 => exact Fin.elim0 k
+
+private lemma twoExec_hCustody :
+    ∀ (r : Nat) (k : Fin (twoEvents r).length),
+      let ev := (twoEvents r)[k]
+      twoAdm ev.block →
+        (ev.honest = true ∧ ¬ (fun _ _ => False) ev.block.slot r) ∨
+        (ev.honest = false ∧ (fun _ _ => False) ev.block.slot r) := by
+  intro r k
+  dsimp only
+  intro _
+  match r with
+  | 0 => exact Fin.elim0 k
+  | 1 =>
+    obtain ⟨_, hEv⟩ := twoEvents_get_1 k
+    rw [hEv]
+    exact Or.inl ⟨rfl, not_false⟩
+  | 2 =>
+    obtain ⟨_, hEv⟩ := twoEvents_get_2 k
+    rw [hEv]
+    exact Or.inl ⟨rfl, not_false⟩
+  | _ + 3 => exact Fin.elim0 k
+
+private lemma twoExec_hHonOnce :
+    ∀ (r r' : Nat) (k : Fin (twoEvents r).length) (k' : Fin (twoEvents r').length),
+      let e₁ := (twoEvents r)[k]
+      let e₂ := (twoEvents r')[k']
+      twoAdm e₁.block → twoAdm e₂.block →
+      e₁.honest = true → e₂.honest = true →
+      e₁.block.slot = e₂.block.slot → e₁.block = e₂.block := by
+  intro r r' k k'
+  dsimp only
+  intro _ _ _ _ hSlot
+  match r, r' with
+  | 0, _ => exact Fin.elim0 k
+  | _ + 3, _ => exact Fin.elim0 k
+  | _, 0 => exact Fin.elim0 k'
+  | _, _ + 3 => exact Fin.elim0 k'
+  | 1, 1 =>
+    obtain ⟨_, hEv⟩ := twoEvents_get_1 k
+    obtain ⟨_, hEv'⟩ := twoEvents_get_1 k'
+    rw [hEv, hEv']
+  | 2, 2 =>
+    obtain ⟨_, hEv⟩ := twoEvents_get_2 k
+    obtain ⟨_, hEv'⟩ := twoEvents_get_2 k'
+    rw [hEv, hEv']
+  | 1, 2 =>
+    obtain ⟨_, hEv⟩ := twoEvents_get_1 k
+    obtain ⟨_, hEv'⟩ := twoEvents_get_2 k'
+    rw [hEv, hEv'] at hSlot
+    have h1 : twoEv1.block.slot = 1 := rfl
+    have h2 : twoEv2.block.slot = 2 := rfl
+    rw [h1, h2] at hSlot
+    omega
+  | 2, 1 =>
+    obtain ⟨_, hEv⟩ := twoEvents_get_2 k
+    obtain ⟨_, hEv'⟩ := twoEvents_get_1 k'
+    rw [hEv, hEv'] at hSlot
+    have h1 : twoEv1.block.slot = 1 := rfl
+    have h2 : twoEv2.block.slot = 2 := rfl
+    rw [h2, h1] at hSlot
+    omega
+
 /-- Minimal 2-block `SymbolicExecution` over `H`-image block identifiers. -/
 def symTwoBlockExec : SymbolicExecution twoAdm (fun _ _ => False) twoG where
   gidSeed := 0
   keyOf := symKeyOf 1
   events := twoEvents
-  hGFormed := ⟨rfl, rfl⟩
-  hAdm := by
-    rintro B (rfl | rfl)
-    · exact ⟨twoIdT1, twoB1_formed⟩
-    · exact ⟨twoIdT2, twoB2_formed⟩
-  hValidEv := by
-    intro r k
-    match r with
-    | 0 => exact Fin.elim0 k
-    | 1 =>
-      obtain ⟨hk, hEv⟩ := twoEvents_get_1 k
-      have hFormed : twoEv1.formed = true := rfl
-      dsimp only [SymEventValid]
-      rw [hEv, hk]
-      simp only [hFormed, ↓reduceIte]
-      have hs : twoSigG ∈ publishedBefore twoEvents (symKeyOf 1) 0 twoG 1 0 :=
-        Or.inl (Or.inr rfl)
-      have hId : twoEv1.block.id = termToNat twoEv1.idTerm := by
-        change twoB1.id = termToNat (SymTerm.hash (blockPreimage twoB1 twoSigG))
-        exact twoB1_id_eq
-      exact ⟨hId, derivable_blockPreimage_hash twoB1 hs⟩
-    | 2 =>
-      obtain ⟨hk, hEv⟩ := twoEvents_get_2 k
-      have hFormed : twoEv2.formed = true := rfl
-      dsimp only [SymEventValid]
-      rw [hEv, hk]
-      simp only [hFormed, ↓reduceIte]
-      have hs : twoSig1 ∈ publishedBefore twoEvents (symKeyOf 1) 0 twoG 2 0 :=
-        Or.inr (Or.inl ⟨1, by omega, twoEv1, by simp [twoEvents], Or.inr rfl⟩)
-      have hId : twoEv2.block.id = termToNat twoEv2.idTerm := by
-        change twoB2.id = termToNat (SymTerm.hash (blockPreimage twoB2 twoSig1))
-        exact twoB2_id_eq
-      exact ⟨hId, derivable_blockPreimage_hash twoB2 hs⟩
-    | _ + 3 => exact Fin.elim0 k
-  hCustody := by
-    intro r k
-    dsimp only
-    intro _
-    match r with
-    | 0 => exact Fin.elim0 k
-    | 1 =>
-      obtain ⟨_, hEv⟩ := twoEvents_get_1 k
-      rw [hEv]
-      exact Or.inl ⟨rfl, not_false⟩
-    | 2 =>
-      obtain ⟨_, hEv⟩ := twoEvents_get_2 k
-      rw [hEv]
-      exact Or.inl ⟨rfl, not_false⟩
-    | _ + 3 => exact Fin.elim0 k
-  hHonOnce := by
-    intro r r' k k'
-    dsimp only
-    intro _ _ _ _ hSlot
-    match r, r' with
-    | 0, _ => exact Fin.elim0 k
-    | _ + 3, _ => exact Fin.elim0 k
-    | _, 0 => exact Fin.elim0 k'
-    | _, _ + 3 => exact Fin.elim0 k'
-    | 1, 1 =>
-      obtain ⟨_, hEv⟩ := twoEvents_get_1 k
-      obtain ⟨_, hEv'⟩ := twoEvents_get_1 k'
-      rw [hEv, hEv']
-    | 2, 2 =>
-      obtain ⟨_, hEv⟩ := twoEvents_get_2 k
-      obtain ⟨_, hEv'⟩ := twoEvents_get_2 k'
-      rw [hEv, hEv']
-    | 1, 2 =>
-      obtain ⟨_, hEv⟩ := twoEvents_get_1 k
-      obtain ⟨_, hEv'⟩ := twoEvents_get_2 k'
-      rw [hEv, hEv'] at hSlot
-      simp [twoEv1, twoEv2, twoB1, twoB2, twoRawB1, twoRawB2] at hSlot
-    | 2, 1 =>
-      obtain ⟨_, hEv⟩ := twoEvents_get_2 k
-      obtain ⟨_, hEv'⟩ := twoEvents_get_1 k'
-      rw [hEv, hEv'] at hSlot
-      simp [twoEv1, twoEv2, twoB1, twoB2, twoRawB1, twoRawB2] at hSlot
+  hGFormed := twoExec_hGFormed
+  hAdm := twoExec_hAdm
+  hValidEv := twoExec_hValidEv
+  hCustody := twoExec_hCustody
+  hHonOnce := twoExec_hHonOnce
 
 /-- Derived `SigningExecutionOn` from `symTwoBlockExec`. -/
 noncomputable def symTwoBlockSigningExec :

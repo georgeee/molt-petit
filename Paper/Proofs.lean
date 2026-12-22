@@ -3,10 +3,17 @@ import MoltPetit.Model.LivenessSyncRun
 import MoltPetit.Model.LivenessTightCorollaries
 import MoltPetit.Model.SymbolicBridge
 import MoltPetit.Model.SymbolicWitness
+import MoltPetit.Model.SymbolicWitnessExt
+import MoltPetit.Model.SymbolicWitnessJoint
+import MoltPetit.Model.SymbolicCryptoExt
+import MoltPetit.Model.SymbolicRotationBridge
+import MoltPetit.TS.SymbolicTSBridge
 import MoltPetit.TS.AttestsBridge
 import Spec.Statements
+import Spec.SymbolicCrypto256H
 import Molt
 import Rust
+import Rust.SymbolicSelectTimedH
 
 /-!
 # The paper's results, proved
@@ -307,5 +314,152 @@ theorem symbolic_exposure_certified_agreement_on : thm_symbolic_exposure_certifi
 
 theorem symbolic_sync_run_nonvacuous : thm_symbolic_sync_run_nonvacuous :=
   @MoltPetit.Model.symbolic_sync_run_nonvacuous
+
+theorem symbolic_ts_timed_certified_agreement : thm_symbolic_ts_timed_certified_agreement :=
+  @MoltPetit.Model.symbolic_ts_timed_certified_agreement
+
+theorem symbolic_ts_deployed_agreement : thm_symbolic_ts_deployed_agreement :=
+  @MoltPetit.Model.symbolic_ts_deployed_agreement
+
+theorem symbolic_keyrot_loss_agreement : thm_symbolic_keyrot_loss_agreement :=
+  @MoltPetit.Model.symbolic_keyrot_loss_agreement
+
+theorem symbolic_lockstep_loss_agreement : thm_symbolic_lockstep_loss_agreement :=
+  @MoltPetit.Model.symbolic_lockstep_loss_agreement
+
+theorem symbolic_sched_loss_agreement : thm_symbolic_sched_loss_agreement :=
+  @MoltPetit.Model.symbolic_sched_loss_agreement
+
+theorem symbolic_sched_exposure_agreement : thm_symbolic_sched_exposure_agreement :=
+  @MoltPetit.Model.symbolic_sched_exposure_agreement
+
+theorem symbolic_sched_exposure_certified_agreement : thm_symbolic_sched_exposure_certified_agreement :=
+  @MoltPetit.Model.symbolic_sched_exposure_certified_agreement
+
+theorem symbolic_lockstepGen_recent_certified_suffix_agreement : thm_symbolic_lockstepGen_recent_certified_suffix_agreement :=
+  @MoltPetit.Model.symbolic_lockstepGen_recent_certified_suffix_agreement
+
+theorem symbolic_lockstep_recent_certified_suffix_agreement : thm_symbolic_lockstep_recent_certified_suffix_agreement :=
+  @MoltPetit.Model.symbolic_lockstep_recent_certified_suffix_agreement
+
+theorem symbolic_lockstep_recent_certified_history_agreement : thm_symbolic_lockstep_recent_certified_history_agreement :=
+  @MoltPetit.Model.symbolic_lockstep_recent_certified_history_agreement
+
+theorem symbolic_lockstepGen_recent_certified_history_agreement : thm_symbolic_lockstepGen_recent_certified_history_agreement :=
+  @MoltPetit.Model.symbolic_lockstepGen_recent_certified_history_agreement
+
+theorem symbolic_lockstepGen_recent_certified_history_agreement_two_readings : thm_symbolic_lockstepGen_recent_certified_history_agreement_two_readings :=
+  @MoltPetit.Model.symbolic_lockstepGen_recent_certified_history_agreement_two_readings
+
+theorem symbolic_lockstep_recent_tip_ancestor_mem : thm_symbolic_lockstep_recent_tip_ancestor_mem :=
+  @MoltPetit.Model.symbolic_lockstep_recent_tip_ancestor_mem
+
+theorem symbolic_lockstepGen_recent_genesis_agreement : thm_symbolic_lockstepGen_recent_genesis_agreement :=
+  @MoltPetit.Model.symbolic_lockstepGen_recent_genesis_agreement
+
+theorem symbolic_lockstepGen_recent_tip_ancestor_mem : thm_symbolic_lockstepGen_recent_tip_ancestor_mem :=
+  @MoltPetit.Model.symbolic_lockstepGen_recent_tip_ancestor_mem
+
+theorem symbolic_lockstepGen_shared_prefix_sharp : thm_symbolic_lockstepGen_shared_prefix_sharp :=
+  @MoltPetit.Model.symbolic_lockstepGen_shared_prefix_sharp
+
+theorem symbolic_lockstepGen_shared_prefix_symmetric : thm_symbolic_lockstepGen_shared_prefix_symmetric :=
+  @MoltPetit.Model.symbolic_lockstepGen_shared_prefix_symmetric
+
+theorem symbolic_lockstep_client_safety : thm_symbolic_lockstep_client_safety :=
+  @MoltPetit.Model.symbolic_lockstep_client_safety
+
+theorem symbolic_lockstep_client_safety_gen : thm_symbolic_lockstep_client_safety_gen :=
+  @MoltPetit.Model.symbolic_lockstep_client_safety_gen
+
+theorem symbolic_lockstep_client_safety_timed : thm_symbolic_lockstep_client_safety_timed :=
+  @MoltPetit.Model.symbolic_lockstep_client_safety_timed
+
+theorem symbolic_timed_safety_finality_cross : thm_symbolic_timed_safety_finality_cross :=
+  @MoltPetit.Model.symbolic_timed_safety_finality_cross
+
+theorem symbolic_liveness_finality : thm_symbolic_liveness_finality :=
+  @MoltPetit.Model.symbolic_liveness_finality
+
+theorem symbolic_liveness_finality_cross : thm_symbolic_liveness_finality_cross :=
+  @MoltPetit.Model.symbolic_liveness_finality_cross
+
+theorem symbolic_timed_run_finality : thm_symbolic_timed_run_finality :=
+  @MoltPetit.Model.symbolic_timed_run_finality
+
+theorem symbolic_timed_run_finality_cross : thm_symbolic_timed_run_finality_cross :=
+  @MoltPetit.Model.symbolic_timed_run_finality_cross
+
+theorem symbolic_liveness_global_timed_k : thm_symbolic_liveness_global_timed_k :=
+  @MoltPetit.Model.symbolic_liveness_global_timed_k
+
+theorem symbolic_liveness_global_timed_sched : thm_symbolic_liveness_global_timed_sched :=
+  @MoltPetit.Model.symbolic_liveness_global_timed_sched
+
+theorem symbolic_liveness_global_timed_lock : thm_symbolic_liveness_global_timed_lock :=
+  @MoltPetit.Model.symbolic_liveness_global_timed_lock
+
+theorem symbolic_exposure_agreement_ever_on : thm_symbolic_exposure_agreement_ever_on :=
+  @MoltPetit.Model.symbolic_exposure_agreement_ever_on
+
+theorem symbolic_exposure_certified_agreement_ever_on : thm_symbolic_exposure_certified_agreement_ever_on :=
+  @MoltPetit.Model.symbolic_exposure_certified_agreement_ever_on
+
+theorem symbolic_exposure_no_early_signing_ever_on : thm_symbolic_exposure_no_early_signing_ever_on :=
+  @MoltPetit.Model.symbolic_exposure_no_early_signing_ever_on
+
+-- BEGIN SYMBOLIC-256 (WP5)
+theorem symbolic_rust_timed_certified_agreement : thm_symbolic_rust_timed_certified_agreement :=
+  @Rust.symbolic_rust_timed_certified_agreement
+
+theorem symbolic_rust_deployed_agreement : thm_symbolic_rust_deployed_agreement :=
+  @Rust.symbolic_rust_deployed_agreement
+
+theorem symbolic_rust_deployed_k_agreement : thm_symbolic_rust_deployed_k_agreement :=
+  @Rust.symbolic_rust_deployed_k_agreement
+
+theorem symbolic_rust_deployed_sched_agreement : thm_symbolic_rust_deployed_sched_agreement :=
+  @Rust.symbolic_rust_deployed_sched_agreement
+
+theorem symbolic_rust_deployed_sched_loss_agreement : thm_symbolic_rust_deployed_sched_loss_agreement :=
+  @Rust.symbolic_rust_deployed_sched_loss_agreement
+
+theorem symbolic_rust_deployed_lock_loss_agreement : thm_symbolic_rust_deployed_lock_loss_agreement :=
+  @Rust.symbolic_rust_deployed_lock_loss_agreement
+
+theorem symbolic_rust_deployed_no_early_signing : thm_symbolic_rust_deployed_no_early_signing :=
+  @Rust.symbolic_rust_deployed_no_early_signing
+
+theorem symbolic_rust_select_chain_timed_safety_finality :
+    thm_symbolic_rust_select_chain_timed_safety_finality :=
+  @Rust.symbolic_rust_select_chain_timed_safety_finality
+
+theorem symbolic_ts_deployed_state_agreement : thm_symbolic_ts_deployed_state_agreement :=
+  @Rust.symbolic_ts_deployed_state_agreement
+
+theorem symbolic_rust_deployed_lock_agreement : thm_symbolic_rust_deployed_lock_agreement :=
+  @Rust.symbolic_rust_deployed_lock_agreement
+
+theorem symbolic_rust_deployed_lock_timed_agreement : thm_symbolic_rust_deployed_lock_timed_agreement :=
+  @Rust.symbolic_rust_deployed_lock_timed_agreement
+
+theorem symbolic_rust_deployed_lock_lifetime_agreement :
+    thm_symbolic_rust_deployed_lock_lifetime_agreement :=
+  @Rust.symbolic_rust_deployed_lock_lifetime_agreement
+-- END SYMBOLIC-256 (WP5)
+
+-- BEGIN SYMBOLIC-256H (SYM2G)
+theorem symbolic_rust_select_chain_timed_liveness :
+    thm_symbolic_rust_select_chain_timed_liveness :=
+  @Rust.symbolic_rust_select_chain_timed_liveness
+
+theorem symbolic_rust_select_chain_timed_finality :
+    thm_symbolic_rust_select_chain_timed_finality :=
+  @Rust.symbolic_rust_select_chain_timed_finality
+
+theorem symbolic_rust_select_signed_chain_timed_liveness :
+    thm_symbolic_rust_select_signed_chain_timed_liveness :=
+  @Rust.symbolic_rust_select_signed_chain_timed_liveness
+-- END SYMBOLIC-256H (SYM2G)
 
 end MoltPaper

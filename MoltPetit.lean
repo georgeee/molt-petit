@@ -11,9 +11,15 @@ import MoltPetit.Model.LivenessSyncRunCore
 import MoltPetit.Model.LivenessSyncModes
 import MoltPetit.Model.LivenessSyncRunWitnessBase
 import MoltPetit.Model.LivenessSyncRun
+import MoltPetit.Model.LivenessSyncHorizon
 import MoltPetit.Model.LivenessTightCorollaries
 import MoltPetit.Model.SymbolicBridge
 import MoltPetit.Model.SymbolicWitness
+import MoltPetit.Model.SymbolicWitnessExt
+import MoltPetit.Model.SymbolicWitnessJoint
+import MoltPetit.Model.SymbolicCryptoExt
+import MoltPetit.Model.SymbolicRotationBridge
+import MoltPetit.TS.SymbolicTSBridge
 import MoltPetit.TS.Bridge
 import MoltPetit.Model.Grounded
 import MoltPetit.Results.Results
@@ -60,3 +66,4 @@ import MoltPetit.Results.Axioms
 import MoltPetit.Results.AxiomsKeyStealingTimedScope
 import MoltPetit.Results.AxiomsLockstepGen
 import MoltPetit.Results.LockstepCertAxioms
+import MoltPetit.Results.AxiomsSymbolicExt

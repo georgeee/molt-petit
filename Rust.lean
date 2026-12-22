@@ -16,3 +16,11 @@ import Rust.SelectBase
 import Rust.Select
 import Rust.SelectTimed
 import Rust.AxiomsSelect
+import Rust.SymbolicCrypto256
+import Rust.SymbolicDeployed
+import Rust.SymbolicSelectTimed
+import Rust.SymbolicWitness256
+import Rust.AxiomsSymbolic256
+import Rust.SymbolicSelectTimedH
+import Rust.SymbolicWitness256H
+import Rust.AxiomsSymbolic256H
