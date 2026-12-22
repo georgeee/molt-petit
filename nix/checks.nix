@@ -40,7 +40,7 @@
 , thalesFixesPatch      # path to tools/thales-reemission/thales-fixes.patch
 , upstreamPrPatches     # dir tools/thales-reemission/upstream-prs/patches
 , tsSrc                 # dir containing moltPetit.ts
-, rustCrateSrc          # the molt_petit crate
+, rustTestSrc           # the molt_petit crate with its tests
 , keyrotSrc             # rust/ + rust-keyrot/ (the plonky2 prototype)
 , rustPlatform
 , lakefileToml          # path to lakefile.toml
@@ -595,17 +595,17 @@ in
   '';
 
   ##########################################################################
-  # cargo — the Rust crate typechecks.
+  # cargo — the Rust crate typechecks and its tests pass.
   #
   # `molt_petit` has zero dependencies and gitignores Cargo.lock, so
   # `--offline` is genuinely sufficient and this is fully hermetic.  This
-  # STABLE cargo is for `cargo check` only; it is NOT the toolchain the Charon
+  # STABLE cargo is for this check only; it is NOT the toolchain the Charon
   # extraction uses (that is charon's own pinned nightly, supplied by the
   # charon wrapper inside `lean-from-rust`).
   ##########################################################################
   cargo = stdenv.mkDerivation {
     name = "check-cargo";
-    src = rustCrateSrc;
+    src = rustTestSrc;
     nativeBuildInputs = [ cargo rustc ];
     dontConfigure = true;
     buildPhase = ''
@@ -614,11 +614,14 @@ in
       export CARGO_HOME="$TMPDIR/cargo"
       export CARGO_TARGET_DIR="$TMPDIR/target"
       cargo check --offline
+      # Naming the target makes a missing tests/select_chain.rs an error.
+      cargo test --offline --test select_chain
+      cargo test --offline
       runHook postBuild
     '';
     installPhase = ''
       runHook preInstall
-      echo "OK: cargo check passes"
+      echo "OK: cargo check and cargo test pass"
       touch "$out"
       runHook postInstall
     '';

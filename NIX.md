@@ -87,7 +87,7 @@ All checks are **hermetic**. What each one pins:
   our `batteries-src`/`lean-regex-src`; Thales' `lean-toolchain` == 4.29.0; the
   aeneas rev in `lakefile.toml` == our `aeneas` input).
 - `tsc` — `moltPetit.ts` typechecks under `--strict`.
-- `cargo` — the `molt_petit` crate typechecks, fully offline.
+- `cargo` — the `molt_petit` crate typechecks and its tests pass, fully offline.
 - `keyrot` — `rust-keyrot/` builds against `molt_petit` and its tests pass in
   release mode (crates.io dependencies vendored from `Cargo.lock`; not in the
   cheap subset).

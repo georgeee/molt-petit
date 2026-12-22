@@ -185,6 +185,13 @@
         fileset = fs.unions [ ./rust/Cargo.toml ./rust/src ];
       };
 
+      # The same crate plus its integration tests, for `checks.cargo` only.
+      # Kept apart so that a test edit does not rerun the Lean extraction.
+      rustTestSrc = fs.toSource {
+        root = ./rust;
+        fileset = fs.unions [ ./rust/Cargo.toml ./rust/src ./rust/tests ];
+      };
+
       # The plonky2 certificate prototype and the crate it links (path dep
       # `../rust`), together, so the relative path resolves.
       keyrotSrc = fs.toSource {
@@ -315,7 +322,7 @@
               inherit (c) lean-from-rust;
               lean-from-ts = c.lean-from-ts or null;
               inherit extractedLean emittedLean goldenEmitted deviationsPatch
-                thalesFixesPatch upstreamPrPatches tsSrc rustCrateSrc
+                thalesFixesPatch upstreamPrPatches tsSrc rustTestSrc
                 keyrotSrc lakefileToml;
               charonRev = charon.rev;
               aeneasSrc = aeneas;
@@ -350,7 +357,7 @@
 
             # moltPetit.ts typechecks under --strict (bigint => ES2020).
             tsc = all.tsc;
-            # The molt_petit crate typechecks, fully offline.
+            # The molt_petit crate typechecks and its tests pass, fully offline.
             cargo = all.cargo;
             # The plonky2 certificate prototype builds against this crate and
             # its tests pass (crates.io deps vendored from Cargo.lock).
