@@ -376,8 +376,8 @@ fn bench_signed_fold_mode(
     unsigned_med_s: f64,
 ) -> Result<()> {
     use molt_petit::{
-        producer_for_slot, validate_deployed_k, validate_deployed_lock, validate_deployed_sched,
-        Block, Crypto, CryptoD, SignedChain,
+        producer_for_slot, validate_deployed_k_wire, validate_deployed_lock_wire,
+        validate_deployed_sched_wire, Block, Crypto, CryptoD, SignedChain,
     };
     use molt_petit_keyrot::fold_circuit::{exposed_state, native_step, BlockSig, FoldProver, Mode};
     use molt_petit_keyrot::fold_crypto::{
@@ -590,12 +590,13 @@ fn bench_signed_fold_mode(
     client.import_cert_bytes(cert_handle, &penult_pf.to_bytes())?;
     anyhow::ensure!(client.cert_verify(&cert_handle), "keyless cert_verify failed");
     let suffix = SignedChain::SCons(last_b, last_s, Box::new(SignedChain::SNil));
+    let wire_suffix = molt_petit_keyrot::to_wire_signed_chain(&suffix);
     let deployed_ok = match mode {
-        Mode::K => validate_deployed_k(n, blocks, 10, 10, &client, &cert_handle, &suffix),
-        Mode::Sched { era } => validate_deployed_sched(n, era, blocks, 10, 10, &client, &cert_handle, &suffix),
-        Mode::Lock => validate_deployed_lock(n, blocks, 10, 10, &client, &cert_handle, &suffix),
+        Mode::K => validate_deployed_k_wire(n, blocks, 10, 10, &client, &cert_handle, &wire_suffix),
+        Mode::Sched { era } => validate_deployed_sched_wire(n, era, blocks, 10, 10, &client, &cert_handle, &wire_suffix),
+        Mode::Lock => validate_deployed_lock_wire(n, blocks, 10, 10, &client, &cert_handle, &wire_suffix),
     };
-    anyhow::ensure!(deployed_ok, "keyless validate_deployed failed for {scheme_label} {mode_label}");
+    anyhow::ensure!(deployed_ok, "keyless validate_deployed_wire failed for {scheme_label} {mode_label}");
 
     let tip_bytes = proof.as_ref().map(|p| p.to_bytes().len()).unwrap_or(0);
     let fld_med = median(t_flds.clone());

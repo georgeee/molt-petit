@@ -66,7 +66,7 @@ let
   # DIGEST-PIN goldenEmitted — rewritten by `nix run .#update-extracted`.
   # Keep this line's shape (two spaces, name, ` = "`, 64 hex, `";`): the app
   # rewrites it with sed and verifies that the rewrite took.
-  goldenDigest = "1a59ac732560bd9aeba30219bebcb395b2c2ad858b6a180740718582630344f2";
+  goldenDigest = "5db22d50c104e5c5b300dd8188d6b4e8697523acc2c5d3df5395b826bc27ab6c";
 
   # DIGEST-PIN thalesFixesPatch — hand-maintained; nothing regenerates it.
   # This patch DEFINES what "faithful" means for the TypeScript path: it is

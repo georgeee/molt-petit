@@ -392,4 +392,42 @@ def validateDeployedState (n : Int) (now : Int) (delta : Int) (lead : Int) (sigO
     let ok := (((((((certOps.verify cert) && (sigsOk n sigOps suffix)) && (validateSuffix n cl stripped)) && (0 < (lengthOfSigned suffix))) && (idsOk sigOps ((certOps.tipSig cert)) suffix)) && (recentOk now delta ((tipSlotFrom cl.tipSlot stripped)))) && (futureOk now lead ((tipSlotFrom cl.tipSlot stripped))))
     ok
 
+inductive WireSignedChain where
+  | wnil
+  | wcons (slot : Int) (height : Int) (contentsHash : Hash) (keyIndex : Int) (sig : RawSignature) (tail : WireSignedChain)
+  deriving Repr
+
+inductive WireCertifiedChain where
+  | winvalid
+  | wcc (cert : RawCertificate) (suffix : WireSignedChain)
+  deriving Repr
+
+def buildSignedChainFrom (sigOps : SigOps) (parentId : Hash) (parentSig : RawSignature) (wc : WireSignedChain) : SignedChain :=
+  match wc with
+    | .wnil => .nil
+    | .wcons slot height contentsHash keyIndex sig tail => let s := slot
+    let h := height
+    let ct := contentsHash
+    let ki := keyIndex
+    let g := sig
+    let newId := (sigOps.blockId s h parentId parentSig ct ki)
+    let rest := (buildSignedChainFrom sigOps newId g tail)
+    (.cons s h parentId newId ct ki g rest)
+
+def validateDeployedWire (n : Int) (now : Int) (delta : Int) (lead : Int) (sigOps : SigOps) (certOps : CertOps) (wcc : WireCertifiedChain) : Bool :=
+  match wcc with
+    | .winvalid => false
+    | .wcc cert suffix => let c := cert
+    let cl := (certOps.claim c)
+    let built := (buildSignedChainFrom sigOps cl.tipId ((certOps.tipSig c)) suffix)
+    (validateDeployed n now delta lead sigOps certOps ((.cc c built)))
+
+def validateDeployedStateWire (n : Int) (now : Int) (delta : Int) (lead : Int) (sigOps : SigOps) (certOps : CertOps) (stateOf : (RawCertificate → CertState)) (wcc : WireCertifiedChain) : Bool :=
+  match wcc with
+    | .winvalid => false
+    | .wcc cert suffix => let c := cert
+    let st := (stateOf c)
+    let built := (buildSignedChainFrom sigOps st.tipId ((certOps.tipSig c)) suffix)
+    (validateDeployedState n now delta lead sigOps certOps stateOf ((.cc c built)))
+
 end MoltPetit

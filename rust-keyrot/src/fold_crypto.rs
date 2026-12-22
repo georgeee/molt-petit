@@ -1902,9 +1902,10 @@ mod tests {
 
         let b3_ch = b3.contents_hash;
         let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
+        let wire_suffix = crate::to_wire_signed_chain(&suffix);
         let now = 3u64;
         let delta = 10u64;
-        assert!(molt_petit::validate_deployed(n, now, delta, delta, &client, &cert_handle, &suffix));
+        assert!(molt_petit::validate_deployed_wire(n, now, delta, delta, &client, &cert_handle, &wire_suffix));
 
         // Negative checks on keyless client:
         // 4a. Wrong parent_sig on suffix block
@@ -1923,10 +1924,11 @@ mod tests {
         let bad_b3_bytes = cl.signers[b3_pr].export_sig_bytes(&bad_b3_sig).unwrap();
         client.import_sig_bytes_for_handle(&bad_b3_sig, &bad_b3_bytes).unwrap();
         let bad_suffix = SignedChain::SCons(bad_b3, bad_b3_sig, Box::new(SignedChain::SNil));
-        assert!(!molt_petit::validate_deployed(n, now, delta, delta, &client, &cert_handle, &bad_suffix));
+        let bad_wire_suffix = crate::to_wire_signed_chain(&bad_suffix);
+        assert!(!molt_petit::validate_deployed_wire(n, now, delta, delta, &client, &cert_handle, &bad_wire_suffix));
 
         // 4b. Late now
-        assert!(!molt_petit::validate_deployed(n, 100, delta, delta, &client, &cert_handle, &suffix));
+        assert!(!molt_petit::validate_deployed_wire(n, 100, delta, delta, &client, &cert_handle, &wire_suffix));
 
         // 5. Call produce_block_deployed on producer 1's own ValidatorSigner, then verify on keyless client!
         let at_slot = 4u64;
@@ -1957,7 +1959,8 @@ mod tests {
                     }
                     cur = tl;
                 }
-                assert!(molt_petit::validate_deployed(n, at_slot, delta, delta, &client, &c, &s));
+                let wire_s = crate::to_wire_signed_chain(&s);
+                assert!(molt_petit::validate_deployed_wire(n, at_slot, delta, delta, &client, &c, &wire_s));
             }
             CertifiedChain::Invalid => panic!("produce_block_deployed produced Invalid"),
         }
@@ -2026,15 +2029,17 @@ mod tests {
         client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
 
         let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
-        assert!(molt_petit::validate_deployed_sched(n, era, 3, 10, 10, &client, &cert_handle, &suffix));
+        let wire_suffix = crate::to_wire_signed_chain(&suffix);
+        assert!(molt_petit::validate_deployed_sched_wire(n, era, 3, 10, 10, &client, &cert_handle, &wire_suffix));
 
         // Negative: same b3 at slot 3 signed with ki = 0 (< 3 / 3 = 1) passes mode-free
-        // validate_deployed but MUST fail validate_deployed_sched.
+        // validate_deployed_wire but MUST fail validate_deployed_sched_wire.
         let (b3_stale, b3_stale_sig, b3_stale_bytes) = make_block(3, 0, b2.id, b2_sig, b3_ch, &cl.signers);
         client.import_sig_bytes_for_handle(&b3_stale_sig, &b3_stale_bytes).unwrap();
         let stale_suffix = SignedChain::SCons(b3_stale, b3_stale_sig, Box::new(SignedChain::SNil));
-        assert!(molt_petit::validate_deployed(n, 3, 10, 10, &client, &cert_handle, &stale_suffix));
-        assert!(!molt_petit::validate_deployed_sched(n, era, 3, 10, 10, &client, &cert_handle, &stale_suffix));
+        let wire_stale_suffix = crate::to_wire_signed_chain(&stale_suffix);
+        assert!(molt_petit::validate_deployed_wire(n, 3, 10, 10, &client, &cert_handle, &wire_stale_suffix));
+        assert!(!molt_petit::validate_deployed_sched_wire(n, era, 3, 10, 10, &client, &cert_handle, &wire_stale_suffix));
 
         let _ = std::fs::remove_dir_all(&cl._dir);
     }
@@ -2166,7 +2171,8 @@ mod tests {
         client.import_cert_bytes(cert_handle, &p1.to_bytes()).unwrap();
         client.import_sig_bytes_for_handle(&b2_sig, &b2_bytes).unwrap();
         let suffix = SignedChain::SCons(b2, b2_sig, Box::new(SignedChain::SNil));
-        assert!(molt_petit::validate_deployed_k(n, 2, 10, 10, &client, &cert_handle, &suffix));
+        let wire_suffix = crate::to_wire_signed_chain(&suffix);
+        assert!(molt_petit::validate_deployed_k_wire(n, 2, 10, 10, &client, &cert_handle, &wire_suffix));
 
         cl.signers[0].verifier_mut();
         let _ = std::fs::remove_dir_all(&cl._dir);
@@ -2302,9 +2308,10 @@ mod tests {
         client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
 
         let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
-        assert!(molt_petit::validate_deployed(n, 3, 10, 1, &client, &cert_handle, &suffix));
-        assert!(molt_petit::validate_deployed(n, 2, 10, 1, &client, &cert_handle, &suffix));
-        assert!(!molt_petit::validate_deployed(n, 1, 10, 1, &client, &cert_handle, &suffix));
+        let wire_suffix = crate::to_wire_signed_chain(&suffix);
+        assert!(molt_petit::validate_deployed_wire(n, 3, 10, 1, &client, &cert_handle, &wire_suffix));
+        assert!(molt_petit::validate_deployed_wire(n, 2, 10, 1, &client, &cert_handle, &wire_suffix));
+        assert!(!molt_petit::validate_deployed_wire(n, 1, 10, 1, &client, &cert_handle, &wire_suffix));
 
         let _ = std::fs::remove_dir_all(&cl._dir);
     }
@@ -2355,10 +2362,11 @@ mod tests {
         client.import_cert_bytes(cert_handle, &p1.to_bytes()).unwrap();
         client.import_sig_bytes_for_handle(&b2_sig, &b2_bytes).unwrap();
         let suffix = SignedChain::SCons(b2, b2_sig, Box::new(SignedChain::SNil));
+        let wire_suffix = crate::to_wire_signed_chain(&suffix);
 
-        assert!(molt_petit::validate_deployed_k(n, 2, 10, 1, &client, &cert_handle, &suffix));
-        assert!(molt_petit::validate_deployed_k(n, 1, 10, 1, &client, &cert_handle, &suffix));
-        assert!(!molt_petit::validate_deployed_k(n, 0, 10, 1, &client, &cert_handle, &suffix));
+        assert!(molt_petit::validate_deployed_k_wire(n, 2, 10, 1, &client, &cert_handle, &wire_suffix));
+        assert!(molt_petit::validate_deployed_k_wire(n, 1, 10, 1, &client, &cert_handle, &wire_suffix));
+        assert!(!molt_petit::validate_deployed_k_wire(n, 0, 10, 1, &client, &cert_handle, &wire_suffix));
 
         let _ = std::fs::remove_dir_all(&cl._dir);
     }
@@ -2423,9 +2431,10 @@ mod tests {
         client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
 
         let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
-        assert!(molt_petit::validate_deployed_sched(n, era, 3, 10, 1, &client, &cert_handle, &suffix));
-        assert!(molt_petit::validate_deployed_sched(n, era, 2, 10, 1, &client, &cert_handle, &suffix));
-        assert!(!molt_petit::validate_deployed_sched(n, era, 1, 10, 1, &client, &cert_handle, &suffix));
+        let wire_suffix = crate::to_wire_signed_chain(&suffix);
+        assert!(molt_petit::validate_deployed_sched_wire(n, era, 3, 10, 1, &client, &cert_handle, &wire_suffix));
+        assert!(molt_petit::validate_deployed_sched_wire(n, era, 2, 10, 1, &client, &cert_handle, &wire_suffix));
+        assert!(!molt_petit::validate_deployed_sched_wire(n, era, 1, 10, 1, &client, &cert_handle, &wire_suffix));
 
         let _ = std::fs::remove_dir_all(&cl._dir);
     }
@@ -2489,9 +2498,10 @@ mod tests {
         client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
 
         let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
-        assert!(molt_petit::validate_deployed_lock(n, 3, 10, 1, &client, &cert_handle, &suffix));
-        assert!(molt_petit::validate_deployed_lock(n, 2, 10, 1, &client, &cert_handle, &suffix));
-        assert!(!molt_petit::validate_deployed_lock(n, 1, 10, 1, &client, &cert_handle, &suffix));
+        let wire_suffix = crate::to_wire_signed_chain(&suffix);
+        assert!(molt_petit::validate_deployed_lock_wire(n, 3, 10, 1, &client, &cert_handle, &wire_suffix));
+        assert!(molt_petit::validate_deployed_lock_wire(n, 2, 10, 1, &client, &cert_handle, &wire_suffix));
+        assert!(!molt_petit::validate_deployed_lock_wire(n, 1, 10, 1, &client, &cert_handle, &wire_suffix));
 
         let _ = std::fs::remove_dir_all(&cl._dir);
     }

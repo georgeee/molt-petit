@@ -1,11 +1,16 @@
 //! Molt Petit — Rust reference implementation of the consensus protocol.
 //!
 //! The Rust analogue of `moltPetit.ts`, written in the fragment of Rust that
-//! Charon + Aeneas translate to Lean 4. The *validator* functions mirror the
-//! TypeScript reference check-for-check (`valid_chain`,
-//! `validate_certified_chain`) and chain selection (`select_chain`,
-//! `select_certified_chain`, `select_deployed`); block production (`produce_block`,
-//! `produce_block_cert`) is deliberately narrower — this crate omits
+//! Charon + Aeneas translate to Lean 4. Received data enters through the public
+//! wire entry points (`validate_deployed*_wire`, `select_deployed_wire`,
+//! `select_wire_chain`, `select_wire_chain_list`), which recompute `prev` and
+//! `id` from ID-free wire types before calling the internal (`pub(crate)`)
+//! validators and selectors (`select_chain`, `select_certified_chain`,
+//! `select_deployed`, `validate_deployed*`). Plain predicates (`valid_chain`,
+//! `sigs_ok`, etc.) and `validate_certified_chain` (used by the keyrot demo)
+//! remain public for local data only. Block production (`produce_block`,
+//! `produce_block_cert`, `produce_block_deployed`) operates on local data;
+//! `produce_block_cert` is deliberately narrower — this crate omits
 //! compaction (`produce_block_cert` does no compaction). The two references also differ in signature
 //! preimage scope: TS verifies over `(slot, height, prev, id)` with `keyIndex`
 //! bound via the id, while Rust signs the whole `Block`.
@@ -141,6 +146,7 @@ pub fn window_count(c: &Chain, u: u64, len: u64) -> u64 {
 }
 
 /// One window meets the quorum-density bound.
+// local data only
 pub fn window_dense(n: u64, c: &Chain, u: u64) -> bool {
     quorum(n) <= window_count(c, u, n)
 }
@@ -151,6 +157,7 @@ pub fn window_dense(n: u64, c: &Chain, u: u64) -> bool {
 
 /// Density at every anchored window start `b.slot + 1` (for `b` in `rest`)
 /// that is at least `lo` and has matured at tip slot `t`.
+// local data only
 pub fn anchors_dense(all: &Chain, rest: &Chain, lo: u64, t: u64, n: u64) -> bool {
     match rest {
         Chain::Nil => true,
@@ -167,6 +174,7 @@ pub fn anchors_dense(all: &Chain, rest: &Chain, lo: u64, t: u64, n: u64) -> bool
 }
 
 /// Every window `[u, u+n)` with `lo <= u` and `u + n <= t + 1` is dense.
+// local data only
 pub fn matured_dense(c: &Chain, lo: u64, t: u64, n: u64) -> bool {
     let base = if lo + n <= t + 1 {
         window_dense(n, c, lo)
@@ -181,12 +189,14 @@ pub fn matured_dense(c: &Chain, lo: u64, t: u64, n: u64) -> bool {
 // ---------------------------------------------------------------------------
 
 /// Structural validity of a genesis block: height 0, no parent.
+// local data only
 pub fn genesis_ok(b: &Block) -> bool {
     b.height == 0 && b.prev.is_none()
 }
 
 /// `child` is the immediate successor of `parent`. The parent-id match avoids
 /// `PartialEq` on `Option` (which Aeneas would emit as an axiom).
+// local data only
 pub fn child_ok(parent: &Block, child: &Block) -> bool {
     let prev_ok = match &child.prev {
         Some(p) => hash_eq(p, &parent.id),
@@ -204,6 +214,7 @@ fn links_from(parent: &Block, c: &Chain) -> bool {
 }
 
 /// Every adjacent pair of the chain satisfies `child_ok`.
+// local data only
 pub fn links_ok(c: &Chain) -> bool {
     match c {
         Chain::Nil => true,
@@ -213,6 +224,9 @@ pub fn links_ok(c: &Chain) -> bool {
 
 /// Full chain validation, replayed from genesis: the rule every participant
 /// applies to every candidate chain. Verifies chains.
+///
+/// Local data only: it trusts the block ids it is given. Received chains go
+/// through `select_wire_chain`, which recomputes them.
 pub fn valid_chain(n: u64, c: &Chain) -> bool {
     match c {
         Chain::Nil => true,
@@ -265,6 +279,7 @@ fn key_mono_against(n: u64, slot: u64, ki: u64, rest: &Chain) -> bool {
 /// in-force pin (`KeyStealingCert.lean` `inForcePinned_of_validChainK`): no
 /// block signs under a version below the one in force (Δconf-confirmed) at
 /// its slot.
+// local data only
 pub fn key_mono_ok(n: u64, c: &Chain) -> bool {
     match c {
         Chain::Nil => true,
@@ -275,6 +290,7 @@ pub fn key_mono_ok(n: u64, c: &Chain) -> bool {
 /// The indexed validator (`KeyIndex.lean` `validChainK`): structural validity
 /// and density plus the monotone key-index rule — the full-chain enforcement
 /// of the key-rotation validator (`validChainK'` follows in the model).
+// local data only
 pub fn valid_chain_k(n: u64, c: &Chain) -> bool {
     valid_chain(n, c) && key_mono_ok(n, c)
 }
@@ -381,6 +397,7 @@ pub fn strip_sigs(sc: &SignedChain) -> Chain {
 }
 
 /// Every block's signature verifies under its slot producer's key.
+// local data only
 pub fn sigs_ok<C: Crypto>(n: u64, crypto: &C, sc: &SignedChain) -> bool {
     match sc {
         SignedChain::SNil => true,
@@ -417,6 +434,7 @@ fn suffix_lo(n: u64, tip_slot: u64) -> u64 {
     }
 }
 
+// local data only
 pub fn validate_suffix(n: u64, cl: &CertClaim, suffix: &Chain) -> bool {
     match suffix {
         Chain::Nil => true,
@@ -540,6 +558,7 @@ fn floors_shape_from(i: u64, n: u64, fl: &FloorList) -> bool {
 
 /// Canonical snapshot shape (`floorsShapeOk`): producers `0..n-1` exactly
 /// once, in order — so `floor_lookup`'s fail-open default is never consulted.
+// local data only
 pub fn floors_shape_ok(n: u64, fl: &FloorList) -> bool {
     floors_shape_from(0, n, fl)
 }
@@ -547,6 +566,7 @@ pub fn floors_shape_ok(n: u64, fl: &FloorList) -> bool {
 /// The suffix monotone check against the snapshot (`keyMonoFromTs`): each
 /// block's declared key index is at or above its slot producer's floor, and
 /// the floor is bumped as the fold walks the suffix.
+// local data only
 pub fn key_mono_from(n: u64, fl: &FloorList, c: &Chain) -> bool {
     match c {
         Chain::Nil => true,
@@ -562,13 +582,18 @@ pub fn key_mono_from(n: u64, fl: &FloorList, c: &Chain) -> bool {
 /// The certificate-boundary validator (`validateSuffixK`): the plain suffix
 /// checks against the claim, the snapshot's canonical shape, and the monotone
 /// key-index rule resumed from the attested floor.
+// local data only
 pub fn validate_suffix_k(n: u64, cl: &CertClaim, fl: &FloorList, suffix: &Chain) -> bool {
     validate_suffix(n, cl, suffix) && floors_shape_ok(n, fl) && key_mono_from(n, fl, suffix)
 }
 
 /// Full validation of a certified chain: verify the certificate, then the
 /// suffix signatures, then the structural suffix checks against the claim.
-/// This is the verifier rule a light client runs.
+///
+/// Local data only: it trusts the block ids it is given. A light client checks
+/// received data with `validate_deployed_wire` (or its mode variants) or
+/// `select_deployed_wire`, which recompute them. This function is public only
+/// for the `rust-keyrot` demo, whose crypto has no certificate state.
 pub fn validate_certified_chain<C: Crypto>(n: u64, crypto: &C, cc: &CertifiedChain) -> bool {
     match cc {
         CertifiedChain::Invalid => false,
@@ -607,7 +632,8 @@ fn append_signed(sc: SignedChain, nb: Block, sig: Hash) -> SignedChain {
 
 /// Honest certified block production for `at_slot`: only in the caller's own
 /// slot, sign the new block, append it to the suffix, and ship it only if the
-/// result passes the same `validate_certified_chain` every node runs.
+/// result passes `validate_certified_chain`. The input chain is the producer's
+/// own (local data only).
 /// Produces blocks (certified form).
 pub fn produce_block_cert<C: Crypto>(
     n: u64,
@@ -1159,7 +1185,8 @@ pub trait CryptoK: Crypto {
 /// Mode 1's verifier rule at a certificate boundary: verify the certificate,
 /// the suffix signatures, and the suffix against the claim, with the key
 /// floors taken from the certificate (never from the caller).
-pub fn validate_certified_chain_k<C: CryptoK>(n: u64, crypto: &C, cc: &CertifiedChain) -> bool {
+#[allow(dead_code)] // Kept pub(crate) for Aeneas extraction; uncalled inside lib.rs.
+pub(crate) fn validate_certified_chain_k<C: CryptoK>(n: u64, crypto: &C, cc: &CertifiedChain) -> bool {
     match cc {
         CertifiedChain::Invalid => false,
         CertifiedChain::CC(cert, suffix) => {
@@ -1183,6 +1210,12 @@ pub fn validate_certified_chain_k<C: CryptoK>(n: u64, crypto: &C, cc: &Certified
 
 /// What a deployed client needs beyond `Crypto`: the deployment's block-id
 /// hash, and the fold certificate's public state (the proof's public inputs).
+///
+/// The four `cert_*` functions below are also called on certificates that have
+/// not been verified, or do not verify, so they must return some value for any
+/// input and never panic. Nothing read this way is accepted unless
+/// `cert_verify` holds. The receiver hashes the whole suffix before that check,
+/// so the network layer should bound the length of a received suffix.
 pub trait CryptoD: Crypto {
     /// The id the hashing layer gives a block with these other fields and
     /// its parent's signature (`None` for the genesis).
@@ -1208,6 +1241,7 @@ pub trait CryptoD: Crypto {
 /// Every block's id is the deployment's hash of its other fields and its
 /// parent's signature: `parent_sig` for the first block, then each block's
 /// own signature for the next.
+// local data only
 pub fn ids_ok<C: CryptoD>(crypto: &C, parent_sig: Option<Hash>, sc: &SignedChain) -> bool {
     match sc {
         SignedChain::SNil => true,
@@ -1227,6 +1261,7 @@ pub fn signed_tip_sig_from(cur: Hash, sc: &SignedChain) -> Hash {
 }
 
 /// The verifier rule's recency check: `now <= tip + delta`, without overflow.
+// local data only
 pub fn recent_ok(now: u64, delta: u64, tip: u64) -> bool {
     if now <= tip {
         true
@@ -1236,6 +1271,7 @@ pub fn recent_ok(now: u64, delta: u64, tip: u64) -> bool {
 }
 
 /// The verifier rule's future check: `tip <= now + lead`, without overflow.
+// local data only
 pub fn future_ok(now: u64, lead: u64, tip: u64) -> bool {
     if tip <= now {
         true
@@ -1290,6 +1326,7 @@ fn floors_of_state(i: u64, fl: &FloorsG<u64>) -> FloorList {
 }
 
 /// Mode 2's pin on the tail, for the schedule `slot / era`.
+// local data only
 pub fn sched_pin_ok(era: u64, c: &Chain) -> bool {
     match c {
         Chain::Nil => true,
@@ -1300,6 +1337,7 @@ pub fn sched_pin_ok(era: u64, c: &Chain) -> bool {
 /// Mode 3's lockstep rule on the tail (`lockstepFrom`): from the claim's tip
 /// slot `ts` and generation `g`, no block states less than `g`, and a block in
 /// the previous block's grid window states the same version.
+// local data only
 pub fn lockstep_from(n: u64, ts: u64, g: u64, c: &Chain) -> bool {
     match c {
         Chain::Nil => true,
@@ -1314,7 +1352,7 @@ pub fn lockstep_from(n: u64, ts: u64, g: u64, c: &Chain) -> bool {
 /// The checks every mode runs: the certificate verifies, the tail is
 /// non-empty, signed, with recomputed ids, valid against the decoded claim,
 /// and its newest block is recent at `now` and not more than `lead` slots ahead of it.
-pub fn validate_deployed<C: CryptoD>(n: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
+pub(crate) fn validate_deployed<C: CryptoD>(n: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
     let st = crypto.cert_state(cert);
     let cl = claim_of_state(n, &st);
     let stripped = strip_sigs(suffix);
@@ -1331,7 +1369,7 @@ pub fn validate_deployed<C: CryptoD>(n: u64, now: u64, delta: u64, lead: u64, cr
 
 /// Mode 1: the deployed checks plus the monotone rule from the certificate's
 /// floors.
-pub fn validate_deployed_k<C: CryptoD>(n: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
+pub(crate) fn validate_deployed_k<C: CryptoD>(n: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
     let fl = floors_of_state(0, &crypto.cert_floors_state(cert));
     let stripped = strip_sigs(suffix);
     validate_deployed(n, now, delta, lead, crypto, cert, suffix)
@@ -1340,14 +1378,14 @@ pub fn validate_deployed_k<C: CryptoD>(n: u64, now: u64, delta: u64, lead: u64, 
 }
 
 /// Mode 2: the deployed checks plus the schedule pin on the tail.
-pub fn validate_deployed_sched<C: CryptoD>(n: u64, era: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
+pub(crate) fn validate_deployed_sched<C: CryptoD>(n: u64, era: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
     let stripped = strip_sigs(suffix);
     validate_deployed(n, now, delta, lead, crypto, cert, suffix) && sched_pin_ok(era, &stripped)
 }
 
 /// Mode 3: the deployed checks plus the lockstep rule on the tail, from the
 /// certificate's tip slot and generation.
-pub fn validate_deployed_lock<C: CryptoD>(n: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
+pub(crate) fn validate_deployed_lock<C: CryptoD>(n: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
     let st = crypto.cert_state(cert);
     let g = crypto.cert_gen(cert);
     let stripped = strip_sigs(suffix);
@@ -1424,6 +1462,7 @@ fn opt_hash_eq(x: &Option<Hash>, y: &Option<Hash>) -> bool {
 }
 
 /// Field-wise block equality without `PartialEq`.
+// local data only
 pub fn block_eq(a: &Block, b: &Block) -> bool {
     a.slot == b.slot
         && a.height == b.height
@@ -1434,6 +1473,7 @@ pub fn block_eq(a: &Block, b: &Block) -> bool {
 }
 
 /// Check `c.head? == some g` (matches `selCond` genesis pin).
+// local data only
 pub fn head_eq(c: &Chain, g: &Block) -> bool {
     match c {
         Chain::Nil => false,
@@ -1460,12 +1500,14 @@ fn signed_tip_slot_from(cur: u64, sc: &SignedChain) -> u64 {
 
 /// Lexicographic chain preference: taller/longer, or equal with later tip slot.
 /// Shared by `selectCertifiedChain` and `selCond`.
+// local data only
 pub fn chain_better(cur_rank: u64, cur_slot: u64, cand_rank: u64, cand_slot: u64) -> bool {
     cand_rank > cur_rank || (cand_rank == cur_rank && cand_slot > cur_slot)
 }
 
 /// Start-up recency guard from `selCond`:
 /// `3 <= delta + 1 -> n <= now -> n - 1 <= tip`, overflow- and underflow-free.
+// local data only
 pub fn startup_ok(n: u64, delta: u64, now: u64, tip: u64) -> bool {
     if delta >= 2 && now >= n && n >= 1 {
         tip >= n - 1
@@ -1475,6 +1517,7 @@ pub fn startup_ok(n: u64, delta: u64, now: u64, tip: u64) -> bool {
 }
 
 /// Full-chain Mode 3 lockstep check, reusing `lockstep_from`.
+// local data only
 pub fn lockstep_ok(n: u64, c: &Chain) -> bool {
     match c {
         Chain::Nil => true,
@@ -1483,6 +1526,7 @@ pub fn lockstep_ok(n: u64, c: &Chain) -> bool {
 }
 
 /// Mode-specific full-chain check (reuses `key_mono_ok`, `sched_pin_ok`, `lockstep_from`).
+// local data only
 pub fn mode_chain_ok(n: u64, mode: &SelectMode, c: &Chain) -> bool {
     match mode {
         SelectMode::Plain => true,
@@ -1493,7 +1537,7 @@ pub fn mode_chain_ok(n: u64, mode: &SelectMode, c: &Chain) -> bool {
 }
 
 /// Decision predicate for full-chain `selCond` (all computable clauses).
-pub fn should_select_chain(
+pub(crate) fn should_select_chain(
     n: u64,
     delta: u64,
     now: u64,
@@ -1516,7 +1560,8 @@ pub fn should_select_chain(
 }
 
 /// Full-chain selection step (Rust mirror of `MoltPetit.Model.sel`).
-pub fn select_chain(
+#[allow(dead_code)] // Kept pub(crate) for Aeneas extraction; only called by select_chain_list.
+pub(crate) fn select_chain(
     n: u64,
     delta: u64,
     now: u64,
@@ -1533,7 +1578,8 @@ pub fn select_chain(
 }
 
 /// Decision predicate for signed full-chain selection (`sigs_ok` + `should_select_chain`).
-pub fn should_select_signed_chain<C: Crypto>(
+#[allow(dead_code)] // Kept pub(crate) for Aeneas extraction; uncalled inside lib.rs.
+pub(crate) fn should_select_signed_chain<C: Crypto>(
     n: u64,
     delta: u64,
     now: u64,
@@ -1550,7 +1596,7 @@ pub fn should_select_signed_chain<C: Crypto>(
 
 /// Signed full-chain selection step: checks signatures with `sigs_ok` and selects
 /// the stripped chain via `should_select_chain`.
-pub fn select_signed_chain<C: Crypto>(
+pub(crate) fn select_signed_chain<C: Crypto>(
     n: u64,
     delta: u64,
     now: u64,
@@ -1577,7 +1623,8 @@ pub enum ChainList {
 }
 
 /// Fold `select_chain` over a list of received candidate chains.
-pub fn select_chain_list(
+#[allow(dead_code)] // Kept pub(crate) for Aeneas extraction; uncalled inside lib.rs.
+pub(crate) fn select_chain_list(
     n: u64,
     delta: u64,
     now: u64,
@@ -1596,7 +1643,8 @@ pub fn select_chain_list(
 }
 
 /// Decision predicate for abstract certified chain selection (`selectCertifiedChain`).
-pub fn should_select_certified<C: Crypto>(
+#[allow(dead_code)] // Kept pub(crate) for Aeneas extraction; only called by select_certified_chain.
+pub(crate) fn should_select_certified<C: Crypto>(
     n: u64,
     now: u64,
     crypto: &C,
@@ -1631,7 +1679,8 @@ pub fn should_select_certified<C: Crypto>(
 }
 
 /// Certified chain selection (Rust mirror of `MoltPetit.Model.selectCertifiedChain`).
-pub fn select_certified_chain<C: Crypto>(
+#[allow(dead_code)] // Kept pub(crate) for Aeneas extraction; uncalled inside lib.rs.
+pub(crate) fn select_certified_chain<C: Crypto>(
     n: u64,
     now: u64,
     crypto: &C,
@@ -1646,7 +1695,7 @@ pub fn select_certified_chain<C: Crypto>(
 }
 
 /// Mode-dispatched deployed validator wrapper (reuses `validate_deployed*`).
-pub fn validate_deployed_mode<C: CryptoD>(
+pub(crate) fn validate_deployed_mode<C: CryptoD>(
     n: u64,
     now: u64,
     delta: u64,
@@ -1667,7 +1716,7 @@ pub fn validate_deployed_mode<C: CryptoD>(
 }
 
 /// Decision predicate for deployed certified chain selection (`CryptoD` + recency + startup + mode).
-pub fn should_select_deployed<C: CryptoD>(
+pub(crate) fn should_select_deployed<C: CryptoD>(
     n: u64,
     delta: u64,
     now: u64,
@@ -1704,7 +1753,7 @@ pub fn should_select_deployed<C: CryptoD>(
 }
 
 /// Deployed certified chain selection step (recency + startup + mode-aware).
-pub fn select_deployed<C: CryptoD>(
+pub(crate) fn select_deployed<C: CryptoD>(
     n: u64,
     delta: u64,
     now: u64,
@@ -1719,3 +1768,230 @@ pub fn select_deployed<C: CryptoD>(
         cur
     }
 }
+
+// ===========================================================================
+// ID-free wire format and receiver-side ID recomputation.
+//
+// Received blocks never carry `prev` or `id`; the receiver recomputes both
+// from the trusted local parent `(parent_id, parent_sig)` (genesis `(g, g_sig)`
+// for full chains; certificate `(tip_id, tip_sig)` for certified suffixes)
+// before running the internal validators and selectors.
+// ===========================================================================
+
+/// Received block fields without `prev` or `id` (both recomputed by receiver).
+pub struct WireBlock {
+    pub slot: u64,
+    pub height: u64,
+    pub contents_hash: Hash,
+    pub key_index: u64,
+}
+
+/// Wire signed chain (post-genesis blocks for full chains, or suffix blocks after a cert).
+pub enum WireSignedChain {
+    WNil,
+    WCons(WireBlock, Hash, Box<WireSignedChain>),
+}
+
+/// Wire gossip list of candidate full chains.
+pub enum WireChainList {
+    WCNil,
+    WCCons(WireSignedChain, Box<WireChainList>),
+}
+
+/// Wire certified chain: certificate handle + ID-free signed suffix.
+pub enum WireCertifiedChain {
+    WInvalid,
+    WCC(Hash, WireSignedChain),
+}
+
+fn clone_block(b: &Block) -> Block {
+    Block {
+        slot: b.slot,
+        height: b.height,
+        prev: b.prev,
+        id: b.id,
+        contents_hash: b.contents_hash,
+        key_index: b.key_index,
+    }
+}
+
+/// Single shared builder: computes `prev = Some(parent_id)` and
+/// `id = crypto.block_id(slot, height, prev, Some(parent_sig), &contents_hash, key_index)`.
+pub(crate) fn build_signed_chain_from<C: CryptoD>(
+    crypto: &C,
+    parent_id: Hash,
+    parent_sig: Hash,
+    wc: &WireSignedChain,
+) -> SignedChain {
+    match wc {
+        WireSignedChain::WNil => SignedChain::SNil,
+        WireSignedChain::WCons(wb, sig, tl) => {
+            let prev = Some(parent_id);
+            let id = crypto.block_id(
+                wb.slot,
+                wb.height,
+                prev,
+                Some(parent_sig),
+                &wb.contents_hash,
+                wb.key_index,
+            );
+            let b = Block {
+                slot: wb.slot,
+                height: wb.height,
+                prev,
+                id,
+                contents_hash: wb.contents_hash,
+                key_index: wb.key_index,
+            };
+            SignedChain::SCons(
+                b,
+                *sig,
+                Box::new(build_signed_chain_from(crypto, id, *sig, tl)),
+            )
+        }
+    }
+}
+
+/// Recompute post-genesis `prev` and `id` from local genesis `(g, g_sig)` and prepend `(g, g_sig)`.
+pub(crate) fn build_full_signed_chain<C: CryptoD>(
+    crypto: &C,
+    g: &Block,
+    g_sig: &Hash,
+    wc: &WireSignedChain,
+) -> SignedChain {
+    let tail = build_signed_chain_from(crypto, g.id, *g_sig, wc);
+    SignedChain::SCons(clone_block(g), *g_sig, Box::new(tail))
+}
+
+/// Recompute suffix `prev` and `id` from the certificate's exposed tip `(tip_id, tip_sig)`.
+pub(crate) fn build_deployed_suffix<C: CryptoD>(
+    crypto: &C,
+    cert: &Hash,
+    wc: &WireSignedChain,
+) -> SignedChain {
+    let st = crypto.cert_state(cert);
+    let tip_id = Hash {
+        a: st.tip_id.a,
+        b: st.tip_id.b,
+        c: st.tip_id.c,
+        d: st.tip_id.d,
+    };
+    let tip_sig = crypto.cert_tip_sig(cert);
+    build_signed_chain_from(crypto, tip_id, tip_sig, wc)
+}
+
+/// Public wire entry point for deployed plain validation (recomputes suffix IDs).
+pub fn validate_deployed_wire<C: CryptoD>(
+    n: u64,
+    now: u64,
+    delta: u64,
+    lead: u64,
+    crypto: &C,
+    cert: &Hash,
+    suffix: &WireSignedChain,
+) -> bool {
+    let built = build_deployed_suffix(crypto, cert, suffix);
+    validate_deployed(n, now, delta, lead, crypto, cert, &built)
+}
+
+/// Public wire entry point for deployed Mode 1 (`KeyMono`) validation (recomputes suffix IDs).
+pub fn validate_deployed_k_wire<C: CryptoD>(
+    n: u64,
+    now: u64,
+    delta: u64,
+    lead: u64,
+    crypto: &C,
+    cert: &Hash,
+    suffix: &WireSignedChain,
+) -> bool {
+    let built = build_deployed_suffix(crypto, cert, suffix);
+    validate_deployed_k(n, now, delta, lead, crypto, cert, &built)
+}
+
+/// Public wire entry point for deployed Mode 2 (`Sched`) validation (recomputes suffix IDs).
+pub fn validate_deployed_sched_wire<C: CryptoD>(
+    n: u64,
+    era: u64,
+    now: u64,
+    delta: u64,
+    lead: u64,
+    crypto: &C,
+    cert: &Hash,
+    suffix: &WireSignedChain,
+) -> bool {
+    let built = build_deployed_suffix(crypto, cert, suffix);
+    validate_deployed_sched(n, era, now, delta, lead, crypto, cert, &built)
+}
+
+/// Public wire entry point for deployed Mode 3 (`Lock`) validation (recomputes suffix IDs).
+pub fn validate_deployed_lock_wire<C: CryptoD>(
+    n: u64,
+    now: u64,
+    delta: u64,
+    lead: u64,
+    crypto: &C,
+    cert: &Hash,
+    suffix: &WireSignedChain,
+) -> bool {
+    let built = build_deployed_suffix(crypto, cert, suffix);
+    validate_deployed_lock(n, now, delta, lead, crypto, cert, &built)
+}
+
+/// Public wire entry point for deployed certified chain selection (recomputes suffix IDs).
+pub fn select_deployed_wire<C: CryptoD>(
+    n: u64,
+    delta: u64,
+    now: u64,
+    mode: &SelectMode,
+    crypto: &C,
+    cur: CertifiedChain,
+    cand: WireCertifiedChain,
+) -> CertifiedChain {
+    match cand {
+        WireCertifiedChain::WInvalid => cur,
+        WireCertifiedChain::WCC(cert, wsfx) => {
+            let built = CertifiedChain::CC(cert, build_deployed_suffix(crypto, &cert, &wsfx));
+            select_deployed(n, delta, now, mode, crypto, cur, built)
+        }
+    }
+}
+
+/// Public wire entry point for full-chain selection from local `(g, g_sig)` (recomputes IDs).
+pub fn select_wire_chain<C: CryptoD>(
+    n: u64,
+    delta: u64,
+    now: u64,
+    mode: &SelectMode,
+    g: &Block,
+    g_sig: &Hash,
+    crypto: &C,
+    cur: Chain,
+    cand: WireSignedChain,
+) -> Chain {
+    let built = build_full_signed_chain(crypto, g, g_sig, &cand);
+    select_signed_chain(n, delta, now, mode, g, crypto, cur, built)
+}
+
+/// Public wire entry point for folding full-chain selection over a wire gossip list.
+pub fn select_wire_chain_list<C: CryptoD>(
+    n: u64,
+    delta: u64,
+    now: u64,
+    mode: &SelectMode,
+    g: &Block,
+    g_sig: &Hash,
+    crypto: &C,
+    cur: Chain,
+    cands: WireChainList,
+) -> Chain {
+    match cands {
+        WireChainList::WCNil => cur,
+        WireChainList::WCCons(cand, rest) => {
+            let next = select_wire_chain(n, delta, now, mode, g, g_sig, crypto, cur, cand);
+            select_wire_chain_list(n, delta, now, mode, g, g_sig, crypto, next, *rest)
+        }
+    }
+}
+
+#[cfg(test)]
+mod internal_tests;

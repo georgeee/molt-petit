@@ -1,381 +1,871 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use molt_petit::{
-    chain_len, select_certified_chain, select_chain, select_chain_list, select_deployed,
-    select_signed_chain, Block, CertClaim, CertStateG, CertifiedChain, Chain, ChainList, Crypto,
-    CryptoD, FloorsG, Hash, HashG, SelectMode, SignedChain, TailG,
+    chain_len, claim_of_state, hash_eq, producer_for_slot, recent_ok, select_deployed_wire,
+    select_wire_chain, select_wire_chain_list, startup_ok, tip_slot_from, valid_chain,
+    validate_deployed_k_wire, validate_deployed_lock_wire, validate_deployed_sched_wire,
+    validate_deployed_wire, Block, CertClaim, CertStateG, CertifiedChain, Chain, Crypto, CryptoD,
+    FloorsG, Hash, HashG, SelectMode, SignedChain, TailG, WireBlock, WireCertifiedChain,
+    WireChainList, WireSignedChain,
 };
 
 fn h(v: u64) -> Hash {
     Hash { a: v, b: 0, c: 0, d: 0 }
 }
 
-fn hg(v: u64) -> HashG<u64> {
-    HashG { a: v, b: 0, c: 0, d: 0 }
+fn hg(h: Hash) -> HashG<u64> {
+    HashG { a: h.a, b: h.b, c: h.c, d: h.d }
 }
 
-fn mk_block(slot: u64, height: u64, prev: Option<Hash>, id: u64, key_index: u64) -> Block {
+fn hkey(x: &Hash) -> (u64, u64, u64, u64) {
+    (x.a, x.b, x.c, x.d)
+}
+
+fn mix64(mut x: u64) -> u64 {
+    x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^ (x >> 31)
+}
+
+/// Deterministic 256-bit mixing hash over an arbitrary slice of `u64` words.
+fn hash_words(words: &[u64]) -> Hash {
+    let mut s = [
+        0x243f_6a88_85a3_08d3u64,
+        0x1319_8a2e_0370_7344u64,
+        0xa409_3822_299f_31d0u64,
+        0x082e_fa98_ec4e_6c89u64,
+    ];
+    for (idx, &w) in words.iter().enumerate() {
+        let lane = idx & 3;
+        s[lane] = mix64(s[lane] ^ w ^ ((idx as u64).wrapping_mul(0x517c_c1b7_2722_0a95)));
+        s[(lane + 1) & 3] = s[(lane + 1) & 3].wrapping_add(s[lane].rotate_left(17));
+        s[(lane + 2) & 3] ^= s[(lane + 1) & 3].rotate_left(29);
+        s[(lane + 3) & 3] = mix64(s[(lane + 3) & 3].wrapping_add(s[(lane + 2) & 3]));
+    }
+    for r in 0..4u64 {
+        s[0] = mix64(s[0] ^ s[3].wrapping_add(r));
+        s[1] = mix64(s[1] ^ s[0].rotate_left(13));
+        s[2] = mix64(s[2] ^ s[1].rotate_left(23));
+        s[3] = mix64(s[3] ^ s[2].rotate_left(37));
+    }
+    Hash { a: s[0], b: s[1], c: s[2], d: s[3] }
+}
+
+fn clone_block(b: &Block) -> Block {
     Block {
-        slot,
-        height,
-        prev,
-        id: h(id),
-        contents_hash: h(100 + id),
-        key_index,
+        slot: b.slot,
+        height: b.height,
+        prev: b.prev,
+        id: b.id,
+        contents_hash: b.contents_hash,
+        key_index: b.key_index,
+    }
+}
+
+fn clone_tail(t: &TailG<u64>) -> TailG<u64> {
+    match t {
+        TailG::TNil => TailG::TNil,
+        TailG::TCons(f, s, tl) => TailG::TCons(*f, *s, Box::new(clone_tail(tl))),
+    }
+}
+
+fn clone_floors(fl: &FloorsG<u64>) -> FloorsG<u64> {
+    match fl {
+        FloorsG::FNil => FloorsG::FNil,
+        FloorsG::FCons(f, tl) => FloorsG::FCons(*f, Box::new(clone_floors(tl))),
+    }
+}
+
+fn mk_floors_zero(n: u64) -> FloorsG<u64> {
+    let mut fl = FloorsG::FNil;
+    for _ in 0..n {
+        fl = FloorsG::FCons(0, Box::new(fl));
+    }
+    fl
+}
+
+fn mk_tail_from_slots(slots: &[u64]) -> TailG<u64> {
+    let mut t = TailG::TNil;
+    for &s in slots.iter().rev() {
+        t = TailG::TCons(1, s, Box::new(t));
+    }
+    t
+}
+
+/// Sender-side conversion from `SignedChain` to `WireSignedChain` (strips `prev` and `id`).
+fn to_wire_signed_chain(sc: &SignedChain) -> WireSignedChain {
+    match sc {
+        SignedChain::SNil => WireSignedChain::WNil,
+        SignedChain::SCons(b, sig, tl) => WireSignedChain::WCons(
+            WireBlock {
+                slot: b.slot,
+                height: b.height,
+                contents_hash: b.contents_hash,
+                key_index: b.key_index,
+            },
+            *sig,
+            Box::new(to_wire_signed_chain(tl)),
+        ),
+    }
+}
+
+fn to_wire_certified_chain(cc: &CertifiedChain) -> WireCertifiedChain {
+    match cc {
+        CertifiedChain::Invalid => WireCertifiedChain::WInvalid,
+        CertifiedChain::CC(cert, sfx) => WireCertifiedChain::WCC(*cert, to_wire_signed_chain(sfx)),
+    }
+}
+
+fn clone_wire_signed_chain(wc: &WireSignedChain) -> WireSignedChain {
+    match wc {
+        WireSignedChain::WNil => WireSignedChain::WNil,
+        WireSignedChain::WCons(wb, sig, tl) => WireSignedChain::WCons(
+            WireBlock {
+                slot: wb.slot,
+                height: wb.height,
+                contents_hash: wb.contents_hash,
+                key_index: wb.key_index,
+            },
+            *sig,
+            Box::new(clone_wire_signed_chain(tl)),
+        ),
     }
 }
 
 fn mk_chain(blocks: &[Block]) -> Chain {
     let mut c = Chain::Nil;
     for b in blocks.iter().rev() {
-        c = Chain::Cons(
-            Block {
-                slot: b.slot,
-                height: b.height,
-                prev: b.prev,
-                id: b.id,
-                contents_hash: b.contents_hash,
-                key_index: b.key_index,
-            },
-            Box::new(c),
-        );
+        c = Chain::Cons(clone_block(b), Box::new(c));
     }
     c
 }
 
-fn mk_signed(blocks: &[Block], sig_tag: u64) -> SignedChain {
+fn mk_signed(items: &[(Block, Hash)]) -> SignedChain {
     let mut sc = SignedChain::SNil;
-    for b in blocks.iter().rev() {
-        sc = SignedChain::SCons(
-            Block {
-                slot: b.slot,
-                height: b.height,
-                prev: b.prev,
-                id: b.id,
-                contents_hash: b.contents_hash,
-                key_index: b.key_index,
-            },
-            h(sig_tag),
-            Box::new(sc),
-        );
+    for (b, sig) in items.iter().rev() {
+        sc = SignedChain::SCons(clone_block(b), *sig, Box::new(sc));
     }
     sc
 }
 
-struct MockCrypto {
-    n: u64,
-    valid_sig_tag: u64,
-    valid_cert_tag: u64,
+fn mk_wire(items: &[(WireBlock, Hash)]) -> WireSignedChain {
+    let mut wc = WireSignedChain::WNil;
+    for (wb, sig) in items.iter().rev() {
+        wc = WireSignedChain::WCons(
+            WireBlock {
+                slot: wb.slot,
+                height: wb.height,
+                contents_hash: wb.contents_hash,
+                key_index: wb.key_index,
+            },
+            *sig,
+            Box::new(wc),
+        );
+    }
+    wc
 }
 
-impl Crypto for MockCrypto {
-    fn verify(&self, _key: &Hash, _b: &Block, sig: &Hash) -> bool {
-        sig.a == self.valid_sig_tag
-    }
-    fn key_for(&self, i: u64, j: u64) -> Hash {
-        h(1000 + i * 10 + j)
-    }
-    fn sign(&self, _sk: &Hash, _b: &Block) -> Hash {
-        h(self.valid_sig_tag)
-    }
-    fn cert_verify(&self, cert: &Hash) -> bool {
-        cert.a == self.valid_cert_tag || cert.a == self.valid_cert_tag + 1
-    }
-    fn cert_claim(&self, cert: &Hash) -> CertClaim {
-        if cert.a == self.valid_cert_tag + 1 {
-            // Higher tip claim (slot 2, height 2)
-            CertClaim {
-                tip_slot: 2,
-                tip_height: 2,
-                tip_id: h(2),
-                tail: mk_chain(&[
-                    mk_block(0, 0, None, 10, 0),
-                    mk_block(1, 1, Some(h(10)), 1, 0),
-                    mk_block(2, 2, Some(h(1)), 2, 0),
-                ]),
-            }
-        } else {
-            // Base claim (slot 0, height 0)
-            CertClaim {
-                tip_slot: 0,
-                tip_height: 0,
-                tip_id: h(10),
-                tail: mk_chain(&[mk_block(0, 0, None, 10, 0)]),
-            }
+struct StrongCert {
+    valid: bool,
+    tip_sig: Hash,
+    tip_id: Hash,
+    tip_slot: u64,
+    tip_height: u64,
+    tail: TailG<u64>,
+    floors: FloorsG<u64>,
+    gen_val: u64,
+}
+
+/// Cryptographic mock whose `block_id` binds every field + `parent_sig` and whose
+/// `verify` binds `key`, every `Block` field (including recomputed `prev` and `id`),
+/// and `sig`.
+struct StrongCrypto {
+    n: u64,
+    certs: RefCell<HashMap<(u64, u64, u64, u64), StrongCert>>,
+}
+
+impl StrongCrypto {
+    fn new(n: u64) -> Self {
+        Self {
+            n,
+            certs: RefCell::new(HashMap::new()),
         }
     }
+
+    fn sk_for(i: u64, j: u64) -> Hash {
+        Hash { a: i, b: j, c: 0x534B_504B, d: 0x01 }
+    }
+
+    fn register_cert(
+        &self,
+        cert: Hash,
+        tip_sig: Hash,
+        tip_block: &Block,
+        tail_slots: &[u64],
+        floors: FloorsG<u64>,
+        gen_val: u64,
+    ) {
+        self.certs.borrow_mut().insert(
+            hkey(&cert),
+            StrongCert {
+                valid: true,
+                tip_sig,
+                tip_id: tip_block.id,
+                tip_slot: tip_block.slot,
+                tip_height: tip_block.height,
+                tail: mk_tail_from_slots(tail_slots),
+                floors,
+                gen_val,
+            },
+        );
+    }
+
+    fn make_genesis(&self, slot: u64, contents_hash: Hash, key_index: u64) -> (Block, Hash) {
+        let id = self.block_id(slot, 0, None, None, &contents_hash, key_index);
+        let g = Block {
+            slot,
+            height: 0,
+            prev: None,
+            id,
+            contents_hash,
+            key_index,
+        };
+        let sk = Self::sk_for(producer_for_slot(self.n, slot), key_index);
+        let g_sig = self.sign(&sk, &g);
+        (g, g_sig)
+    }
+
+    fn make_child(
+        &self,
+        parent: &Block,
+        parent_sig: &Hash,
+        slot: u64,
+        contents_hash: Hash,
+        key_index: u64,
+    ) -> (Block, Hash) {
+        let height = parent.height + 1;
+        let prev = Some(parent.id);
+        let id = self.block_id(slot, height, prev, Some(*parent_sig), &contents_hash, key_index);
+        let b = Block {
+            slot,
+            height,
+            prev,
+            id,
+            contents_hash,
+            key_index,
+        };
+        let sk = Self::sk_for(producer_for_slot(self.n, slot), key_index);
+        let sig = self.sign(&sk, &b);
+        (b, sig)
+    }
+
+    fn build_post_genesis_wire(
+        &self,
+        g: &Block,
+        g_sig: &Hash,
+        specs: &[(u64, Hash, u64)],
+    ) -> (Vec<(Block, Hash)>, WireSignedChain) {
+        let mut parent = clone_block(g);
+        let mut parent_sig = *g_sig;
+        let mut pairs = Vec::with_capacity(specs.len());
+        for &(slot, contents_hash, key_index) in specs {
+            let (b, sig) = self.make_child(&parent, &parent_sig, slot, contents_hash, key_index);
+            parent = clone_block(&b);
+            parent_sig = sig;
+            pairs.push((b, sig));
+        }
+        let sc = mk_signed(&pairs);
+        let wc = to_wire_signed_chain(&sc);
+        (pairs, wc)
+    }
 }
 
-impl CryptoD for MockCrypto {
+impl Crypto for StrongCrypto {
+    fn verify(&self, key: &Hash, b: &Block, sig: &Hash) -> bool {
+        let (has_prev, prev) = match b.prev {
+            Some(p) => (1u64, p),
+            None => (0u64, h(0)),
+        };
+        let expected = hash_words(&[
+            0x5349_4701,
+            key.a,
+            key.b,
+            key.c,
+            key.d,
+            b.slot,
+            b.height,
+            has_prev,
+            prev.a,
+            prev.b,
+            prev.c,
+            prev.d,
+            b.id.a,
+            b.id.b,
+            b.id.c,
+            b.id.d,
+            b.contents_hash.a,
+            b.contents_hash.b,
+            b.contents_hash.c,
+            b.contents_hash.d,
+            b.key_index,
+        ]);
+        hash_eq(sig, &expected)
+    }
+
+    fn key_for(&self, i: u64, j: u64) -> Hash {
+        hash_words(&[0x4B45_5901, i, j])
+    }
+
+    fn sign(&self, sk: &Hash, b: &Block) -> Hash {
+        let key = self.key_for(sk.a, sk.b);
+        let (has_prev, prev) = match b.prev {
+            Some(p) => (1u64, p),
+            None => (0u64, h(0)),
+        };
+        hash_words(&[
+            0x5349_4701,
+            key.a,
+            key.b,
+            key.c,
+            key.d,
+            b.slot,
+            b.height,
+            has_prev,
+            prev.a,
+            prev.b,
+            prev.c,
+            prev.d,
+            b.id.a,
+            b.id.b,
+            b.id.c,
+            b.id.d,
+            b.contents_hash.a,
+            b.contents_hash.b,
+            b.contents_hash.c,
+            b.contents_hash.d,
+            b.key_index,
+        ])
+    }
+
+    fn cert_verify(&self, cert: &Hash) -> bool {
+        self.certs.borrow().get(&hkey(cert)).is_some_and(|c| c.valid)
+    }
+
+    fn cert_claim(&self, cert: &Hash) -> CertClaim {
+        claim_of_state(self.n, &self.cert_state(cert))
+    }
+}
+
+impl CryptoD for StrongCrypto {
     fn block_id(
         &self,
         slot: u64,
         height: u64,
-        _prev: Option<Hash>,
-        _parent_sig: Option<Hash>,
-        _contents_hash: &Hash,
-        _key_index: u64,
+        prev: Option<Hash>,
+        parent_sig: Option<Hash>,
+        contents_hash: &Hash,
+        key_index: u64,
     ) -> Hash {
-        // Deterministic id matching mk_block(slot, height, ..., slot + 10, ...)
-        let _ = (self.n, height);
-        h(slot + 10)
+        let (has_prev, p) = match prev {
+            Some(x) => (1u64, x),
+            None => (0u64, h(0)),
+        };
+        let (has_psig, ps) = match parent_sig {
+            Some(x) => (1u64, x),
+            None => (0u64, h(0)),
+        };
+        hash_words(&[
+            0x4249_4401,
+            slot,
+            height,
+            has_prev,
+            p.a,
+            p.b,
+            p.c,
+            p.d,
+            has_psig,
+            ps.a,
+            ps.b,
+            ps.c,
+            ps.d,
+            contents_hash.a,
+            contents_hash.b,
+            contents_hash.c,
+            contents_hash.d,
+            key_index,
+        ])
     }
-    fn cert_tip_sig(&self, _cert: &Hash) -> Hash {
-        h(self.valid_sig_tag)
+
+    fn cert_tip_sig(&self, cert: &Hash) -> Hash {
+        self.certs
+            .borrow()
+            .get(&hkey(cert))
+            .map(|c| c.tip_sig)
+            .unwrap_or_else(|| h(0))
     }
+
     fn cert_state(&self, cert: &Hash) -> CertStateG<u64> {
-        if cert.a == self.valid_cert_tag + 1 {
-            CertStateG {
-                tip_id: hg(12),
-                tip_slot: 2,
-                tip_height: 2,
-                tail: TailG::TCons(1, 0, Box::new(TailG::TCons(1, 1, Box::new(TailG::TCons(1, 2, Box::new(TailG::TNil)))))),
-            }
-        } else {
-            CertStateG {
-                tip_id: hg(10),
+        let table = self.certs.borrow();
+        match table.get(&hkey(cert)) {
+            Some(c) => CertStateG {
+                tip_id: hg(c.tip_id),
+                tip_slot: c.tip_slot,
+                tip_height: c.tip_height,
+                tail: clone_tail(&c.tail),
+            },
+            None => CertStateG {
+                tip_id: hg(h(0)),
                 tip_slot: 0,
                 tip_height: 0,
-                tail: TailG::TCons(1, 0, Box::new(TailG::TNil)),
-            }
+                tail: TailG::TNil,
+            },
         }
     }
-    fn cert_floors_state(&self, _cert: &Hash) -> FloorsG<u64> {
-        // For n = 1
-        FloorsG::FCons(0, Box::new(FloorsG::FNil))
+
+    fn cert_floors_state(&self, cert: &Hash) -> FloorsG<u64> {
+        self.certs
+            .borrow()
+            .get(&hkey(cert))
+            .map(|c| clone_floors(&c.floors))
+            .unwrap_or(FloorsG::FNil)
     }
-    fn cert_gen(&self, _cert: &Hash) -> u64 {
-        0
+
+    fn cert_gen(&self, cert: &Hash) -> u64 {
+        self.certs
+            .borrow()
+            .get(&hkey(cert))
+            .map(|c| c.gen_val)
+            .unwrap_or(0)
     }
 }
 
+fn wire_from_blocks(pairs: &[(Block, Hash)]) -> WireSignedChain {
+    let items: Vec<(WireBlock, Hash)> = pairs
+        .iter()
+        .map(|(b, sig)| {
+            (
+                WireBlock {
+                    slot: b.slot,
+                    height: b.height,
+                    contents_hash: b.contents_hash,
+                    key_index: b.key_index,
+                },
+                *sig,
+            )
+        })
+        .collect();
+    mk_wire(&items)
+}
+
 #[test]
-fn test_select_chain_modes_and_tie_breaking() {
-    // Use n = 3 (quorum = 2) so a 3-block chain can legitimately skip 1 slot in [0, 3].
+fn test_strong_crypto_binds_all_fields() {
+    let crypto = StrongCrypto::new(3);
+    let ch = Hash { a: 11, b: 22, c: 33, d: 44 };
+    let prev = Some(Hash { a: 1, b: 2, c: 3, d: 4 });
+    let psig = Some(Hash { a: 5, b: 6, c: 7, d: 8 });
+    let base_id = crypto.block_id(7, 3, prev, psig, &ch, 2);
+
+    // Every argument and limb to block_id must change the resulting id.
+    assert!(!hash_eq(&base_id, &crypto.block_id(8, 3, prev, psig, &ch, 2)));
+    assert!(!hash_eq(&base_id, &crypto.block_id(7, 4, prev, psig, &ch, 2)));
+    assert!(!hash_eq(&base_id, &crypto.block_id(7, 3, None, psig, &ch, 2)));
+    assert!(!hash_eq(
+        &base_id,
+        &crypto.block_id(7, 3, Some(Hash { a: 1, b: 2, c: 3, d: 99 }), psig, &ch, 2),
+    ));
+    assert!(!hash_eq(&base_id, &crypto.block_id(7, 3, prev, None, &ch, 2)));
+    assert!(!hash_eq(
+        &base_id,
+        &crypto.block_id(7, 3, prev, Some(Hash { a: 5, b: 6, c: 7, d: 99 }), &ch, 2),
+    ));
+    assert!(!hash_eq(
+        &base_id,
+        &crypto.block_id(7, 3, prev, psig, &Hash { a: 11, b: 22, c: 33, d: 99 }, 2),
+    ));
+    assert!(!hash_eq(&base_id, &crypto.block_id(7, 3, prev, psig, &ch, 3)));
+
+    // verify must bind key, every Block field, and sig.
+    let blk = Block {
+        slot: 7,
+        height: 3,
+        prev,
+        id: base_id,
+        contents_hash: ch,
+        key_index: 2,
+    };
+    let pr = producer_for_slot(3, 7);
+    let pk = crypto.key_for(pr, 2);
+    let sig = crypto.sign(&StrongCrypto::sk_for(pr, 2), &blk);
+    assert!(crypto.verify(&pk, &blk, &sig));
+
+    assert!(!crypto.verify(&crypto.key_for((pr + 1) % 3, 2), &blk, &sig));
+    assert!(!crypto.verify(&crypto.key_for(pr, 3), &blk, &sig));
+    assert!(!crypto.verify(&pk, &Block { slot: 8, ..clone_block(&blk) }, &sig));
+    assert!(!crypto.verify(&pk, &Block { height: 4, ..clone_block(&blk) }, &sig));
+    assert!(!crypto.verify(&pk, &Block { prev: None, ..clone_block(&blk) }, &sig));
+    assert!(!crypto.verify(&pk, &Block { prev: Some(h(999)), ..clone_block(&blk) }, &sig));
+    assert!(!crypto.verify(&pk, &Block { id: h(999), ..clone_block(&blk) }, &sig));
+    assert!(!crypto.verify(&pk, &Block { contents_hash: h(999), ..clone_block(&blk) }, &sig));
+    assert!(!crypto.verify(&pk, &Block { key_index: 9, ..clone_block(&blk) }, &sig));
+    let mut bad_sig = sig;
+    bad_sig.a ^= 1;
+    assert!(!crypto.verify(&pk, &blk, &bad_sig));
+}
+
+#[test]
+fn test_select_wire_chain_modes_and_tie_breaking() {
     let n = 3;
     let delta = 10;
     let now = 5;
-    let g = mk_block(0, 0, None, 10, 0);
+    let crypto3 = StrongCrypto::new(n);
+    let (g, g_sig) = crypto3.make_genesis(0, h(100), 0);
 
-    let cur_len2 = mk_chain(&[
-        mk_block(0, 0, None, 10, 0),
-        mk_block(1, 1, Some(h(10)), 11, 0),
-    ]);
-    let cand_len3_early = mk_chain(&[
-        mk_block(0, 0, None, 10, 0),
-        mk_block(1, 1, Some(h(10)), 11, 0),
-        mk_block(2, 2, Some(h(11)), 12, 0),
-    ]);
-    let cand_len3_late = mk_chain(&[
-        mk_block(0, 0, None, 10, 0),
-        mk_block(1, 1, Some(h(10)), 11, 0),
-        mk_block(3, 2, Some(h(11)), 13, 0),
-    ]);
+    let (b_len2, _) = crypto3.build_post_genesis_wire(&g, &g_sig, &[(1, h(101), 0)]);
+    let mut cur_blocks = vec![clone_block(&g)];
+    cur_blocks.push(clone_block(&b_len2[0].0));
+    let cur_len2 = mk_chain(&cur_blocks);
+
+    let (_, cand_len3_early) =
+        crypto3.build_post_genesis_wire(&g, &g_sig, &[(1, h(101), 0), (2, h(102), 0)]);
+    let (_, cand_len3_late) =
+        crypto3.build_post_genesis_wire(&g, &g_sig, &[(1, h(101), 0), (3, h(103), 0)]);
+    let (_, cand_len3_early2) =
+        crypto3.build_post_genesis_wire(&g, &g_sig, &[(1, h(101), 0), (2, h(102), 0)]);
 
     // Longer chain wins
-    let res = select_chain(n, delta, now, &SelectMode::Plain, &g, cur_len2, cand_len3_early);
+    let res = select_wire_chain(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto3,
+        cur_len2,
+        cand_len3_early,
+    );
     assert_eq!(chain_len(&res), 3);
 
     // Equal length, later tip wins
-    let res2 = select_chain(n, delta, now, &SelectMode::Plain, &g, res, cand_len3_late);
-    assert_eq!(molt_petit::tip_slot_from(0, &res2), 3);
+    let res2 = select_wire_chain(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto3,
+        res,
+        cand_len3_late,
+    );
+    assert_eq!(tip_slot_from(0, &res2), 3);
 
     // Equal length, earlier or equal tip keeps cur
-    let cand_len3_early2 = mk_chain(&[
-        mk_block(0, 0, None, 10, 0),
-        mk_block(1, 1, Some(h(10)), 11, 0),
-        mk_block(2, 2, Some(h(11)), 12, 0),
-    ]);
-    let res3 = select_chain(n, delta, now, &SelectMode::Plain, &g, res2, cand_len3_early2);
-    assert_eq!(molt_petit::tip_slot_from(0, &res3), 3);
+    let res3 = select_wire_chain(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto3,
+        res2,
+        cand_len3_early2,
+    );
+    assert_eq!(tip_slot_from(0, &res3), 3);
 
     // KeyMono, Sched(era), Lock all accept valid key_index=0 blocks for n=1
+    let crypto1 = StrongCrypto::new(1);
+    let (g1, g1_sig) = crypto1.make_genesis(0, h(200), 0);
     for mode in [
         SelectMode::KeyMono,
         SelectMode::Sched(2),
         SelectMode::Lock,
     ] {
-        let c0 = mk_chain(&[mk_block(0, 0, None, 10, 0)]);
-        let c1 = mk_chain(&[
-            mk_block(0, 0, None, 10, 0),
-            mk_block(1, 1, Some(h(10)), 11, 0),
-        ]);
-        let r = select_chain(1, delta, now, &mode, &g, c0, c1);
+        let c0 = mk_chain(&[clone_block(&g1)]);
+        let (_, c1_wire) = crypto1.build_post_genesis_wire(&g1, &g1_sig, &[(1, h(201), 0)]);
+        let r = select_wire_chain(1, delta, now, &mode, &g1, &g1_sig, &crypto1, c0, c1_wire);
         assert_eq!(chain_len(&r), 2);
     }
 
-    // Mode-violation rejections (each candidate passes valid_chain, head_eq, timing, and length)
+    // Mode-violation rejections (each candidate is honestly signed & valid_chain)
     // 1. KeyMono rejects key_index decrease on same producer (n = 1)
-    let g_k1 = mk_block(0, 0, None, 10, 1);
-    let cur_k1 = mk_chain(&[mk_block(0, 0, None, 10, 1)]);
-    let cand_k_dec = mk_chain(&[
-        mk_block(0, 0, None, 10, 1),
-        mk_block(1, 1, Some(h(10)), 11, 0),
-    ]);
+    let (g_k1, g_k1_sig) = crypto1.make_genesis(0, h(300), 1);
+    let cur_k1 = mk_chain(&[clone_block(&g_k1)]);
+    let (_, cand_k_dec) = crypto1.build_post_genesis_wire(&g_k1, &g_k1_sig, &[(1, h(301), 0)]);
     assert_eq!(
-        chain_len(&select_chain(1, delta, now, &SelectMode::KeyMono, &g_k1, cur_k1, cand_k_dec)),
+        chain_len(&select_wire_chain(
+            1,
+            delta,
+            now,
+            &SelectMode::KeyMono,
+            &g_k1,
+            &g_k1_sig,
+            &crypto1,
+            cur_k1,
+            cand_k_dec,
+        )),
         1
     );
 
     // 2. Sched(era) rejects slot / era > key_index and era = 0
-    let cur_s = mk_chain(&[mk_block(0, 0, None, 10, 0)]);
-    let cand_s_bad = mk_chain(&[
-        mk_block(0, 0, None, 10, 0),
-        mk_block(1, 1, Some(h(10)), 11, 0),
-        mk_block(2, 2, Some(h(11)), 12, 0), // 2 / 2 = 1 > key_index 0
-    ]);
+    let cur_s = mk_chain(&[clone_block(&g1)]);
+    let (_, cand_s_bad) =
+        crypto1.build_post_genesis_wire(&g1, &g1_sig, &[(1, h(302), 0), (2, h(303), 0)]);
     assert_eq!(
-        chain_len(&select_chain(1, delta, now, &SelectMode::Sched(2), &g, cur_s, cand_s_bad)),
+        chain_len(&select_wire_chain(
+            1,
+            delta,
+            now,
+            &SelectMode::Sched(2),
+            &g1,
+            &g1_sig,
+            &crypto1,
+            cur_s,
+            cand_s_bad,
+        )),
         1
     );
-    let cur_s0 = mk_chain(&[mk_block(0, 0, None, 10, 0)]);
-    let cand_s0 = mk_chain(&[
-        mk_block(0, 0, None, 10, 0),
-        mk_block(1, 1, Some(h(10)), 11, 0),
-    ]);
+    let cur_s0 = mk_chain(&[clone_block(&g1)]);
+    let (_, cand_s0) = crypto1.build_post_genesis_wire(&g1, &g1_sig, &[(1, h(304), 0)]);
     assert_eq!(
-        chain_len(&select_chain(1, delta, now, &SelectMode::Sched(0), &g, cur_s0, cand_s0)),
+        chain_len(&select_wire_chain(
+            1,
+            delta,
+            now,
+            &SelectMode::Sched(0),
+            &g1,
+            &g1_sig,
+            &crypto1,
+            cur_s0,
+            cand_s0,
+        )),
         1
     );
 
     // 3. Lock rejects same-grid key_index mismatch (n = 2: 0/2 == 1/2, so key_index must match)
-    let cur_l = mk_chain(&[mk_block(0, 0, None, 10, 0)]);
-    let cand_l_bad = mk_chain(&[
-        mk_block(0, 0, None, 10, 0),
-        mk_block(1, 1, Some(h(10)), 11, 1),
-    ]);
+    let crypto2 = StrongCrypto::new(2);
+    let (g2, g2_sig) = crypto2.make_genesis(0, h(400), 0);
+    let cur_l = mk_chain(&[clone_block(&g2)]);
+    let (_, cand_l_bad) = crypto2.build_post_genesis_wire(&g2, &g2_sig, &[(1, h(401), 1)]);
     assert_eq!(
-        chain_len(&select_chain(2, delta, now, &SelectMode::Lock, &g, cur_l, cand_l_bad)),
+        chain_len(&select_wire_chain(
+            2,
+            delta,
+            now,
+            &SelectMode::Lock,
+            &g2,
+            &g2_sig,
+            &crypto2,
+            cur_l,
+            cand_l_bad,
+        )),
         1
     );
 }
 
 #[test]
-fn test_select_chain_gates() {
+fn test_select_wire_chain_gates() {
     let n = 1;
-    let g = mk_block(0, 0, None, 10, 0);
-    let cur = mk_chain(&[mk_block(0, 0, None, 10, 0)]);
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let cur = mk_chain(&[clone_block(&g)]);
 
     // Future tip rejected as the SOLE rejecting check:
     // cand [slot 0, slot 1] passes valid_chain(1, _), head_eq, recent_ok(0, 10, 1),
     // startup_ok(1, 10, 0, 1), and chain_better; only cand_tip (1) <= now (0) fails.
-    let cand_future = mk_chain(&[
-        mk_block(0, 0, None, 10, 0),
-        mk_block(1, 1, Some(h(10)), 11, 0),
-    ]);
-    assert!(molt_petit::valid_chain(n, &cand_future));
-    let r_future = select_chain(n, 10, 0, &SelectMode::Plain, &g, cur, cand_future);
+    let (future_pairs, cand_future) =
+        crypto.build_post_genesis_wire(&g, &g_sig, &[(1, h(101), 0)]);
+    let cand_future_local = mk_chain(&[clone_block(&g), clone_block(&future_pairs[0].0)]);
+    assert!(valid_chain(n, &cand_future_local));
+    let r_future = select_wire_chain(
+        n,
+        10,
+        0,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto,
+        cur,
+        clone_wire_signed_chain(&cand_future),
+    );
     assert_eq!(chain_len(&r_future), 1);
+    let r_future_ok = select_wire_chain(
+        n,
+        10,
+        1,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto,
+        r_future,
+        cand_future,
+    );
+    assert_eq!(chain_len(&r_future_ok), 2);
 
     // Recency rejected (now = 20 > tip + delta = 1 + 10)
-    let cur2 = mk_chain(&[mk_block(0, 0, None, 10, 0)]);
-    let cand_stale = mk_chain(&[
-        mk_block(0, 0, None, 10, 0),
-        mk_block(1, 1, Some(h(10)), 11, 0),
-    ]);
-    let r_stale = select_chain(n, 10, 20, &SelectMode::Plain, &g, cur2, cand_stale);
+    let cur2 = mk_chain(&[clone_block(&g)]);
+    let (_, cand_stale) = crypto.build_post_genesis_wire(&g, &g_sig, &[(1, h(101), 0)]);
+    let r_stale = select_wire_chain(
+        n,
+        10,
+        20,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto,
+        cur2,
+        cand_stale,
+    );
     assert_eq!(chain_len(&r_stale), 1);
 
-    // Wrong genesis rejected
-    let cur3 = mk_chain(&[mk_block(0, 0, None, 10, 0)]);
-    let cand_bad_g = mk_chain(&[
-        mk_block(0, 0, None, 999, 0),
-        mk_block(1, 1, Some(h(999)), 11, 0),
-    ]);
-    let r_bad_g = select_chain(n, 10, 5, &SelectMode::Plain, &g, cur3, cand_bad_g);
+    // Wrong genesis (chain signed on g_other instead of client's g) rejected
+    let (g_other, g_other_sig) = crypto.make_genesis(0, h(999), 0);
+    let cur3 = mk_chain(&[clone_block(&g)]);
+    let (_, cand_bad_g) =
+        crypto.build_post_genesis_wire(&g_other, &g_other_sig, &[(1, h(101), 0)]);
+    let r_bad_g = select_wire_chain(
+        n,
+        10,
+        5,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto,
+        cur3,
+        cand_bad_g,
+    );
     assert_eq!(chain_len(&r_bad_g), 1);
 
     // Startup guard as the SOLE rejecting check:
-    // n = 3, delta = 3, now = 3, tip = 0: recent_ok(3, 3, 0) passes (3 - 0 <= 3),
-    // valid_chain/head_eq/cand_tip<=now/chain_better all pass; only startup_ok(3, 3, 3, 0) rejects.
-    let g3 = mk_block(0, 0, None, 10, 0);
-    let cur4 = Chain::Nil;
-    let cand_tip0 = mk_chain(&[mk_block(0, 0, None, 10, 0)]);
-    assert!(molt_petit::valid_chain(3, &cand_tip0));
-    assert!(molt_petit::recent_ok(3, 3, 0));
-    let r_guard = select_chain(3, 3, 3, &SelectMode::Plain, &g3, cur4, cand_tip0);
+    // n = 3, delta = 3, now = 3, tip = 0: recent_ok(3, 3, 0) passes, startup_ok(3, 3, 3, 0) rejects.
+    let crypto3 = StrongCrypto::new(3);
+    let (g3, g3_sig) = crypto3.make_genesis(0, h(500), 0);
+    let c3_only = mk_chain(&[clone_block(&g3)]);
+    assert!(valid_chain(3, &c3_only));
+    assert!(recent_ok(3, 3, 0));
+    let r_guard = select_wire_chain(
+        3,
+        3,
+        3,
+        &SelectMode::Plain,
+        &g3,
+        &g3_sig,
+        &crypto3,
+        Chain::Nil,
+        WireSignedChain::WNil,
+    );
     assert_eq!(chain_len(&r_guard), 0);
 
-    assert!(molt_petit::startup_ok(3, 1, 3, 0));
+    assert!(startup_ok(3, 1, 3, 0));
 
-    let cur6 = Chain::Nil;
-    let cand_tip0_c = mk_chain(&[mk_block(0, 0, None, 10, 0)]);
-    let r_bypass_now = select_chain(3, 2, 2, &SelectMode::Plain, &g3, cur6, cand_tip0_c);
+    let r_bypass_now = select_wire_chain(
+        3,
+        2,
+        2,
+        &SelectMode::Plain,
+        &g3,
+        &g3_sig,
+        &crypto3,
+        Chain::Nil,
+        WireSignedChain::WNil,
+    );
     assert_eq!(chain_len(&r_bypass_now), 1);
 }
 
 #[test]
-fn test_select_signed_chain_and_list() {
-    let crypto = MockCrypto {
-        n: 1,
-        valid_sig_tag: 77,
-        valid_cert_tag: 500,
-    };
-    let g = mk_block(0, 0, None, 10, 0);
-    let b0 = mk_block(0, 0, None, 10, 0);
-    let b1 = mk_block(1, 1, Some(h(10)), 11, 0);
+fn test_select_wire_chain_and_list() {
+    let crypto = StrongCrypto::new(1);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let cur = mk_chain(&[clone_block(&g)]);
 
-    let cur = mk_chain(&[mk_block(0, 0, None, 10, 0)]);
-    let bad_sig = mk_signed(&[
-        mk_block(0, 0, None, 10, 0),
-        mk_block(1, 1, Some(h(10)), 11, 0),
-    ], 88);
-    let res_bad = select_signed_chain(1, 10, 5, &SelectMode::Plain, &g, &crypto, cur, bad_sig);
+    let bad_sig_wire = mk_wire(&[(
+        WireBlock {
+            slot: 1,
+            height: 1,
+            contents_hash: h(101),
+            key_index: 0,
+        },
+        h(88),
+    )]);
+    let res_bad = select_wire_chain(
+        1,
+        10,
+        5,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto,
+        cur,
+        bad_sig_wire,
+    );
     assert_eq!(chain_len(&res_bad), 1);
 
-    let good_sig = mk_signed(&[b0, b1], 77);
-    let res_good = select_signed_chain(1, 10, 5, &SelectMode::Plain, &g, &crypto, res_bad, good_sig);
+    let (_, good_sig_wire) = crypto.build_post_genesis_wire(&g, &g_sig, &[(1, h(101), 0)]);
+    let res_good = select_wire_chain(
+        1,
+        10,
+        5,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto,
+        res_bad,
+        good_sig_wire,
+    );
     assert_eq!(chain_len(&res_good), 2);
 
-    // select_chain_list fold
-    let c0 = mk_chain(&[mk_block(0, 0, None, 10, 0)]);
-    let c1 = mk_chain(&[
-        mk_block(0, 0, None, 10, 0),
-        mk_block(1, 1, Some(h(10)), 11, 0),
-    ]);
-    let c2 = mk_chain(&[
-        mk_block(0, 0, None, 10, 0),
-        mk_block(1, 1, Some(h(10)), 11, 0),
-        mk_block(2, 2, Some(h(11)), 12, 0),
-    ]);
-    let list = ChainList::CCons(c1, Box::new(ChainList::CCons(c2, Box::new(ChainList::CNil))));
-    let folded = select_chain_list(1, 10, 5, &SelectMode::Plain, &g, c0, list);
+    // select_wire_chain_list fold
+    let c0 = mk_chain(&[clone_block(&g)]);
+    let (_, w1) = crypto.build_post_genesis_wire(&g, &g_sig, &[(1, h(101), 0)]);
+    let (_, w2) =
+        crypto.build_post_genesis_wire(&g, &g_sig, &[(1, h(101), 0), (2, h(102), 0)]);
+    let list = WireChainList::WCCons(w1, Box::new(WireChainList::WCCons(w2, Box::new(WireChainList::WCNil))));
+    let folded = select_wire_chain_list(1, 10, 5, &SelectMode::Plain, &g, &g_sig, &crypto, c0, list);
     assert_eq!(chain_len(&folded), 3);
 }
 
 #[test]
-fn test_select_certified_and_deployed() {
-    let crypto = MockCrypto {
-        n: 1,
-        valid_sig_tag: 77,
-        valid_cert_tag: 500,
-    };
-    let sfx1 = mk_signed(&[mk_block(1, 1, Some(h(10)), 11, 0)], 77);
-    let sfx2 = mk_signed(
-        &[
-            mk_block(1, 1, Some(h(10)), 11, 0),
-            mk_block(2, 2, Some(h(11)), 12, 0),
-        ],
-        77,
-    );
+fn test_select_deployed_wire() {
+    let crypto = StrongCrypto::new(1);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let cert_h = h(500);
+    crypto.register_cert(cert_h, g_sig, &g, &[0], mk_floors_zero(1), 0);
 
-    // Invalid cur replaced by valid CC
+    let (b1, b1_sig) = crypto.make_child(&g, &g_sig, 1, h(101), 0);
+    let (b2, b2_sig) = crypto.make_child(&b1, &b1_sig, 2, h(102), 0);
+    let sfx1 = wire_from_blocks(&[(clone_block(&b1), b1_sig)]);
+    let sfx2 = wire_from_blocks(&[(clone_block(&b1), b1_sig), (clone_block(&b2), b2_sig)]);
+
+    // Invalid cur replaced by valid WCC
     let cur_inv = CertifiedChain::Invalid;
-    let cand1 = CertifiedChain::CC(h(500), sfx1);
-    let res1 = select_certified_chain(1, 5, &crypto, cur_inv, cand1);
+    let cand1 = WireCertifiedChain::WCC(cert_h, clone_wire_signed_chain(&sfx1));
+    let res1 = select_deployed_wire(1, 10, 5, &SelectMode::Plain, &crypto, cur_inv, cand1);
     match res1 {
         CertifiedChain::CC(_, _) => {}
         CertifiedChain::Invalid => panic!("expected valid CC"),
     }
 
-    // Invalid cand keeps cur
-    let res2 = select_certified_chain(1, 5, &crypto, res1, CertifiedChain::Invalid);
+    // WInvalid cand keeps cur
+    let res2 = select_deployed_wire(
+        1,
+        10,
+        5,
+        &SelectMode::Plain,
+        &crypto,
+        res1,
+        to_wire_certified_chain(&CertifiedChain::Invalid),
+    );
     match res2 {
         CertifiedChain::CC(_, _) => {}
         CertifiedChain::Invalid => panic!("expected valid CC"),
     }
 
-    // Taller CC wins
-    let cand2 = CertifiedChain::CC(h(500), sfx2);
-    let res3 = select_certified_chain(1, 5, &crypto, res2, cand2);
+    // Taller WCC wins
+    let cand2 = WireCertifiedChain::WCC(cert_h, sfx2);
+    let res3 = select_deployed_wire(1, 10, 5, &SelectMode::Plain, &crypto, res2, cand2);
     match res3 {
         CertifiedChain::CC(_, sc) => match sc {
             SignedChain::SCons(_, _, tl) => match *tl {
@@ -387,16 +877,23 @@ fn test_select_certified_and_deployed() {
         CertifiedChain::Invalid => panic!("expected valid CC"),
     }
 
-    // Deployed selection across modes
+    // Deployed wire selection across all 4 modes
     for mode in [
         SelectMode::Plain,
         SelectMode::KeyMono,
         SelectMode::Sched(2),
         SelectMode::Lock,
     ] {
-        let d_sfx = mk_signed(&[mk_block(1, 1, Some(h(10)), 11, 0)], 77);
-        let d_cand = CertifiedChain::CC(h(500), d_sfx);
-        let d_res = select_deployed(1, 10, 5, &mode, &crypto, CertifiedChain::Invalid, d_cand);
+        let d_cand = WireCertifiedChain::WCC(cert_h, clone_wire_signed_chain(&sfx1));
+        let d_res = select_deployed_wire(
+            1,
+            10,
+            5,
+            &mode,
+            &crypto,
+            CertifiedChain::Invalid,
+            d_cand,
+        );
         match d_res {
             CertifiedChain::CC(_, _) => {}
             CertifiedChain::Invalid => panic!("expected deployed CC"),
@@ -405,17 +902,577 @@ fn test_select_certified_and_deployed() {
 }
 
 #[test]
-fn test_boundary_no_panic() {
-    let g = mk_block(0, 0, None, 10, 0);
-    // u64::MAX now/delta should not panic on Nil or on valid non-empty chains reaching recent_ok/startup_ok
-    let r = select_chain(1, u64::MAX, u64::MAX, &SelectMode::Plain, &g, Chain::Nil, Chain::Nil);
-    assert_eq!(chain_len(&r), 0);
+fn test_wire_boundary_no_panic() {
+    let crypto = StrongCrypto::new(1);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
 
-    let cand_max = mk_chain(&[mk_block(0, 0, None, 10, 0)]);
-    let r_max = select_chain(1, u64::MAX, u64::MAX, &SelectMode::Plain, &g, Chain::Nil, cand_max);
+    // u64::MAX now/delta should not panic on WNil or WCNil
+    let r_list = select_wire_chain_list(
+        1,
+        u64::MAX,
+        u64::MAX,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto,
+        Chain::Nil,
+        WireChainList::WCNil,
+    );
+    assert_eq!(chain_len(&r_list), 0);
+
+    let r_max = select_wire_chain(
+        1,
+        u64::MAX,
+        u64::MAX,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto,
+        Chain::Nil,
+        WireSignedChain::WNil,
+    );
     assert_eq!(chain_len(&r_max), 1);
 
-    // n = 0 with Nil chains should not panic
-    let r0 = select_chain(0, 10, 5, &SelectMode::Plain, &g, Chain::Nil, Chain::Nil);
-    assert_eq!(chain_len(&r0), 0);
+    // n = 0 with an empty candidate list should not panic. A non-empty signed chain needs
+    // n >= 1 (`producer_for_slot` is `slot % n`); n is local setup, never received data.
+    let r0_list = select_wire_chain_list(
+        0,
+        10,
+        5,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto,
+        Chain::Nil,
+        WireChainList::WCNil,
+    );
+    assert_eq!(chain_len(&r0_list), 0);
+}
+
+#[test]
+fn test_wire_chain_negative_tampering() {
+    // n = 3 (quorum = 2): slots [0, 1, 2, 4] and [0, 1, 3, 4] are both valid_chain(3, _),
+    // so tampering b2.slot from 2 -> 3 passes every structural/timing/mode check and is
+    // rejected solely because recomputed id/block fails sigs_ok.
+    let n = 3;
+    let delta = 10;
+    let now = 10;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let cur_g = || mk_chain(&[clone_block(&g)]);
+
+    let specs = [(1u64, h(101), 0u64), (2, h(102), 0), (4, h(103), 0)];
+    let (honest_pairs, honest_wire) = crypto.build_post_genesis_wire(&g, &g_sig, &specs);
+
+    // Helper: check both select_wire_chain and select_wire_chain_list reject `bad_wire`
+    // while accepting `honest_wire`.
+    let assert_rejected_both = |bad_wire: WireSignedChain, msg: &str| {
+        let r1 = select_wire_chain(
+            n,
+            delta,
+            now,
+            &SelectMode::Plain,
+            &g,
+            &g_sig,
+            &crypto,
+            cur_g(),
+            clone_wire_signed_chain(&bad_wire),
+        );
+        assert_eq!(chain_len(&r1), 1, "select_wire_chain accepted: {msg}");
+
+        let list = WireChainList::WCCons(bad_wire, Box::new(WireChainList::WCNil));
+        let r2 = select_wire_chain_list(
+            n,
+            delta,
+            now,
+            &SelectMode::Plain,
+            &g,
+            &g_sig,
+            &crypto,
+            cur_g(),
+            list,
+        );
+        assert_eq!(chain_len(&r2), 1, "select_wire_chain_list accepted: {msg}");
+    };
+
+    // 0. Unmodified chain accepted by both select_wire_chain and select_wire_chain_list.
+    let acc1 = select_wire_chain(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto,
+        cur_g(),
+        clone_wire_signed_chain(&honest_wire),
+    );
+    assert_eq!(chain_len(&acc1), 4);
+    let acc_list = select_wire_chain_list(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto,
+        cur_g(),
+        WireChainList::WCCons(clone_wire_signed_chain(&honest_wire), Box::new(WireChainList::WCNil)),
+    );
+    assert_eq!(chain_len(&acc_list), 4);
+
+    // 1a. Tampered slot on middle block (2 -> 3): positive re-signed control passes, tampered fails.
+    let (_, re_signed_slot3) =
+        crypto.build_post_genesis_wire(&g, &g_sig, &[(1, h(101), 0), (3, h(102), 0), (4, h(103), 0)]);
+    assert_eq!(
+        chain_len(&select_wire_chain(
+            n,
+            delta,
+            now,
+            &SelectMode::Plain,
+            &g,
+            &g_sig,
+            &crypto,
+            cur_g(),
+            re_signed_slot3,
+        )),
+        4
+    );
+    let mut bad_slot = honest_pairs.iter().map(|(b, s)| (clone_block(b), *s)).collect::<Vec<_>>();
+    bad_slot[1].0.slot = 3;
+    assert_rejected_both(wire_from_blocks(&bad_slot), "tampered slot");
+
+    // 1b. Tampered height on middle block (2 -> 9).
+    let mut bad_height = honest_pairs.iter().map(|(b, s)| (clone_block(b), *s)).collect::<Vec<_>>();
+    bad_height[1].0.height = 9;
+    assert_rejected_both(wire_from_blocks(&bad_height), "tampered height");
+
+    // 1c. Tampered contents_hash on middle block: re-signed control passes, tampered fails.
+    let (_, re_signed_ch) =
+        crypto.build_post_genesis_wire(&g, &g_sig, &[(1, h(101), 0), (2, h(999), 0), (4, h(103), 0)]);
+    assert_eq!(
+        chain_len(&select_wire_chain(
+            n,
+            delta,
+            now,
+            &SelectMode::Plain,
+            &g,
+            &g_sig,
+            &crypto,
+            cur_g(),
+            re_signed_ch,
+        )),
+        4
+    );
+    let mut bad_ch = honest_pairs.iter().map(|(b, s)| (clone_block(b), *s)).collect::<Vec<_>>();
+    bad_ch[1].0.contents_hash.a ^= 1;
+    assert_rejected_both(wire_from_blocks(&bad_ch), "tampered contents_hash");
+
+    // 1d. Tampered key_index on middle block (0 -> 1): re-signed control passes in Plain, tampered fails.
+    let (_, re_signed_ki) =
+        crypto.build_post_genesis_wire(&g, &g_sig, &[(1, h(101), 0), (2, h(102), 1), (4, h(103), 0)]);
+    assert_eq!(
+        chain_len(&select_wire_chain(
+            n,
+            delta,
+            now,
+            &SelectMode::Plain,
+            &g,
+            &g_sig,
+            &crypto,
+            cur_g(),
+            re_signed_ki,
+        )),
+        4
+    );
+    let mut bad_ki = honest_pairs.iter().map(|(b, s)| (clone_block(b), *s)).collect::<Vec<_>>();
+    bad_ki[1].0.key_index = 1;
+    assert_rejected_both(wire_from_blocks(&bad_ki), "tampered key_index");
+
+    // 2. Bad signature on middle block.
+    let mut bad_sig = honest_pairs.iter().map(|(b, s)| (clone_block(b), *s)).collect::<Vec<_>>();
+    bad_sig[1].1.a ^= 1;
+    assert_rejected_both(wire_from_blocks(&bad_sig), "bad signature");
+
+    // 3a. Wrong parent: b2_on_alt and b3_on_alt are validly signed on b1_alt (same slot/height/ki),
+    // grafted onto honest b1. Control [b1_alt, b2_on_alt, b3_on_alt] is accepted; grafted is rejected.
+    let (alt_pairs, alt_wire) =
+        crypto.build_post_genesis_wire(&g, &g_sig, &[(1, h(777), 0), (2, h(102), 0), (4, h(103), 0)]);
+    assert_eq!(
+        chain_len(&select_wire_chain(
+            n,
+            delta,
+            now,
+            &SelectMode::Plain,
+            &g,
+            &g_sig,
+            &crypto,
+            cur_g(),
+            alt_wire,
+        )),
+        4
+    );
+    let grafted = wire_from_blocks(&[
+        (clone_block(&honest_pairs[0].0), honest_pairs[0].1),
+        (clone_block(&alt_pairs[1].0), alt_pairs[1].1),
+        (clone_block(&alt_pairs[2].0), alt_pairs[2].1),
+    ]);
+    assert_rejected_both(grafted, "wrong parent (signed on alternate b1_alt)");
+
+    // 3b. Wrong parent_sig only: b2 signed with b1.id as prev, but a wrong parent_sig in block_id.
+    let mut wrong_psig = honest_pairs[0].1;
+    wrong_psig.a ^= 0x55;
+    let (b2_wpsig, b2_wpsig_sig) =
+        crypto.make_child(&honest_pairs[0].0, &wrong_psig, 2, h(102), 0);
+    let (b3_wpsig, b3_wpsig_sig) = crypto.make_child(&b2_wpsig, &b2_wpsig_sig, 4, h(103), 0);
+    assert_rejected_both(
+        wire_from_blocks(&[
+            (clone_block(&honest_pairs[0].0), honest_pairs[0].1),
+            (b2_wpsig, b2_wpsig_sig),
+            (b3_wpsig, b3_wpsig_sig),
+        ]),
+        "wrong parent_sig",
+    );
+
+    // 4. Dropped middle block ([b1, b3]) and dropped first block ([b2, b3]).
+    let dropped_mid = wire_from_blocks(&[
+        (clone_block(&honest_pairs[0].0), honest_pairs[0].1),
+        (clone_block(&honest_pairs[2].0), honest_pairs[2].1),
+    ]);
+    assert_rejected_both(dropped_mid, "dropped middle block");
+    let dropped_first = wire_from_blocks(&[
+        (clone_block(&honest_pairs[1].0), honest_pairs[1].1),
+        (clone_block(&honest_pairs[2].0), honest_pairs[2].1),
+    ]);
+    assert_rejected_both(dropped_first, "dropped first block");
+
+    // 4b. Changed contents_hash on the first and on the last block.
+    for i in [0, 2] {
+        let mut bad = honest_pairs.iter().map(|(b, s)| (clone_block(b), *s)).collect::<Vec<_>>();
+        bad[i].0.contents_hash.a ^= 1;
+        assert_rejected_both(wire_from_blocks(&bad), "changed contents_hash on an end block");
+    }
+
+    // 4c. A bad candidate in the list neither blocks nor replaces the honest one.
+    // The bad one is longer with a later tip, so it would win if its signature were not checked:
+    // the control below shows the same chain with the signature intact does replace honest_wire.
+    let long_specs = [(1u64, h(101), 0u64), (2, h(102), 0), (4, h(103), 0), (5, h(104), 0)];
+    let (mut bad_mix, long_good) = crypto.build_post_genesis_wire(&g, &g_sig, &long_specs);
+    let control = WireChainList::WCCons(
+        clone_wire_signed_chain(&honest_wire),
+        Box::new(WireChainList::WCCons(long_good, Box::new(WireChainList::WCNil))),
+    );
+    let r_control = select_wire_chain_list(
+        n, delta, now, &SelectMode::Plain, &g, &g_sig, &crypto, cur_g(), control,
+    );
+    assert_eq!(chain_len(&r_control), 5);
+    bad_mix[1].1.a ^= 1;
+    let bad_mix = wire_from_blocks(&bad_mix);
+    for bad_first in [true, false] {
+        let (x, y) = if bad_first { (&bad_mix, &honest_wire) } else { (&honest_wire, &bad_mix) };
+        let list = WireChainList::WCCons(
+            clone_wire_signed_chain(x),
+            Box::new(WireChainList::WCCons(clone_wire_signed_chain(y), Box::new(WireChainList::WCNil))),
+        );
+        let r = select_wire_chain_list(
+            n, delta, now, &SelectMode::Plain, &g, &g_sig, &crypto, cur_g(), list,
+        );
+        assert_eq!(chain_len(&r), 4);
+        assert_eq!(tip_slot_from(0, &r), 4);
+    }
+
+    // 5. Wrong genesis signature: used by the sender (5a), or in the client's setup (5b).
+    let mut wrong_g_sig = g_sig;
+    wrong_g_sig.a ^= 1;
+    // 5a. The client's (g, g_sig) is honest; only the first block was made with a wrong
+    // parent signature, so the genesis passes and the first block fails.
+    let (_, wrong_first_parent_sig) = crypto.build_post_genesis_wire(&g, &wrong_g_sig, &specs);
+    assert_rejected_both(wrong_first_parent_sig, "first block made with a wrong genesis signature");
+    // 5b. The client's own g_sig is wrong.
+    let r_wrong_gsig = select_wire_chain(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &g,
+        &wrong_g_sig,
+        &crypto,
+        cur_g(),
+        clone_wire_signed_chain(&honest_wire),
+    );
+    assert_eq!(chain_len(&r_wrong_gsig), 1);
+    let r_wrong_gsig_list = select_wire_chain_list(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &g,
+        &wrong_g_sig,
+        &crypto,
+        cur_g(),
+        WireChainList::WCCons(clone_wire_signed_chain(&honest_wire), Box::new(WireChainList::WCNil)),
+    );
+    assert_eq!(chain_len(&r_wrong_gsig_list), 1);
+
+    // 6. Empty wire chain (WNil) cannot displace an existing [g, b1] chain.
+    let (cur_b1, _) = crypto.build_post_genesis_wire(&g, &g_sig, &[(1, h(101), 0)]);
+    let cur_len2 = mk_chain(&[clone_block(&g), clone_block(&cur_b1[0].0)]);
+    let r_empty = select_wire_chain(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &g,
+        &g_sig,
+        &crypto,
+        cur_len2,
+        WireSignedChain::WNil,
+    );
+    assert_eq!(chain_len(&r_empty), 2);
+}
+
+#[test]
+fn test_deployed_wire_negative_tampering() {
+    // n = 3 (quorum = 2), era = 10, delta = 10, lead = 10, now = 6.
+    // Certified prefix: g(0) -> p1(1) -> p2(2).
+    // Honest suffix: s1(3, h=3, ki=0) -> s2(4, h=4, ki=0) -> s3(6, h=5, ki=0).
+    // Tampering s2.slot from 4 -> 5 keeps all density/link/Lock-grid checks valid!
+    let n = 3;
+    let era = 10;
+    let delta = 10;
+    let lead = 10;
+    let now = 6;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let (p1, p1_sig) = crypto.make_child(&g, &g_sig, 1, h(101), 0);
+    let (p2, p2_sig) = crypto.make_child(&p1, &p1_sig, 2, h(102), 0);
+
+    let cert_h = Hash { a: 0xCE27, b: 1, c: 2, d: 3 };
+    crypto.register_cert(cert_h, p2_sig, &p2, &[0, 1, 2], mk_floors_zero(n), 0);
+
+    let build_suffix = |specs: &[(u64, Hash, u64)]| -> (Vec<(Block, Hash)>, WireSignedChain) {
+        let mut parent = clone_block(&p2);
+        let mut psig = p2_sig;
+        let mut pairs = Vec::with_capacity(specs.len());
+        for &(slot, ch, ki) in specs {
+            let (b, sig) = crypto.make_child(&parent, &psig, slot, ch, ki);
+            parent = clone_block(&b);
+            psig = sig;
+            pairs.push((b, sig));
+        }
+        let wc = wire_from_blocks(&pairs);
+        (pairs, wc)
+    };
+
+    let (honest_sfx, honest_wire) =
+        build_suffix(&[(3, h(201), 0), (4, h(202), 0), (6, h(203), 0)]);
+
+    let assert_all_modes_accept = |w: &WireSignedChain, msg: &str| {
+        assert!(
+            validate_deployed_wire(n, now, delta, lead, &crypto, &cert_h, w),
+            "Plain rejected: {msg}"
+        );
+        assert!(
+            validate_deployed_k_wire(n, now, delta, lead, &crypto, &cert_h, w),
+            "KeyMono rejected: {msg}"
+        );
+        assert!(
+            validate_deployed_sched_wire(n, era, now, delta, lead, &crypto, &cert_h, w),
+            "Sched rejected: {msg}"
+        );
+        assert!(
+            validate_deployed_lock_wire(n, now, delta, lead, &crypto, &cert_h, w),
+            "Lock rejected: {msg}"
+        );
+        for mode in [
+            SelectMode::Plain,
+            SelectMode::KeyMono,
+            SelectMode::Sched(era),
+            SelectMode::Lock,
+        ] {
+            let res = select_deployed_wire(
+                n,
+                delta,
+                now,
+                &mode,
+                &crypto,
+                CertifiedChain::Invalid,
+                WireCertifiedChain::WCC(cert_h, clone_wire_signed_chain(w)),
+            );
+            assert!(
+                matches!(res, CertifiedChain::CC(_, _)),
+                "select_deployed_wire rejected: {msg}"
+            );
+        }
+    };
+
+    let assert_all_modes_reject = |w: &WireSignedChain, msg: &str| {
+        assert!(
+            !validate_deployed_wire(n, now, delta, lead, &crypto, &cert_h, w),
+            "Plain accepted: {msg}"
+        );
+        assert!(
+            !validate_deployed_k_wire(n, now, delta, lead, &crypto, &cert_h, w),
+            "KeyMono accepted: {msg}"
+        );
+        assert!(
+            !validate_deployed_sched_wire(n, era, now, delta, lead, &crypto, &cert_h, w),
+            "Sched accepted: {msg}"
+        );
+        assert!(
+            !validate_deployed_lock_wire(n, now, delta, lead, &crypto, &cert_h, w),
+            "Lock accepted: {msg}"
+        );
+        for mode in [
+            SelectMode::Plain,
+            SelectMode::KeyMono,
+            SelectMode::Sched(era),
+            SelectMode::Lock,
+        ] {
+            let res = select_deployed_wire(
+                n,
+                delta,
+                now,
+                &mode,
+                &crypto,
+                CertifiedChain::Invalid,
+                WireCertifiedChain::WCC(cert_h, clone_wire_signed_chain(w)),
+            );
+            assert!(
+                matches!(res, CertifiedChain::Invalid),
+                "select_deployed_wire accepted: {msg}"
+            );
+        }
+    };
+
+    // 0. Unmodified suffix accepted in all 4 modes + select_deployed_wire.
+    assert_all_modes_accept(&honest_wire, "unmodified honest suffix");
+
+    // 1a. Tampered slot (4 -> 5): re-signed control passes all 4 modes, tampered fails all 4 modes.
+    let (_, re_signed_slot5) = build_suffix(&[(3, h(201), 0), (5, h(202), 0), (6, h(203), 0)]);
+    assert_all_modes_accept(&re_signed_slot5, "re-signed slot 5 control");
+    let mut bad_slot = honest_sfx.iter().map(|(b, s)| (clone_block(b), *s)).collect::<Vec<_>>();
+    bad_slot[1].0.slot = 5;
+    assert_all_modes_reject(&wire_from_blocks(&bad_slot), "tampered slot");
+
+    // 1b. Tampered height (4 -> 9).
+    let mut bad_height = honest_sfx.iter().map(|(b, s)| (clone_block(b), *s)).collect::<Vec<_>>();
+    bad_height[1].0.height = 9;
+    assert_all_modes_reject(&wire_from_blocks(&bad_height), "tampered height");
+
+    // 1c. Tampered contents_hash: re-signed control passes all 4 modes, tampered fails all 4 modes.
+    let (_, re_signed_ch) = build_suffix(&[(3, h(201), 0), (4, h(999), 0), (6, h(203), 0)]);
+    assert_all_modes_accept(&re_signed_ch, "re-signed contents_hash control");
+    let mut bad_ch = honest_sfx.iter().map(|(b, s)| (clone_block(b), *s)).collect::<Vec<_>>();
+    bad_ch[1].0.contents_hash.b ^= 1;
+    assert_all_modes_reject(&wire_from_blocks(&bad_ch), "tampered contents_hash");
+
+    // 1d. Tampered key_index (0 -> 1): re-signed control passes Plain, KeyMono & Sched, tampered fails all 4 modes.
+    let (_, re_signed_ki) = build_suffix(&[(3, h(201), 0), (4, h(202), 1), (6, h(203), 0)]);
+    assert!(validate_deployed_wire(n, now, delta, lead, &crypto, &cert_h, &re_signed_ki));
+    assert!(validate_deployed_k_wire(n, now, delta, lead, &crypto, &cert_h, &re_signed_ki));
+    assert!(validate_deployed_sched_wire(n, era, now, delta, lead, &crypto, &cert_h, &re_signed_ki));
+    let mut bad_ki = honest_sfx.iter().map(|(b, s)| (clone_block(b), *s)).collect::<Vec<_>>();
+    bad_ki[1].0.key_index = 1;
+    assert_all_modes_reject(&wire_from_blocks(&bad_ki), "tampered key_index");
+
+    // 2. Bad signature on middle suffix block.
+    let mut bad_sig = honest_sfx.iter().map(|(b, s)| (clone_block(b), *s)).collect::<Vec<_>>();
+    bad_sig[1].1.c ^= 1;
+    assert_all_modes_reject(&wire_from_blocks(&bad_sig), "bad signature");
+
+    // 3a. Wrong parent: s2_on_alt validly signed on s1_alt, grafted onto s1.
+    let (alt_sfx, alt_wire) = build_suffix(&[(3, h(888), 0), (4, h(202), 0), (6, h(203), 0)]);
+    assert_all_modes_accept(&alt_wire, "alternate honest suffix control");
+    let grafted = wire_from_blocks(&[
+        (clone_block(&honest_sfx[0].0), honest_sfx[0].1),
+        (clone_block(&alt_sfx[1].0), alt_sfx[1].1),
+        (clone_block(&alt_sfx[2].0), alt_sfx[2].1),
+    ]);
+    assert_all_modes_reject(&grafted, "wrong parent (signed on s1_alt)");
+
+    // 3b. Wrong cert parent_sig: s1 signed on p2.id with wrong parent_sig.
+    let mut wrong_tip_sig = p2_sig;
+    wrong_tip_sig.a ^= 0x77;
+    let (s1_wtip, s1_wtip_sig) = crypto.make_child(&p2, &wrong_tip_sig, 3, h(201), 0);
+    let (s2_wtip, s2_wtip_sig) = crypto.make_child(&s1_wtip, &s1_wtip_sig, 4, h(202), 0);
+    assert_all_modes_reject(
+        &wire_from_blocks(&[(s1_wtip, s1_wtip_sig), (s2_wtip, s2_wtip_sig)]),
+        "wrong cert tip_sig",
+    );
+
+    // 3c. Suffix signed under another valid cert's tip, validated against cert_h.
+    let (p2_alt, p2_alt_sig) = crypto.make_child(&p1, &p1_sig, 2, h(555), 0);
+    let other_cert = Hash { a: 0xCE27, b: 9, c: 9, d: 9 };
+    crypto.register_cert(other_cert, p2_alt_sig, &p2_alt, &[0, 1, 2], mk_floors_zero(n), 0);
+    let (s1_oc, s1_oc_sig) = crypto.make_child(&p2_alt, &p2_alt_sig, 3, h(201), 0);
+    let (s2_oc, s2_oc_sig) = crypto.make_child(&s1_oc, &s1_oc_sig, 4, h(202), 0);
+    let other_wire = wire_from_blocks(&[(s1_oc, s1_oc_sig), (s2_oc, s2_oc_sig)]);
+    assert!(validate_deployed_wire(n, now, delta, lead, &crypto, &other_cert, &other_wire));
+    assert_all_modes_reject(&other_wire, "wrong cert tip");
+
+    // 4. Dropped middle block: [s1, s3] (drops s2) and [s2, s3] (drops s1).
+    let drop_s2 = wire_from_blocks(&[
+        (clone_block(&honest_sfx[0].0), honest_sfx[0].1),
+        (clone_block(&honest_sfx[2].0), honest_sfx[2].1),
+    ]);
+    assert_all_modes_reject(&drop_s2, "dropped middle block s2");
+    let drop_s1 = wire_from_blocks(&[
+        (clone_block(&honest_sfx[1].0), honest_sfx[1].1),
+        (clone_block(&honest_sfx[2].0), honest_sfx[2].1),
+    ]);
+    assert_all_modes_reject(&drop_s1, "dropped first suffix block s1");
+
+    // 5. Empty wire suffix (WNil) rejected in all 4 modes + select_deployed_wire.
+    assert_all_modes_reject(&WireSignedChain::WNil, "empty wire suffix");
+
+    // 5b. Certificates that do not verify: an unknown handle, and one that exposes exactly
+    // the honest state and tip signature but fails cert_verify. No panic, always rejected.
+    let same_state = Hash { a: 0xCE27, b: 7, c: 7, d: 7 };
+    crypto.register_cert(same_state, p2_sig, &p2, &[0, 1, 2], mk_floors_zero(n), 0);
+    let results = |cert: &Hash| {
+        let mut out = vec![
+            validate_deployed_wire(n, now, delta, lead, &crypto, cert, &honest_wire),
+            validate_deployed_k_wire(n, now, delta, lead, &crypto, cert, &honest_wire),
+            validate_deployed_sched_wire(n, era, now, delta, lead, &crypto, cert, &honest_wire),
+            validate_deployed_lock_wire(n, now, delta, lead, &crypto, cert, &honest_wire),
+        ];
+        for mode in [
+            SelectMode::Plain,
+            SelectMode::KeyMono,
+            SelectMode::Sched(era),
+            SelectMode::Lock,
+        ] {
+            let cand = WireCertifiedChain::WCC(*cert, clone_wire_signed_chain(&honest_wire));
+            let r = select_deployed_wire(n, delta, now, &mode, &crypto, CertifiedChain::Invalid, cand);
+            out.push(matches!(r, CertifiedChain::CC(_, _)));
+        }
+        out
+    };
+    assert_eq!(results(&same_state), vec![true; 8], "control: same state, cert verifies");
+    crypto.certs.borrow_mut().get_mut(&hkey(&same_state)).unwrap().valid = false;
+    assert_eq!(results(&same_state), vec![false; 8], "same state, cert does not verify");
+    assert_eq!(results(&Hash { a: 0xBAD, b: 0, c: 0, d: 0 }), vec![false; 8], "unknown cert");
+
+    // 6. WInvalid keeps cur (both Invalid and non-empty CC) in select_deployed_wire.
+    let cur_cc = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(cert_h, clone_wire_signed_chain(&honest_wire)),
+    );
+    assert!(matches!(cur_cc, CertifiedChain::CC(_, _)));
+    let kept = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &crypto,
+        cur_cc,
+        WireCertifiedChain::WInvalid,
+    );
+    assert!(matches!(kept, CertifiedChain::CC(_, _)));
 }

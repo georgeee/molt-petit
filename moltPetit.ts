@@ -1057,3 +1057,61 @@ function validateDeployedState(n: bigint, now: bigint, delta: bigint, lead: bigi
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+// ID-free wire format and receiver-side ID recomputation
+// ---------------------------------------------------------------------------
+
+type WireSignedChain =
+  | { kind: 'wnil' }
+  | { kind: 'wcons'; slot: bigint; height: bigint; contentsHash: Hash; keyIndex: bigint; sig: RawSignature; tail: WireSignedChain };
+
+type WireCertifiedChain =
+  | { kind: 'winvalid' }
+  | { kind: 'wcc'; cert: RawCertificate; suffix: WireSignedChain };
+
+/** @total */
+function buildSignedChainFrom(sigOps: SigOps, parentId: Hash, parentSig: RawSignature, wc: WireSignedChain): SignedChain {
+  switch (wc.kind) {
+    case 'wnil':
+      return { kind: 'nil' };
+    case 'wcons': {
+      const s = wc.slot;
+      const h = wc.height;
+      const ct = wc.contentsHash;
+      const ki = wc.keyIndex;
+      const g = wc.sig;
+      const newId = sigOps.blockId(s, h, parentId, parentSig, ct, ki);
+      const rest = buildSignedChainFrom(sigOps, newId, g, wc.tail);
+      return { kind: 'cons', slot: s, height: h, prev: parentId, id: newId, contentsHash: ct, keyIndex: ki, sig: g, tail: rest };
+    }
+  }
+}
+
+/** @total */
+function validateDeployedWire(n: bigint, now: bigint, delta: bigint, lead: bigint, sigOps: SigOps, certOps: CertOps, wcc: WireCertifiedChain): boolean {
+  switch (wcc.kind) {
+    case 'winvalid':
+      return false;
+    case 'wcc': {
+      const c = wcc.cert;
+      const cl = certOps.claim(c);
+      const built = buildSignedChainFrom(sigOps, cl.tipId, certOps.tipSig(c), wcc.suffix);
+      return validateDeployed(n, now, delta, lead, sigOps, certOps, { kind: 'cc', cert: c, suffix: built });
+    }
+  }
+}
+
+/** @total */
+function validateDeployedStateWire(n: bigint, now: bigint, delta: bigint, lead: bigint, sigOps: SigOps, certOps: CertOps, stateOf: (cert: RawCertificate) => CertState, wcc: WireCertifiedChain): boolean {
+  switch (wcc.kind) {
+    case 'winvalid':
+      return false;
+    case 'wcc': {
+      const c = wcc.cert;
+      const st = stateOf(c);
+      const built = buildSignedChainFrom(sigOps, st.tipId, certOps.tipSig(c), wcc.suffix);
+      return validateDeployedState(n, now, delta, lead, sigOps, certOps, stateOf, { kind: 'cc', cert: c, suffix: built });
+    }
+  }
+}

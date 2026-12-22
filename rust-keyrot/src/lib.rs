@@ -33,3 +33,21 @@ pub mod spec;
 pub mod sphincs;
 pub mod types;
 pub mod xmss;
+
+/// Sender-side conversion from a local `SignedChain` to an ID-free `WireSignedChain`
+/// (kept outside the Aeneas-extracted `molt_petit` library crate).
+pub fn to_wire_signed_chain(sc: &molt_petit::SignedChain) -> molt_petit::WireSignedChain {
+    match sc {
+        molt_petit::SignedChain::SNil => molt_petit::WireSignedChain::WNil,
+        molt_petit::SignedChain::SCons(b, sig, tl) => molt_petit::WireSignedChain::WCons(
+            molt_petit::WireBlock {
+                slot: b.slot,
+                height: b.height,
+                contents_hash: b.contents_hash,
+                key_index: b.key_index,
+            },
+            *sig,
+            Box::new(to_wire_signed_chain(tl)),
+        ),
+    }
+}
