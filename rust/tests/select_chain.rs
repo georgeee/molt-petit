@@ -562,7 +562,7 @@ fn test_select_wire_chain_modes_and_tie_breaking() {
     );
     assert_eq!(tip_slot_from(0, &res2), 3);
 
-    // Equal length, earlier or equal tip keeps cur
+    // Equal length, earlier tip keeps cur
     let res3 = select_wire_chain(
         n,
         delta,

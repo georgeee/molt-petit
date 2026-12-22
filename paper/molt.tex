@@ -144,7 +144,7 @@ When waking up, the client fetches the recursive certificate and a trailing suff
 It runs three checks:
 \begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item the certificate verifies;
-\item the suffix is non-empty and passes structural checks (parent hashes link, block ids match their hashes, signatures verify, each block uses an allowed key generation, and every complete window holds enough blocks); and
+\item the suffix is non-empty and passes structural checks (recomputing parent links and block ids, verifying signatures, checking each block's key generation, and checking every complete window's density); and
 \item the newest block's slot is close to the client's clock: $\mathit{tip.slot} - \mathit{lead} \le \mathit{now} \le \mathit{tip.slot} + \Delta$.
 \end{enumerate}
 Once all three pass, the client acts on every block at least $n$ blocks below the tip ($2n$ below under mode~3's per-generation theft budget).
@@ -253,7 +253,7 @@ An optional stricter lifetime budget gives depth~$n$~(Theorem~\ref{thm:lock}, Tr
 
 Lean names appear in \code{typewriter}.
 Unless another file is named, a cited theorem \code{xxx} is proved as \code{MoltPaper.xxx} in \code{Paper/Proofs.lean} with statement \code{thm\_xxx} in \code{Spec/Statements.lean} (for \code{P.xxx}, \code{P.thm\_xxx}).
-The four non-symbolic Rust timed-selection theorems are stated and proved in \code{Rust/SelectTimed.lean}.
+The five non-symbolic Rust timed-selection theorems are stated and proved in \code{Rust/SelectTimed.lean} and \code{Rust/SelectWireTimed.lean}.
 Cited definitions live in \code{Spec/}, which holds only definitions and statements.
 Unless noted, results assume $n \ge 1$.
 \iftriagehide Local\else Section~\ref{sec:liveness}'s prover-timing model uses rational $n > 0$, local\fi~liveness omits any roster bound, and the timed liveness run needs $n \ge 4$.
@@ -379,7 +379,7 @@ It then trusts every block at least $n$ blocks below the newest block ($2n$ belo
 Depth counts blocks while density counts slots because strictly increasing slots guarantee that $n$ consecutive blocks span at least one full $n$-slot window.
 Every certificate-level theorem in this paper requires at least one signed block after the certificate; a bare certificate is rejected by the reference client and covered by none of them.
 Model theorems take the suffix checks (links, density, signatures, recency, and the mode's key check) and formed suffix ids (Definition~\ref{def:admissible}) as hypotheses.
-The reference Rust client checks all of them itself (Section~\ref{sec:impl}).
+The reference Rust client recomputes suffix links and ids and checks the rest itself (Section~\ref{sec:impl}).
 
 Under Assumption~\ref{ass:clock}, a recent tip is at most $\varphi = \Delta + \delta$ slots old in real time.
 The client performs the comparison, while the deployment supplies only the clock reading (Section~\ref{sec:limitations}).
@@ -420,7 +420,7 @@ Violating these rules charges the validator to the fault budget.
 A node switches to a candidate chain only if three conditions hold.
 It must be valid, and its tip must not be ahead of the node's clock ($\mathit{tip.slot} \le \mathit{now}$).
 Finally, it must have greater height than the current chain, or equal height with a later tip slot.
-This rule omits a recency check; Section~\ref{sec:liveness}'s timed-run liveness and finality theorems add one (as does Rust's \code{select\_deployed} on certified chains).
+This rule omits a recency check; Section~\ref{sec:liveness}'s timed-run liveness and finality theorems add one (as does Rust's \code{select\_deployed\_wire} on certified wire chains).
 Selection affects only full-node liveness and finality: the light-client and two-chain agreement safety theorems of Sections~\ref{sec:lc}--\ref{sec:rotation} hold for any two chains a verifier accepts.
 In a mode deployment, ``valid'' here and in Produce means the mode's validator.
 As specified, \code{selectCertifiedChain} and \code{produce\_block\_deployed} check the mode-free rule only.
@@ -505,7 +505,9 @@ Consequence~(C1) restricts collisions to blocks that occur, since a fixed-length
 \paragraph{Deriving the consequences.}
 Lean derives (C1)--(C3) in a symbolic (Dolev--Yao) model of Assumptions~\ref{ass:sig}(a) and~\ref{ass:hash}, and derives (C2)--(C3) where used in the 256-bit Rust\iftriagehide\else~and Rust--TypeScript\fi~setting (Theorem~\ref{thm:sym}):
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
-\item \emph{Terms and ids}: Messages are symbolic terms built from numbers, pairs, hashes, and deterministic signatures. Model theorems encode block ids injectively as tagged natural numbers\iftriagehide\else, standalone TypeScript encodes terms as unbounded integers (\code{tsSymSigOps})\fi, and 256-bit Rust uses 256-bit hashes that are collision-free on occurring inputs (\code{Hash256InjOn}).
+\item \emph{Terms and ids}: Messages are symbolic terms built from numbers, pairs, hashes, and deterministic signatures.
+The symbolic model gives each signer one signature per message, while real schemes may allow several valid signatures on one message.
+Model theorems encode block ids injectively as tagged natural numbers\iftriagehide\else, standalone TypeScript encodes terms as unbounded integers (\code{tsSymSigOps})\fi, and 256-bit Rust uses 256-bit hashes that are collision-free on occurring inputs (\code{Hash256InjOn}).
 \item \emph{Signatures from events only}: Anyone can pair, split, and hash published terms, but never forge a signature. A new signature comes only from a signing event, honest when its slot's key is unexposed and adversarial otherwise.
 \item \emph{Ordered trace}: All signing events form one ordered trace per slot, from which the signing log is read. An event marked as formed hashes its block's fields from strictly earlier published terms, and no other event can guess the hash of an occurring input before it is published.
 \item \emph{Hashed block fields}: Every compared block's id is the hash of its fields. For admissible blocks this chains back to a hashed genesis, and for mode-3 theft the hashed parent may be arbitrary, so a thief's block with a made-up parent is covered.
@@ -520,9 +522,9 @@ In the symbolic model under Assumptions~\ref{ass:sig}(a) and~\ref{ass:hash}:
 \begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item Consequences (C1)--(C3) are derived for the model theorems, no-lookback (\plaincode{ever}) forms, finality, per-mode timed liveness, and key loss and mode-2 theft\iftriagehide\else, plus the two standalone TypeScript theorems (\code{symbolic\_ts\_deployed\_agreement}, \code{symbolic\_ts\_timed\_certified\_agreement})\fi.
 \item For model mode-3 key theft, \code{ChainsIdInjective} (and \code{SignedHashInjective}) is derived from hashed block fields (even for a thief's block with a made-up parent), while Assumption~\ref{ass:rotation-honest} stays.
-\item The \iftriagehide 12\else 15\fi~256-bit theorems cover 7 deployed or certified Rust results and 4 Rust chain-selection results (safety finality, plus live-run liveness and finality up to a slot horizon). They also cover \iftriagehide Rust mode-3 theft (\code{symbolic\_rust\_deployed\_lock\_agreement})\else 1 Rust--TypeScript hybrid (\code{symbolic\_ts\_deployed\_state\_agreement}) and 3 Rust mode-3 theft results (\code{symbolic\_rust\_deployed\_lock\_agreement}, \code{symbolic\_rust\_deployed\_lock\_timed\_agreement}, \code{symbolic\_rust\_deployed\_lock\_lifetime\_agreement})\fi. Their block ids have 256 bits, so (C1) rests directly on Assumption~\ref{ass:hash} (\code{Hash256InjOn}), while (C2) and~(C3) are derived where used. Rust mode-3 theft uses only (C1), where \code{Hash256InjOn} is essentially \code{ChainsIdInjective} on the two chains.
+\item The \iftriagehide 14\else 17\fi~256-bit theorems cover 7 deployed or certified Rust results and 6 Rust chain-selection results (safety finality, plus five live-run liveness and finality results up to a slot horizon across chain lists, signed chains, and wire lists). They also cover \iftriagehide Rust mode-3 theft (\code{symbolic\_rust\_deployed\_lock\_agreement})\else 1 Rust--TypeScript hybrid (\code{symbolic\_ts\_deployed\_state\_agreement}) and 3 Rust mode-3 theft results (\code{symbolic\_rust\_deployed\_lock\_agreement}, \code{symbolic\_rust\_deployed\_lock\_timed\_agreement}, \code{symbolic\_rust\_deployed\_lock\_lifetime\_agreement})\fi. Their block ids have 256 bits, so (C1) rests directly on Assumption~\ref{ass:hash} (\code{Hash256InjOn}), while (C2) and~(C3) are derived where used. Rust mode-3 theft uses only (C1), where \code{Hash256InjOn} is essentially \code{ChainsIdInjective} on the two chains.
 \end{enumerate}
-No symbolic theorem is vacuous: Lean checks for each theorem a concrete example that meets all its premises at once (\texttt{SymbolicWitness*.lean}), including an $n = 4$ model timed run (\code{symbolic\_sync\_run\_nonvacuous}) and a model mode-3 example with a stolen key (the 256-bit Rust examples have no exposure or theft).
+No symbolic theorem is vacuous: Lean checks for each theorem a concrete example that meets all its premises at once (\texttt{Symbolic*Witness*.lean}), including an $n = 4$ model timed run (\code{symbolic\_sync\_run\_nonvacuous}) and a model mode-3 example with a stolen key (the 256-bit Rust examples have no exposure or theft).
 \end{theorem}
 
 Each agreement, no-early-signing, finality, and timed-run liveness theorem \plaincode{X} has a symbolic companion \plaincode{symbolic\_X}, whose cryptographic premises follow Table~\ref{tab:consequences} (Theorem~\ref{thm:lc}'s companion is \code{symbolic\_exposure\_certified\_agreement\_on}).
@@ -537,25 +539,25 @@ Theorem group & (C1) Distinct ids & (C2) Parent first & (C3) By check time \\
 \midrule
 Model agreement, no-early-signing, finality, \plaincode{ever}, per-mode live runs, modes~1--3 loss, mode~2 theft\iftriagehide\else, standalone TS\fi & Derived$^*$ & Derived$^*$ & Derived \\
 Model mode-3 theft\iftriagehide\else~(13 theorems)\fi & Derived (\code{ChainsIdInjective} / \code{SignedHashInjective}) & Not used & Not used \\
-Rust deployed/certified, Rust chain selection (live runs up to a horizon)\iftriagehide\else, TS--Rust hybrid\fi & From Asm.~\ref{ass:hash} (\code{Hash256InjOn}) & Derived & Derived \\
+Rust deployed/certified, Rust chain and wire selection (live runs up to a horizon)\iftriagehide\else, TS--Rust hybrid\fi & From Asm.~\ref{ass:hash} (\code{Hash256InjOn}) & Derived & Derived \\
 Rust mode-3 theft\iftriagehide\else~(3 theorems)\fi & From Asm.~\ref{ass:hash} ($\approx$ \code{ChainsIdInjective}) & Not used & Not used \\
 \bottomrule
 \end{tabular}
-\caption{Status of consequences (C1)--(C3) across theorem groups. $^*$Model no-early-signing omits~(C1) (in 256-bit Rust, \code{Hash256InjOn} is still assumed to derive~(C2)); \plaincode{ever} agreement omits~(C2). All mode-3 theft theorems retain Assumption~\ref{ass:rotation-honest}.}
+\caption{Status of consequences (C1)--(C3) across theorem groups. $^*$Model no-early-signing omits~(C1) (in 256-bit Rust, \code{Hash256InjOn} is still assumed to derive~(C2)); \plaincode{ever} agreement omits~(C2). For wire selection, \code{Hash256InjOn} also covers receiver-computed \code{suffixPreimages256}. All mode-3 theft theorems retain Assumption~\ref{ass:rotation-honest}.}
 \label{tab:consequences}
 \end{table}
 
 \paragraph{Why live Rust runs need a horizon.}
 A live run has no end, but no 256-bit hash is collision-free on infinitely many inputs.
-The three Rust chain-selection theorems over a live run therefore describe the run, and draw conclusions, only up to a slot horizon $H$; any fixed $H$ with $H + 1 + n \le 2^{64} - 1$ is allowed.
-Consequence~(C1) then rests on Assumption~\ref{ass:hash} for the hash inputs that occur through slot $H + 1$, and (C2) and~(C3) are derived.
+The five Rust chain-selection theorems over a live run therefore describe the run, and draw conclusions, only up to a slot horizon $H$; any fixed $H$ with $H + 1 + n \le 2^{64} - 1$ is allowed.
+Consequence~(C1) then rests on Assumption~\ref{ass:hash} for the hash inputs that occur through slot $H + 1$ (including receiver-computed inputs on wire chains), and (C2) and~(C3) are derived.
 
 \begin{triage}{T14}{Symbolic forms: horizon details and shared Lean names}
-The three horizon theorems are \code{symbolic\_rust\_select\_chain\_timed\_liveness}, \code{symbolic\_rust\_select\_chain\_timed\_finality}, and \code{symbolic\_rust\_select\_signed\_chain\_timed\_liveness}.
+The five horizon theorems are \code{symbolic\_rust\_select\_chain\_timed\_liveness}, \code{symbolic\_rust\_select\_chain\_timed\_finality}, \code{symbolic\_rust\_select\_signed\_chain\_timed\_liveness}, \code{symbolic\_rust\_select\_wire\_chain\_timed\_liveness}, and \code{symbolic\_rust\_select\_wire\_chain\_timed\_finality} (for wire selection, \code{Hash256InjOn} also covers receiver-computed \code{suffixPreimages256}).
 The other 256-bit theorems need no horizon on hash inputs (safety finality still bounds Rust's 64-bit slots by $H$).
 None of them requires signing to go on after the check time, so a signing log that ends there can meet their premises.
 Rust mode-3 theft has no signing log: \code{Hash256InjOn} covers only the two compared chains.
-The non-symbolic forms (\plaincode{rust\_select\_chain\_timed\_liveness}, \plaincode{rust\_select\_chain\_timed\_finality}, \plaincode{rust\_select\_signed\_chain\_timed\_liveness}) take (C1)--(C3) as hypotheses over an endless model run, and bound only the Rust execution by $H$.
+The non-symbolic forms (\plaincode{rust\_select\_chain\_timed\_liveness}, \plaincode{rust\_select\_chain\_timed\_finality}, \plaincode{rust\_select\_signed\_chain\_timed\_liveness}, \plaincode{rust\_select\_wire\_chain\_timed\_liveness}) take (C1)--(C3) as hypotheses over an endless model run, and bound only the Rust execution by $H$.
 
 Two names in \code{Spec/} are aliases and share a companion: \code{timed\_light\_client\_safety} (Theorem~\ref{thm:lc}) uses \code{symbolic\_exposure\_certified\_agreement\_on}, and \code{exposure\_no\_early\_signing\_on} uses \code{symbolic\_no\_early\_signing}.
 The abstract \code{SlotRecord} helpers (\code{same\_block\_same\_prefix}, \code{window\_shared\_prefix}) use no cryptography, and Theorem~\ref{thm:tight} constructs counterexamples rather than assuming (C1)--(C3).
@@ -578,7 +580,8 @@ In the Rust implementation (Section~\ref{sec:impl}), a recursive fold circuit ch
 Model certificate theorems take the resulting grounded history (under Assumption~\ref{ass:cert}, -m2, or -m3).
 Rust-client theorems take the fold attestation (\code{AttestsCore} or its per-mode form).
 A proved lemma rebuilds a valid chain from the grounded steps.
-Per-mode forms also require a signed genesis $G$ (meeting mode~2's schedule at slot~$0$), while full-chain validators check $G$'s signature like any other block's.
+Per-mode forms also require a signed genesis $G$ (meeting mode~2's schedule at slot~$0$).
+Full-chain clients hold $G$ and its signature as setup data and never receive them.
 
 \begin{assumption}[Clock]\label{ass:clock}
 When a verifier checks at real time $R$ with local reading $\mathit{now}$, real time is at most $\delta$ slots ahead of its clock: $R \le \mathit{now} + \delta$.
@@ -1053,22 +1056,29 @@ The reference implementation is one Rust file, \code{rust/src/lib.rs}, translate
 Its native validator is proved sound against the model (\code{rust\_valid\_chain\_sound}; mode~1: \code{rust\_valid\_chain\_k\_sound}).
 
 \emph{The reference client.}
-A light client runs \code{validate\_deployed}.
-It verifies the certificate, decodes its claim, and checks the suffix's links, signatures, and newly completed windows' density (Definition~\ref{def:density}).
-It then recomputes every suffix block id with parent signatures threaded from the certificate's tip signature.
-Finally, it checks recency and the future-tip bound (Definition~\ref{def:verifier}).
+A light client runs \code{validate\_deployed\_wire} (per mode: \code{validate\_deployed\_k\_wire}, \code{validate\_deployed\_sched\_wire}, \code{validate\_deployed\_lock\_wire}).
+Received suffix blocks carry only slot, height, contents hash, key index, and signature.
+The one received block id is the certificate's tip id, exposed with its tip signature in the fold certificate's public state.
+The client first reads that tip id and tip signature via \plaincode{cert\_state} and \plaincode{cert\_tip\_sig}, rebuilds each suffix block's \code{prev} and \code{id} (\code{build\_deployed\_suffix}), and then runs internal \code{validate\_deployed} (or its mode variant).
+Rebuilding runs before \plaincode{cert\_verify}, so we assume \plaincode{cert\_state}, \plaincode{cert\_tip\_sig}, and \plaincode{block\_id} never fail on unverified inputs.
+The client accepts only if \plaincode{cert\_verify} then authenticates the certificate's public state, including both the tip id and the tip signature.
+Internal \code{validate\_deployed} runs \plaincode{cert\_verify}, decodes the claim, and checks links, signatures, newly completed windows' density (Definition~\ref{def:density}), recomputed ids, recency, and the future-tip bound (Definition~\ref{def:verifier}).
 Setting $\mathit{lead} = \sigma + \delta$ lets an honest producer running ahead pass a verifier running behind.
-Setup holds the fold circuit's verifier data (with genesis built in) and the $n$ cold-root public keys.
-It also stores $n$, the mode (and $E$ in mode~2), $\Delta$, $\mathit{lead}$, and a clock.
+Certificate-client setup holds the fold circuit's verifier data (with genesis built in) and the $n$ cold-root public keys.
+Full-chain clients hold the $n$ cold-root public keys plus genesis $G$ and its signature instead of the fold verifier data.
+Setup also stores $n$, the mode (and $E$ in mode~2), $\Delta$, a clock, and (for certificate clients) $\mathit{lead}$.
 This state is fixed once and never fetched from the network.
 The prototype checks only the count of cold-root keys, not that they match the circuit's commitment, so whoever supplies setup is trusted.
 Per-mode client forms add the mode's pin (Definition~\ref{def:pin}) on the suffix (against decoded floors in mode~1).
 
-For \code{validate\_deployed}, Section~\ref{sec:results}'s Rust-client theorems derive the claim, formed ids, recency, and key rule from a fold attestation: the statement that the certified prefix was built one valid step at a time (\code{AttestsCore}; per mode: \code{AttestsK}, \code{AttestsSched}, \code{AttestsLock}).
+Each wire validator reduces directly to its internal \code{validate\_deployed} companion on the rebuilt suffix, which satisfies \plaincode{ids\_ok} and backward links with no received-id premise.
+For those internal functions, Section~\ref{sec:results}'s Rust-client theorems derive the claim, formed ids, recency, and key rule from a fold attestation: the statement that the certified prefix was built one valid step at a time (\code{AttestsCore}; per mode: \code{AttestsK}, \code{AttestsSched}, \code{AttestsLock}).
 They also assume genesis setup: $G$ well formed at slot~$0$ (\code{hG}) and signed (\code{hSigG}), since the certificate checks only blocks after $G$.
+Through that reduction, all non-symbolic deployed safety theorems and mode-3 symbolic theft safety (\code{symbolic\_rust\_deployed\_lock\_agreement}\iftriagehide\else~and its timed and lifetime forms\fi) carry over without a received-id premise.
+In modes~0--2, and for mode-3 key loss (\code{symbolic\_rust\_deployed\_lock\_loss\_agreement}), the symbolic deployed theorems keep their admissibility premise on the suffix.
 The five two-client timed forms use Assumption~\ref{ass:clock}'s two-client bound $\max(R, R') + \Delta \le \min(\mathit{now}, \mathit{now}') + \varphi$ (\code{rust\_deployed\_agreement}, \code{rust\_deployed\_k\_agreement}, \code{rust\_deployed\_sched\_agreement}, \code{rust\_deployed\_sched\_loss\_agreement}, \code{rust\_deployed\_lock\_loss\_agreement}).
 The single-client \code{rust\_deployed\_no\_early\_signing} has no clock condition and quantifies over the real time $R$ by which blocks are held.
-These six \code{validate\_deployed} theorems, \code{rust\_timed\_certified\_agreement} (for \code{validate\_certified\_chain}), and \iftriagehide \code{rust\_deployed\_lock\_agreement}\else the three mode-3 theft forms\fi~follow Table~\ref{tab:consequences}'s 256-bit status (Section~\ref{sec:assumptions}).
+These six deployed theorems, \code{rust\_timed\_certified\_agreement} (for internal \code{validate\_certified\_chain}), and \iftriagehide \code{rust\_deployed\_lock\_agreement}\else the three mode-3 theft forms\fi~follow Table~\ref{tab:consequences}'s 256-bit status (Section~\ref{sec:assumptions}).
 All these and the fold theorems assume $n < 2^{63} - 1$ to prevent quorum overflow.
 Mode~2 theft, fold, and producer theorems also assume $E \ge 1$.
 Under the same depth hypotheses, \code{rust\_deployed\_sched\_agreement} also concludes that every block of both full chains satisfies $\mathit{gen}(\mathit{slot}) \le \mathit{keyIndex}$.
@@ -1077,28 +1087,37 @@ Lean treats integer overflow as failure, so Rust builds keep overflow checks on 
 \code{rust-keyrot/src/fold\_crypto.rs} pairs the reference client with the fold certificate via \code{ValidatorSigner} and a keyless \code{FoldVerifier}, which verifies a block's cold-root delegation and block signature natively.
 
 \paragraph{Chain selection.}
-The same file implements Select in four forms.
-On full chains (with recency, in all four modes), \code{select\_chain} (and its list fold \code{select\_chain\_list}) compares chains directly, while \code{select\_signed\_chain} checks every block's signature first.
-On certified chains, \code{select\_certified\_chain} is mode-free without recency, while \code{select\_deployed} adds recency, the startup guard, and all four modes.
-Under 64-bit bounds ($1 \le n < 2^{63} - 1$, $E \ge 1$ in mode~2, and non-overflowing chains or suffixes) and matching crypto checks, Lean proves \code{select\_chain}, \code{select\_chain\_list}, and \code{select\_signed\_chain} equal to the model's Select with recency (\code{Rust/Select.lean}).
-Up to any 64-bit slot horizon $H$ with $H + 1 + n \le 2^{64} - 1$ (about $1.8 \cdot 10^{19}$ slots), \code{Rust/SelectTimed.lean} proves four timed results.
-For \code{select\_chain\_list}, it proves single-node safety finality (\plaincode{rust\_select\_chain\_timed\_safety\_finality}), timed-run liveness (\plaincode{rust\_select\_chain\_timed\_liveness}), and liveness-run finality (\plaincode{rust\_select\_chain\_timed\_finality}).
-For \code{select\_signed\_chain}, it proves timed-run liveness (\plaincode{rust\_select\_signed\_chain\_timed\_liveness}).
-Their symbolic companions rest on Assumptions~\ref{ass:sig}(a) and~\ref{ass:hash} up to the same horizon; for the three live-run theorems, \code{Hash256InjOn} covers hash inputs through slot $H + 1$ (Table~\ref{tab:consequences}, Section~\ref{sec:assumptions}).
-For \code{select\_signed\_chain}, the non-symbolic theorem assumes that admissibility and the signature check agree on every block.
-This fails for ordinary signature schemes, since admissibility also requires hashed block ids.
-The symbolic companion replaces it: non-genesis blocks on received chains that pass the signature check must be admissible.
+The same file implements public wire selection and internal chain selection.
+Full-chain clients run \code{select\_wire\_chain} and its list fold \code{select\_wire\_chain\_list}.
+Certificate clients run \code{select\_deployed\_wire}.
+These functions rebuild \code{prev} and \code{id} from local setup $(g, g_{\mathrm{sig}})$ (\code{build\_full\_signed\_chain}) or the certificate's exposed tip (\code{build\_deployed\_suffix}) and call internal \code{select\_signed\_chain} or \code{select\_deployed}.
+For \code{select\_deployed\_wire}, Lean proves single-step soundness only (no liveness or multi-step claim): it keeps the current chain or switches to a rebuilt certified chain that passes validation and recency.
+Lean proves that \code{select\_wire\_chain} makes the same choice as the model's Select, where a block is admissible if it is \code{DSigned}: its signature verifies and its id is the hash of its fields, back to $G$ (\plaincode{select\_wire\_chain\_equiv} in \code{Rust/Wire.lean}).
+This covers received chains whose signatures verify, under 64-bit bounds ($1 \le n < 2^{63} - 1$, $E \ge 1$ in mode~2, no overflow), non-failing \plaincode{block\_id}, matching crypto checks, and mode~3's generation rule on candidates.
+Every newly accepted chain has correct ids and parent links back to $G$, and signatures that verify.
+Up to any 64-bit slot horizon $H$ with $H + 1 + n \le 2^{64} - 1$ (about $1.8 \cdot 10^{19}$ slots), \code{select\_wire\_chain\_list} has timed-run liveness (\code{symbolic\_rust\_select\_wire\_chain\_timed\_liveness}) and liveness-run finality (\code{symbolic\_rust\_select\_wire\_chain\_timed\_finality}).
+Neither theorem assumes anything about received ids, or that received blocks are admissible.
+Both assume $n \ge 4$, the bounds above, $\Delta + 1 \le c_{\max}(n)$, the liveness budget of bad slots up to $H$, matching crypto checks, and mode~3's generation rule on candidates.
+They also assume that computing a block id never fails, so every received chain can be rebuilt.
+They use the symbolic cryptographic premises (Table~\ref{tab:consequences}, Section~\ref{sec:assumptions}): $G$'s setup signature and accepted signatures decode to model terms, accepted non-genesis signatures were held when checked, and \plaincode{block\_id} matches the model's hash.
+Every signed, formed block counts as admissible, and hashes do not collide on occurring inputs, including those the receiver computes itself.
+The non-symbolic liveness theorem (\plaincode{rust\_select\_wire\_chain\_timed\_liveness}) instead assumes that a non-genesis block is admissible exactly when it is \code{DSigned}.
+By contrast, internal \code{select\_signed\_chain}'s non-symbolic theorem equates admissibility with bare signature verification on every block, which fails for ordinary signature schemes.
+Internal \code{select\_chain}, \code{select\_chain\_list}, and \code{select\_signed\_chain} are proved equal to the model's Select with recency (\code{Rust/Select.lean}).
+\code{Rust/SelectTimed.lean} proves four timed results for them up to $H$: single-node safety finality (\plaincode{rust\_select\_chain\_timed\_safety\_finality}), timed-run liveness (\plaincode{rust\_select\_chain\_timed\_liveness}), liveness-run finality (\plaincode{rust\_select\_chain\_timed\_finality}), and signed timed-run liveness (\plaincode{rust\_select\_signed\_chain\_timed\_liveness}).
+Each has a 256-bit symbolic companion (Table~\ref{tab:consequences}).
 Blocks are still produced as in the model, and two-node finality is proved for the model only\iftriagehide\else~(Triage~T11)\fi.
 
 \begin{triage}{T11}{Rust selection soundness and caller conditions}
-In \code{Rust/Select.lean}, \code{select\_certified\_chain} is also proved equal to the model's \code{selectCertifiedChain} on valid-form inputs.
-Moreover, \code{select\_signed\_chain}, \code{select\_certified\_chain}, and \code{select\_deployed} are proved sound unconditionally: each keeps the current chain or switches to a candidate passing its Rust validation check.
-For \code{select\_signed\_chain} that includes the selection check; for \code{select\_deployed} it means mode-aware \code{validate\_deployed} with $\mathit{lead} = 0$, the startup guard, and $\mathit{tip.slot} \le \mathit{now} \le \mathit{tip.slot} + \Delta$.
-With \code{select\_signed\_chain}, chains with bad signatures may arrive freely and are dropped at runtime.
-Because \code{select\_signed\_chain} does not recompute block ids, the caller must check that they are the hashes of the blocks' fields.
-In both the symbolic and non-symbolic forms, honestly made chains and genesis must carry valid signatures.
-Without signature checks (\code{select\_chain\_list}), the caller must pass only admissible chains; in mode~3, both variants also assume candidates (with valid signatures for \code{select\_signed\_chain}) follow mode~3's generation rule.
-A concrete run in Lean shows that the signed-liveness assumptions can all hold together with a bad-signature chain on the network.
+When \code{select\_deployed\_wire} keeps the caller's \plaincode{cur}, the safety of \plaincode{cur} is the caller's invariant.
+Any chain it switches to passes \plaincode{ids\_ok}, backward links, mode-aware \code{validate\_deployed} ($\mathit{lead} = 0$), the startup guard, and $\mathit{tip.slot} \le \mathit{now} \le \mathit{tip.slot} + \Delta$.
+On full wire chains, chains with bad signatures may arrive freely and are dropped at runtime, and callers never check received block ids.
+Callers must supply valid setup $(g, g_{\mathrm{sig}})$, valid signatures on honestly made chains, non-failing \plaincode{block\_id} (plus \plaincode{cert\_state} and \plaincode{cert\_tip\_sig} on certificate clients), non-overflowing candidates, and mode~3's generation rule on signature-valid candidates.
+Only internal \code{select\_chain\_list} requires admissible input chains.
+In \code{Rust/Select.lean}, internal \code{select\_certified\_chain} equals the model's \code{selectCertifiedChain} on valid-form inputs, and internal \code{select\_signed\_chain}, \code{select\_certified\_chain}, and \code{select\_deployed} are unconditionally sound.
+Lean checks a concrete example for each timed wire theorem that meets all its premises at once, with $n = 4$, $\Delta = 2$, and $H = 8$: an 8-slot run for both symbolic theorems (\code{Rust/SymbolicWireWitness256H.lean}), and an endless model run for the non-symbolic one (\code{Rust/WireTimedWitness.lean}).
+In each example, one received chain is accepted and changes a node's chain, and another is rejected for a bad signature.
+The examples use simple made-up signature and hash rules, not real cryptography.
 \end{triage}
 
 \begin{triage}{T5}{Reference Rust producer}
@@ -1145,12 +1164,14 @@ The fold benchmark measures SPHINCS+ and XMSS separately as the per-block signin
 \begin{triage}{T6}{A TypeScript twin}
 \emph{A TypeScript twin.}
 \code{moltPetit.ts} is translated to Lean by an independent TypeScript-to-Lean compiler, Thales, and proved sound against the model (\code{ts\_timed\_certified\_agreement}).
-\code{validateDeployed} recomputes ids and checks recency and the future-tip bound like Rust, but checks no key rule.
+\code{validateDeployedWire} and \code{validateDeployedStateWire} rebuild the suffix with \code{buildSignedChainFrom} from the certificate's tip id and tip signature (passing \plaincode{idsOk} and backward links with no received-id premise).
+Both reduce on every input to \code{validateDeployed} and \code{validateDeployedState}, which remain callable because TypeScript has no visibility boundary.
+\code{validateDeployed} checks \plaincode{idsOk}, recency, and the future-tip bound like Rust, but checks no key rule.
 Its theorem (\code{ts\_deployed\_agreement}) is weaker than Rust's because it takes grounded claims, signed tips, and compared histories as hypotheses; both standalone TypeScript theorems encode terms as unbounded integers (\code{tsSymSigOps}, Table~\ref{tab:consequences}).
-A second entry point, \code{validateDeployedState}, decodes the Rust fold circuit's public state.
+\code{validateDeployedState} decodes the Rust fold circuit's public state.
 Its theorem (\code{ts\_deployed\_state\_agreement}) pairs TypeScript with the 256-bit Rust fold (Table~\ref{tab:consequences}), assuming timing, clock, and exposure assumptions on TypeScript blocks, the Rust genesis and size conditions, and a Rust fold attestation per accepted certificate.
 It also assumes matching decoded tip fields and TypeScript acceptance of every tip signature and signed, formed block Rust accepts, concluding depth-$n$ agreement on the Rust-attested prefix plus TypeScript suffix.
-All three TypeScript theorems cover only model-translated suffixes under the mode-free rule (full hypotheses in \code{Spec/}).
+All TypeScript safety theorems cover only model-translated suffixes (requiring non-negative fields, tip id, and \plaincode{blockId}) under the mode-free rule, and symbolic forms keep their admissibility and holding premises (full hypotheses in \code{Spec/}).
 TypeScript has no per-mode validators and does not derive the prefix attestation from its own certificate verification.
 Vendored output trusts hand-corrected compiler bugs (\code{tools/thales-reemission/}), and TypeScript \code{verify} binds the contents hash only through the id.
 \end{triage}
@@ -1293,7 +1314,7 @@ Named assumptions (all else unchecked):
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item the deployment assumptions of Section~\ref{sec:assumptions} (Assumptions~\ref{ass:budget}--\ref{ass:clock}, plus Assumption~\ref{ass:delivery} for local liveness);
 \item full-chain Select with recency, plus Theorem~\ref{thm:live-run}'s timed-run premises (timing, clock bounds, delivery, timed unforgeability with honest conduct, exposure charging, coverage, and Assumptions~\ref{ass:sig}(a) and~\ref{ass:hash}). Theorem~\ref{thm:final} also requires full-chain Select with recency, but of these premises needs only timing, clock bounds, timed unforgeability, those two cryptographic assumptions, and Assumption~\ref{ass:budget}'s exposure budget with $\varphi \ge \Delta + 1$;
-\item for Rust selection: slots up to $H$ with $H + 1 + n \le 2^{64} - 1$, $1 \le n < 2^{63} - 1$, $E \ge 1$ in mode~2, non-overflowing chains or suffixes, and model block production. Full-chain Rust selection also assumes received chains whose block ids are the hashes of their fields (it does not recompute ids), matching signature or admissibility checks\iftriagehide\else~(Triage~T11)\fi, and mode~3's generation rule on candidates; its cryptographic premises have Table~\ref{tab:consequences}'s 256-bit status up to the horizon $H$;
+\item for Rust selection: slots up to $H$ with $H + 1 + n \le 2^{64} - 1$, $1 \le n < 2^{63} - 1$, $E \ge 1$ in mode~2, non-overflowing chains or suffixes, model block production, and non-failing \plaincode{block\_id} (plus \plaincode{cert\_state} and \plaincode{cert\_tip\_sig} on certificate clients). Public wire selection assumes no received block ids. Full-chain selection (\code{select\_wire\_chain}, \code{select\_wire\_chain\_list}) takes setup $(g, g_{\mathrm{sig}})$, mode~3's generation rule on candidates, and matching checks (\code{DSigned}, or symbolic decoding, holding, and \code{Hash256InjOn} including receiver-computed inputs). Certificate selection (\code{select\_deployed\_wire}) has single-step soundness only. Internal \code{select\_chain\_list} and \code{select\_signed\_chain} assume hashed block ids on their input chains and matching admissibility or signature checks\iftriagehide\else~(Triage~T11)\fi;
 \item honest custody per key (Assumption~\ref{ass:rotation-honest}) for mode~3, version independence under theft, and that a lost key exposes nothing;
 \item the roster's commitment to the cold roots (a Merkle root in the prototype, the circuit's trust anchor) and authentic client clock and setup data; and
 \item mode~3 operator duties (moving together, physically erasing retired keys, keeping cold roots offline).

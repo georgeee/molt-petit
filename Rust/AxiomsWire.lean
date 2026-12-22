@@ -4,6 +4,7 @@ import Rust.SelectWireTimed
 import Rust.SymbolicWire
 import Rust.SymbolicSelectWireTimedH
 import Rust.SymbolicWireWitness256H
+import Rust.WireTimedWitness
 
 /-!
 # Axiom Audit for Wire-Format Proofs
@@ -131,3 +132,23 @@ or uses any non-classical axiom beyond `[propext, Classical.choice, Quot.sound]`
 /-- info: 'Rust.wit_adm_eq_dsigned' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Rust.wit_adm_eq_dsigned
+
+/-- info: 'Rust.wire_timed_accepted_changes_chain' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.wire_timed_accepted_changes_chain
+
+/-- info: 'Rust.wire_timed_rejected_bad_sig' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.wire_timed_rejected_bad_sig
+
+/-- info: 'Rust.wire_timed_recv_nonempty' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.wire_timed_recv_nonempty
+
+/-- info: 'Rust.WireTimed.wit_adm_eq_dsigned' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.WireTimed.wit_adm_eq_dsigned
+
+/-- info: 'Rust.rust_select_wire_chain_timed_liveness_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.rust_select_wire_chain_timed_liveness_witness

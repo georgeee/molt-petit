@@ -30,4 +30,5 @@ import Rust.SymbolicWire
 import Rust.SymbolicSelectWireTimedH
 import Rust.SymbolicWireWitnessCrypto256H
 import Rust.SymbolicWireWitness256H
+import Rust.WireTimedWitness
 import Rust.AxiomsWire
