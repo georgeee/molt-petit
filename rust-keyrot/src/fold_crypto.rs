@@ -1,4 +1,4 @@
-//! Production role-separated [`molt_petit::CryptoD`] implementation backed by
+//! Prototype role-separated [`molt_petit::CryptoD`] implementation backed by
 //! the recursive fold circuit, cold-root delegation, persistent XMSS leaf
 //! counters ([`crate::leaf_store::FileLeafStore`]), and serialized signature bundles:
 //!

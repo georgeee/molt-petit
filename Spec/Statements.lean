@@ -1129,7 +1129,7 @@ open MoltPetit.Model Classical
 
 /-- Paper: not cited by name; related results in sec:liveness. Mode 2's validator does not stop an honest
 producer: if its signature verifies under its registered key at the version it
-states, that version meets the schedule and its own floor, and the windows it
+states, that version meets the schedule, and the windows it
 completes are covered by honest blocks, then its block extends the accepted
 signed chain to an accepted signed chain. -/
 def thm_sched_liveness_produce_block : Prop :=

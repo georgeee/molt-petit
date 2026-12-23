@@ -43,8 +43,8 @@ nix develop ..#bench -c cargo test --release
 ## Whole-chain demo (historical)
 
 The original whole-chain demo (`src/spec.rs`, `src/main.rs`) validates a chain
-from genesis in one circuit using `spec::run` and `pok` / `pq_sig`
-(Lamport-over-Poseidon) signatures:
+from genesis in one circuit using `spec::run`, with Poseidon
+proofs of knowledge (`pok`) as signatures:
 
 | Backend | `Num` / `Bool` | Effect |
 |---|---|---|
@@ -68,8 +68,8 @@ density-violating chain and a forged-signature chain in **both** backends.
   anchors `u = slot_i + 1`) has at least `quorum(n)` blocks. **Window density is
   fully in the proof.**
 - application layer: each rotation block's content *is* the transition digest of
-  a threshold-signed (`q = 5`) `old → new` replacement, and the committed key set
-  evolves; signatures use the same generic body as `pq_sig::verify_native`.
+  a threshold-approved (`q = 5`) `old → new` replacement, and the committed key set
+  evolves; each co-signer proves inside the circuit that it knows its secret key.
 
 The proof's public inputs are `[ tip_slot | tip_height | tip_id(4) |
 set_commitment(4) ]`, so the certificate *proves* the tip and committed state;

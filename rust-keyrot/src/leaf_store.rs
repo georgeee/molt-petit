@@ -13,7 +13,9 @@
 //!   - `key_index: u64` (LE)
 //!   - `next_leaf: u64` (LE)
 //!   - `max_leaves: u64` (LE)
-//!   - `pk_digest: [u64; 4]` (4 x 8 B LE, binding the counter to the exact XMSS pk)
+//!   - `pk_digest: [u64; 4]` (4 x 8 B LE; another XMSS pk under the same
+//!     `key_index` is refused. The same pk under a second `key_index` gets a second
+//!     counter, so never install one XMSS key under two indices)
 //! - `mac: [u64; 4]` (32 B LE unkeyed Poseidon checksum over all preceding fields;
 //!   detects corruption, not tampering)
 

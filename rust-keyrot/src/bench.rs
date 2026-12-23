@@ -16,12 +16,12 @@
 //!   1. Block creation = host SPHINCS+ sign (no proof).
 //!   2. One signature subproof (the recursively-verified unit).
 //!   3. Recursively verifying one subproof (the recursion floor).
-//!   4. Inline certificate over 4 blocks (consensus + density + K verifies).
+//!   4. Inline certificate over 7 blocks (consensus + density + 4 or 8 verifies).
 //!   5. Recursive certificate over 4 blocks (consensus + K subproofs).
 //!   6-10. Medians, recursive-batch scaling, aggregation strategies (8/64/2048).
 //!   BENCH_FOLD=1: the fold certificate (one cyclic proof per block).
 //!
-//! Run:  ~/.rustup/.../bin/cargo run --release --bin bench
+//! Run from `rust-keyrot/`:  cargo run --release --bin bench
 
 use std::time::{Duration, Instant};
 
@@ -232,7 +232,7 @@ fn xmss_bench() -> Result<()> {
         let t = Instant::now();
         let (data, proof) = prove_chain_with_inline_xmss(&p, &sigs, N as u64, threshold as u64, &c7)?;
         if spb == 1 {
-            println!("4. INLINE certificate — 4 blocks, consensus + density + K inline XMSS verifies");
+            println!("4. INLINE certificate — 7 blocks, consensus + density + K inline XMSS verifies");
         }
         println!(
             "   {} sig/block ({} total): build+PROVE {:.1} s, degree 2^{}, proof {} KB",
@@ -924,7 +924,7 @@ fn main() -> Result<()> {
         (0..k as u64).map(|i| vc.prove(&pk, &digest(i), &key.sign(&digest(i)))).collect()
     };
 
-    // -- 4. INLINE certificate over 4 blocks -----------------------------------
+    // -- 4. INLINE certificate over 7 blocks -----------------------------------
     // The certificate verifies each signature's gates directly (prover holds
     // the blobs), alongside the verified consensus rule + window density.
     let c7 = chain(7);
@@ -935,7 +935,7 @@ fn main() -> Result<()> {
             prove_chain_with_inline_sphincs(&p, &sigs, N as u64, threshold as u64, &c7)?;
         let dt = t.elapsed();
         if spb == 1 {
-            println!("\n4. INLINE certificate — 4 blocks, consensus + density + K inline verifies");
+            println!("\n4. INLINE certificate — 7 blocks, consensus + density + K inline verifies");
         }
         println!(
             "   {} sig/block ({} total): build+PROVE {:.1} s, degree 2^{}, proof {} KB",
@@ -993,7 +993,7 @@ fn main() -> Result<()> {
         sg.push(t.elapsed());
     }
     let sign = median(sg);
-    // inline batch, 1 sig/block over 4 blocks + consensus + density
+    // inline batch, 4 signatures over 7 blocks + consensus + density
     let sigs4 = triples(4);
     let mut bi = Vec::new();
     for _ in 0..3 {
@@ -1002,10 +1002,10 @@ fn main() -> Result<()> {
         bi.push(t.elapsed());
     }
     println!("\n========================================================");
-    println!("6. minimal signing + single 4-block certificate (medians)");
+    println!("6. minimal signing + single 7-block certificate (medians)");
     println!("   (a) SIGN a block (host SPHINCS+-{}):  {:.0} ms", p.name, ms(sign));
     println!(
-        "   (b) INLINE certificate, 1 sig/block + consensus + density:  {:.1} s",
+        "   (b) INLINE certificate, 4 signatures + consensus + density:  {:.1} s",
         median(bi).as_secs_f64()
     );
     println!("========================================================");

@@ -1,9 +1,7 @@
 //! **ES256** — ECDSA over NIST P-256 / secp256r1 (COSE alg −7), the passkey /
 //! FIDO2 / WebAuthn signature — verified inside a **plonky2** circuit
 //! (Goldilocks / Poseidon), the classical counterpart to the post-quantum XMSS
-//! path. This is the plonky2 sibling of the Plonky3 implementation in
-//! `rust-keyrot-p3/src/p256/`, built so the two stacks can be benchmarked
-//! apples-to-apples.
+//! path.
 //!
 //! P-256 is a 256-bit prime-field curve, far larger than the 64-bit Goldilocks
 //! field plonky2 proves over, so every field element is emulated as limbs and

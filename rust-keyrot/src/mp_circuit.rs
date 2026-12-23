@@ -272,7 +272,9 @@ fn build_chaing(be: &MpCircuit, blocks: &[BlockData]) -> ChainG<MNum> {
 }
 
 /// Build and prove the circuit `molt_petit::valid_chain_be(n, q, chain) = true`.
-/// The returned proof witnesses that the verified validator *accepts* the chain.
+/// Benchmark only: `n`, `q`, slots and heights are private inputs without range
+/// checks and nothing is public, so the proof binds no chain. Only the fold
+/// certificate (`fold_circuit.rs`) can be checked by a client.
 pub fn prove_valid_chain_be(
     n: u64,
     q: u64,
@@ -464,8 +466,8 @@ pub fn big_over_inner(
 }
 
 /// A 2-to-1 aggregation node: verifies two proofs of the same inner circuit.
-/// Building a tree of these keeps every circuit small (verify 2, ~2^12) instead
-/// of one big circuit verifying all 8 (~2^14).
+/// Building a tree of these keeps every circuit small (verify 2, ~2^13) instead
+/// of one big circuit verifying all 8 (~2^15).
 pub struct Agg2 {
     pub data: CircuitData<F, C, D>,
     pt1: ProofWithPublicInputsTarget<D>,

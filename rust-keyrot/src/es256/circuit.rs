@@ -1,7 +1,6 @@
 //! In-circuit ES256 (ECDSA-P256) verification in **plonky2** (Goldilocks):
 //! foreign-field bignum arithmetic, affine EC ops, Shamir scalar multiplication,
-//! and the full ECDSA verify relation. The plonky2 counterpart of
-//! `rust-keyrot-p3/src/p256/{mod_circuit,ec_circuit}.rs`.
+//! and the full ECDSA verify relation.
 //!
 //! ## Limb / field sizing (soundness)
 //! Goldilocks' prime is `P ≈ 2^64` (`P/2 ≈ 2^63`). With **B=26 bits, K=10 limbs**

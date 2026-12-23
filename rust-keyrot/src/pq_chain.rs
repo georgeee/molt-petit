@@ -1,7 +1,7 @@
 //! Threshold-signed replacement transitions, chained recursively, using the
 //! post-quantum [`crate::pq_sig`] signatures.
 //!
-//! Same shape as [`crate::signed_chain`], but signatures are cheap hash-based
+//! Same recursive shape as [`crate::chain`], but signatures are cheap hash-based
 //! blobs verified *by direct in-circuit hashing* rather than by recursively
 //! verifying a Plonky2 proof per signature. So each step recursively verifies
 //! only ONE proof (the previous chain proof); the signatures add hashing, not

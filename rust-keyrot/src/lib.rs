@@ -7,18 +7,19 @@
 //!
 //! * Hashing is **Poseidon** over Goldilocks throughout (block ids, payload
 //!   commitments, signature/key material).
-//! * Signatures are **Lamport-over-Poseidon** one-time signatures behind a
-//!   small Merkle tree ("SPHINCS+ with Poseidon"-style; see [`pq_sig`]).
-//! * Each consensus block's content is **one** signed key-rotation transition
-//!   (`old_pk -> new_pk` in a fixed-capacity key set), and the block's
-//!   `contents_hash` is the **Poseidon digest of that transition**.
-//! * The certificates the consensus light-client layer checks are **plonky2
-//!   recursive proofs** of the whole rotation history ([`pq_chain`]).
+//! * A block signature is a plonky2 proof of knowledge of the secret key
+//!   behind `pk = Poseidon(sk)[0]` ([`pok`]); [`spec`] checks the co-signers of
+//!   a rotation the same way, inside the circuit. The Lamport-over-Poseidon
+//!   modules [`pq_sig`] and [`pq_chain`] are an earlier experiment.
+//! * Each consensus block's content is **one** key-rotation transition
+//!   (`old_pk -> new_pk` in a fixed-capacity key set, [`keyset`]), and the
+//!   block's `contents_hash` is the **Poseidon digest of that transition**.
+//! * The certificate is one plonky2 proof of [`spec::run`] over the whole chain.
 //!
-//! The consensus protocol itself is reused verbatim from the `molt_petit`
-//! crate (the Rust reference that is mechanically extracted to Lean); this
-//! crate only supplies a concrete [`crypto::KeyRotCrypto`] dictionary and a
-//! driver ([`bin/keyrot_demo`](../keyrot_demo/index.html)).
+//! The consensus rule itself comes from the `molt_petit` crate (the Rust
+//! reference that is mechanically extracted to Lean). This crate adds the
+//! prototype circuits, the cryptographic back ends, the benchmark (`bench`)
+//! and the demo (`keyrot_demo`, `src/main.rs`).
 
 pub mod backend;
 pub mod chain;

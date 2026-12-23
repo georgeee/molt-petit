@@ -3,7 +3,8 @@
 //! [`run`] is a single generic function. Instantiated with [`crate::backend::Native`]
 //! it *executes* (returning the validity bit, matching `molt_petit::valid_chain`);
 //! instantiated with [`crate::backend::Circuit`] it *emits the plonky2 circuit*.
-//! Same source, so the circuit cannot diverge from the native logic.
+//! Both share this source. The demo does not range-check slots, so its circuit
+//! does not stop a dishonest prover from using out-of-range values.
 //!
 //! It mirrors the proven Rust `molt_petit::valid_chain` clause for clause:
 //!

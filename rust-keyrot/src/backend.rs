@@ -8,11 +8,13 @@
 //!   plonky2 circuit and, because we always prove a concrete chain, records the
 //!   witness as it goes.
 //!
-//! Because both instantiations run the identical generic code, the circuit
-//! cannot drift from the native logic — there is a single source of truth.
+//! Both instantiations run the same generic code. Against a dishonest prover,
+//! the circuit still depends on every [`Circuit`] gadget matching [`Native`],
+//! and on callers range-checking the inputs of the less-than (the demo
+//! [`crate::spec::run`] does not do this for slots).
 //!
 //! The op set is the minimum the validator needs: field add/sub/mul, Poseidon,
-//! equality, a sound bounded less-than, boolean connectives, conditional
+//! equality, a bounded less-than (sound only below `2^CMP_BITS`), boolean connectives, conditional
 //! select, little-endian bit decomposition, and `assert` (require a bool true).
 
 use plonky2::field::types::{Field, PrimeField64};

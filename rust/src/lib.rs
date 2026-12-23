@@ -5,13 +5,13 @@
 //! wire entry points (`validate_deployed*_wire`, `select_deployed_wire`,
 //! `select_wire_chain`, `select_wire_chain_list`), which recompute `prev` and
 //! `id` from ID-free wire types before calling the internal (`pub(crate)`)
-//! validators and selectors (`select_chain`, `select_certified_chain`,
+//! validators and selectors (`select_signed_chain`,
 //! `select_deployed`, `validate_deployed*`). Plain predicates (`valid_chain`,
 //! `sigs_ok`, etc.) and `validate_certified_chain` (used by the keyrot demo)
 //! remain public for local data only. Block production (`produce_block`,
 //! `produce_block_cert`, `produce_block_deployed`) operates on local data;
-//! `produce_block_cert` is deliberately narrower — this crate omits
-//! compaction (`produce_block_cert` does no compaction). TS verifies over
+//! `produce_block_cert` is deliberately narrower: it does no
+//! compaction. TS verifies over
 //! `(slot, height, prev, id)`. The Rust trait passes the whole `Block`; the
 //! fold client signs only its id. In both, the other fields are bound through
 //! the recomputed id.
@@ -902,10 +902,10 @@ pub fn valid_chain_be<B: Backend>(be: &B, n: B::Num, q: B::Num, c: &ChainG<B::Nu
 // `extend` premises; the plonky2 instance in `rust-keyrot/` is the step of the
 // recursive certificate. `Backend` and `valid_chain_be` above are untouched.
 //
-// The claim's tail is a fixed-length buffer of the last `n - 1` slots, oldest
-// first, each with a presence flag (0 = padding, 1 = a real block). It holds a
-// superset of the model's filtered tail; the extra (older) slots lie below
-// every window the step checks, so window counts agree.
+// The claim's tail holds the slots of the last `n - 1` blocks, oldest first,
+// each with a presence flag (0 = padding while there are fewer blocks, 1 = a
+// real block). It is a superset of the model's filtered tail; the extra (older)
+// entries lie below every window the step checks, so window counts agree.
 // ===========================================================================
 
 /// Extra arithmetic for the fold step. In-circuit, `div`/`rem` are witnessed

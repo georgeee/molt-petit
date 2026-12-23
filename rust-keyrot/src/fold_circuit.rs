@@ -1811,4 +1811,105 @@ mod tests {
         let err = FoldProver::new(3, Mode::K, &g_noncanon_id, BITS, None).err().unwrap();
         assert!(err.to_string().contains("genesis id contains non-canonical"), "{err}");
     }
+
+    fn mk_child_fold(parent: &FoldBlock, slot: u64, key_index: u64, tag: u64) -> FoldBlock {
+        let height = parent.height + 1;
+        let contents_hash = [slot * 7 + tag, height + 11, key_index + 3, 0xabc];
+        let sig = [slot * 10 + tag, 2, 3, 4];
+        let id = fold_block_id(slot, height, true, parent.id, true, parent.sig, contents_hash, key_index);
+        FoldBlock {
+            slot,
+            height,
+            prev: parent.id,
+            id,
+            sig,
+            contents_hash,
+            key_index,
+        }
+    }
+
+    #[test]
+    fn review2_density_fold() {
+        let n = 3usize;
+        let mode = Mode::K;
+        let (g, bs) = chain(&[0, 0]);
+        let mut fp = FoldProver::new(n, mode, &g, BITS, None).unwrap();
+        let mut st = fp.genesis_state().clone();
+        let mut proof = None;
+        for b in &bs {
+            let next = native_step(n as u64, mode, &st, b).expect("native prefix accepts");
+            let (_, p) = fp.step(&st, proof.as_ref(), b, None).expect("circuit prefix accepts");
+            st = next;
+            proof = Some(p);
+        }
+
+        // Last block at slot 5 leaves windows [2, 5) and [3, 6) with count 1 < quorum(3) = 2.
+        let bad = mk_child_fold(&bs[1], 5, 0, 1);
+        assert!(native_step(n as u64, mode, &st, &bad).is_none());
+        assert!(fp.build(&fp.common, &st, &bad, None).map(|b| b.success).unwrap_or(false));
+        assert!(fails(|| fp.step(&st, proof.as_ref(), &bad, None)));
+
+        // Control: slot 4 keeps every matured window dense.
+        let good = mk_child_fold(&bs[1], 4, 0, 1);
+        let next = native_step(n as u64, mode, &st, &good).expect("native control accepts");
+        let (_, p_ok) = fp.step(&st, proof.as_ref(), &good, None).expect("circuit control proves");
+        assert_eq!(exposed_state(n, mode, &p_ok).unwrap(), next);
+    }
+
+    #[test]
+    fn review2_slot_order_fold() {
+        let n = 3usize;
+        let mode = Mode::K;
+        let (g, _) = chain(&[]);
+        let b1 = mk_child_fold(&g, 1, 0, 1);
+        let b2 = mk_child_fold(&b1, 3, 0, 1);
+        let mut fp = FoldProver::new(n, mode, &g, BITS, None).unwrap();
+        let st0 = fp.genesis_state().clone();
+        let st1 = native_step(n as u64, mode, &st0, &b1).expect("native b1");
+        let (_, p1) = fp.step(&st0, None, &b1, None).expect("circuit b1");
+        let st2 = native_step(n as u64, mode, &st1, &b2).expect("native b2");
+        let (_, p2) = fp.step(&st1, Some(&p1), &b2, None).expect("circuit b2");
+
+        // Equal slot (3 == 3) and earlier slot (2 < 3) break only slot_ok = (tip_slot < b.slot).
+        for bad_slot in [3u64, 2] {
+            let bad = mk_child_fold(&b2, bad_slot, 0, 2);
+            assert!(native_step(n as u64, mode, &st2, &bad).is_none());
+            assert!(fp.build(&fp.common, &st2, &bad, None).map(|b| b.success).unwrap_or(false));
+            assert!(fails(|| fp.step(&st2, Some(&p2), &bad, None)));
+        }
+
+        // Control: slot 4 > 3 passes both native and circuit.
+        let good = mk_child_fold(&b2, 4, 0, 2);
+        let next = native_step(n as u64, mode, &st2, &good).expect("native control accepts");
+        let (_, p_ok) = fp.step(&st2, Some(&p2), &good, None).expect("circuit control proves");
+        assert_eq!(exposed_state(n, mode, &p_ok).unwrap(), next);
+    }
+
+    #[test]
+    fn review2_sched_pin_fold() {
+        let n = 3usize;
+        let mode = Mode::Sched { era: 3 };
+        let (g, bs) = chain(&[0, 0]);
+        let mut fp = FoldProver::new(n, mode, &g, BITS, None).unwrap();
+        let mut st = fp.genesis_state().clone();
+        let mut proof = None;
+        for b in &bs {
+            let next = native_step(n as u64, mode, &st, b).expect("native prefix accepts");
+            let (_, p) = fp.step(&st, proof.as_ref(), b, None).expect("circuit prefix accepts");
+            st = next;
+            proof = Some(p);
+        }
+
+        // Slot 3 with era 3 requires key_index >= 3 / 3 = 1; key_index = 0 breaks only the pin.
+        let bad = mk_child_fold(&bs[1], 3, 0, 1);
+        assert!(native_step(n as u64, mode, &st, &bad).is_none());
+        assert!(fp.build(&fp.common, &st, &bad, None).map(|b| b.success).unwrap_or(false));
+        assert!(fails(|| fp.step(&st, proof.as_ref(), &bad, None)));
+
+        // Control: key_index = 1 >= 3 / 3 passes both native and circuit.
+        let good = mk_child_fold(&bs[1], 3, 1, 1);
+        let next = native_step(n as u64, mode, &st, &good).expect("native control accepts");
+        let (_, p_ok) = fp.step(&st, proof.as_ref(), &good, None).expect("circuit control proves");
+        assert_eq!(exposed_state(n, mode, &p_ok).unwrap(), next);
+    }
 }

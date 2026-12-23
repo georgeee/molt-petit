@@ -1,11 +1,11 @@
 //! End-to-end demo: the Molt Petit consensus carrying signed key-rotation
 //! transitions in block content, where the certificate is produced by running
-//! ONE validator (see `spec.rs`) — the same generic code runs natively (the
-//! proven function executing, matching `molt_petit::valid_chain`) and emits the
-//! plonky2 circuit. Window density is fully included; no zkVM, pure plonky2 DSL.
+//! ONE validator (see `spec.rs`) — the same generic code runs natively
+//! (cross-checked against `molt_petit::valid_chain`) and emits the plonky2
+//! circuit. Window density is fully included; no zkVM, pure plonky2 DSL.
 //!
-//! Run with (this machine's stable rustup toolchain; see `.cargo/config.toml`):
-//!   ~/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo run --release
+//! Run from `rust-keyrot/`:
+//!   cargo run --release --bin keyrot_demo
 
 use std::time::Instant;
 
