@@ -76,7 +76,7 @@ def thm_exposure_agreement_on : Prop :=
     {h : Nat} (hDeep : h + n < c.length) (hDeep' : h + n < c'.length),
     blockAt? c h = blockAt? c' h
 
-/-- Paper: not cited by name; same statement as `thm_timed_light_client_safety` (`thm:lc`), in `sec:rotation`. -/
+/-- Paper: not cited by name; same statement as `thm_timed_light_client_safety` (`thm:lc`), in `sec:lc`. -/
 def thm_exposure_certified_agreement_on : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Signed : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -112,7 +112,7 @@ def thm_exposure_certified_agreement_on : Prop :=
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
 
-/-- Paper: not cited by name; related results in sec:lc. -/
+/-- Paper: cited in sec:timed; related results in sec:lc. -/
 def thm_exposure_no_early_signing_ever_on : Prop :=
   ∀ {n σ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -126,7 +126,7 @@ def thm_exposure_no_early_signing_ever_on : Prop :=
     {r : Nat} (hr : B ∈ log r),
     B.slot ≤ r + (n + maxByzantine n + σ + 1 - quorum n)
 
-/-- Paper: not cited by name; same statement as `thm_no_early_signing` (`lem:forge`), in `sec:rotation`. -/
+/-- Paper: cited in sec:assumptions; same statement as `thm_no_early_signing` (`lem:forge`), in `sec:timed`. -/
 def thm_exposure_no_early_signing_on : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -250,7 +250,7 @@ def thm_liveness_produce_blockK_sync : Prop :=
     = some (nextBlock slot newId contentsHash keyIndex tip) ∧
     validChainK n (c ++ [nextBlock slot newId contentsHash keyIndex tip]) = true
 
-/-- Paper: not cited by name; related results in sec:rotation. -/
+/-- Paper: cited in sec:rotation. -/
 def thm_lockstepGen_recent_certified_suffix_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
@@ -352,7 +352,7 @@ def thm_lockstep_loss_agreement : Prop :=
     (hDeep' : h + n < (stripSigs sc').length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
-/-- Paper: not cited by name; related results in sec:rotation. -/
+/-- Paper: cited in sec:rotation. -/
 def thm_lockstep_recent_certified_suffix_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
@@ -654,7 +654,7 @@ def thm_window_shared_prefix : Prop :=
     {k : Nat} {B : Block} (hB : blockAt? c k = some B) (hBu : B.slot < u),
     ∃ P : Block, blockAt? c k = some P ∧ blockAt? c' k = some P
 
-/-- Paper: not cited by name; related results in sec:rotation. Like `lockstep_recent_certified_suffix_agreement`, but for any histories
+/-- Paper: cited in sec:rotation. Like `lockstep_recent_certified_suffix_agreement`, but for any histories
 behind the two certificates: every block at least n below the tip of the
 full chain, certified prefix included. -/
 def thm_lockstep_recent_certified_history_agreement : Prop :=
@@ -726,7 +726,7 @@ def thm_lockstepGen_recent_certified_history_agreement : Prop :=
     (hDeep' : k + 2 * n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k
 
-/-- Paper: cited in sec:assumptions (Assumption ass:cert). A grounded
+/-- Paper: not cited by name; used in sec:assumptions (Assumption ass:cert). A grounded
 certificate has a history: a valid chain from the genesis behind the claim. -/
 def thm_groundedCert_history : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n)
@@ -734,21 +734,21 @@ def thm_groundedCert_history : Prop :=
     (h : GroundedCert n Signed G cl),
     ∃ c : Chain, GroundedHistory n Signed G cl c
 
-/-- Paper: cited in sec:assumptions (Assumption ass:cert). The mode-1 twin of `groundedCert_history`. -/
+/-- Paper: not cited by name; used in sec:assumptions (Assumption ass:cert). The mode-1 twin of `groundedCert_history`. -/
 def thm_groundedCertK_history : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n)
     {Signed : Block → Prop} {G : Block} {cl : CertClaim} {fl : Nat → Nat}
     (h : GroundedCertK n Signed G cl fl),
     ∃ c : Chain, GroundedHistoryK n Signed G cl fl c
 
-/-- Paper: cited in sec:assumptions. The mode-2 twin of `groundedCert_history`. -/
+/-- Paper: not cited by name; used in sec:assumptions. The mode-2 twin of `groundedCert_history`. -/
 def thm_groundedCertSched_history : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
     {Signed : Block → Prop} {G : Block} {cl : CertClaim}
     (h : GroundedCertSched n schedule Signed G cl),
     ∃ c : Chain, GroundedHistorySched n schedule Signed G cl c
 
-/-- Paper: cited in sec:assumptions. The mode-3 twin of `groundedCert_history`. -/
+/-- Paper: not cited by name; used in sec:assumptions. The mode-3 twin of `groundedCert_history`. -/
 def thm_groundedCertLock_history : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {Signed : Block → Prop}
     {G : Block} {cl : CertClaim} {g : Nat}
@@ -911,7 +911,7 @@ end
 section
 open MoltPetit.Model
 
-/-- Paper: cited in sec:rotation. -/
+/-- Paper: not cited by name; used in sec:rotation. -/
 def thm_badSched_lossOnly : Prop :=
   ∀ (n : Nat) (schedule : Nat → Nat)
     (rented : ByzantineSlots),
@@ -1028,7 +1028,7 @@ end
 section
 open Aeneas Std Result Rust
 
-/-- Paper: not cited by name; related results in sec:intro, sec:opmodel, sec:results, sec:impl. -/
+/-- Paper: cited in sec:impl; related results in sec:opmodel, sec:results. -/
 def thm_rust_timed_certified_agreement : Prop :=
   ∀ {σ ℓ φ : Nat}
     {n : Std.U64} (hn : 1 ≤ n.val)
@@ -2570,7 +2570,7 @@ def thm_liveness_finality : Prop :=
     {k : Nat} (hDeep : k + n < (r.postChain v t).length),
     blockAt? (r.postChain v t) k = blockAt? (r.postChain v t') k
 
-/-- Paper: not cited by name; related to thm:final. -/
+/-- Paper: cited in sec:liveness (below thm:final). -/
 def thm_liveness_finality_cross : Prop :=
   ∀ {n Δ : Nat} {spec : ModeSpec n}
     (r : TimedSyncRun n spec Δ)
@@ -2609,7 +2609,7 @@ def thm_timed_safety_finality_cross : Prop :=
     (hDeep' : k + n < (r.postChain v' t').length),
     blockAt? (r.postChain v t) k = blockAt? (r.postChain v' t') k
 
-/-- Paper: not cited by name; TimedSyncRun corollary of thm:final. Single-node non-reversion for timed runs under `ExposureBounded` (`fmax`). -/
+/-- Paper: cited in sec:liveness (below thm:final); TimedSyncRun corollary of thm:final. Single-node non-reversion for timed runs under `ExposureBounded` (`fmax`). -/
 def thm_timed_run_finality : Prop :=
   ∀ {n Δ ℓ φ : Nat} {spec : ModeSpec n}
     (r : TimedSyncRun n spec Δ)
@@ -2621,7 +2621,7 @@ def thm_timed_run_finality : Prop :=
     {k : Nat} (hDeep : k + n < (r.postChain v t).length),
     blockAt? (r.postChain v t) k = blockAt? (r.postChain v t') k
 
-/-- Paper: not cited by name; TimedSyncRun corollary of thm:final. Cross-node, cross-time agreement for timed runs under `ExposureBounded` (`fmax`). -/
+/-- Paper: cited in sec:liveness (below thm:final); TimedSyncRun corollary of thm:final. Cross-node, cross-time agreement for timed runs under `ExposureBounded` (`fmax`). -/
 def thm_timed_run_finality_cross : Prop :=
   ∀ {n Δ ℓ φ : Nat} {spec : ModeSpec n}
     (r : TimedSyncRun n spec Δ)
@@ -2797,7 +2797,7 @@ def thm_symbolic_exposure_certified_agreement_on : Prop :=
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
 
-/-- Paper: not cited by name; non-vacuity of `thm_symbolic_liveness_global_timed` (there exists a `SymbolicSyncRun 4 (ModeSpec.plain 4) 2` meeting `livenessBudget 4`, so all premises of `thm_symbolic_liveness_global_timed` are jointly satisfiable). -/
+/-- Paper: cited in sec:assumptions; non-vacuity of `thm_symbolic_liveness_global_timed` (there exists a `SymbolicSyncRun 4 (ModeSpec.plain 4) 2` meeting `livenessBudget 4`, so all premises of `thm_symbolic_liveness_global_timed` are jointly satisfiable). -/
 def thm_symbolic_sync_run_nonvacuous : Prop :=
   ∃ r : SymbolicSyncRun 4 (ModeSpec.plain 4) 2,
     (4 : Nat) ≤ 4 ∧ 2 + 1 ≤ cmax 4 ∧

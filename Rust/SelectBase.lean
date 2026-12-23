@@ -996,7 +996,7 @@ theorem validate_suffix_eq {n : U64} (hn : 1 ≤ n.val) (hnMax : 2 * n.val + 2 �
       omega
     obtain ⟨md, hmd⟩ := matured_dense_tot buf lo ts n hbuf_slot hbuf_len hlo_n hts_1 hnMax
     rw [molt_petit.validate_suffix]
-    simp only [bind_tc_ok, hlink, hlinks, hts, hbuf, hlo]
+    simp only [bind_tc_ok, hts, hbuf, hlo, hlink]
     rw [htip]
     have hlink_eq : decide (s1.height.val = cl.tip_height.val + 1 ∧ cl.tip_slot.val < s1.slot.val ∧
         s1.prev.map hashToNat = some (hashToNat cl.tip_id)) =
@@ -1007,20 +1007,20 @@ theorem validate_suffix_eq {n : U64} (hn : 1 ≤ n.val) (hnMax : 2 * n.val + 2 �
     by_cases h1 : (toModelBlock s1).height = (toModelClaim cl).tipHeight + 1 ∧
         (toModelClaim cl).tipSlot < (toModelBlock s1).slot ∧
         (toModelBlock s1).prev = some (toModelClaim cl).tipId
-    · simp only [h1, decide_true, ite_true, Bool.true_and]
+    · simp only [h1, and_self, decide_true, ite_true, bind_tc_ok, hlinks]
       by_cases h2 : MoltPetit.Model.linksOk (toModelBlock s1 :: toModelChain tl) = true
-      · simp only [h2, ite_true, Bool.true_and, hmd]
+      · simp only [h2, ite_true, hmd]
         cases md with
         | true =>
           apply congrArg ok
           symm
-          simp only [h1, and_self, decide_true, Bool.true_and, List.all_eq_true, List.mem_range,
+          simp only [and_self, decide_true, Bool.true_and, List.all_eq_true, List.mem_range,
             MoltPetit.Model.windowDense, decide_eq_true_eq]
           intro d hd
           have hvs : molt_petit.validate_suffix n cl (.Cons s1 tl) = ok true := by
             rw [molt_petit.validate_suffix]
-            simp only [bind_tc_ok, hlink, hlinks, hts, hbuf, hlo, hlink_eq, h1, h2,
-              and_self, decide_true, ite_true, hmd]
+            simp only [bind_tc_ok, hts, hbuf, hlo, hlink, hlink_eq, h1, and_self, decide_true,
+              ite_true, hlinks, h2, hmd]
           obtain ⟨_, _, hdense⟩ := validate_suffix_sound htip hvs
           apply hdense ((toModelClaim cl).tipSlot + 2 - n.val + d)
           · omega
@@ -1028,7 +1028,7 @@ theorem validate_suffix_eq {n : U64} (hn : 1 ≤ n.val) (hnMax : 2 * n.val + 2 �
         | false =>
           apply congrArg ok
           symm
-          simp only [h1, and_self, decide_true, Bool.true_and]
+          simp only [and_self, decide_true, Bool.true_and]
           by_contra hne
           have hrhs : (List.range (tip.slot + 2 - n.val - ((toModelClaim cl).tipSlot + 2 - n.val))).all
               (fun d => MoltPetit.Model.windowDense n.val

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproduce the prototype measurements reported in the paper (Table 2 and the
+# Reproduce the prototype measurements reported in the paper (the benchmark table and the
 # fold certificate): records the host, builds, runs the tests, then runs both
 # benchmarks REPS times and writes per-run logs plus a summary of medians.
 #
@@ -82,7 +82,7 @@ bin=$here/target/release/bench   # run through the toolchain wrapper: a nix-link
 t2logs=(); foldlogs=()           # binary may not start outside it
 for r in $(seq 1 "$reps"); do
   settle "table2-r$r"
-  RAYON_NUM_THREADS=$threads "${tc[@]}" "$bin" > "$out/table2-r$r.log" 2>&1 || fail "bench (Table 2) rep $r" "table2-r$r.log"
+  RAYON_NUM_THREADS=$threads "${tc[@]}" "$bin" > "$out/table2-r$r.log" 2>&1 || fail "bench (paper table) rep $r" "table2-r$r.log"
   ended "table2-r$r"; t2logs+=("$out/table2-r$r.log")
   settle "fold-r$r"
   BENCH_FOLD=1 RAYON_NUM_THREADS=$threads "${tc[@]}" "$bin" > "$out/fold-r$r.log" 2>&1 || fail "bench (fold) rep $r" "fold-r$r.log"
@@ -91,7 +91,7 @@ done
 
 num() { sed -nE "s#$1#\\1#p"; }   # print the captured number of matching lines
 row() { log "$(printf '%-44s %s' "$1" "$2")"; }
-log ""; log "== Table 2 rows (median of $reps runs)"
+log ""; log "== paper table rows (median of $reps runs)"
 row "validator alone, 8 blocks (ms)" "$(for f in "${t2logs[@]}"; do awk '/^4b\. Verified consensus/{f=1} f&&/build\+PROVE/{match($0,/PROVE [0-9.]+/); print substr($0,RSTART+6,RLENGTH-6); exit}' "$f"; done | med)"
 row "one signature subproof, PROVE (ms)" "$(for f in "${t2logs[@]}"; do awk '/^2\. One signature SUBPROOF/{f=1} f&&/PROVE/{match($0,/PROVE [0-9.]+/); print substr($0,RSTART+6,RLENGTH-6); exit}' "$f"; done | med)"
 row "recursion floor, PROVE (ms)" "$(for f in "${t2logs[@]}"; do awk '/^3\. Verify ONE/{f=1} f&&/PROVE/{match($0,/PROVE [0-9.]+/); print substr($0,RSTART+6,RLENGTH-6); exit}' "$f"; done | med)"

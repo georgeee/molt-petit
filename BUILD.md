@@ -11,9 +11,9 @@ This file holds the repository layout, build commands and provenance. For what t
 - `Molt/`, `Molt.lean`: The presentation layer re-exporting and packaging definitions and theorems under the paper's vocabulary, including the headline safety theorem `Molt.timed_light_client_safety`.
 - `MoltPetit/`, `MoltPetit.lean`: The formal protocol model, inductive state machine, and proof development.
 - Three-way correspondence:
-  - **Rust protocol**: `rust/src/lib.rs` (the standalone validator crate), `Spec/Rust.lean` (extracted from `rust/src/lib.rs` via Charon + Aeneas), and the other files in `Rust/` (`Deployed.lean`, `FoldStep.lean`, `Bridge.lean`, `BridgeK.lean`, `Equiv.lean`, `Properties.lean`, `Results_rust.lean`, `TimedResults_rust.lean`, `Axioms.lean`, `AxiomsTimed.lean`) containing the proofs relating them to the model, including headline theorem `rust_deployed_agreement`.
-  - **TypeScript protocol**: `moltPetit.ts`, `tools/thales-reemission/`, `Spec/TS.lean` (emitted from `moltPetit.ts` via Thales (vendored with the deviations in `tools/thales-reemission/`)), and the other files in `MoltPetit/TS/` (`Bridge.lean`, `BridgeK.lean`, `Results.lean`, `TimedResults.lean`, `StateBridge.lean`, `AttestsBridge.lean`) containing the proofs relating them to the model.
-- `rust-keyrot/` (`molt_petit_keyrot`): The plonky2 certificate prototype and the source of the paper's measurements (Table `tab:bench`). `src/mp_circuit.rs` runs the verified `valid_chain_be` from `rust/` in-circuit; `src/bench.rs` is the benchmark (`cargo run --release --bin bench`), `src/main.rs` the end-to-end demo (`cargo run --release --bin keyrot_demo`). Checked by `nix build .#checks.x86_64-linux.keyrot` (builds and tests; proves nothing about circuit soundness).
+  - **Rust protocol**: `rust/src/lib.rs` (the standalone validator crate), `Spec/Rust.lean` (extracted from `rust/src/lib.rs` via Charon + Aeneas), and the other files in `Rust/` (among them `Deployed.lean`, `FoldStep.lean`, `Bridge.lean`, `BridgeK.lean`, `Wire.lean`, `Select*.lean`, `Symbolic*.lean`, and `Axioms*.lean`) containing the proofs relating them to the model, including headline theorem `rust_deployed_agreement`.
+  - **TypeScript protocol**: `moltPetit.ts`, `tools/thales-reemission/`, `Spec/TS.lean` (emitted from `moltPetit.ts` via Thales (vendored with the deviations in `tools/thales-reemission/`)), and the other files in `MoltPetit/TS/` (among them `Bridge.lean`, `BridgeK.lean`, `Wire.lean`, `SymbolicTSBridge.lean`, `Results.lean`, `TimedResults.lean`, `StateBridge.lean`, and `AttestsBridge.lean`) containing the proofs relating them to the model.
+- `rust-keyrot/` (`molt_petit_keyrot`): The plonky2 certificate prototype and the source of the paper's measurements (Table `tab:bench`). `src/fold_circuit.rs` runs the verified fold steps `cert_step_*_be` from `rust/` in-circuit (the client's certificate); `src/mp_circuit.rs` runs the verified `valid_chain_be` in-circuit (the older whole-chain demo); `src/bench.rs` is the benchmark (`cargo run --release --bin bench`), `src/main.rs` the whole-chain demo (`cargo run --release --bin keyrot_demo`). Checked by `nix build .#checks.x86_64-linux.keyrot` (builds and tests; proves nothing about circuit soundness).
 - `nix/`, `flake.nix`, `flake.lock`, `NIX.md`: Hermetic toolchain pins for Charon, Aeneas, and Thales, and faithfulness checks.
 
 ## Prerequisites
@@ -50,7 +50,7 @@ For the lightweight check subset and per-check costs (note that `keyrot` builds 
 
 ### Proof Soundness Verification (Nix)
 ```bash
-nix run .#verify-lean        # Lake build inside hermetic toolchain (requires network)
+nix run .#verify-lean        # Impure Lake build via elan + Mathlib cache (requires network)
 ```
 
 ### Paper

@@ -124,7 +124,7 @@ fn main() -> Result<()> {
         all
     };
     let mp_valid = valid_chain(n, &build_chain(&chain8));
-    println!("  molt_petit::valid_chain on the same chain = {mp_valid}  (agrees)");
+    println!("  molt_petit::valid_chain on the chain plus the slot-7 block = {mp_valid}  (agrees)");
     assert_eq!(native_valid, mp_valid);
 
     // ----- (3) Run the SAME validator as a plonky2 circuit -> the certificate. --

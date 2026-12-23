@@ -1,6 +1,10 @@
 //! Integration of the Molt Petit consensus (`molt_petit`) with a plonky2
 //! signed key-rotation chain.
 //!
+//! The current design is the fold certificate ([`fold_circuit`],
+//! [`fold_crypto`]: SPHINCS+ or XMSS with cold-root delegation). The points
+//! below describe the older whole-chain demo.
+//!
 //! * Hashing is **Poseidon** over Goldilocks throughout (block ids, payload
 //!   commitments, signature/key material).
 //! * Signatures are **Lamport-over-Poseidon** one-time signatures behind a

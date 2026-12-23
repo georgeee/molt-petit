@@ -11,9 +11,10 @@
 //! remain public for local data only. Block production (`produce_block`,
 //! `produce_block_cert`, `produce_block_deployed`) operates on local data;
 //! `produce_block_cert` is deliberately narrower — this crate omits
-//! compaction (`produce_block_cert` does no compaction). The two references also differ in signature
-//! preimage scope: TS verifies over `(slot, height, prev, id)` with `keyIndex`
-//! bound via the id, while Rust signs the whole `Block`.
+//! compaction (`produce_block_cert` does no compaction). TS verifies over
+//! `(slot, height, prev, id)`. The Rust trait passes the whole `Block`; the
+//! fold client signs only its id. In both, the other fields are bound through
+//! the recomputed id.
 //!
 //! Cryptographic material — block ids, payload commitments, signatures, keys,
 //! certificates — is at least 32 bytes wide in practice, so it is represented
@@ -408,10 +409,6 @@ pub fn sigs_ok<C: Crypto>(n: u64, crypto: &C, sc: &SignedChain) -> bool {
     }
 }
 
-/// Validate a suffix as a continuation of a certified prefix: the first block
-/// links to the certified tip, adjacent links hold, and every window that
-/// matures within the suffix is dense (counted over the boundary buffer plus
-/// the suffix).
 /// The first suffix block links to the certified claim's tip (the claim's
 /// counterpart of `child_ok`). Factored out so the extraction stays clean.
 fn links_to_claim(cl: &CertClaim, s1: &Block) -> bool {
@@ -434,18 +431,20 @@ fn suffix_lo(n: u64, tip_slot: u64) -> u64 {
     }
 }
 
+/// Validate a suffix as a continuation of a certified prefix: the first block
+/// links to the certified tip, adjacent links hold, and every window that
+/// matures within the suffix is dense (counted over the boundary buffer plus
+/// the suffix).
 // local data only
 pub fn validate_suffix(n: u64, cl: &CertClaim, suffix: &Chain) -> bool {
     match suffix {
         Chain::Nil => true,
         Chain::Cons(s1, tl) => {
-            let link = links_to_claim(cl, s1);
-            let links = links_from(s1, tl);
             let tip_slot = tip_slot_from(s1.slot, tl);
             // counted over the claim's boundary buffer ++ suffix
             let buf = append_suffix_to_buffer(&cl.tail, suffix);
             let lo = suffix_lo(n, cl.tip_slot);
-            link && links && matured_dense(&buf, lo, tip_slot, n)
+            links_to_claim(cl, s1) && links_from(s1, tl) && matured_dense(&buf, lo, tip_slot, n)
         }
     }
 }
@@ -949,7 +948,7 @@ pub struct CertStateG<N> {
     pub tail: TailG<N>,
 }
 
-/// Number of present buffer entries, plus the new block, in `[u, u + len)`.
+/// Number of present buffer entries in `[u, u + len)`.
 fn tail_count_be<B: Backend>(be: &B, t: &TailG<B::Num>, u: B::Num, len: B::Num) -> B::Num {
     match t {
         TailG::TNil => be.zero(),
@@ -1075,7 +1074,7 @@ fn floors_bump_be<B: BackendK>(be: &B, fl: &FloorsG<B::Num>, i: B::Num, p: B::Nu
     }
 }
 
-/// Mode-1 fold step (`GroundedCertK.extend` without `Signed`).
+/// Mode-1 fold step (`GroundedCertK.extend` without `Signed`); `fl` must have length `n`.
 pub fn cert_step_k_be<B: BackendK>(
     be: &B,
     n: B::Num,
@@ -1353,18 +1352,20 @@ pub fn lockstep_from(n: u64, ts: u64, g: u64, c: &Chain) -> bool {
 /// non-empty, signed, with recomputed ids, valid against the decoded claim,
 /// and its newest block is recent at `now` and not more than `lead` slots ahead of it.
 pub(crate) fn validate_deployed<C: CryptoD>(n: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
+    if !crypto.cert_verify(cert) {
+        return false;
+    }
     let st = crypto.cert_state(cert);
     let cl = claim_of_state(n, &st);
     let stripped = strip_sigs(suffix);
     let nonempty = !is_nil(&stripped);
     let tip = tip_slot_from(cl.tip_slot, &stripped);
-    crypto.cert_verify(cert)
-        && nonempty
+    nonempty
         && sigs_ok(n, crypto, suffix)
         && ids_ok(crypto, Some(crypto.cert_tip_sig(cert)), suffix)
+        && future_ok(now, lead, tip)
         && validate_suffix(n, &cl, &stripped)
         && recent_ok(now, delta, tip)
-        && future_ok(now, lead, tip)
 }
 
 /// Mode 1: the deployed checks plus the monotone rule from the certificate's
@@ -1550,10 +1551,10 @@ pub(crate) fn should_select_chain(
     let cur_tip = tip_slot_from(0, cur);
     let cand_len = chain_len(cand);
     let cur_len = chain_len(cur);
-    valid_chain(n, cand)
+    cand_tip <= now
+        && valid_chain(n, cand)
         && mode_chain_ok(n, mode, cand)
         && head_eq(cand, g)
-        && cand_tip <= now
         && recent_ok(now, delta, cand_tip)
         && startup_ok(n, delta, now, cand_tip)
         && chain_better(cur_len, cur_tip, cand_len, cand_tip)
@@ -1881,6 +1882,7 @@ pub(crate) fn build_deployed_suffix<C: CryptoD>(
 }
 
 /// Public wire entry point for deployed plain validation (recomputes suffix IDs).
+/// Caller bounds (setup and clock): `1 <= n < 2^63 - 1` and `now + lead + n + 1 <= u64::MAX`.
 pub fn validate_deployed_wire<C: CryptoD>(
     n: u64,
     now: u64,
@@ -1895,6 +1897,7 @@ pub fn validate_deployed_wire<C: CryptoD>(
 }
 
 /// Public wire entry point for deployed Mode 1 (`KeyMono`) validation (recomputes suffix IDs).
+/// Caller bounds (setup and clock): `1 <= n < 2^63 - 1` and `now + lead + n + 1 <= u64::MAX`.
 pub fn validate_deployed_k_wire<C: CryptoD>(
     n: u64,
     now: u64,
@@ -1909,6 +1912,7 @@ pub fn validate_deployed_k_wire<C: CryptoD>(
 }
 
 /// Public wire entry point for deployed Mode 2 (`Sched`) validation (recomputes suffix IDs).
+/// Caller bounds (setup and clock): `1 <= n < 2^63 - 1` and `now + lead + n + 1 <= u64::MAX`.
 pub fn validate_deployed_sched_wire<C: CryptoD>(
     n: u64,
     era: u64,
@@ -1924,6 +1928,7 @@ pub fn validate_deployed_sched_wire<C: CryptoD>(
 }
 
 /// Public wire entry point for deployed Mode 3 (`Lock`) validation (recomputes suffix IDs).
+/// Caller bounds (setup and clock): `1 <= n < 2^63 - 1` and `now + lead + n + 1 <= u64::MAX`.
 pub fn validate_deployed_lock_wire<C: CryptoD>(
     n: u64,
     now: u64,
@@ -1938,6 +1943,7 @@ pub fn validate_deployed_lock_wire<C: CryptoD>(
 }
 
 /// Public wire entry point for deployed certified chain selection (recomputes suffix IDs).
+/// Caller bounds (setup and clock): `1 <= n < 2^63 - 1` and `now + n + 1 <= u64::MAX`.
 pub fn select_deployed_wire<C: CryptoD>(
     n: u64,
     delta: u64,
@@ -1957,6 +1963,7 @@ pub fn select_deployed_wire<C: CryptoD>(
 }
 
 /// Public wire entry point for full-chain selection from local `(g, g_sig)` (recomputes IDs).
+/// Caller bounds (setup and clock): `1 <= n < 2^63 - 1` and `now + n + 1 <= u64::MAX`.
 pub fn select_wire_chain<C: CryptoD>(
     n: u64,
     delta: u64,
@@ -1973,6 +1980,7 @@ pub fn select_wire_chain<C: CryptoD>(
 }
 
 /// Public wire entry point for folding full-chain selection over a wire gossip list.
+/// Caller bounds (setup and clock): `1 <= n < 2^63 - 1` and `now + n + 1 <= u64::MAX`.
 pub fn select_wire_chain_list<C: CryptoD>(
     n: u64,
     delta: u64,

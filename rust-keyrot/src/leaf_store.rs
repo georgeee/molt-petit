@@ -14,7 +14,8 @@
 //!   - `next_leaf: u64` (LE)
 //!   - `max_leaves: u64` (LE)
 //!   - `pk_digest: [u64; 4]` (4 x 8 B LE, binding the counter to the exact XMSS pk)
-//! - `mac: [u64; 4]` (32 B LE Poseidon integrity tag over all preceding fields)
+//! - `mac: [u64; 4]` (32 B LE unkeyed Poseidon checksum over all preceding fields;
+//!   detects corruption, not tampering)
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -173,7 +174,7 @@ fn decode_state(expected_producer: u64, bytes: &[u8]) -> Result<BTreeMap<u64, En
     let expected_mac = compute_mac(producer, &entries);
     ensure!(
         got_mac == expected_mac,
-        "xmss leaf state MAC verification failed (corrupted or tampered state)"
+        "xmss leaf state checksum verification failed (corrupted state)"
     );
     Ok(entries)
 }
@@ -188,6 +189,10 @@ fn suffixed_path(path: &Path, suffix: &str) -> PathBuf {
 ///
 /// Holds an exclusive sidecar lockfile `<path>.lock` for its lifetime so two
 /// signer instances cannot open the same state file concurrently.
+///
+/// Note: `<path>.lock` stays behind after a crash (when `Drop` does not run).
+/// Check that no signer is running, then delete only `<path>.lock`. Never
+/// delete the state file itself: that restarts at leaf 0 and reuses leaves.
 pub struct FileLeafStore {
     path: PathBuf,
     lock_path: PathBuf,
@@ -200,7 +205,7 @@ impl FileLeafStore {
     ///
     /// Returns an error if the parent directory is missing/unwritable, if another
     /// `FileLeafStore` already holds the lockfile, or if an existing state file
-    /// fails magic/producer/MAC verification.
+    /// fails magic/producer/checksum verification.
     pub fn open(path: impl AsRef<Path>, producer: u64) -> Result<Arc<Self>> {
         let path = path.as_ref().to_path_buf();
         let lock_path = suffixed_path(&path, ".lock");

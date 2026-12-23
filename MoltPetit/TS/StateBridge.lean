@@ -222,7 +222,7 @@ Replacing `certOps.claim` with `fun c => MoltPetit.claimOfState n (stateOf c)`
 makes `MoltPetit.validateDeployed` equal `MoltPetit.validateDeployedState`
 for every `CertifiedChain`.
 -/
--- CONFIDENCE: high — `validateDeployedState` (`moltPetit.ts:1040-1059`) has the
+-- CONFIDENCE: high — `validateDeployedState` in `moltPetit.ts` has the
 -- exact same 7 conjuncts in the exact same order as `validateDeployed` expanded
 -- with `validateCertifiedChain`; `simp only` closes `.invalid` and `dsimp only` closes `.cc`.
 theorem ts_validate_deployed_state_eq (n now delta lead : Int)

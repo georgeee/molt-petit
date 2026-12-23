@@ -1,10 +1,10 @@
 //! The bridge between the consensus's opaque 256-bit [`Hash`] (four `u64`
 //! limbs) and plonky2's Poseidon world (`[F; 4]` digests over Goldilocks).
 //!
-//! Every `Hash` that flows through the integration is produced *here* from a
-//! Poseidon digest (block ids, payload commitments) or holds a single field
-//! element in its low limb (public keys), so the limbs are always canonical
-//! field elements and the round-trips are exact.
+//! Block ids, signature handles, and keys produced *here* have canonical
+//! Goldilocks field limbs, so their round-trips are exact. A received
+//! `contents_hash` may have non-canonical limbs (`>= p`): [`fold_block_id`]
+//! hashes 32-bit halves, and [`hash_to_digest`] must not be used on it.
 
 use plonky2::field::types::{Field, PrimeField64};
 use plonky2::hash::poseidon::PoseidonHash;

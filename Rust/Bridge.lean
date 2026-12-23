@@ -466,13 +466,13 @@ theorem validate_suffix_sound {n : U64} {cl : molt_petit.CertClaim}
         MoltPetit.Model.quorum n.val ≤ MoltPetit.Model.windowCount
           ((toModelClaim cl).tail ++ toModelBlock s1 :: toModelChain tl) u n.val) := by
   rw [molt_petit.validate_suffix] at h
-  obtain ⟨link, hlink, h⟩ := molt_petit.bind_inv h
-  obtain ⟨links, hlinks, h⟩ := molt_petit.bind_inv h
   obtain ⟨ts, hts, h⟩ := molt_petit.bind_inv h
   obtain ⟨buf, hbuf, h⟩ := molt_petit.bind_inv h
   obtain ⟨lo, hlo, h⟩ := molt_petit.bind_inv h
+  obtain ⟨link, hlink, h⟩ := molt_petit.bind_inv h
   split at h
   · rename_i hlinkt
+    obtain ⟨links, hlinks, h⟩ := molt_petit.bind_inv h
     split at h
     · rename_i hlinkst
       rw [hlinkt] at hlink

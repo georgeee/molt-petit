@@ -234,8 +234,8 @@ against are two halves of one interface; if they drift, the extraction still
 different model than the emitter assumed. So one rev pins both halves, and
 `checks.pin-consistency` asserts the `lakefile.toml` rev equals the flake input.
 
-The charon rev is what `rust/extract.sh` names and what aeneas' own `charon-pin`
-file records at that aeneas rev. `aeneas.inputs.charon.follows = "charon"` makes
+The charon version (0.1.212) is what `rust/extract.sh` names; the charon rev is what aeneas' own
+`charon-pin` file records at that aeneas rev. `aeneas.inputs.charon.follows = "charon"` makes
 the `charon` binary (which writes the `.llbc`) and the charon-ml inside `aeneas`
 (which reads it) a single pin, because LLBC skew between them is silent; since
 that override could then disagree with what upstream tested,

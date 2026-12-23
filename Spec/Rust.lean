@@ -31,7 +31,7 @@ set_option maxRecDepth 2048
 namespace molt_petit
 
 /-- [molt_petit::Hash]
-    Source: 'src/lib.rs', lines 36:0-41:1
+    Source: 'src/lib.rs', lines 37:0-42:1
     Visibility: public -/
 structure Hash where
   a : Std.U64
@@ -40,27 +40,27 @@ structure Hash where
   d : Std.U64
 
 /-- [molt_petit::{impl core::clone::Clone for molt_petit::Hash}::clone]:
-    Source: 'src/lib.rs', lines 35:9-35:14
+    Source: 'src/lib.rs', lines 36:9-36:14
     Visibility: public -/
 def Hash.Insts.CoreCloneClone.clone (self : Hash) : Result Hash := do
   ok self
 
 /-- Trait implementation: [molt_petit::{impl core::clone::Clone for molt_petit::Hash}]
-    Source: 'src/lib.rs', lines 35:9-35:14 -/
+    Source: 'src/lib.rs', lines 36:9-36:14 -/
 @[reducible]
 def Hash.Insts.CoreCloneClone : core.clone.Clone Hash := {
   clone := Hash.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [molt_petit::{impl core::marker::Copy for molt_petit::Hash}]
-    Source: 'src/lib.rs', lines 35:16-35:20 -/
+    Source: 'src/lib.rs', lines 36:16-36:20 -/
 @[reducible]
 def Hash.Insts.CoreMarkerCopy : core.marker.Copy Hash := {
   cloneInst := Hash.Insts.CoreCloneClone
 }
 
 /-- [molt_petit::hash_eq]:
-    Source: 'src/lib.rs', lines 44:0-46:1
+    Source: 'src/lib.rs', lines 45:0-47:1
     Visibility: public -/
 def hash_eq (x : Hash) (y : Hash) : Result Bool := do
   if x.a = y.a
@@ -73,7 +73,7 @@ def hash_eq (x : Hash) (y : Hash) : Result Bool := do
   else ok false
 
 /-- [molt_petit::Block]
-    Source: 'src/lib.rs', lines 54:0-65:1
+    Source: 'src/lib.rs', lines 55:0-66:1
     Visibility: public -/
 structure Block where
   slot : Std.U64
@@ -84,7 +84,7 @@ structure Block where
   key_index : Std.U64
 
 /-- [molt_petit::Chain]
-    Source: 'src/lib.rs', lines 68:0-71:1
+    Source: 'src/lib.rs', lines 69:0-72:1
     Visibility: public -/
 @[discriminant isize]
 inductive Chain where
@@ -92,7 +92,7 @@ inductive Chain where
 | Cons : Block → Chain → Chain
 
 /-- [molt_petit::quorum]:
-    Source: 'src/lib.rs', lines 80:0-82:1
+    Source: 'src/lib.rs', lines 81:0-83:1
     Visibility: public -/
 def quorum (n : Std.U64) : Result Std.U64 := do
   let i ← n + n
@@ -100,20 +100,20 @@ def quorum (n : Std.U64) : Result Std.U64 := do
   i1 / 3#u64
 
 /-- [molt_petit::max_byzantine]:
-    Source: 'src/lib.rs', lines 85:0-87:1
+    Source: 'src/lib.rs', lines 86:0-88:1
     Visibility: public -/
 def max_byzantine (n : Std.U64) : Result Std.U64 := do
   let i ← n - 1#u64
   i / 3#u64
 
 /-- [molt_petit::producer_for_slot]:
-    Source: 'src/lib.rs', lines 90:0-92:1
+    Source: 'src/lib.rs', lines 91:0-93:1
     Visibility: public -/
 def producer_for_slot (n : Std.U64) (slot : Std.U64) : Result Std.U64 := do
   slot % n
 
 /-- [molt_petit::is_nil]:
-    Source: 'src/lib.rs', lines 98:0-103:1
+    Source: 'src/lib.rs', lines 99:0-104:1
     Visibility: public -/
 def is_nil (c : Chain) : Result Bool := do
   match c with
@@ -121,7 +121,7 @@ def is_nil (c : Chain) : Result Bool := do
   | Chain.Cons _ _ => ok false
 
 /-- [molt_petit::tip_slot_from]:
-    Source: 'src/lib.rs', lines 106:0-111:1
+    Source: 'src/lib.rs', lines 107:0-112:1
     Visibility: public -/
 def tip_slot_from (cur : Std.U64) (c : Chain) : Result Std.U64 := do
   match c with
@@ -130,7 +130,7 @@ def tip_slot_from (cur : Std.U64) (c : Chain) : Result Std.U64 := do
 partial_fixpoint
 
 /-- [molt_petit::tip_height_from]:
-    Source: 'src/lib.rs', lines 114:0-119:1
+    Source: 'src/lib.rs', lines 115:0-120:1
     Visibility: public -/
 def tip_height_from (cur : Std.U64) (c : Chain) : Result Std.U64 := do
   match c with
@@ -139,7 +139,7 @@ def tip_height_from (cur : Std.U64) (c : Chain) : Result Std.U64 := do
 partial_fixpoint
 
 /-- [molt_petit::tip_id_from]:
-    Source: 'src/lib.rs', lines 122:0-127:1
+    Source: 'src/lib.rs', lines 123:0-128:1
     Visibility: public -/
 def tip_id_from (cur : Hash) (c : Chain) : Result Hash := do
   match c with
@@ -148,7 +148,7 @@ def tip_id_from (cur : Hash) (c : Chain) : Result Hash := do
 partial_fixpoint
 
 /-- [molt_petit::append_block]:
-    Source: 'src/lib.rs', lines 130:0-135:1
+    Source: 'src/lib.rs', lines 131:0-136:1
     Visibility: public -/
 def append_block (c : Chain) (nb : Block) : Result Chain := do
   match c with
@@ -158,7 +158,7 @@ def append_block (c : Chain) (nb : Block) : Result Chain := do
 partial_fixpoint
 
 /-- [molt_petit::window_count]:
-    Source: 'src/lib.rs', lines 138:0-146:1
+    Source: 'src/lib.rs', lines 139:0-147:1
     Visibility: public -/
 def window_count
   (c : Chain) (u : Std.U64) (len : Std.U64) : Result Std.U64 := do
@@ -178,7 +178,7 @@ def window_count
 partial_fixpoint
 
 /-- [molt_petit::window_dense]:
-    Source: 'src/lib.rs', lines 150:0-152:1
+    Source: 'src/lib.rs', lines 151:0-153:1
     Visibility: public -/
 def window_dense (n : Std.U64) (c : Chain) (u : Std.U64) : Result Bool := do
   let i ← quorum n
@@ -186,7 +186,7 @@ def window_dense (n : Std.U64) (c : Chain) (u : Std.U64) : Result Bool := do
   ok (i <= i1)
 
 /-- [molt_petit::anchors_dense]:
-    Source: 'src/lib.rs', lines 161:0-174:1
+    Source: 'src/lib.rs', lines 162:0-175:1
     Visibility: public -/
 def anchors_dense
   (all : Chain) (rest : Chain) (lo : Std.U64) (t : Std.U64) (n : Std.U64) :
@@ -212,7 +212,7 @@ def anchors_dense
 partial_fixpoint
 
 /-- [molt_petit::matured_dense]:
-    Source: 'src/lib.rs', lines 178:0-185:1
+    Source: 'src/lib.rs', lines 179:0-186:1
     Visibility: public -/
 def matured_dense
   (c : Chain) (lo : Std.U64) (t : Std.U64) (n : Std.U64) : Result Bool := do
@@ -226,7 +226,7 @@ def matured_dense
   else ok false
 
 /-- [molt_petit::genesis_ok]:
-    Source: 'src/lib.rs', lines 193:0-195:1
+    Source: 'src/lib.rs', lines 194:0-196:1
     Visibility: public -/
 def genesis_ok (b : Block) : Result Bool := do
   if b.height = 0#u64
@@ -234,7 +234,7 @@ def genesis_ok (b : Block) : Result Bool := do
   else ok false
 
 /-- [molt_petit::child_ok]:
-    Source: 'src/lib.rs', lines 200:0-206:1
+    Source: 'src/lib.rs', lines 201:0-207:1
     Visibility: public -/
 def child_ok (parent : Block) (child : Block) : Result Bool := do
   let (parent1, prev_ok) ←
@@ -251,7 +251,7 @@ def child_ok (parent : Block) (child : Block) : Result Bool := do
   else ok false
 
 /-- [molt_petit::links_from]:
-    Source: 'src/lib.rs', lines 209:0-214:1 -/
+    Source: 'src/lib.rs', lines 210:0-215:1 -/
 def links_from (parent : Block) (c : Chain) : Result Bool := do
   match c with
   | Chain.Nil => ok true
@@ -263,7 +263,7 @@ def links_from (parent : Block) (c : Chain) : Result Bool := do
 partial_fixpoint
 
 /-- [molt_petit::links_ok]:
-    Source: 'src/lib.rs', lines 218:0-223:1
+    Source: 'src/lib.rs', lines 219:0-224:1
     Visibility: public -/
 def links_ok (c : Chain) : Result Bool := do
   match c with
@@ -271,7 +271,7 @@ def links_ok (c : Chain) : Result Bool := do
   | Chain.Cons a tl => links_from a tl
 
 /-- [molt_petit::valid_chain]:
-    Source: 'src/lib.rs', lines 230:0-240:1
+    Source: 'src/lib.rs', lines 231:0-241:1
     Visibility: public -/
 def valid_chain (n : Std.U64) (c : Chain) : Result Bool := do
   match c with
@@ -287,7 +287,7 @@ def valid_chain (n : Std.U64) (c : Chain) : Result Bool := do
     else ok false
 
 /-- [molt_petit::key_mono_against]:
-    Source: 'src/lib.rs', lines 261:0-273:1 -/
+    Source: 'src/lib.rs', lines 262:0-274:1 -/
 def key_mono_against
   (n : Std.U64) (slot : Std.U64) (ki : Std.U64) (rest : Chain) :
   Result Bool
@@ -306,7 +306,7 @@ def key_mono_against
 partial_fixpoint
 
 /-- [molt_petit::key_mono_ok]:
-    Source: 'src/lib.rs', lines 283:0-288:1
+    Source: 'src/lib.rs', lines 284:0-289:1
     Visibility: public -/
 def key_mono_ok (n : Std.U64) (c : Chain) : Result Bool := do
   match c with
@@ -319,7 +319,7 @@ def key_mono_ok (n : Std.U64) (c : Chain) : Result Bool := do
 partial_fixpoint
 
 /-- [molt_petit::valid_chain_k]:
-    Source: 'src/lib.rs', lines 294:0-296:1
+    Source: 'src/lib.rs', lines 295:0-297:1
     Visibility: public -/
 def valid_chain_k (n : Std.U64) (c : Chain) : Result Bool := do
   let b ← valid_chain n c
@@ -328,7 +328,7 @@ def valid_chain_k (n : Std.U64) (c : Chain) : Result Bool := do
   else ok false
 
 /-- [molt_petit::produce_block]:
-    Source: 'src/lib.rs', lines 305:0-336:1
+    Source: 'src/lib.rs', lines 306:0-337:1
     Visibility: public -/
 def produce_block
   (n : Std.U64) (me : Std.U64) (at_slot : Std.U64) (new_id : Hash)
@@ -362,7 +362,7 @@ def produce_block
       else ok none
 
 /-- [molt_petit::CertClaim]
-    Source: 'src/lib.rs', lines 344:0-349:1
+    Source: 'src/lib.rs', lines 345:0-350:1
     Visibility: public -/
 structure CertClaim where
   tip_slot : Std.U64
@@ -371,7 +371,7 @@ structure CertClaim where
   tail : Chain
 
 /-- [molt_petit::SignedChain]
-    Source: 'src/lib.rs', lines 352:0-355:1
+    Source: 'src/lib.rs', lines 353:0-356:1
     Visibility: public -/
 @[discriminant isize]
 inductive SignedChain where
@@ -379,7 +379,7 @@ inductive SignedChain where
 | SCons : Block → Hash → SignedChain → SignedChain
 
 /-- [molt_petit::CertifiedChain]
-    Source: 'src/lib.rs', lines 359:0-362:1
+    Source: 'src/lib.rs', lines 360:0-363:1
     Visibility: public -/
 @[discriminant isize]
 inductive CertifiedChain where
@@ -387,7 +387,7 @@ inductive CertifiedChain where
 | CC : Hash → SignedChain → CertifiedChain
 
 /-- Trait declaration: [molt_petit::Crypto]
-    Source: 'src/lib.rs', lines 367:0-379:1
+    Source: 'src/lib.rs', lines 368:0-380:1
     Visibility: public -/
 structure Crypto (Self : Type) where
   verify : Self → Hash → Block → Hash → Result Bool
@@ -397,7 +397,7 @@ structure Crypto (Self : Type) where
   cert_claim : Self → Hash → Result CertClaim
 
 /-- [molt_petit::strip_sigs]:
-    Source: 'src/lib.rs', lines 382:0-397:1
+    Source: 'src/lib.rs', lines 383:0-398:1
     Visibility: public -/
 def strip_sigs (sc : SignedChain) : Result Chain := do
   match sc with
@@ -407,7 +407,7 @@ def strip_sigs (sc : SignedChain) : Result Chain := do
 partial_fixpoint
 
 /-- [molt_petit::sigs_ok]:
-    Source: 'src/lib.rs', lines 401:0-409:1
+    Source: 'src/lib.rs', lines 402:0-410:1
     Visibility: public -/
 def sigs_ok
   {C : Type} (CryptoInst : Crypto C) (n : Std.U64) (crypto : C)
@@ -426,7 +426,7 @@ def sigs_ok
 partial_fixpoint
 
 /-- [molt_petit::links_to_claim]:
-    Source: 'src/lib.rs', lines 417:0-423:1 -/
+    Source: 'src/lib.rs', lines 414:0-420:1 -/
 def links_to_claim (cl : CertClaim) (s1 : Block) : Result Bool := do
   let (cl1, prev_ok) ←
     match s1.prev with
@@ -442,7 +442,7 @@ def links_to_claim (cl : CertClaim) (s1 : Block) : Result Bool := do
   else ok false
 
 /-- [molt_petit::suffix_lo]:
-    Source: 'src/lib.rs', lines 429:0-435:1 -/
+    Source: 'src/lib.rs', lines 426:0-432:1 -/
 def suffix_lo (n : Std.U64) (tip_slot : Std.U64) : Result Std.U64 := do
   let i ← tip_slot + 2#u64
   if n > i
@@ -450,7 +450,7 @@ def suffix_lo (n : Std.U64) (tip_slot : Std.U64) : Result Std.U64 := do
   else i - n
 
 /-- [molt_petit::clone_chain]:
-    Source: 'src/lib.rs', lines 471:0-486:1 -/
+    Source: 'src/lib.rs', lines 470:0-485:1 -/
 def clone_chain (c : Chain) : Result Chain := do
   match c with
   | Chain.Nil => ok Chain.Nil
@@ -459,7 +459,7 @@ def clone_chain (c : Chain) : Result Chain := do
 partial_fixpoint
 
 /-- [molt_petit::append_suffix_to_buffer]:
-    Source: 'src/lib.rs', lines 454:0-469:1 -/
+    Source: 'src/lib.rs', lines 453:0-468:1 -/
 def append_suffix_to_buffer
   (buffer : Chain) (suffix : Chain) : Result Chain := do
   match buffer with
@@ -470,26 +470,27 @@ def append_suffix_to_buffer
 partial_fixpoint
 
 /-- [molt_petit::validate_suffix]:
-    Source: 'src/lib.rs', lines 438:0-451:1
+    Source: 'src/lib.rs', lines 439:0-450:1
     Visibility: public -/
 def validate_suffix
   (n : Std.U64) (cl : CertClaim) (suffix : Chain) : Result Bool := do
   match suffix with
   | Chain.Nil => ok true
   | Chain.Cons s1 tl =>
-    let link ← links_to_claim cl s1
-    let links ← links_from s1 tl
     let tip_slot ← tip_slot_from s1.slot tl
     let buf ← append_suffix_to_buffer cl.tail suffix
     let lo ← suffix_lo n cl.tip_slot
-    if link
-    then if links
-         then matured_dense buf lo tip_slot n
-         else ok false
+    let b ← links_to_claim cl s1
+    if b
+    then
+      let b1 ← links_from s1 tl
+      if b1
+      then matured_dense buf lo tip_slot n
+      else ok false
     else ok false
 
 /-- [molt_petit::FloorList]
-    Source: 'src/lib.rs', lines 496:0-499:1
+    Source: 'src/lib.rs', lines 495:0-498:1
     Visibility: public -/
 @[discriminant isize]
 inductive FloorList where
@@ -497,7 +498,7 @@ inductive FloorList where
 | FCons : Std.U64 → Std.U64 → FloorList → FloorList
 
 /-- [molt_petit::floor_lookup]:
-    Source: 'src/lib.rs', lines 503:0-514:1
+    Source: 'src/lib.rs', lines 502:0-513:1
     Visibility: public -/
 def floor_lookup (fl : FloorList) (i : Std.U64) : Result Std.U64 := do
   match fl with
@@ -508,7 +509,7 @@ def floor_lookup (fl : FloorList) (i : Std.U64) : Result Std.U64 := do
 partial_fixpoint
 
 /-- [molt_petit::clone_floors]:
-    Source: 'src/lib.rs', lines 516:0-521:1 -/
+    Source: 'src/lib.rs', lines 515:0-520:1 -/
 def clone_floors (fl : FloorList) : Result FloorList := do
   match fl with
   | FloorList.FNil => ok FloorList.FNil
@@ -518,7 +519,7 @@ def clone_floors (fl : FloorList) : Result FloorList := do
 partial_fixpoint
 
 /-- [molt_petit::floor_bump]:
-    Source: 'src/lib.rs', lines 525:0-546:1
+    Source: 'src/lib.rs', lines 524:0-545:1
     Visibility: public -/
 def floor_bump
   (fl : FloorList) (i : Std.U64) (v : Std.U64) : Result FloorList := do
@@ -537,7 +538,7 @@ def floor_bump
 partial_fixpoint
 
 /-- [molt_petit::floors_shape_from]:
-    Source: 'src/lib.rs', lines 552:0-557:1 -/
+    Source: 'src/lib.rs', lines 551:0-556:1 -/
 def floors_shape_from
   (i : Std.U64) (n : Std.U64) (fl : FloorList) : Result Bool := do
   match fl with
@@ -553,13 +554,13 @@ def floors_shape_from
 partial_fixpoint
 
 /-- [molt_petit::floors_shape_ok]:
-    Source: 'src/lib.rs', lines 562:0-564:1
+    Source: 'src/lib.rs', lines 561:0-563:1
     Visibility: public -/
 def floors_shape_ok (n : Std.U64) (fl : FloorList) : Result Bool := do
   floors_shape_from 0#u64 n fl
 
 /-- [molt_petit::key_mono_from]:
-    Source: 'src/lib.rs', lines 570:0-580:1
+    Source: 'src/lib.rs', lines 569:0-579:1
     Visibility: public -/
 def key_mono_from
   (n : Std.U64) (fl : FloorList) (c : Chain) : Result Bool := do
@@ -575,7 +576,7 @@ def key_mono_from
 partial_fixpoint
 
 /-- [molt_petit::validate_suffix_k]:
-    Source: 'src/lib.rs', lines 586:0-588:1
+    Source: 'src/lib.rs', lines 585:0-587:1
     Visibility: public -/
 def validate_suffix_k
   (n : Std.U64) (cl : CertClaim) (fl : FloorList) (suffix : Chain) :
@@ -591,7 +592,7 @@ def validate_suffix_k
   else ok false
 
 /-- [molt_petit::validate_certified_chain]:
-    Source: 'src/lib.rs', lines 597:0-606:1
+    Source: 'src/lib.rs', lines 596:0-605:1
     Visibility: public -/
 def validate_certified_chain
   {C : Type} (CryptoInst : Crypto C) (n : Std.U64) (crypto : C)
@@ -613,7 +614,7 @@ def validate_certified_chain
     else ok false
 
 /-- [molt_petit::signed_tip_height_from]:
-    Source: 'src/lib.rs', lines 609:0-614:1 -/
+    Source: 'src/lib.rs', lines 608:0-613:1 -/
 def signed_tip_height_from
   (cur : Std.U64) (sc : SignedChain) : Result Std.U64 := do
   match sc with
@@ -622,7 +623,7 @@ def signed_tip_height_from
 partial_fixpoint
 
 /-- [molt_petit::signed_tip_id_from]:
-    Source: 'src/lib.rs', lines 616:0-621:1 -/
+    Source: 'src/lib.rs', lines 615:0-620:1 -/
 def signed_tip_id_from (cur : Hash) (sc : SignedChain) : Result Hash := do
   match sc with
   | SignedChain.SNil => ok cur
@@ -630,7 +631,7 @@ def signed_tip_id_from (cur : Hash) (sc : SignedChain) : Result Hash := do
 partial_fixpoint
 
 /-- [molt_petit::append_signed]:
-    Source: 'src/lib.rs', lines 624:0-631:1 -/
+    Source: 'src/lib.rs', lines 623:0-630:1 -/
 def append_signed
   (sc : SignedChain) (nb : Block) (sig : Hash) : Result SignedChain := do
   match sc with
@@ -641,7 +642,7 @@ def append_signed
 partial_fixpoint
 
 /-- [molt_petit::produce_block_cert]:
-    Source: 'src/lib.rs', lines 638:0-672:1
+    Source: 'src/lib.rs', lines 637:0-671:1
     Visibility: public -/
 def produce_block_cert
   {C : Type} (CryptoInst : Crypto C) (n : Std.U64) (me : Std.U64)
@@ -686,7 +687,7 @@ def produce_block_cert
     else ok CertifiedChain.Invalid
 
 /-- Trait declaration: [molt_petit::Backend]
-    Source: 'src/lib.rs', lines 688:0-701:1
+    Source: 'src/lib.rs', lines 687:0-700:1
     Visibility: public -/
 structure Backend (Self : Type) (Self_Num : Type) (Self_Bool : Type) where
   coremarkerCopyInst : core.marker.Copy Self_Num
@@ -702,13 +703,13 @@ structure Backend (Self : Type) (Self_Num : Type) (Self_Bool : Type) where
   bool_to_num : Self → Self_Bool → Result Self_Num
 
 /-- [molt_petit::U64Backend]
-    Source: 'src/lib.rs', lines 704:0-704:22
+    Source: 'src/lib.rs', lines 703:0-703:22
     Visibility: public -/
 @[reducible]
 def U64Backend := Unit
 
 /-- [molt_petit::{impl molt_petit::Backend<u64, bool> for molt_petit::U64Backend}::bool_to_num]:
-    Source: 'src/lib.rs', lines 718:4-718:67
+    Source: 'src/lib.rs', lines 717:4-717:67
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendU64Bool.bool_to_num
   (self : U64Backend) (b : Bool) : Result Std.U64 := do
@@ -717,21 +718,21 @@ def U64Backend.Insts.Molt_petitBackendU64Bool.bool_to_num
   else ok 0#u64
 
 /-- [molt_petit::{impl molt_petit::Backend<u64, bool> for molt_petit::U64Backend}::bool_const]:
-    Source: 'src/lib.rs', lines 717:4-717:47
+    Source: 'src/lib.rs', lines 716:4-716:47
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendU64Bool.bool_const
   (self : U64Backend) (b : Bool) : Result Bool := do
   ok b
 
 /-- [molt_petit::{impl molt_petit::Backend<u64, bool> for molt_petit::U64Backend}::not]:
-    Source: 'src/lib.rs', lines 716:4-716:41
+    Source: 'src/lib.rs', lines 715:4-715:41
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendU64Bool.not
   (self : U64Backend) (a : Bool) : Result Bool := do
   ok (¬ a)
 
 /-- [molt_petit::{impl molt_petit::Backend<u64, bool> for molt_petit::U64Backend}::or]:
-    Source: 'src/lib.rs', lines 715:4-715:53
+    Source: 'src/lib.rs', lines 714:4-714:53
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendU64Bool.or
   (self : U64Backend) (a : Bool) (b : Bool) : Result Bool := do
@@ -740,7 +741,7 @@ def U64Backend.Insts.Molt_petitBackendU64Bool.or
   else ok b
 
 /-- [molt_petit::{impl molt_petit::Backend<u64, bool> for molt_petit::U64Backend}::and]:
-    Source: 'src/lib.rs', lines 714:4-714:54
+    Source: 'src/lib.rs', lines 713:4-713:54
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendU64Bool.and
   (self : U64Backend) (a : Bool) (b : Bool) : Result Bool := do
@@ -749,42 +750,42 @@ def U64Backend.Insts.Molt_petitBackendU64Bool.and
   else ok false
 
 /-- [molt_petit::{impl molt_petit::Backend<u64, bool> for molt_petit::U64Backend}::eq]:
-    Source: 'src/lib.rs', lines 713:4-713:51
+    Source: 'src/lib.rs', lines 712:4-712:51
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendU64Bool.eq
   (self : U64Backend) (a : Std.U64) (b : Std.U64) : Result Bool := do
   ok (a = b)
 
 /-- [molt_petit::{impl molt_petit::Backend<u64, bool> for molt_petit::U64Backend}::lt]:
-    Source: 'src/lib.rs', lines 712:4-712:50
+    Source: 'src/lib.rs', lines 711:4-711:50
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendU64Bool.lt
   (self : U64Backend) (a : Std.U64) (b : Std.U64) : Result Bool := do
   ok (a < b)
 
 /-- [molt_petit::{impl molt_petit::Backend<u64, bool> for molt_petit::U64Backend}::add]:
-    Source: 'src/lib.rs', lines 711:4-711:50
+    Source: 'src/lib.rs', lines 710:4-710:50
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendU64Bool.add
   (self : U64Backend) (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
   a + b
 
 /-- [molt_petit::{impl molt_petit::Backend<u64, bool> for molt_petit::U64Backend}::one]:
-    Source: 'src/lib.rs', lines 710:4-710:30
+    Source: 'src/lib.rs', lines 709:4-709:30
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendU64Bool.one
   (self : U64Backend) : Result Std.U64 := do
   ok 1#u64
 
 /-- [molt_petit::{impl molt_petit::Backend<u64, bool> for molt_petit::U64Backend}::zero]:
-    Source: 'src/lib.rs', lines 709:4-709:31
+    Source: 'src/lib.rs', lines 708:4-708:31
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendU64Bool.zero
   (self : U64Backend) : Result Std.U64 := do
   ok 0#u64
 
 /-- Trait implementation: [molt_petit::{impl molt_petit::Backend<u64, bool> for molt_petit::U64Backend}]
-    Source: 'src/lib.rs', lines 706:0-719:1 -/
+    Source: 'src/lib.rs', lines 705:0-718:1 -/
 @[reducible]
 def U64Backend.Insts.Molt_petitBackendU64Bool : Backend U64Backend Std.U64 Bool
   := {
@@ -802,7 +803,7 @@ def U64Backend.Insts.Molt_petitBackendU64Bool : Backend U64Backend Std.U64 Bool
 }
 
 /-- [molt_petit::HashG]
-    Source: 'src/lib.rs', lines 722:0-727:1
+    Source: 'src/lib.rs', lines 721:0-726:1
     Visibility: public -/
 structure HashG (N : Type) where
   a : N
@@ -811,7 +812,7 @@ structure HashG (N : Type) where
   d : N
 
 /-- [molt_petit::BlockG]
-    Source: 'src/lib.rs', lines 731:0-737:1
+    Source: 'src/lib.rs', lines 730:0-736:1
     Visibility: public -/
 structure BlockG (N : Type) where
   slot : N
@@ -821,7 +822,7 @@ structure BlockG (N : Type) where
   id : HashG N
 
 /-- [molt_petit::ChainG]
-    Source: 'src/lib.rs', lines 740:0-743:1
+    Source: 'src/lib.rs', lines 739:0-742:1
     Visibility: public -/
 @[discriminant isize]
 inductive ChainG (N : Type) where
@@ -829,7 +830,7 @@ inductive ChainG (N : Type) where
 | ConsG : BlockG N → ChainG N → ChainG N
 
 /-- [molt_petit::hashg_eq]:
-    Source: 'src/lib.rs', lines 746:0-754:1 -/
+    Source: 'src/lib.rs', lines 745:0-753:1 -/
 def hashg_eq
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
   B Clause0_Num Clause0_Bool) (be : B) (x : HashG Clause0_Num)
@@ -845,7 +846,7 @@ def hashg_eq
   BackendInst.and be eab ecd
 
 /-- [molt_petit::window_count_be]:
-    Source: 'src/lib.rs', lines 757:0-771:1 -/
+    Source: 'src/lib.rs', lines 756:0-770:1 -/
 def window_count_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
   B Clause0_Num Clause0_Bool) (be : B) (c : ChainG Clause0_Num)
@@ -866,7 +867,7 @@ def window_count_be
 partial_fixpoint
 
 /-- [molt_petit::window_dense_be]:
-    Source: 'src/lib.rs', lines 774:0-778:1 -/
+    Source: 'src/lib.rs', lines 773:0-777:1 -/
 def window_dense_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
   B Clause0_Num Clause0_Bool) (be : B) (q : Clause0_Num)
@@ -878,7 +879,7 @@ def window_dense_be
   BackendInst.not be lt
 
 /-- [molt_petit::genesis_ok_be]:
-    Source: 'src/lib.rs', lines 781:0-786:1 -/
+    Source: 'src/lib.rs', lines 780:0-785:1 -/
 def genesis_ok_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
   B Clause0_Num Clause0_Bool) (be : B) (b : BlockG Clause0_Num) :
@@ -891,7 +892,7 @@ def genesis_ok_be
   BackendInst.and be h0 np
 
 /-- [molt_petit::child_ok_be]:
-    Source: 'src/lib.rs', lines 789:0-798:1 -/
+    Source: 'src/lib.rs', lines 788:0-797:1 -/
 def child_ok_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
   B Clause0_Num Clause0_Bool) (be : B) (parent : BlockG Clause0_Num)
@@ -909,7 +910,7 @@ def child_ok_be
   BackendInst.and be hs prev_ok
 
 /-- [molt_petit::links_from_be]:
-    Source: 'src/lib.rs', lines 801:0-810:1 -/
+    Source: 'src/lib.rs', lines 800:0-809:1 -/
 def links_from_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
   B Clause0_Num Clause0_Bool) (be : B) (parent : BlockG Clause0_Num)
@@ -925,7 +926,7 @@ def links_from_be
 partial_fixpoint
 
 /-- [molt_petit::links_ok_be]:
-    Source: 'src/lib.rs', lines 813:0-818:1 -/
+    Source: 'src/lib.rs', lines 812:0-817:1 -/
 def links_ok_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
   B Clause0_Num Clause0_Bool) (be : B) (c : ChainG Clause0_Num) :
@@ -936,7 +937,7 @@ def links_ok_be
   | ChainG.ConsG a tl => links_from_be BackendInst be a tl
 
 /-- [molt_petit::tip_slot_from_be]:
-    Source: 'src/lib.rs', lines 821:0-826:1 -/
+    Source: 'src/lib.rs', lines 820:0-825:1 -/
 def tip_slot_from_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
   B Clause0_Num Clause0_Bool) (be : B) (cur : Clause0_Num)
@@ -949,7 +950,7 @@ def tip_slot_from_be
 partial_fixpoint
 
 /-- [molt_petit::anchors_dense_be]:
-    Source: 'src/lib.rs', lines 829:0-856:1 -/
+    Source: 'src/lib.rs', lines 828:0-855:1 -/
 def anchors_dense_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
   B Clause0_Num Clause0_Bool) (be : B) (all : ChainG Clause0_Num)
@@ -977,7 +978,7 @@ def anchors_dense_be
 partial_fixpoint
 
 /-- [molt_petit::matured_dense_be]:
-    Source: 'src/lib.rs', lines 859:0-876:1 -/
+    Source: 'src/lib.rs', lines 858:0-875:1 -/
 def matured_dense_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
   B Clause0_Num Clause0_Bool) (be : B) (c : ChainG Clause0_Num)
@@ -996,7 +997,7 @@ def matured_dense_be
   BackendInst.and be base anch
 
 /-- [molt_petit::valid_chain_be]:
-    Source: 'src/lib.rs', lines 880:0-892:1
+    Source: 'src/lib.rs', lines 879:0-891:1
     Visibility: public -/
 def valid_chain_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
@@ -1016,7 +1017,7 @@ def valid_chain_be
     BackendInst.and be gl dense
 
 /-- Trait declaration: [molt_petit::BackendK]
-    Source: 'src/lib.rs', lines 914:0-923:1
+    Source: 'src/lib.rs', lines 913:0-922:1
     Visibility: public -/
 structure BackendK (Self : Type) (Self_Clause0_Num : Type) (Self_Clause0_Bool :
   Type) where
@@ -1031,7 +1032,7 @@ structure BackendK (Self : Type) (Self_Clause0_Num : Type) (Self_Clause0_Bool :
     Self_Clause0_Num
 
 /-- [molt_petit::{impl molt_petit::BackendK<u64, bool> for molt_petit::U64Backend}::monus]:
-    Source: 'src/lib.rs', lines 929:4-929:76
+    Source: 'src/lib.rs', lines 928:4-928:76
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendKU64Bool.monus
   (self : U64Backend) (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
@@ -1040,7 +1041,7 @@ def U64Backend.Insts.Molt_petitBackendKU64Bool.monus
   else a - b
 
 /-- [molt_petit::{impl molt_petit::BackendK<u64, bool> for molt_petit::U64Backend}::select]:
-    Source: 'src/lib.rs', lines 928:4-928:78
+    Source: 'src/lib.rs', lines 927:4-927:78
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendKU64Bool.select
   (self : U64Backend) (c : Bool) (a : Std.U64) (b : Std.U64) :
@@ -1051,21 +1052,21 @@ def U64Backend.Insts.Molt_petitBackendKU64Bool.select
   else ok b
 
 /-- [molt_petit::{impl molt_petit::BackendK<u64, bool> for molt_petit::U64Backend}::rem]:
-    Source: 'src/lib.rs', lines 927:4-927:50
+    Source: 'src/lib.rs', lines 926:4-926:50
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendKU64Bool.rem
   (self : U64Backend) (a : Std.U64) (d : Std.U64) : Result Std.U64 := do
   a % d
 
 /-- [molt_petit::{impl molt_petit::BackendK<u64, bool> for molt_petit::U64Backend}::div]:
-    Source: 'src/lib.rs', lines 926:4-926:50
+    Source: 'src/lib.rs', lines 925:4-925:50
     Visibility: public -/
 def U64Backend.Insts.Molt_petitBackendKU64Bool.div
   (self : U64Backend) (a : Std.U64) (d : Std.U64) : Result Std.U64 := do
   a / d
 
 /-- Trait implementation: [molt_petit::{impl molt_petit::BackendK<u64, bool> for molt_petit::U64Backend}]
-    Source: 'src/lib.rs', lines 925:0-930:1 -/
+    Source: 'src/lib.rs', lines 924:0-929:1 -/
 @[reducible]
 def U64Backend.Insts.Molt_petitBackendKU64Bool : BackendK U64Backend Std.U64
   Bool := {
@@ -1077,7 +1078,7 @@ def U64Backend.Insts.Molt_petitBackendKU64Bool : BackendK U64Backend Std.U64
 }
 
 /-- [molt_petit::TailG]
-    Source: 'src/lib.rs', lines 933:0-936:1
+    Source: 'src/lib.rs', lines 932:0-935:1
     Visibility: public -/
 @[discriminant isize]
 inductive TailG (N : Type) where
@@ -1085,7 +1086,7 @@ inductive TailG (N : Type) where
 | TCons : N → N → TailG N → TailG N
 
 /-- [molt_petit::FloorsG]
-    Source: 'src/lib.rs', lines 939:0-942:1
+    Source: 'src/lib.rs', lines 938:0-941:1
     Visibility: public -/
 @[discriminant isize]
 inductive FloorsG (N : Type) where
@@ -1093,7 +1094,7 @@ inductive FloorsG (N : Type) where
 | FCons : N → FloorsG N → FloorsG N
 
 /-- [molt_petit::CertStateG]
-    Source: 'src/lib.rs', lines 945:0-950:1
+    Source: 'src/lib.rs', lines 944:0-949:1
     Visibility: public -/
 structure CertStateG (N : Type) where
   tip_id : HashG N
@@ -1102,7 +1103,7 @@ structure CertStateG (N : Type) where
   tail : TailG N
 
 /-- [molt_petit::tail_count_be]:
-    Source: 'src/lib.rs', lines 953:0-969:1 -/
+    Source: 'src/lib.rs', lines 952:0-968:1 -/
 def tail_count_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
   B Clause0_Num Clause0_Bool) (be : B) (t : TailG Clause0_Num)
@@ -1126,7 +1127,7 @@ def tail_count_be
 partial_fixpoint
 
 /-- [molt_petit::fold_window_ok_be]:
-    Source: 'src/lib.rs', lines 973:0-1000:1 -/
+    Source: 'src/lib.rs', lines 972:0-999:1 -/
 def fold_window_ok_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
   B Clause0_Num Clause0_Bool) (be : B) (tail : TailG Clause0_Num)
@@ -1157,7 +1158,7 @@ def fold_window_ok_be
   BackendInst.or be nchecked dense
 
 /-- [molt_petit::fold_anchors_ok_be]:
-    Source: 'src/lib.rs', lines 1003:0-1021:1 -/
+    Source: 'src/lib.rs', lines 1002:0-1020:1 -/
 def fold_anchors_ok_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
   B Clause0_Num Clause0_Bool) (be : B) (all : TailG Clause0_Num)
@@ -1176,7 +1177,7 @@ def fold_anchors_ok_be
 partial_fixpoint
 
 /-- [molt_petit::cert_step_core_be]:
-    Source: 'src/lib.rs', lines 1026:0-1045:1
+    Source: 'src/lib.rs', lines 1025:0-1044:1
     Visibility: public -/
 def cert_step_core_be
   {B : Type} {Clause0_Clause0_Num : Type} {Clause0_Clause0_Bool : Type}
@@ -1207,7 +1208,7 @@ def cert_step_core_be
   BackendKInst.BackendInst.and be links t3
 
 /-- [molt_petit::floors_ok_be]:
-    Source: 'src/lib.rs', lines 1048:0-1061:1 -/
+    Source: 'src/lib.rs', lines 1047:0-1060:1 -/
 def floors_ok_be
   {B : Type} {Clause0_Clause0_Num : Type} {Clause0_Clause0_Bool : Type}
   (BackendKInst : BackendK B Clause0_Clause0_Num Clause0_Clause0_Bool) 
@@ -1229,7 +1230,7 @@ def floors_ok_be
 partial_fixpoint
 
 /-- [molt_petit::floors_bump_be]:
-    Source: 'src/lib.rs', lines 1064:0-1076:1 -/
+    Source: 'src/lib.rs', lines 1063:0-1075:1 -/
 def floors_bump_be
   {B : Type} {Clause0_Clause0_Num : Type} {Clause0_Clause0_Bool : Type}
   (BackendKInst : BackendK B Clause0_Clause0_Num Clause0_Clause0_Bool) 
@@ -1251,7 +1252,7 @@ def floors_bump_be
 partial_fixpoint
 
 /-- [molt_petit::cert_step_k_be]:
-    Source: 'src/lib.rs', lines 1079:0-1092:1
+    Source: 'src/lib.rs', lines 1078:0-1091:1
     Visibility: public -/
 def cert_step_k_be
   {B : Type} {Clause0_Clause0_Num : Type} {Clause0_Clause0_Bool : Type}
@@ -1268,7 +1269,7 @@ def cert_step_k_be
   BackendKInst.BackendInst.and be core fl_ok
 
 /-- [molt_petit::cert_next_floors_be]:
-    Source: 'src/lib.rs', lines 1095:0-1104:1
+    Source: 'src/lib.rs', lines 1094:0-1103:1
     Visibility: public -/
 def cert_next_floors_be
   {B : Type} {Clause0_Clause0_Num : Type} {Clause0_Clause0_Bool : Type}
@@ -1282,7 +1283,7 @@ def cert_next_floors_be
   floors_bump_be BackendKInst be fl t p ki
 
 /-- [molt_petit::cert_step_sched_be]:
-    Source: 'src/lib.rs', lines 1108:0-1122:1
+    Source: 'src/lib.rs', lines 1107:0-1121:1
     Visibility: public -/
 def cert_step_sched_be
   {B : Type} {Clause0_Clause0_Num : Type} {Clause0_Clause0_Bool : Type}
@@ -1299,7 +1300,7 @@ def cert_step_sched_be
   BackendKInst.BackendInst.and be core pinned
 
 /-- [molt_petit::cert_step_lock_be]:
-    Source: 'src/lib.rs', lines 1127:0-1146:1
+    Source: 'src/lib.rs', lines 1126:0-1145:1
     Visibility: public -/
 def cert_step_lock_be
   {B : Type} {Clause0_Clause0_Num : Type} {Clause0_Clause0_Bool : Type}
@@ -1322,7 +1323,7 @@ def cert_step_lock_be
   BackendKInst.BackendInst.and be core t
 
 /-- [molt_petit::tail_push_be]:
-    Source: 'src/lib.rs', lines 1149:0-1154:1 -/
+    Source: 'src/lib.rs', lines 1148:0-1153:1 -/
 def tail_push_be
   {N : Type} (coremarkerCopyInst : core.marker.Copy N) (t : TailG N) 
   (f : N) (s : N) :
@@ -1336,7 +1337,7 @@ def tail_push_be
 partial_fixpoint
 
 /-- [molt_petit::cert_next_tail_be]:
-    Source: 'src/lib.rs', lines 1158:0-1163:1
+    Source: 'src/lib.rs', lines 1157:0-1162:1
     Visibility: public -/
 def cert_next_tail_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
@@ -1351,7 +1352,7 @@ def cert_next_tail_be
     tail_push_be BackendInst.coremarkerCopyInst tl t1 slot
 
 /-- [molt_petit::cert_genesis_ok_be]:
-    Source: 'src/lib.rs', lines 1167:0-1171:1
+    Source: 'src/lib.rs', lines 1166:0-1170:1
     Visibility: public -/
 def cert_genesis_ok_be
   {B : Type} {Clause0_Num : Type} {Clause0_Bool : Type} (BackendInst : Backend
@@ -1364,14 +1365,14 @@ def cert_genesis_ok_be
   BackendInst.and be ok1 s0
 
 /-- Trait declaration: [molt_petit::CryptoK]
-    Source: 'src/lib.rs', lines 1180:0-1183:1
+    Source: 'src/lib.rs', lines 1179:0-1182:1
     Visibility: public -/
 structure CryptoK (Self : Type) where
   CryptoInst : Crypto Self
   cert_floors : Self → Hash → Result FloorList
 
 /-- [molt_petit::validate_certified_chain_k]:
-    Source: 'src/lib.rs', lines 1189:0-1199:1 -/
+    Source: 'src/lib.rs', lines 1188:0-1198:1 -/
 def validate_certified_chain_k
   {C : Type} (CryptoKInst : CryptoK C) (n : Std.U64) (crypto : C)
   (cc : CertifiedChain) :
@@ -1393,7 +1394,7 @@ def validate_certified_chain_k
     else ok false
 
 /-- Trait declaration: [molt_petit::CryptoD]
-    Source: 'src/lib.rs', lines 1219:0-1239:1
+    Source: 'src/lib.rs', lines 1218:0-1238:1
     Visibility: public -/
 structure CryptoD (Self : Type) where
   CryptoInst : Crypto Self
@@ -1405,7 +1406,7 @@ structure CryptoD (Self : Type) where
   cert_gen : Self → Hash → Result Std.U64
 
 /-- [molt_petit::ids_ok]:
-    Source: 'src/lib.rs', lines 1245:0-1253:1
+    Source: 'src/lib.rs', lines 1244:0-1252:1
     Visibility: public -/
 def ids_ok
   {C : Type} (CryptoDInst : CryptoD C) (crypto : C) (parent_sig : Option Hash)
@@ -1425,7 +1426,7 @@ def ids_ok
 partial_fixpoint
 
 /-- [molt_petit::signed_tip_sig_from]:
-    Source: 'src/lib.rs', lines 1256:0-1261:1
+    Source: 'src/lib.rs', lines 1255:0-1260:1
     Visibility: public -/
 def signed_tip_sig_from (cur : Hash) (sc : SignedChain) : Result Hash := do
   match sc with
@@ -1434,7 +1435,7 @@ def signed_tip_sig_from (cur : Hash) (sc : SignedChain) : Result Hash := do
 partial_fixpoint
 
 /-- [molt_petit::recent_ok]:
-    Source: 'src/lib.rs', lines 1265:0-1271:1
+    Source: 'src/lib.rs', lines 1264:0-1270:1
     Visibility: public -/
 def recent_ok
   (now : Std.U64) (delta : Std.U64) (tip : Std.U64) : Result Bool := do
@@ -1444,7 +1445,7 @@ def recent_ok
        ok (i <= delta)
 
 /-- [molt_petit::future_ok]:
-    Source: 'src/lib.rs', lines 1275:0-1281:1
+    Source: 'src/lib.rs', lines 1274:0-1280:1
     Visibility: public -/
 def future_ok
   (now : Std.U64) (lead : Std.U64) (tip : Std.U64) : Result Bool := do
@@ -1454,7 +1455,7 @@ def future_ok
        ok (i <= lead)
 
 /-- [molt_petit::tail_of_buffer]:
-    Source: 'src/lib.rs', lines 1285:0-1306:1 -/
+    Source: 'src/lib.rs', lines 1284:0-1305:1 -/
 def tail_of_buffer (t : TailG Std.U64) (lo : Std.U64) : Result Chain := do
   match t with
   | TailG.TNil => ok Chain.Nil
@@ -1478,7 +1479,7 @@ def tail_of_buffer (t : TailG Std.U64) (lo : Std.U64) : Result Chain := do
 partial_fixpoint
 
 /-- [molt_petit::claim_of_state]:
-    Source: 'src/lib.rs', lines 1309:0-1318:1
+    Source: 'src/lib.rs', lines 1308:0-1317:1
     Visibility: public -/
 def claim_of_state
   (n : Std.U64) (st : CertStateG Std.U64) : Result CertClaim := do
@@ -1499,7 +1500,7 @@ def claim_of_state
     }
 
 /-- [molt_petit::floors_of_state]:
-    Source: 'src/lib.rs', lines 1321:0-1326:1 -/
+    Source: 'src/lib.rs', lines 1320:0-1325:1 -/
 def floors_of_state
   (i : Std.U64) (fl : FloorsG Std.U64) : Result FloorList := do
   match fl with
@@ -1511,7 +1512,7 @@ def floors_of_state
 partial_fixpoint
 
 /-- [molt_petit::sched_pin_ok]:
-    Source: 'src/lib.rs', lines 1330:0-1335:1
+    Source: 'src/lib.rs', lines 1329:0-1334:1
     Visibility: public -/
 def sched_pin_ok (era : Std.U64) (c : Chain) : Result Bool := do
   match c with
@@ -1527,7 +1528,7 @@ def sched_pin_ok (era : Std.U64) (c : Chain) : Result Bool := do
 partial_fixpoint
 
 /-- [molt_petit::lockstep_from]:
-    Source: 'src/lib.rs', lines 1341:0-1350:1
+    Source: 'src/lib.rs', lines 1340:0-1349:1
     Visibility: public -/
 def lockstep_from
   (n : Std.U64) (ts : Std.U64) (g : Std.U64) (c : Chain) : Result Bool := do
@@ -1548,22 +1549,22 @@ def lockstep_from
 partial_fixpoint
 
 /-- [molt_petit::validate_deployed]:
-    Source: 'src/lib.rs', lines 1355:0-1368:1 -/
+    Source: 'src/lib.rs', lines 1354:0-1369:1 -/
 def validate_deployed
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (now : Std.U64)
   (delta : Std.U64) (lead : Std.U64) (crypto : C) (cert : Hash)
   (suffix : SignedChain) :
   Result Bool
   := do
-  let st ← CryptoDInst.cert_state crypto cert
-  let cl ← claim_of_state n st
-  let stripped ← strip_sigs suffix
-  let b ← is_nil stripped
-  let tip ← tip_slot_from cl.tip_slot stripped
-  let b1 ← CryptoDInst.CryptoInst.cert_verify crypto cert
-  if b1
+  let b ← CryptoDInst.CryptoInst.cert_verify crypto cert
+  if b
   then
-    if ¬ b
+    let st ← CryptoDInst.cert_state crypto cert
+    let cl ← claim_of_state n st
+    let stripped ← strip_sigs suffix
+    let b1 ← is_nil stripped
+    let tip ← tip_slot_from cl.tip_slot stripped
+    if ¬ b1
     then
       let b2 ← sigs_ok CryptoDInst.CryptoInst n crypto suffix
       if b2
@@ -1572,12 +1573,12 @@ def validate_deployed
         let b3 ← ids_ok CryptoDInst crypto (some h) suffix
         if b3
         then
-          let b4 ← validate_suffix n cl stripped
+          let b4 ← future_ok now lead tip
           if b4
           then
-            let b5 ← recent_ok now delta tip
+            let b5 ← validate_suffix n cl stripped
             if b5
-            then future_ok now lead tip
+            then recent_ok now delta tip
             else ok false
           else ok false
         else ok false
@@ -1586,7 +1587,7 @@ def validate_deployed
   else ok false
 
 /-- [molt_petit::validate_deployed_k]:
-    Source: 'src/lib.rs', lines 1372:0-1378:1 -/
+    Source: 'src/lib.rs', lines 1373:0-1379:1 -/
 def validate_deployed_k
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (now : Std.U64)
   (delta : Std.U64) (lead : Std.U64) (crypto : C) (cert : Hash)
@@ -1606,7 +1607,7 @@ def validate_deployed_k
   else ok false
 
 /-- [molt_petit::validate_deployed_sched]:
-    Source: 'src/lib.rs', lines 1381:0-1384:1 -/
+    Source: 'src/lib.rs', lines 1382:0-1385:1 -/
 def validate_deployed_sched
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (era : Std.U64)
   (now : Std.U64) (delta : Std.U64) (lead : Std.U64) (crypto : C) (cert : Hash)
@@ -1620,7 +1621,7 @@ def validate_deployed_sched
   else ok false
 
 /-- [molt_petit::validate_deployed_lock]:
-    Source: 'src/lib.rs', lines 1388:0-1393:1 -/
+    Source: 'src/lib.rs', lines 1389:0-1394:1 -/
 def validate_deployed_lock
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (now : Std.U64)
   (delta : Std.U64) (lead : Std.U64) (crypto : C) (cert : Hash)
@@ -1636,7 +1637,7 @@ def validate_deployed_lock
   else ok false
 
 /-- [molt_petit::produce_block_deployed]:
-    Source: 'src/lib.rs', lines 1398:0-1435:1
+    Source: 'src/lib.rs', lines 1399:0-1436:1
     Visibility: public -/
 def produce_block_deployed
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (me : Std.U64)
@@ -1686,7 +1687,7 @@ def produce_block_deployed
     else ok CertifiedChain.Invalid
 
 /-- [molt_petit::SelectMode]
-    Source: 'src/lib.rs', lines 1443:0-1448:1
+    Source: 'src/lib.rs', lines 1444:0-1449:1
     Visibility: public -/
 @[discriminant isize]
 inductive SelectMode where
@@ -1696,7 +1697,7 @@ inductive SelectMode where
 | Lock : SelectMode
 
 /-- [molt_petit::opt_hash_eq]:
-    Source: 'src/lib.rs', lines 1451:0-1462:1 -/
+    Source: 'src/lib.rs', lines 1452:0-1463:1 -/
 def opt_hash_eq (x : Option Hash) (y : Option Hash) : Result Bool := do
   match x with
   | none => match y with
@@ -1707,7 +1708,7 @@ def opt_hash_eq (x : Option Hash) (y : Option Hash) : Result Bool := do
                | some yh => hash_eq xh yh
 
 /-- [molt_petit::block_eq]:
-    Source: 'src/lib.rs', lines 1466:0-1473:1
+    Source: 'src/lib.rs', lines 1467:0-1474:1
     Visibility: public -/
 def block_eq (a : Block) (b : Block) : Result Bool := do
   if a.slot = b.slot
@@ -1730,7 +1731,7 @@ def block_eq (a : Block) (b : Block) : Result Bool := do
   else ok false
 
 /-- [molt_petit::head_eq]:
-    Source: 'src/lib.rs', lines 1477:0-1482:1
+    Source: 'src/lib.rs', lines 1478:0-1483:1
     Visibility: public -/
 def head_eq (c : Chain) (g : Block) : Result Bool := do
   match c with
@@ -1738,7 +1739,7 @@ def head_eq (c : Chain) (g : Block) : Result Bool := do
   | Chain.Cons b _ => block_eq b g
 
 /-- [molt_petit::chain_len]:
-    Source: 'src/lib.rs', lines 1485:0-1490:1
+    Source: 'src/lib.rs', lines 1486:0-1491:1
     Visibility: public -/
 def chain_len (c : Chain) : Result Std.U64 := do
   match c with
@@ -1748,7 +1749,7 @@ def chain_len (c : Chain) : Result Std.U64 := do
 partial_fixpoint
 
 /-- [molt_petit::signed_tip_slot_from]:
-    Source: 'src/lib.rs', lines 1494:0-1499:1 -/
+    Source: 'src/lib.rs', lines 1495:0-1500:1 -/
 def signed_tip_slot_from
   (cur : Std.U64) (sc : SignedChain) : Result Std.U64 := do
   match sc with
@@ -1757,7 +1758,7 @@ def signed_tip_slot_from
 partial_fixpoint
 
 /-- [molt_petit::chain_better]:
-    Source: 'src/lib.rs', lines 1504:0-1506:1
+    Source: 'src/lib.rs', lines 1505:0-1507:1
     Visibility: public -/
 def chain_better
   (cur_rank : Std.U64) (cur_slot : Std.U64) (cand_rank : Std.U64)
@@ -1771,7 +1772,7 @@ def chain_better
        else ok false
 
 /-- [molt_petit::startup_ok]:
-    Source: 'src/lib.rs', lines 1511:0-1517:1
+    Source: 'src/lib.rs', lines 1512:0-1518:1
     Visibility: public -/
 def startup_ok
   (n : Std.U64) (delta : Std.U64) (now : Std.U64) (tip : Std.U64) :
@@ -1788,7 +1789,7 @@ def startup_ok
   else ok true
 
 /-- [molt_petit::lockstep_ok]:
-    Source: 'src/lib.rs', lines 1521:0-1526:1
+    Source: 'src/lib.rs', lines 1522:0-1527:1
     Visibility: public -/
 def lockstep_ok (n : Std.U64) (c : Chain) : Result Bool := do
   match c with
@@ -1796,7 +1797,7 @@ def lockstep_ok (n : Std.U64) (c : Chain) : Result Bool := do
   | Chain.Cons b tl => lockstep_from n b.slot b.key_index tl
 
 /-- [molt_petit::mode_chain_ok]:
-    Source: 'src/lib.rs', lines 1530:0-1537:1
+    Source: 'src/lib.rs', lines 1531:0-1538:1
     Visibility: public -/
 def mode_chain_ok
   (n : Std.U64) (mode : SelectMode) (c : Chain) : Result Bool := do
@@ -1811,7 +1812,7 @@ def mode_chain_ok
     else ok false
 
 /-- [molt_petit::should_select_chain]:
-    Source: 'src/lib.rs', lines 1540:0-1560:1 -/
+    Source: 'src/lib.rs', lines 1541:0-1561:1 -/
 def should_select_chain
   (n : Std.U64) (delta : Std.U64) (now : Std.U64) (mode : SelectMode)
   (g : Block) (cur : Chain) (cand : Chain) :
@@ -1821,16 +1822,16 @@ def should_select_chain
   let cur_tip ← tip_slot_from 0#u64 cur
   let cand_len ← chain_len cand
   let cur_len ← chain_len cur
-  let b ← valid_chain n cand
-  if b
+  if cand_tip <= now
   then
-    let b1 ← mode_chain_ok n mode cand
-    if b1
+    let b ← valid_chain n cand
+    if b
     then
-      let b2 ← head_eq cand g
-      if b2
+      let b1 ← mode_chain_ok n mode cand
+      if b1
       then
-        if cand_tip <= now
+        let b2 ← head_eq cand g
+        if b2
         then
           let b3 ← recent_ok now delta cand_tip
           if b3
@@ -1846,7 +1847,7 @@ def should_select_chain
   else ok false
 
 /-- [molt_petit::select_chain]:
-    Source: 'src/lib.rs', lines 1564:0-1578:1 -/
+    Source: 'src/lib.rs', lines 1565:0-1579:1 -/
 def select_chain
   (n : Std.U64) (delta : Std.U64) (now : Std.U64) (mode : SelectMode)
   (g : Block) (cur : Chain) (cand : Chain) :
@@ -1858,7 +1859,7 @@ def select_chain
   else ok cur
 
 /-- [molt_petit::should_select_signed_chain]:
-    Source: 'src/lib.rs', lines 1582:0-1595:1 -/
+    Source: 'src/lib.rs', lines 1583:0-1596:1 -/
 def should_select_signed_chain
   {C : Type} (CryptoInst : Crypto C) (n : Std.U64) (delta : Std.U64)
   (now : Std.U64) (mode : SelectMode) (g : Block) (crypto : C) (cur : Chain)
@@ -1872,7 +1873,7 @@ def should_select_signed_chain
   else ok false
 
 /-- [molt_petit::select_signed_chain]:
-    Source: 'src/lib.rs', lines 1599:0-1617:1 -/
+    Source: 'src/lib.rs', lines 1600:0-1618:1 -/
 def select_signed_chain
   {C : Type} (CryptoInst : Crypto C) (n : Std.U64) (delta : Std.U64)
   (now : Std.U64) (mode : SelectMode) (g : Block) (crypto : C) (cur : Chain)
@@ -1890,7 +1891,7 @@ def select_signed_chain
   else ok cur
 
 /-- [molt_petit::ChainList]
-    Source: 'src/lib.rs', lines 1620:0-1623:1
+    Source: 'src/lib.rs', lines 1621:0-1624:1
     Visibility: public -/
 @[discriminant isize]
 inductive ChainList where
@@ -1898,7 +1899,7 @@ inductive ChainList where
 | CCons : Chain → ChainList → ChainList
 
 /-- [molt_petit::select_chain_list]:
-    Source: 'src/lib.rs', lines 1627:0-1643:1 -/
+    Source: 'src/lib.rs', lines 1628:0-1644:1 -/
 def select_chain_list
   (n : Std.U64) (delta : Std.U64) (now : Std.U64) (mode : SelectMode)
   (g : Block) (cur : Chain) (cands : ChainList) :
@@ -1912,7 +1913,7 @@ def select_chain_list
 partial_fixpoint
 
 /-- [molt_petit::should_select_certified]:
-    Source: 'src/lib.rs', lines 1647:0-1679:1 -/
+    Source: 'src/lib.rs', lines 1648:0-1680:1 -/
 def should_select_certified
   {C : Type} (CryptoInst : Crypto C) (n : Std.U64) (now : Std.U64) (crypto : C)
   (cur : CertifiedChain) (cand : CertifiedChain) :
@@ -1940,7 +1941,7 @@ def should_select_certified
   else ok false
 
 /-- [molt_petit::select_certified_chain]:
-    Source: 'src/lib.rs', lines 1683:0-1695:1 -/
+    Source: 'src/lib.rs', lines 1684:0-1696:1 -/
 def select_certified_chain
   {C : Type} (CryptoInst : Crypto C) (n : Std.U64) (now : Std.U64) (crypto : C)
   (cur : CertifiedChain) (cand : CertifiedChain) :
@@ -1952,7 +1953,7 @@ def select_certified_chain
   else ok cur
 
 /-- [molt_petit::validate_deployed_mode]:
-    Source: 'src/lib.rs', lines 1698:0-1716:1 -/
+    Source: 'src/lib.rs', lines 1699:0-1717:1 -/
 def validate_deployed_mode
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (now : Std.U64)
   (delta : Std.U64) (lead : Std.U64) (mode : SelectMode) (crypto : C)
@@ -1970,7 +1971,7 @@ def validate_deployed_mode
     validate_deployed_lock CryptoDInst n now delta lead crypto cert suffix
 
 /-- [molt_petit::should_select_deployed]:
-    Source: 'src/lib.rs', lines 1719:0-1753:1 -/
+    Source: 'src/lib.rs', lines 1720:0-1754:1 -/
 def should_select_deployed
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (delta : Std.U64)
   (now : Std.U64) (mode : SelectMode) (crypto : C) (cur : CertifiedChain)
@@ -2002,7 +2003,7 @@ def should_select_deployed
     else ok false
 
 /-- [molt_petit::select_deployed]:
-    Source: 'src/lib.rs', lines 1756:0-1770:1 -/
+    Source: 'src/lib.rs', lines 1757:0-1771:1 -/
 def select_deployed
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (delta : Std.U64)
   (now : Std.U64) (mode : SelectMode) (crypto : C) (cur : CertifiedChain)
@@ -2015,7 +2016,7 @@ def select_deployed
   else ok cur
 
 /-- [molt_petit::WireBlock]
-    Source: 'src/lib.rs', lines 1782:0-1787:1
+    Source: 'src/lib.rs', lines 1783:0-1788:1
     Visibility: public -/
 structure WireBlock where
   slot : Std.U64
@@ -2024,7 +2025,7 @@ structure WireBlock where
   key_index : Std.U64
 
 /-- [molt_petit::WireSignedChain]
-    Source: 'src/lib.rs', lines 1790:0-1793:1
+    Source: 'src/lib.rs', lines 1791:0-1794:1
     Visibility: public -/
 @[discriminant isize]
 inductive WireSignedChain where
@@ -2032,7 +2033,7 @@ inductive WireSignedChain where
 | WCons : WireBlock → Hash → WireSignedChain → WireSignedChain
 
 /-- [molt_petit::WireChainList]
-    Source: 'src/lib.rs', lines 1796:0-1799:1
+    Source: 'src/lib.rs', lines 1797:0-1800:1
     Visibility: public -/
 @[discriminant isize]
 inductive WireChainList where
@@ -2040,7 +2041,7 @@ inductive WireChainList where
 | WCCons : WireSignedChain → WireChainList → WireChainList
 
 /-- [molt_petit::WireCertifiedChain]
-    Source: 'src/lib.rs', lines 1802:0-1805:1
+    Source: 'src/lib.rs', lines 1803:0-1806:1
     Visibility: public -/
 @[discriminant isize]
 inductive WireCertifiedChain where
@@ -2048,12 +2049,12 @@ inductive WireCertifiedChain where
 | WCC : Hash → WireSignedChain → WireCertifiedChain
 
 /-- [molt_petit::clone_block]:
-    Source: 'src/lib.rs', lines 1807:0-1816:1 -/
+    Source: 'src/lib.rs', lines 1808:0-1817:1 -/
 def clone_block (b : Block) : Result Block := do
   ok b
 
 /-- [molt_petit::build_signed_chain_from]:
-    Source: 'src/lib.rs', lines 1820:0-1853:1 -/
+    Source: 'src/lib.rs', lines 1821:0-1854:1 -/
 def build_signed_chain_from
   {C : Type} (CryptoDInst : CryptoD C) (crypto : C) (parent_id : Hash)
   (parent_sig : Hash) (wc : WireSignedChain) :
@@ -2078,7 +2079,7 @@ def build_signed_chain_from
 partial_fixpoint
 
 /-- [molt_petit::build_full_signed_chain]:
-    Source: 'src/lib.rs', lines 1856:0-1864:1 -/
+    Source: 'src/lib.rs', lines 1857:0-1865:1 -/
 def build_full_signed_chain
   {C : Type} (CryptoDInst : CryptoD C) (crypto : C) (g : Block) (g_sig : Hash)
   (wc : WireSignedChain) :
@@ -2089,7 +2090,7 @@ def build_full_signed_chain
   ok (SignedChain.SCons b g_sig tail)
 
 /-- [molt_petit::build_deployed_suffix]:
-    Source: 'src/lib.rs', lines 1867:0-1881:1 -/
+    Source: 'src/lib.rs', lines 1868:0-1882:1 -/
 def build_deployed_suffix
   {C : Type} (CryptoDInst : CryptoD C) (crypto : C) (cert : Hash)
   (wc : WireSignedChain) :
@@ -2102,7 +2103,7 @@ def build_deployed_suffix
     tip_sig wc
 
 /-- [molt_petit::validate_deployed_wire]:
-    Source: 'src/lib.rs', lines 1884:0-1895:1
+    Source: 'src/lib.rs', lines 1886:0-1897:1
     Visibility: public -/
 def validate_deployed_wire
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (now : Std.U64)
@@ -2114,7 +2115,7 @@ def validate_deployed_wire
   validate_deployed CryptoDInst n now delta lead crypto cert built
 
 /-- [molt_petit::validate_deployed_k_wire]:
-    Source: 'src/lib.rs', lines 1898:0-1909:1
+    Source: 'src/lib.rs', lines 1901:0-1912:1
     Visibility: public -/
 def validate_deployed_k_wire
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (now : Std.U64)
@@ -2126,7 +2127,7 @@ def validate_deployed_k_wire
   validate_deployed_k CryptoDInst n now delta lead crypto cert built
 
 /-- [molt_petit::validate_deployed_sched_wire]:
-    Source: 'src/lib.rs', lines 1912:0-1924:1
+    Source: 'src/lib.rs', lines 1916:0-1928:1
     Visibility: public -/
 def validate_deployed_sched_wire
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (era : Std.U64)
@@ -2138,7 +2139,7 @@ def validate_deployed_sched_wire
   validate_deployed_sched CryptoDInst n era now delta lead crypto cert built
 
 /-- [molt_petit::validate_deployed_lock_wire]:
-    Source: 'src/lib.rs', lines 1927:0-1938:1
+    Source: 'src/lib.rs', lines 1932:0-1943:1
     Visibility: public -/
 def validate_deployed_lock_wire
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (now : Std.U64)
@@ -2150,7 +2151,7 @@ def validate_deployed_lock_wire
   validate_deployed_lock CryptoDInst n now delta lead crypto cert built
 
 /-- [molt_petit::select_deployed_wire]:
-    Source: 'src/lib.rs', lines 1941:0-1957:1
+    Source: 'src/lib.rs', lines 1947:0-1963:1
     Visibility: public -/
 def select_deployed_wire
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (delta : Std.U64)
@@ -2166,7 +2167,7 @@ def select_deployed_wire
       cert sc)
 
 /-- [molt_petit::select_wire_chain]:
-    Source: 'src/lib.rs', lines 1960:0-1973:1
+    Source: 'src/lib.rs', lines 1967:0-1980:1
     Visibility: public -/
 def select_wire_chain
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (delta : Std.U64)
@@ -2179,7 +2180,7 @@ def select_wire_chain
     built
 
 /-- [molt_petit::select_wire_chain_list]:
-    Source: 'src/lib.rs', lines 1976:0-1994:1
+    Source: 'src/lib.rs', lines 1984:0-2002:1
     Visibility: public -/
 def select_wire_chain_list
   {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (delta : Std.U64)

@@ -194,44 +194,44 @@ theorem should_select_chain_iff
   obtain ⟨curLen, hCurLen', hCurLenV⟩ := chain_len_eq cur hCurLen
   have hValid := valid_chain_iff hn hnMax hCandOv
   rw [molt_petit.should_select_chain]
-  simp only [bind_tc_ok, hCandTip, hCurTip, hCandLen, hCurLen', hValid]
-  cases hval : MoltPetit.Model.validChain n.val (toModelChain cand) with
-  | false =>
-    refine ⟨false, rfl, ?_⟩
-    simp only [MoltPetit.Model.selCond, hval]
-    constructor
-    · intro h; cases h
-    · intro ⟨h1, _⟩; cases h1
-  | true =>
-    have hlinks : MoltPetit.Model.linksOk (toModelChain cand) = true := validChain_linksOk hval
-    have hMode := mode_chain_ok_iff n hn mode rosterGen hEra cand hlinks
-    have hHead := head_eq_iff cand g
-    have hRecent := recent_ok_iff now delta candTip
-    have hStartup := startup_ok_iff n delta now candTip
-    have hBetter := chain_better_iff curLen curTip candLen candTip
-    simp only [ite_true, bind_tc_ok, hMode]
-    cases hmode : (toModelMode n.val rosterGen mode).chainCheck (toModelChain cand) with
+  simp only [bind_tc_ok, hCandTip, hCurTip, hCandLen, hCurLen']
+  by_cases hnow : candTip ≤ now
+  · have hnow_m : MoltPetit.Model.tipSlotD (toModelChain cand) ≤ now.val := by
+      rw [← hCandTipV]; scalar_tac
+    simp only [hnow, ite_true, bind_tc_ok, hValid]
+    cases hval : MoltPetit.Model.validChain n.val (toModelChain cand) with
     | false =>
       refine ⟨false, rfl, ?_⟩
-      simp only [MoltPetit.Model.selCond, hmode]
+      simp only [MoltPetit.Model.selCond, hval]
       constructor
       · intro h; cases h
-      · intro ⟨_, h2, _⟩; cases h2
+      · intro ⟨h1, _⟩; cases h1
     | true =>
-      simp only [ite_true, bind_tc_ok, hHead]
-      cases hhead : decide ((toModelChain cand).head? = some (toModelBlock g)) with
+      have hlinks : MoltPetit.Model.linksOk (toModelChain cand) = true := validChain_linksOk hval
+      have hMode := mode_chain_ok_iff n hn mode rosterGen hEra cand hlinks
+      have hHead := head_eq_iff cand g
+      have hRecent := recent_ok_iff now delta candTip
+      have hStartup := startup_ok_iff n delta now candTip
+      have hBetter := chain_better_iff curLen curTip candLen candTip
+      simp only [ite_true, bind_tc_ok, hMode]
+      cases hmode : (toModelMode n.val rosterGen mode).chainCheck (toModelChain cand) with
       | false =>
         refine ⟨false, rfl, ?_⟩
-        simp only [MoltPetit.Model.selCond]
+        simp only [MoltPetit.Model.selCond, hmode]
         constructor
         · intro h; cases h
-        · intro ⟨_, _, h3, _⟩; simp [h3] at hhead
+        · intro ⟨_, h2, _⟩; cases h2
       | true =>
-        simp only [ite_true]
-        by_cases hnow : candTip ≤ now
-        · have hnow_m : MoltPetit.Model.tipSlotD (toModelChain cand) ≤ now.val := by
-            rw [← hCandTipV]; scalar_tac
-          simp only [hnow, ite_true, bind_tc_ok, hRecent]
+        simp only [ite_true, bind_tc_ok, hHead]
+        cases hhead : decide ((toModelChain cand).head? = some (toModelBlock g)) with
+        | false =>
+          refine ⟨false, rfl, ?_⟩
+          simp only [MoltPetit.Model.selCond]
+          constructor
+          · intro h; cases h
+          · intro ⟨_, _, h3, _⟩; simp [h3] at hhead
+        | true =>
+          simp only [ite_true, bind_tc_ok, hRecent]
           cases hrec : decide (now.val ≤ candTip.val + delta.val) with
           | false =>
             refine ⟨false, rfl, ?_⟩
@@ -266,11 +266,11 @@ theorem should_select_chain_iff
                 exact ⟨hval, hmode, hhead', hAdm, hnow_m, hrec', hst', h⟩
               · intro ⟨_, _, _, _, _, _, _, h7⟩
                 exact h7
-        · refine ⟨false, by simp [hnow], ?_⟩
-          simp only [MoltPetit.Model.selCond]
-          constructor
-          · intro h; cases h
-          · intro ⟨_, _, _, _, h4, _⟩; exact absurd (by rw [← hCandTipV] at h4; scalar_tac) hnow
+  · refine ⟨false, by simp [hnow], ?_⟩
+    simp only [MoltPetit.Model.selCond]
+    constructor
+    · intro h; cases h
+    · intro ⟨_, _, _, _, h4, _⟩; exact absurd (by rw [← hCandTipV] at h4; scalar_tac) hnow
 
 /-- Exact equality between `molt_petit.select_chain` and `MoltPetit.Model.sel`
     across all four `SelectMode` variants (`Plain`, `KeyMono`, `Sched`, `Lock`).

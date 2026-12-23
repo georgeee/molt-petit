@@ -1476,3 +1476,610 @@ fn test_deployed_wire_negative_tampering() {
     );
     assert!(matches!(kept, CertifiedChain::CC(_, _)));
 }
+
+#[test]
+fn test_o2_1_slot_u64_max_validate_deployed_wire_rejected() {
+    let n = 3;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let (p1, p1_sig) = crypto.make_child(&g, &g_sig, 1, h(101), 0);
+    let (p2, p2_sig) = crypto.make_child(&p1, &p1_sig, 2, h(102), 0);
+    let cert_h = Hash { a: 0x021A, b: 1, c: 2, d: 3 };
+    crypto.register_cert(cert_h, p2_sig, &p2, &[0, 1, 2], mk_floors_zero(n), 0);
+
+    // u64::MAX % 3 == 0, so validator 0 can sign a correctly linked block at slot u64::MAX.
+    let (s_max, s_max_sig) = crypto.make_child(&p2, &p2_sig, u64::MAX, h(201), 0);
+    let wire_sfx = wire_from_blocks(&[(s_max, s_max_sig)]);
+    assert!(!validate_deployed_wire(n, 5, 10, 1, &crypto, &cert_h, &wire_sfx));
+    let (s_ok, s_ok_sig) = crypto.make_child(&p2, &p2_sig, 3, h(201), 0);
+    let wire_ok = wire_from_blocks(&[(s_ok, s_ok_sig)]);
+    assert!(validate_deployed_wire(n, 5, 10, 1, &crypto, &cert_h, &wire_ok));
+}
+
+#[test]
+fn test_o2_1_slot_u64_max_select_wire_chain_rejected() {
+    let n = 3;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let cur = mk_chain(&[clone_block(&g)]);
+    let (_pairs, cand) = crypto.build_post_genesis_wire(
+        &g,
+        &g_sig,
+        &[(1, h(101), 0), (2, h(102), 0), (u64::MAX, h(103), 0)],
+    );
+    let res = select_wire_chain(n, 10, 5, &SelectMode::Plain, &g, &g_sig, &crypto, cur, cand);
+    assert_eq!(chain_len(&res), 1);
+    let (_ok_pairs, cand_ok) = crypto.build_post_genesis_wire(
+        &g,
+        &g_sig,
+        &[(1, h(101), 0), (2, h(102), 0), (3, h(103), 0)],
+    );
+    let res_ok = select_wire_chain(n, 10, 5, &SelectMode::Plain, &g, &g_sig, &crypto, res, cand_ok);
+    assert_eq!(chain_len(&res_ok), 4);
+}
+
+#[test]
+fn test_o2_1_slot_u64_max_select_wire_chain_list_rejected() {
+    let n = 3;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let cur = mk_chain(&[clone_block(&g)]);
+    let (_pairs, cand) = crypto.build_post_genesis_wire(
+        &g,
+        &g_sig,
+        &[(1, h(101), 0), (2, h(102), 0), (u64::MAX, h(103), 0)],
+    );
+    let list = WireChainList::WCCons(cand, Box::new(WireChainList::WCNil));
+    let res = select_wire_chain_list(n, 10, 5, &SelectMode::Plain, &g, &g_sig, &crypto, cur, list);
+    assert_eq!(chain_len(&res), 1);
+    let (_ok_pairs, cand_ok) = crypto.build_post_genesis_wire(
+        &g,
+        &g_sig,
+        &[(1, h(101), 0), (2, h(102), 0), (3, h(103), 0)],
+    );
+    let list_ok = WireChainList::WCCons(cand_ok, Box::new(WireChainList::WCNil));
+    let res_ok = select_wire_chain_list(n, 10, 5, &SelectMode::Plain, &g, &g_sig, &crypto, res, list_ok);
+    assert_eq!(chain_len(&res_ok), 4);
+}
+
+#[test]
+fn test_o2_1_height_u64_max_two_block_suffix_rejected() {
+    let n = 3;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let (p1, p1_sig) = crypto.make_child(&g, &g_sig, 1, h(101), 0);
+    let (p2, p2_sig) = crypto.make_child(&p1, &p1_sig, 2, h(102), 0);
+    let cert_h = Hash { a: 0x021B, b: 1, c: 2, d: 3 };
+    crypto.register_cert(cert_h, p2_sig, &p2, &[0, 1, 2], mk_floors_zero(n), 0);
+
+    // Two-block signed suffix whose first block has height = u64::MAX (slots <= now = 5).
+    let s1_id = crypto.block_id(3, u64::MAX, Some(p2.id), Some(p2_sig), &h(301), 0);
+    let s1 = Block {
+        slot: 3,
+        height: u64::MAX,
+        prev: Some(p2.id),
+        id: s1_id,
+        contents_hash: h(301),
+        key_index: 0,
+    };
+    let s1_sig = crypto.sign(&StrongCrypto::sk_for(producer_for_slot(n, 3), 0), &s1);
+
+    let s2_id = crypto.block_id(4, 0, Some(s1.id), Some(s1_sig), &h(302), 0);
+    let s2 = Block {
+        slot: 4,
+        height: 0,
+        prev: Some(s1.id),
+        id: s2_id,
+        contents_hash: h(302),
+        key_index: 0,
+    };
+    let s2_sig = crypto.sign(&StrongCrypto::sk_for(producer_for_slot(n, 4), 0), &s2);
+
+    let wire_sfx = wire_from_blocks(&[(s1, s1_sig), (s2, s2_sig)]);
+    assert!(!validate_deployed_wire(n, 5, 10, 1, &crypto, &cert_h, &wire_sfx));
+    let sel = select_deployed_wire(
+        n,
+        10,
+        5,
+        &SelectMode::Plain,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(cert_h, wire_sfx),
+    );
+    assert!(matches!(sel, CertifiedChain::Invalid));
+    let (ok1, ok1_sig) = crypto.make_child(&p2, &p2_sig, 3, h(301), 0);
+    let (ok2, ok2_sig) = crypto.make_child(&ok1, &ok1_sig, 4, h(302), 0);
+    let wire_ok = wire_from_blocks(&[(ok1, ok1_sig), (ok2, ok2_sig)]);
+    assert!(validate_deployed_wire(n, 5, 10, 1, &crypto, &cert_h, &wire_ok));
+    let sel_ok = select_deployed_wire(
+        n,
+        10,
+        5,
+        &SelectMode::Plain,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(cert_h, wire_ok),
+    );
+    assert!(matches!(sel_ok, CertifiedChain::CC(_, _)));
+}
+
+#[test]
+fn validate_deployed_k_wire_rejects_below_cert_floor() {
+    let n = 3;
+    let delta = 10;
+    let lead = 10;
+    let now = 5;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let (p1, p1_sig) = crypto.make_child(&g, &g_sig, 1, h(101), 0);
+    let (p2, p2_sig) = crypto.make_child(&p1, &p1_sig, 2, h(102), 0);
+
+    // Cert exposes floor 1 for producer 1: [0, 1, 0].
+    let floors = FloorsG::FCons(
+        0,
+        Box::new(FloorsG::FCons(1, Box::new(FloorsG::FCons(0, Box::new(FloorsG::FNil))))),
+    );
+    let cert_h = Hash { a: 0xC14A, b: 1, c: 2, d: 3 };
+    crypto.register_cert(cert_h, p2_sig, &p2, &[0, 1, 2], floors, 0);
+
+    // Slot 4 belongs to producer 4 % 3 = 1. key_index = 0 < floor 1.
+    let (s_low, s_low_sig) = crypto.make_child(&p2, &p2_sig, 4, h(201), 0);
+    let wire_low = wire_from_blocks(&[(s_low, s_low_sig)]);
+    assert!(validate_deployed_wire(n, now, delta, lead, &crypto, &cert_h, &wire_low));
+    assert!(!validate_deployed_k_wire(n, now, delta, lead, &crypto, &cert_h, &wire_low));
+
+    // Control: key_index = 1 >= floor 1 passes KeyMono.
+    let (s_ok, s_ok_sig) = crypto.make_child(&p2, &p2_sig, 4, h(201), 1);
+    let wire_ok = wire_from_blocks(&[(s_ok, s_ok_sig)]);
+    assert!(validate_deployed_k_wire(n, now, delta, lead, &crypto, &cert_h, &wire_ok));
+}
+
+#[test]
+fn validate_deployed_lock_wire_rejects_same_grid_mix_and_gen_drop() {
+    let n = 3;
+    let delta = 10;
+    let lead = 10;
+    let now = 5;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let (p1, p1_sig) = crypto.make_child(&g, &g_sig, 1, h(101), 1);
+
+    // Cert at tip_slot = 1, g = 1.
+    let cert_h = Hash { a: 0xC14B, b: 1, c: 2, d: 3 };
+    crypto.register_cert(cert_h, p1_sig, &p1, &[0, 1], mk_floors_zero(n), 1);
+
+    // Same-grid mix: slot 2 has 1/3 == 2/3, key_index = 2 != g = 1.
+    let (s_mix, s_mix_sig) = crypto.make_child(&p1, &p1_sig, 2, h(201), 2);
+    let wire_mix = wire_from_blocks(&[(s_mix, s_mix_sig)]);
+    assert!(validate_deployed_wire(n, now, delta, lead, &crypto, &cert_h, &wire_mix));
+    assert!(!validate_deployed_lock_wire(n, now, delta, lead, &crypto, &cert_h, &wire_mix));
+
+    // Generation drop: slot 3 has key_index = 0 < g = 1.
+    let (s_drop, s_drop_sig) = crypto.make_child(&p1, &p1_sig, 3, h(202), 0);
+    let wire_drop = wire_from_blocks(&[(s_drop, s_drop_sig)]);
+    assert!(validate_deployed_wire(n, now, delta, lead, &crypto, &cert_h, &wire_drop));
+    assert!(!validate_deployed_lock_wire(n, now, delta, lead, &crypto, &cert_h, &wire_drop));
+
+    // Controls: key_index = 1 at slot 2, and key_index = 1 (or 2) at slot 3 pass Lock.
+    let (s_ok2, s_ok2_sig) = crypto.make_child(&p1, &p1_sig, 2, h(201), 1);
+    assert!(validate_deployed_lock_wire(
+        n,
+        now,
+        delta,
+        lead,
+        &crypto,
+        &cert_h,
+        &wire_from_blocks(&[(s_ok2, s_ok2_sig)]),
+    ));
+    let (s_ok3, s_ok3_sig) = crypto.make_child(&p1, &p1_sig, 3, h(202), 2);
+    assert!(validate_deployed_lock_wire(
+        n,
+        now,
+        delta,
+        lead,
+        &crypto,
+        &cert_h,
+        &wire_from_blocks(&[(s_ok3, s_ok3_sig)]),
+    ));
+}
+
+#[test]
+fn test_select_deployed_wire_timing_and_startup_gates() {
+    let n = 3;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let (p1, p1_sig) = crypto.make_child(&g, &g_sig, 1, h(101), 0);
+    let (p2, p2_sig) = crypto.make_child(&p1, &p1_sig, 2, h(102), 0);
+
+    let cert_p2 = Hash { a: 0xC15A, b: 1, c: 2, d: 3 };
+    crypto.register_cert(cert_p2, p2_sig, &p2, &[0, 1, 2], mk_floors_zero(n), 0);
+
+    // (a) Future tip rejection (cand_slot > now, lead = 0).
+    let (s3, s3_sig) = crypto.make_child(&p2, &p2_sig, 3, h(201), 0);
+    let (s4, s4_sig) = crypto.make_child(&p2, &p2_sig, 4, h(202), 0);
+    let w3 = wire_from_blocks(&[(s3, s3_sig)]);
+    let w4 = wire_from_blocks(&[(s4, s4_sig)]);
+    let res_ok = select_deployed_wire(
+        n,
+        10,
+        3,
+        &SelectMode::Plain,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(cert_p2, clone_wire_signed_chain(&w3)),
+    );
+    assert!(matches!(res_ok, CertifiedChain::CC(_, _)));
+    let res_fut = select_deployed_wire(
+        n,
+        10,
+        3,
+        &SelectMode::Plain,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(cert_p2, w4),
+    );
+    assert!(matches!(res_fut, CertifiedChain::Invalid));
+
+    // (b) Stale tip rejection (now > cand_slot + delta).
+    let res_not_stale = select_deployed_wire(
+        n,
+        2,
+        5,
+        &SelectMode::Plain,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(cert_p2, clone_wire_signed_chain(&w3)),
+    );
+    assert!(matches!(res_not_stale, CertifiedChain::CC(_, _)));
+    let res_stale = select_deployed_wire(
+        n,
+        2,
+        6,
+        &SelectMode::Plain,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(cert_p2, w3),
+    );
+    assert!(matches!(res_stale, CertifiedChain::Invalid));
+
+    // (c) startup_ok(3, 3, 3, 1) rejection: delta = 3 >= 2, now = 3 >= n = 3, cand_slot = 1 < 2.
+    assert!(!startup_ok(3, 3, 3, 1));
+    let cert_g = Hash { a: 0xC15A, b: 0, c: 0, d: 1 };
+    crypto.register_cert(cert_g, g_sig, &g, &[0], mk_floors_zero(n), 0);
+    let w_p1 = wire_from_blocks(&[(clone_block(&p1), p1_sig)]);
+    assert!(validate_deployed_wire(3, 3, 3, 0, &crypto, &cert_g, &w_p1));
+    let res_startup_rej = select_deployed_wire(
+        3,
+        3,
+        3,
+        &SelectMode::Plain,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(cert_g, w_p1),
+    );
+    assert!(matches!(res_startup_rej, CertifiedChain::Invalid));
+
+    // Control: extending to slot 2 >= n - 1 satisfies startup_ok(3, 3, 3, 2).
+    let w_p1_p2 = wire_from_blocks(&[(p1, p1_sig), (p2, p2_sig)]);
+    let res_startup_ok = select_deployed_wire(
+        3,
+        3,
+        3,
+        &SelectMode::Plain,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(cert_g, w_p1_p2),
+    );
+    assert!(matches!(res_startup_ok, CertifiedChain::CC(_, _)));
+}
+
+#[test]
+fn test_select_deployed_wire_equal_height_tie_breaking() {
+    let n = 3;
+    let delta = 10;
+    let now = 10;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let (p1, p1_sig) = crypto.make_child(&g, &g_sig, 1, h(101), 0);
+    let (p2, p2_sig) = crypto.make_child(&p1, &p1_sig, 2, h(102), 0);
+    let cert_h = Hash { a: 0xC15B, b: 1, c: 2, d: 3 };
+    crypto.register_cert(cert_h, p2_sig, &p2, &[0, 1, 2], mk_floors_zero(n), 0);
+
+    let (s3, s3_sig) = crypto.make_child(&p2, &p2_sig, 3, h(201), 0);
+    let (s3_alt, s3_alt_sig) = crypto.make_child(&p2, &p2_sig, 3, h(202), 0);
+    let (s4, s4_sig) = crypto.make_child(&p2, &p2_sig, 4, h(203), 0);
+
+    let w3 = wire_from_blocks(&[(clone_block(&s3), s3_sig)]);
+    let w3_alt = wire_from_blocks(&[(s3_alt, s3_alt_sig)]);
+    let w4 = wire_from_blocks(&[(s4, s4_sig)]);
+
+    let tip_info = |cc: &CertifiedChain| -> (u64, Hash) {
+        match cc {
+            CertifiedChain::CC(_, SignedChain::SCons(b, _, tl)) => match tl.as_ref() {
+                SignedChain::SNil => (b.slot, b.contents_hash),
+                _ => panic!("expected 1-block suffix"),
+            },
+            _ => panic!("expected CC"),
+        }
+    };
+
+    // Initial selection: slot 3, height 3.
+    let cur1 = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(cert_h, clone_wire_signed_chain(&w3)),
+    );
+    assert_eq!(tip_info(&cur1).0, 3);
+    assert!(hash_eq(&tip_info(&cur1).1, &h(201)));
+
+    // Equal height, equal tip slot (3 == 3): keeps cur.
+    let cur2 = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &crypto,
+        cur1,
+        WireCertifiedChain::WCC(cert_h, w3_alt),
+    );
+    assert_eq!(tip_info(&cur2).0, 3);
+    assert!(hash_eq(&tip_info(&cur2).1, &h(201)));
+
+    // Equal height, strictly later tip slot (4 > 3): replaces cur.
+    let cur3 = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &crypto,
+        cur2,
+        WireCertifiedChain::WCC(cert_h, w4),
+    );
+    assert_eq!(tip_info(&cur3).0, 4);
+    assert!(hash_eq(&tip_info(&cur3).1, &h(203)));
+
+    // Equal height, earlier tip slot (3 < 4): keeps cur.
+    let cur4 = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &crypto,
+        cur3,
+        WireCertifiedChain::WCC(cert_h, w3),
+    );
+    assert_eq!(tip_info(&cur4).0, 4);
+    assert!(hash_eq(&tip_info(&cur4).1, &h(203)));
+}
+
+#[test]
+fn test_select_deployed_wire_mode_rejections() {
+    let n = 3;
+    let era = 3;
+    let delta = 10;
+    let now = 10;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let (p1, p1_sig) = crypto.make_child(&g, &g_sig, 1, h(101), 1);
+
+    let sfx_len = |cc: &CertifiedChain| -> usize {
+        match cc {
+            CertifiedChain::CC(_, sc) => {
+                let mut cur = sc;
+                let mut len = 0;
+                while let SignedChain::SCons(_, _, tl) = cur {
+                    len += 1;
+                    cur = tl;
+                }
+                len
+            }
+            CertifiedChain::Invalid => 0,
+        }
+    };
+
+    // 1. KeyMono: cert floor = [1, 0, 0]; cur has len 1, taller cand drops producer 0 to ki = 0.
+    let floors_k = FloorsG::FCons(
+        1,
+        Box::new(FloorsG::FCons(0, Box::new(FloorsG::FCons(0, Box::new(FloorsG::FNil))))),
+    );
+    let cert_k = Hash { a: 0xC15C, b: 1, c: 0, d: 1 };
+    crypto.register_cert(cert_k, p1_sig, &p1, &[0, 1], floors_k, 0);
+    let (k_cur_b, k_cur_sig) = crypto.make_child(&p1, &p1_sig, 2, h(201), 1);
+    let cur_k = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::KeyMono,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(cert_k, wire_from_blocks(&[(clone_block(&k_cur_b), k_cur_sig)])),
+    );
+    assert_eq!(sfx_len(&cur_k), 1);
+
+    // Slot 3 belongs to producer 3 % 3 = 0 (floor 1); ki = 0 violates KeyMono.
+    let (k_s2, k_s2_sig) = crypto.make_child(&k_cur_b, &k_cur_sig, 3, h(202), 0);
+    let cand_bad_k = wire_from_blocks(&[(k_cur_b, k_cur_sig), (k_s2, k_s2_sig)]);
+    let kept_k = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::KeyMono,
+        &crypto,
+        cur_k,
+        WireCertifiedChain::WCC(cert_k, clone_wire_signed_chain(&cand_bad_k)),
+    );
+    assert_eq!(sfx_len(&kept_k), 1);
+    // Same candidate wins under Plain.
+    let plain_k = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &crypto,
+        kept_k,
+        WireCertifiedChain::WCC(cert_k, cand_bad_k),
+    );
+    assert_eq!(sfx_len(&plain_k), 2);
+
+    // 2. Sched(3): cur has len 1 at slot 2 (ki = 0), taller cand at slot 3 uses ki = 0 < 3 / 3 = 1.
+    let cert_s = Hash { a: 0xC15C, b: 2, c: 0, d: 2 };
+    crypto.register_cert(cert_s, p1_sig, &p1, &[0, 1], mk_floors_zero(n), 0);
+    let (s_cur_b, s_cur_sig) = crypto.make_child(&p1, &p1_sig, 2, h(301), 0);
+    let cur_s = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::Sched(era),
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(cert_s, wire_from_blocks(&[(clone_block(&s_cur_b), s_cur_sig)])),
+    );
+    assert_eq!(sfx_len(&cur_s), 1);
+
+    let (s_s2, s_s2_sig) = crypto.make_child(&s_cur_b, &s_cur_sig, 3, h(302), 0);
+    let cand_bad_s = wire_from_blocks(&[(s_cur_b, s_cur_sig), (s_s2, s_s2_sig)]);
+    let kept_s = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::Sched(era),
+        &crypto,
+        cur_s,
+        WireCertifiedChain::WCC(cert_s, clone_wire_signed_chain(&cand_bad_s)),
+    );
+    assert_eq!(sfx_len(&kept_s), 1);
+    let plain_s = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &crypto,
+        kept_s,
+        WireCertifiedChain::WCC(cert_s, cand_bad_s),
+    );
+    assert_eq!(sfx_len(&plain_s), 2);
+
+    // 3. Lock: cert at tip_slot = 1, g = 1; cur has len 1 at slot 3 (ki = 1),
+    // taller cand starts at slot 2 (1/3 == 2/3) with ki = 2 != 1.
+    let cert_l = Hash { a: 0xC15C, b: 3, c: 0, d: 3 };
+    crypto.register_cert(cert_l, p1_sig, &p1, &[0, 1], mk_floors_zero(n), 1);
+    let (l_cur_b, l_cur_sig) = crypto.make_child(&p1, &p1_sig, 3, h(401), 1);
+    let cur_l = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::Lock,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(cert_l, wire_from_blocks(&[(l_cur_b, l_cur_sig)])),
+    );
+    assert_eq!(sfx_len(&cur_l), 1);
+
+    let (l_s1, l_s1_sig) = crypto.make_child(&p1, &p1_sig, 2, h(402), 2);
+    let (l_s2, l_s2_sig) = crypto.make_child(&l_s1, &l_s1_sig, 3, h(403), 2);
+    let cand_bad_l = wire_from_blocks(&[(l_s1, l_s1_sig), (l_s2, l_s2_sig)]);
+    let kept_l = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::Lock,
+        &crypto,
+        cur_l,
+        WireCertifiedChain::WCC(cert_l, clone_wire_signed_chain(&cand_bad_l)),
+    );
+    assert_eq!(sfx_len(&kept_l), 1);
+    let plain_l = select_deployed_wire(
+        n,
+        delta,
+        now,
+        &SelectMode::Plain,
+        &crypto,
+        kept_l,
+        WireCertifiedChain::WCC(cert_l, cand_bad_l),
+    );
+    assert_eq!(sfx_len(&plain_l), 2);
+}
+
+#[test]
+fn test_p1_unverified_cert_tip_slot_u64_max_validate_deployed_wire() {
+    let n = 3;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let (p1, p1_sig) = crypto.make_child(&g, &g_sig, 1, h(101), 0);
+    let (p2, p2_sig) = crypto.make_child(&p1, &p1_sig, 2, h(102), 0);
+    let valid_cert = Hash { a: 0x101A, b: 1, c: 2, d: 3 };
+    crypto.register_cert(valid_cert, p2_sig, &p2, &[0, 1, 2], mk_floors_zero(n), 0);
+
+    let (s_ok, s_ok_sig) = crypto.make_child(&p2, &p2_sig, 3, h(201), 0);
+    let wire_ok = wire_from_blocks(&[(s_ok, s_ok_sig)]);
+    assert!(validate_deployed_wire(n, 5, 10, 1, &crypto, &valid_cert, &wire_ok));
+
+    let bad_cert = Hash { a: 0x101B, b: 9, c: 9, d: 9 };
+    crypto.certs.borrow_mut().insert(
+        hkey(&bad_cert),
+        StrongCert {
+            valid: false,
+            tip_sig: p2_sig,
+            tip_id: p2.id,
+            tip_slot: u64::MAX,
+            tip_height: 2,
+            tail: TailG::TNil,
+            floors: mk_floors_zero(n),
+            gen_val: 0,
+        },
+    );
+    assert!(!validate_deployed_wire(n, 5, 10, 1, &crypto, &bad_cert, &wire_ok));
+}
+
+#[test]
+fn test_p1_unverified_cert_tip_slot_u64_max_select_deployed_wire() {
+    let n = 3;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let (p1, p1_sig) = crypto.make_child(&g, &g_sig, 1, h(101), 0);
+    let (p2, p2_sig) = crypto.make_child(&p1, &p1_sig, 2, h(102), 0);
+    let valid_cert = Hash { a: 0x101C, b: 1, c: 2, d: 3 };
+    crypto.register_cert(valid_cert, p2_sig, &p2, &[0, 1, 2], mk_floors_zero(n), 0);
+
+    let (s_ok, s_ok_sig) = crypto.make_child(&p2, &p2_sig, 3, h(201), 0);
+    let wire_ok = wire_from_blocks(&[(s_ok, s_ok_sig)]);
+    let sel_ok = select_deployed_wire(
+        n,
+        10,
+        5,
+        &SelectMode::Plain,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(valid_cert, clone_wire_signed_chain(&wire_ok)),
+    );
+    assert!(matches!(sel_ok, CertifiedChain::CC(_, _)));
+
+    let bad_cert = Hash { a: 0x101D, b: 9, c: 9, d: 9 };
+    crypto.certs.borrow_mut().insert(
+        hkey(&bad_cert),
+        StrongCert {
+            valid: false,
+            tip_sig: p2_sig,
+            tip_id: p2.id,
+            tip_slot: u64::MAX,
+            tip_height: 2,
+            tail: TailG::TNil,
+            floors: mk_floors_zero(n),
+            gen_val: 0,
+        },
+    );
+    let sel_bad = select_deployed_wire(
+        n,
+        10,
+        5,
+        &SelectMode::Plain,
+        &crypto,
+        CertifiedChain::Invalid,
+        WireCertifiedChain::WCC(bad_cert, wire_ok),
+    );
+    assert!(matches!(sel_bad, CertifiedChain::Invalid));
+}

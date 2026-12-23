@@ -2690,14 +2690,14 @@ theorem validate_deployed_sound {C} {I : CryptoD C} {n now delta lead : U64} {cr
       molt_petit.recent_ok now delta tip = ok true ∧
       molt_petit.future_ok now lead tip = ok true := by
   rw [molt_petit.validate_deployed] at h
-  obtain ⟨st, hst, h⟩ := molt_petit.bind_inv h
-  obtain ⟨cl, hcl, h⟩ := molt_petit.bind_inv h
-  obtain ⟨stripped, hstrip, h⟩ := molt_petit.bind_inv h
-  obtain ⟨b, hb, h⟩ := molt_petit.bind_inv h
-  obtain ⟨tip, htip, h⟩ := molt_petit.bind_inv h
   obtain ⟨b1, hb1, h⟩ := molt_petit.bind_inv h
   split at h
   · rename_i hb1t; rw [hb1t] at hb1
+    obtain ⟨st, hst, h⟩ := molt_petit.bind_inv h
+    obtain ⟨cl, hcl, h⟩ := molt_petit.bind_inv h
+    obtain ⟨stripped, hstrip, h⟩ := molt_petit.bind_inv h
+    obtain ⟨b, hb, h⟩ := molt_petit.bind_inv h
+    obtain ⟨tip, htip, h⟩ := molt_petit.bind_inv h
     split at h
     · rename_i hbn; rw [Bool.not_eq_true] at hbn
       have hb_val : b = false := hbn
@@ -2717,7 +2717,7 @@ theorem validate_deployed_sound {C} {I : CryptoD C} {n now delta lead : U64} {cr
             split at h
             · rename_i hb5t; rw [hb5t] at hb5
               exact ⟨st, cl, stripped, tip, s1, tl, ts,
-                     hst, hcl, hstrip, hcons, htip, hb1, hb2, hts, hb3, hb4, hb5, h⟩
+                     hst, hcl, hstrip, hcons, htip, hb1, hb2, hts, hb3, hb5, h, hb4⟩
             · simp at h
           · simp at h
         · simp at h
@@ -5091,14 +5091,14 @@ theorem claim_tip_slot_le_tipS {n : U64} {cl : CertClaim} {tl : Chain} {tipS : U
     exact ⟨Nat.le_refl _, by simp [toModelChain]⟩
   | Cons b0 rest_tl =>
     rw [validate_suffix] at hsuf
-    obtain ⟨link, hlink, hsuf⟩ := bind_inv hsuf
-    obtain ⟨links, hlinks, hsuf⟩ := bind_inv hsuf
     obtain ⟨ts, hts, hsuf⟩ := bind_inv hsuf
     obtain ⟨buf, hbuf, hsuf⟩ := bind_inv hsuf
     obtain ⟨lo, hlo, hsuf⟩ := bind_inv hsuf
+    obtain ⟨link, hlink, hsuf⟩ := bind_inv hsuf
     split at hsuf; rotate_right
     · simp at hsuf
     rename_i hlinkt
+    obtain ⟨links, hlinks, hsuf⟩ := bind_inv hsuf
     split at hsuf; rotate_right
     · simp at hsuf
     rename_i hlinkst
@@ -5233,14 +5233,14 @@ theorem validate_suffix_append
     obtain ⟨rest_tl, hrest_tl, hstr⟩ := bind_inv hstr
     injection hstr with hstr; subst hstr
     rw [validate_suffix] at hsuf
-    obtain ⟨link0, hlink0, hsuf⟩ := bind_inv hsuf
-    obtain ⟨links0, hlinks0, hsuf⟩ := bind_inv hsuf
     obtain ⟨ts0, hts0, hsuf⟩ := bind_inv hsuf
     obtain ⟨buf0, hbuf0, hsuf⟩ := bind_inv hsuf
     obtain ⟨lo0, hlo0, hsuf⟩ := bind_inv hsuf
+    obtain ⟨link0, hlink0, hsuf⟩ := bind_inv hsuf
     split at hsuf; rotate_right
     · simp at hsuf
     rename_i hlink0_t
+    obtain ⟨links0, hlinks0, hsuf⟩ := bind_inv hsuf
     split at hsuf; rotate_right
     · simp at hsuf
     rename_i hlinks0_t

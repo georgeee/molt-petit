@@ -4,12 +4,13 @@
 //! model's `GroundedCertK` / `GroundedCertSched` / `GroundedCertLock`.
 //!
 //! A proof at step `k` has the fold state after `k` blocks as its public
-//! inputs: tip id, tip slot, tip height, the `n - 1` entry tail buffer, and
-//! the mode's extra state (the `n` per-producer floors in mode 1, the
-//! generation `g` in mode 3, nothing in mode 2), followed by the circuit's own
-//! verifier data. Each step verifies the previous step's proof of the SAME
-//! circuit (or, at step 1, starts from the genesis state, a circuit constant),
-//! runs the verified step on one block, and exposes the next state.
+//! inputs: tip id (4 limbs), tip slot, tip height, tip signature (4 limbs),
+//! the `n - 1` entry tail buffer, and the mode's extra state (the `n`
+//! per-producer floors in mode 1, the generation `g` in mode 3, nothing in
+//! mode 2), followed by the circuit's own verifier data. Each step verifies
+//! the previous step's proof of the SAME circuit (or, at step 1, starts from
+//! the genesis state, a circuit constant), runs the verified step on one block,
+//! and exposes the next state.
 //!
 //! `n`, `q = quorum(n)` and `era` are circuit constants. With a
 //! [`SigBinding`], each step also verifies:
@@ -21,11 +22,14 @@
 //! and constrains `b.sig` to be the full [`bundle_digest`].
 //! That is the `Signed b` premise of the fold statements.
 //!
-//! The block id is computed in-circuit via Poseidon hash from the block's
-//! fields: slot, height, constant 1 for has_prev, the four prev limbs, four
-//! contents_hash witness targets, and the key_index target, with each u64
-//! field split into 32-bit halves (lo then hi) via `split_low_high(t, 32, 64)`
-//! and constrained to be canonical (if hi == 2^32 - 1 then lo == 0).
+//! The block id is computed in-circuit via Poseidon hash over 32 elements:
+//! slot, height, constant 1 for has_prev, the four prev limbs, constant 1
+//! for has_parent_sig, the four previous tip_sig limbs, eight 32-bit
+//! contents_hash witness halves (range-checked to 32 bits each, allowing
+//! arbitrary u64 limbs >= p), and key_index. All inputs other than the
+//! two constant-1 flags and contents_hash are split into 32-bit halves (lo
+//! then hi) via `split_low_high(t, 32, 64)` and constrained to be canonical
+//! (if hi == 2^32 - 1 then lo == 0).
 //! Connecting the computed digest to the block id wire ensures that what the
 //! signature signs is bound to the key version wire used in the step and
 //! registry lookup.
@@ -184,8 +188,16 @@ fn floors_vec(fl: &FloorsG<u64>) -> Vec<u64> {
     out
 }
 
-/// The native fold step, through the same `molt_petit` functions at
-/// `U64Backend`: `Some(next)` when the step accepts.
+/// Native mirror of the consensus fold step for tests and measurement,
+/// running the same `molt_petit` functions at `U64Backend`: `Some(next)`
+/// when the step accepts.
+///
+/// Unlike [`FoldProver::step`], this does **not** check block-id binding
+/// against `fold_block_id`, 40-bit (`CMP_BITS`) scalar range bounds on
+/// `slot`/`height`/`key_index`, or parameter/state shape preconditions
+/// (`n > 0`, `era > 0`, `st.tail.len() == n - 1`, or `st.extra.len()`
+/// matching `mode` — `Mode::K` with short `st.extra` fails open and
+/// `Mode::Lock` indexes `st.extra[0]`).
 pub fn native_step(n: u64, mode: Mode, st: &FoldState, b: &FoldBlock) -> Option<FoldState> {
     let be = U64Backend;
     let q = molt_petit::quorum(n);
@@ -374,6 +386,37 @@ impl FoldProver {
         if let Mode::Sched { era } = mode {
             ensure!(era > 0 && era < (1 << 20), "era={} out of division gadget range (0, 2^20)", era);
         }
+        ensure!(genesis_block.slot == 0, "genesis slot {} != 0", genesis_block.slot);
+        ensure!(genesis_block.height == 0, "genesis height {} != 0", genesis_block.height);
+        ensure!(genesis_block.prev == [0; 4], "genesis prev must be [0; 4]");
+        ensure!(
+            genesis_block.key_index < (1u64 << CMP_BITS),
+            "genesis key_index {} >= 2^{CMP_BITS}",
+            genesis_block.key_index
+        );
+        let p = crate::fold_crypto::GOLDILOCKS_ORDER;
+        ensure!(
+            genesis_block.id.iter().all(|&x| x < p),
+            "genesis id contains non-canonical limb >= GOLDILOCKS_ORDER"
+        );
+        ensure!(
+            genesis_block.sig.iter().all(|&x| x < p),
+            "genesis sig contains non-canonical limb >= GOLDILOCKS_ORDER"
+        );
+        let expected_id = fold_block_id(
+            0,
+            0,
+            false,
+            [0; 4],
+            false,
+            [0; 4],
+            genesis_block.contents_hash,
+            genesis_block.key_index,
+        );
+        ensure!(
+            genesis_block.id == expected_id,
+            "genesis id does not match fold_block_id"
+        );
         let mut fp = Self {
             sig,
             n,
@@ -1697,5 +1740,75 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn review_c3_genesis_validation_rejects_bad_inputs() {
+        let g_ch = [1u64, 2, 3, 4];
+        let valid_g = FoldBlock {
+            slot: 0,
+            height: 0,
+            prev: [0; 4],
+            id: fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch, 0),
+            sig: [10, 20, 30, 40],
+            contents_hash: g_ch,
+            key_index: 0,
+        };
+        assert!(FoldProver::new(3, Mode::K, &valid_g, BITS, None).is_ok());
+
+        // 1. Out-of-range key_index (P - 1 and 2^CMP_BITS)
+        let p_minus_1 = crate::fold_crypto::GOLDILOCKS_ORDER - 1;
+        let g_ki_pm1 = FoldBlock {
+            key_index: p_minus_1,
+            id: fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch, p_minus_1),
+            ..valid_g
+        };
+        let err = FoldProver::new(3, Mode::Lock, &g_ki_pm1, BITS, None).err().unwrap();
+        assert!(err.to_string().contains("genesis key_index"), "{err}");
+
+        let ki_2_40 = 1u64 << CMP_BITS;
+        let g_ki_2_40 = FoldBlock {
+            key_index: ki_2_40,
+            id: fold_block_id(0, 0, false, [0; 4], false, [0; 4], g_ch, ki_2_40),
+            ..valid_g
+        };
+        let err = FoldProver::new(3, Mode::K, &g_ki_2_40, BITS, None).err().unwrap();
+        assert!(err.to_string().contains("genesis key_index"), "{err}");
+
+        // 2. Non-zero slot (keeping valid_g.id so expected_id would otherwise match)
+        let g_bad_slot = FoldBlock { slot: 1, ..valid_g };
+        let err = FoldProver::new(3, Mode::K, &g_bad_slot, BITS, None).err().unwrap();
+        assert!(err.to_string().contains("genesis slot"), "{err}");
+
+        // 3. Non-zero height (keeping valid_g.id so expected_id would otherwise match)
+        let g_bad_height = FoldBlock { height: 5, ..valid_g };
+        let err = FoldProver::new(3, Mode::K, &g_bad_height, BITS, None).err().unwrap();
+        assert!(err.to_string().contains("genesis height"), "{err}");
+
+        // 4. Non-zero prev (keeping valid_g.id so expected_id would otherwise match)
+        let g_bad_prev = FoldBlock { prev: [1, 0, 0, 0], ..valid_g };
+        let err = FoldProver::new(3, Mode::K, &g_bad_prev, BITS, None).err().unwrap();
+        assert!(err.to_string().contains("genesis prev"), "{err}");
+
+        // 5. Non-canonical sig limb
+        let g_bad_sig = FoldBlock {
+            sig: [crate::fold_crypto::GOLDILOCKS_ORDER, 0, 0, 0],
+            ..valid_g
+        };
+        let err = FoldProver::new(3, Mode::K, &g_bad_sig, BITS, None).err().unwrap();
+        assert!(err.to_string().contains("genesis sig"), "{err}");
+
+        // 6. Mismatched id and non-canonical id limb
+        let mut g_bad_id = valid_g;
+        g_bad_id.id[0] ^= 1;
+        let err = FoldProver::new(3, Mode::K, &g_bad_id, BITS, None).err().unwrap();
+        assert!(err.to_string().contains("fold_block_id"), "{err}");
+
+        let g_noncanon_id = FoldBlock {
+            id: [crate::fold_crypto::GOLDILOCKS_ORDER, 0, 0, 0],
+            ..valid_g
+        };
+        let err = FoldProver::new(3, Mode::K, &g_noncanon_id, BITS, None).err().unwrap();
+        assert!(err.to_string().contains("genesis id contains non-canonical"), "{err}");
     }
 }

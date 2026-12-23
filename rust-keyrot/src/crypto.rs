@@ -235,8 +235,9 @@ impl KeyRotCrypto {
 /// **Warning**: This is a native demo whose signature handles are arbitrary PoK
 /// proof commitments, NOT fold circuit signature digests, and whose certificate
 /// query methods return stubs. It must NOT be used with fold certificates.
-/// For deployed validation and production against fold certificates, use
-/// [`crate::fold_crypto::FoldCrypto`].
+/// For deployed validation against fold certificates, use
+/// [`crate::fold_crypto::FoldVerifier`], and for production use
+/// [`crate::fold_crypto::ValidatorSigner`].
 impl CryptoD for KeyRotCrypto {
     fn block_id(
         &self,

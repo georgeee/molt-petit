@@ -91,8 +91,8 @@ moltPetit.ts     ──Thales───────────▶  Spec/TS.lean 
   toolchains in a Nix flake, and `nix flake check` re-runs them and compares the
   output with the checked-in Lean.
 
-In numbers: about 1,400 lines of Rust and 1,000 lines of TypeScript, checked by
-about 35,000 lines of Lean with over 900 theorems.
+In numbers: about 2,000 lines of Rust and 1,100 lines of TypeScript (comments
+included), checked by about 75,000 lines of Lean with over 1,400 theorems.
 
 ## What is trusted
 

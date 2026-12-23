@@ -10,14 +10,14 @@ re-emission that discharged that caveat.
 
 - Thales (https://github.com/jessealama/thales) at commit
   `55b03fb3fbbcca615cb438b2492d6a1c115d0394` (2026-06-30, lean4 v4.29.0),
-  **plus** `thales-fixes.patch` (three compiler fixes, minimal repros were
-  kept out of the repo; each is described in the patch hunks):
+  **plus** `thales-fixes.patch` (three compiler fixes; issue texts and
+  repros are in `upstream-issues/` and `upstream-prs/`):
   1. `Parser/Pratt.lean` — `parseParenExpr` consumed `: T` after `(x)` as an
      arrow return annotation even with no `=>`, so any parenthesized ternary
-     consequent (`c ? (x) : y`, `moltPetit.ts:468`) failed to parse.
+     consequent (`c ? (x) : y`, in `floorBump`, `moltPetit.ts`) failed to parse.
   2. `TypeCheck/Synth.lean` — ternary synthesis built `.union [T, T]`, which
      assignability degraded to `object` for the named recursive union
-     `FloorList` (TS2322 at `moltPetit.ts:470`); equal arms now collapse.
+     `FloorList` (TS2322 in `floorBump`); equal arms now collapse.
   3. `Emit/SubsetCheck.lean` — TH0086 rejected `c.prev === null` inside
      `switch (c.kind)` arms although the emitter rewrites the scrutinee
      field to the destructured binder; switch scrutinees are now tracked.
@@ -63,7 +63,7 @@ bridge lemmas (`ts_keyMonoOk`, `ts_validChainK_sound`, `ts_keyMonoFromTs`,
 The toolchain was rebuilt from scratch at the same pin (`55b03fb` +
 `thales-fixes.patch`, lean4 v4.29.0) and re-run on `moltPetit.ts`: the fresh
 emission is **byte-identical** to `MoltPetit.emitted.lean`
-(sha256 `39f7326c6d9cfd6d5d84140057e12c3d2ef9503dff9fef0295f056f3f5b37b9f`).
+(sha256 `5db22d50c104e5c5b300dd8188d6b4e8697523acc2c5d3df5395b826bc27ab6c`).
 
 The comparison against the vendored `Spec/TS.lean` found, besides
 the deviations documented above, **four cosmetic, semantics-neutral sites** the

@@ -16,8 +16,8 @@
   #    charon's cargo tree and aeneas' ocaml 5.2.1 tree — a `--dry-run`
   #    measured ~400 derivations from source, ~850 MiB fetched / ~4 GiB
   #    unpacked, because neither upstream flake declares a public substituter.
-  #    `checks.thales`-side work adds a 537 MB Lean release download.  The
-  #    cheap ones (`tsc`, `cargo`, `pin-consistency`, the three TS ledger
+  #    `checks.ts-emission-golden` adds a 537 MB Lean release download.  The
+  #    cheap ones (`tsc`, `cargo`, `pin-consistency`, the four cheap TS
   #    checks) are two derivations and no fetch; run those alone with
   #    `nix build .#checks.x86_64-linux.{tsc,cargo,ts-deviation-sites,...}`.
   #
@@ -43,7 +43,7 @@
     # nixos-unstable channel commit, 2026-08-27.  Pinned by rev, not a branch.
     nixpkgs.url = "github:NixOS/nixpkgs/c27cdad491a991b11ed731760aa2ef8db0cb0410";
 
-    # Charon 0.1.212 — the rev `rust/extract.sh` names and the rev Aeneas'
+    # Charon 0.1.212 — the version `rust/extract.sh` names and the rev Aeneas'
     # own `charon-pin` file records.
     charon = {
       url = "github:AeneasVerif/charon/9dd7f23c8458b2366ce0b5ca7529c5ad4c5fb350";

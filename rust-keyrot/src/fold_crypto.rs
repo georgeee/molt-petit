@@ -58,9 +58,12 @@ pub fn hkey_raw(h: &[u64; 4]) -> HKey {
 }
 
 /// Convert a 4-limb [`Hash`] into an `n_fe`-element field vector.
-/// Returns `None` if any limb is non-canonical (>= Goldilocks modulus).
+/// Returns `None` if `n_fe > 4` or any limb is non-canonical (>= Goldilocks modulus).
 pub fn hash_to_pk(h: &Hash, n_fe: usize) -> Option<Vec<F>> {
     let limbs = [h.a, h.b, h.c, h.d];
+    if n_fe > limbs.len() {
+        return None;
+    }
     let mut out = Vec::with_capacity(n_fe);
     for &x in &limbs[..n_fe] {
         if x >= GOLDILOCKS_ORDER {
@@ -388,6 +391,9 @@ pub struct DelegationCert {
 
 impl DelegationCert {
     pub fn verify(&self, cold_pk: &[F], cold_scheme: &SigScheme, hot_scheme: &SigScheme) -> bool {
+        if self.producer >= GOLDILOCKS_ORDER || self.key_index >= GOLDILOCKS_ORDER {
+            return false;
+        }
         if self.hot_pk.len() != hot_scheme.pk_fe() || cold_pk.len() != cold_scheme.pk_fe() {
             return false;
         }
@@ -569,6 +575,15 @@ impl ColdAuthority {
 
     pub fn delegate(&self, key_index: u64, hot_pk: &[F]) -> Result<DelegationCert> {
         ensure!(
+            self.producer < GOLDILOCKS_ORDER,
+            "non-canonical producer index {:#x} in ColdAuthority",
+            self.producer
+        );
+        ensure!(
+            key_index < GOLDILOCKS_ORDER,
+            "non-canonical key index {key_index:#x} in ColdAuthority::delegate"
+        );
+        ensure!(
             hot_pk.len() == self.hot_scheme.pk_fe(),
             "hot_pk length {} != expected {}",
             hot_pk.len(),
@@ -595,7 +610,7 @@ pub struct FoldVerifier {
     cold_scheme: SigScheme,
     hot_scheme: SigScheme,
     cold_pks: Vec<Vec<F>>,
-    /// Immutable authoritative fold verifier data.
+    /// Authoritative fold verifier data used by `cert_verify`; must not change after setup.
     pub cert_vd: VerifierCircuitData<F, C, D>,
     sigs: RefCell<HashMap<HKey, SignatureBundle>>,
     certs: RefCell<HashMap<HKey, ProofWithPublicInputs<F, C, D>>>,
@@ -610,6 +625,7 @@ impl FoldVerifier {
         cold_pks: Vec<Vec<F>>,
         cert_vd: VerifierCircuitData<F, C, D>,
     ) -> Result<Self> {
+        ensure!(n > 0, "committee cannot be empty");
         ensure!(cold_pks.len() == n as usize, "cold_pks length must equal committee size n");
         for (i, pk) in cold_pks.iter().enumerate() {
             ensure!(
@@ -678,6 +694,10 @@ impl FoldVerifier {
     }
 
     /// Import a serialized fold certificate proof under `handle`.
+    ///
+    /// `handle` must be chosen locally (for example as a hash of `bytes`).
+    /// Never use a handle sent by a peer: any existing certificate under that
+    /// handle is replaced, and the proof is not verified here.
     pub fn import_cert_bytes(&self, handle: Hash, bytes: &[u8]) -> Result<()> {
         let proof =
             ProofWithPublicInputs::<F, C, D>::from_bytes(bytes.to_vec(), &self.cert_vd.common)?;
@@ -930,14 +950,14 @@ impl CryptoD for FoldVerifier {
     fn cert_gen(&self, cert: &Hash) -> u64 {
         let certs = self.certs.borrow();
         let Some(proof) = certs.get(&hkey(cert)) else {
-            return 0;
+            return u64::MAX;
         };
         match exposed_state(self.n as usize, self.mode, proof) {
             Ok(st) => match self.mode {
-                Mode::Lock => st.extra.first().copied().unwrap_or(0),
-                _ => 0,
+                Mode::Lock => st.extra.first().copied().unwrap_or(u64::MAX),
+                _ => u64::MAX,
             },
-            Err(_) => 0,
+            Err(_) => u64::MAX,
         }
     }
 }
@@ -2529,5 +2549,133 @@ mod tests {
         assert!(DelegationCert::from_bytes(&max_ki.to_bytes(), &cl.cold_scheme, &cl.hot_scheme).is_ok());
 
         let _ = std::fs::remove_dir_all(&cl._dir);
+    }
+
+    #[test]
+    fn review_c5_sched_verifier_rejected_by_validate_deployed_lock_wire() {
+        let n = 3u64;
+        let era = 3u64;
+        let mode = Mode::Sched { era };
+        let mut cl = make_xmss_cluster("c5_sched_lock", n, mode, &[0, 1], dummy_vd());
+        let ev_builder = FoldEvidenceBuilder::new(
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+        )
+        .unwrap();
+        let binding = ev_builder.sig_binding();
+
+        let g_ch = Hash { a: 1, b: 2, c: 3, d: 4 };
+        let g_id = cl.signers[0].block_id(0, 0, None, None, &g_ch, 0);
+        let g = Block { slot: 0, height: 0, prev: None, id: g_id, contents_hash: g_ch, key_index: 0 };
+        let g_sig = cl.signers[0].sign(&cl.signers[0].sk_for(0), &g);
+        let g_fold = cl.signers[0].verifier().to_fold_block(&g, &g_sig);
+
+        let mut fp = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(binding)).unwrap();
+        let cert_vd = fp.verifier_data().clone();
+        for s in &mut cl.signers {
+            s.verifier_mut().cert_vd = cert_vd.clone();
+        }
+        let client = FoldVerifier::new(
+            n,
+            mode,
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            cert_vd,
+        )
+        .unwrap();
+
+        let make_block = |slot: u64, ki: u64, prev: Hash, prev_sig: Hash, ch: Hash, signers: &[ValidatorSigner]| -> (Block, Hash, Vec<u8>) {
+            let id = signers[0].block_id(slot, slot, Some(prev), Some(prev_sig), &ch, ki);
+            let b = Block { slot, height: slot, prev: Some(prev), id, contents_hash: ch, key_index: ki };
+            let pr = producer_for_slot(n, slot) as usize;
+            let sig = signers[pr].sign(&signers[pr].sk_for(pr as u64), &b);
+            let bytes = signers[pr].export_sig_bytes(&sig).unwrap();
+            (b, sig, bytes)
+        };
+
+        let (b1, b1_sig, b1_bytes) = make_block(1, 0, g_id, g_sig, Hash { a: 11, b: 22, c: 33, d: 44 }, &cl.signers);
+        let (b2, b2_sig, b2_bytes) = make_block(2, 0, b1.id, b1_sig, Hash { a: 55, b: 66, c: 77, d: 88 }, &cl.signers);
+        let (b3, b3_sig, b3_bytes) = make_block(3, 1, b2.id, b2_sig, Hash { a: 99, b: 88, c: 77, d: 66 }, &cl.signers);
+
+        let st0 = fp.genesis_state().clone();
+        let b1_ev = ev_builder.block_sig_from_bytes(&b1, &b1_bytes).unwrap();
+        let (_, p1) = fp.step(&st0, None, &client.to_fold_block(&b1, &b1_sig), Some(&b1_ev)).unwrap();
+        let st1 = exposed_state(n as usize, mode, &p1).unwrap();
+        let b2_ev = ev_builder.block_sig_from_bytes(&b2, &b2_bytes).unwrap();
+        let (_, p2) = fp.step(&st1, Some(&p1), &client.to_fold_block(&b2, &b2_sig), Some(&b2_ev)).unwrap();
+
+        let cert_handle = Hash { a: 0x5c4e, b: 0xd002, c: 1, d: 3 };
+        client.import_cert_bytes(cert_handle, &p2.to_bytes()).unwrap();
+        client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
+
+        let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
+        let wire_suffix = crate::to_wire_signed_chain(&suffix);
+        assert!(molt_petit::validate_deployed_sched_wire(n, era, 3, 10, 1, &client, &cert_handle, &wire_suffix));
+        assert!(!molt_petit::validate_deployed_lock_wire(n, 3, 10, 1, &client, &cert_handle, &wire_suffix));
+        assert_eq!(client.cert_gen(&Hash { a: 99, b: 99, c: 99, d: 99 }), u64::MAX);
+
+        let _ = std::fs::remove_dir_all(&cl._dir);
+    }
+
+    #[test]
+    fn review_c8_hash_to_pk_rejects_oversized_n_fe() {
+        let h = Hash { a: 1, b: 2, c: 3, d: 4 };
+        assert_eq!(hash_to_pk(&h, 4).map(|v| v.len()), Some(4));
+        assert!(hash_to_pk(&h, 5).is_none());
+        assert!(hash_to_pk(&h, 8).is_none());
+    }
+
+    #[test]
+    fn review_c8_fold_verifier_rejects_empty_committee() {
+        let p = Params::tiny();
+        let pk_fe = p.pk_fe();
+        let scheme = SigScheme::Sphincs(p);
+        assert!(FoldVerifier::new(
+            1,
+            Mode::K,
+            scheme.clone(),
+            scheme.clone(),
+            vec![vec![F::ZERO; pk_fe]],
+            dummy_vd(),
+        )
+        .is_ok());
+        let err = FoldVerifier::new(0, Mode::K, scheme.clone(), scheme, vec![], dummy_vd())
+            .err()
+            .unwrap();
+        assert!(err.to_string().contains("committee cannot be empty"), "{err}");
+    }
+
+    #[test]
+    fn review_c8_delegate_and_verify_reject_non_canonical() {
+        let p = Params::tiny();
+        let cold_k1 = crate::sphincs::Key::keygen(p.clone(), 1);
+        let cold_k1_raw = crate::sphincs::Key::keygen(p.clone(), 1);
+        let cold_k2 = crate::sphincs::Key::keygen(p.clone(), 3);
+        let hk = crate::sphincs::Key::keygen(p.clone(), 2);
+        let cold_auth = ColdAuthority::new_sphincs(0, cold_k1, SigScheme::Sphincs(p.clone()));
+        assert!(cold_auth.delegate(GOLDILOCKS_ORDER, &hk.public_key()).is_err());
+
+        let bad_prod_auth = ColdAuthority::new_sphincs(GOLDILOCKS_ORDER, cold_k2, SigScheme::Sphincs(p));
+        assert!(bad_prod_auth.delegate(0, &hk.public_key()).is_err());
+
+        let valid = cold_auth.delegate(0, &hk.public_key()).unwrap();
+        assert!(valid.verify(&cold_auth.public_key(), cold_auth.cold_scheme(), cold_auth.hot_scheme()));
+
+        let mut bad_p = valid.clone();
+        bad_p.producer = GOLDILOCKS_ORDER;
+        assert!(!bad_p.verify(&cold_auth.public_key(), cold_auth.cold_scheme(), cold_auth.hot_scheme()));
+
+        // Sign the non-canonical key_index digest genuinely so verify_native would succeed
+        // without the key_index >= GOLDILOCKS_ORDER guard in DelegationCert::verify.
+        let bad_k_msg = deleg_digest(0, GOLDILOCKS_ORDER, &hk.public_key());
+        let bad_k = DelegationCert {
+            producer: 0,
+            key_index: GOLDILOCKS_ORDER,
+            hot_pk: hk.public_key(),
+            cold_sig: RawSig::Sphincs(cold_k1_raw.sign(&bad_k_msg)),
+        };
+        assert!(!bad_k.verify(&cold_auth.public_key(), cold_auth.cold_scheme(), cold_auth.hot_scheme()));
     }
 }

@@ -18,8 +18,8 @@
 # the paper's measurements)
 # is covered only by `keyrot` below: it builds and its tests pass against this
 # crate.  Nothing in the Lean development derives from it; the Lean side of
-# the circuit claim is `Rust.valid_chain_be_validChain`, about the crate it
-# runs in-circuit.
+# the circuit claim is `Rust/FoldStep.lean` (the fold steps `cert_step_*_be`)
+# and `Rust.valid_chain_be_validChain`, about the crate it runs in-circuit.
 { lib
 , runCommand
 , writeText
@@ -173,7 +173,8 @@ let
   #   structure@SigOps       deviation 3: `deriving Repr, BEq` removed
   #   structure@CertOps      deviation 3: likewise
   #   def@monoAgainst        emitter binder capture: `slot` -> `slot'`
-  #   def@produceBlock       emitter binder capture: `keyIndex` -> `keyIndex'`
+  #   def@produceBlock       emitter binder capture: `contentsHash` -> `contentsHash'`,
+  #                          `keyIndex` -> `keyIndex'`
   #   def@floorBump          union-literal projection `.fcons fl.producer` ->
   #                          `.fcons producer`, plus a parenthesisation rewrite
   #   def@floorsShapeFrom    parenthesisation only: `((i + 1))` -> `(i + 1)`
@@ -181,7 +182,7 @@ let
   #
   # The three binder/projection sites are the semantic ones; the rest are
   # `deriving` clauses and redundant parentheses.  This list is what makes the
-  # ledger an enumeration rather than a 122-line diff nobody reads.
+  # ledger an enumeration rather than a 139-line diff nobody reads.
   # Top-level forms of the golden that the vendored file removes (deviation
   # 5: the import of the empty Thales runtime and its `open`), so that
   # Spec/ imports nothing outside Spec/, Mathlib and Aeneas.
@@ -365,7 +366,7 @@ in
             nix run .#update-deviations-patch
             git add tools/thales-reemission/vendored-deviations.patch
 
-        then review the result (expect 122 lines / 6 hunks) and commit it.
+        then review the result (expect 139 lines / 8 hunks) and commit it.
         MSG
         exit 1
       ''
@@ -403,10 +404,10 @@ in
   # deviation site fails here even if someone has faithfully regenerated the
   # patch.  Needs no Thales toolchain.
   #
-  # PROVES: the deviations touch exactly nine named declarations, and the
-  # declaration NAME SETS of golden and vendored are identical (nothing added,
-  # nothing dropped).
-  # DOES NOT PROVE: that the edits within those nine are the intended ones —
+  # PROVES: the deviations touch exactly ten named declarations, and the
+  # declaration NAME SETS of golden and vendored are identical, apart from
+  # the two Thales runtime forms in `removedSites`.
+  # DOES NOT PROVE: that the edits within those ten are the intended ones —
   # that is the patch's job, and ultimately the bridge lemmas'.
   ##########################################################################
   ts-deviation-sites = runCommand "check-ts-deviation-sites"
@@ -631,9 +632,10 @@ in
   # keyrot — the plonky2 certificate prototype builds and its tests pass.
   #
   # PROVES: `rust-keyrot/` compiles against the current `molt_petit` crate
-  # (so `mp_circuit.rs` still runs the verified `valid_chain_be` in-circuit)
+  # (so `fold_circuit.rs` still runs the verified `cert_step_*_be`, and
+  # `mp_circuit.rs` the verified `valid_chain_be`, in-circuit)
   # and its unit and integration tests pass, including the release-profile
-  # overflow regression `tests/overflow_checks.rs` (#14).  DOES NOT PROVE: anything about the circuit's
+  # overflow regression `tests/overflow_checks.rs`.  DOES NOT PROVE: anything about the circuit's
   # soundness, or the paper's timings (those are `cargo run --release --bin
   # bench`, on the hardware the paper names).
   ##########################################################################

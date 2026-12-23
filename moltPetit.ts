@@ -326,10 +326,9 @@ function keyMonoOk(n: bigint, c: Chain): boolean {
  * and density plus the monotone key-index rule. Bridged by
  * ts_validChainK_sound: acceptance gives the model's ValidChain and
  * KeyIndexMonotone, and on a full chain the ≤ in-force pin follows, so
- * this is the full-chain enforcement of the key-rotation validator. (The
- * certificate-boundary form — checking a suffix against a claim-carried
- * per-producer floor snapshot, keyMonoFrom in the model — needs the
- * claim-format extension of GroundedCertK and is not yet wired here.)
+ * this is the full-chain enforcement of the key-rotation validator. (For
+ * the certificate-boundary form, which checks a suffix against a
+ * per-producer floor snapshot, see validateSuffixK below.)
  * @total
  */
 function validChainK(n: bigint, c: Chain): boolean {
@@ -376,6 +375,8 @@ function produceBlock(n: bigint, me: bigint, atSlot: bigint, newId: Hash, conten
 
 /**
  * Adopt the candidate only if it validates and is strictly longer.
+ * Simpler than Rust's selection and not proved: it does not check the
+ * genesis block, the clock, or the mode, and has no rule for equal lengths.
  * @total
  */
 function selectChain(n: bigint, cur: Chain, candidate: Chain): Chain {
@@ -392,8 +393,10 @@ function selectChain(n: bigint, cur: Chain, candidate: Chain): Chain {
 // What a certificate claims about the chain prefix it attests: the tip
 // (id/slot/height) plus `tail`, the prefix blocks with
 // slot >= tipSlot + 2 - n (the boundary buffer for density counting).
-// Claims are consumed here; the one construction, claimOfState (end of
-// file), decodes a claim from a certificate's public state, as Rust does.
+// Claims are consumed here; claimOfState (end of file) decodes a claim
+// from a certificate's public state, as Rust does. Its tail blocks carry
+// only slots, so tryCut, which compares whole tail blocks, does not
+// accept such claims: compaction needs a claim with full tail blocks.
 interface CertClaim {
   tipId: Hash;
   tipSlot: bigint;
@@ -479,7 +482,8 @@ function floorBump(fl: FloorList, i: bigint, v: bigint): FloorList {
  * floorsShapeOk(n, fl) = floorsShapeFrom(0, n, fl) makes floorLookup
  * total on 0..n-1 (the fail-open 0 default is never consulted) and rules
  * out negative wire floors (which would pass the monotone gate
- * trivially — fail-open).
+ * trivially — fail-open). Slots are assumed nonnegative, as in the Lean
+ * theorems: a negative slot would have no producer index in 0..n-1.
  * @total
  */
 function floorsShapeFrom(i: bigint, n: bigint, fl: FloorList): boolean {
@@ -833,11 +837,10 @@ function orFirst(a: CertifiedChain, b: CertifiedChain): CertifiedChain {
  * 'invalid' when no admissible cut has a certificate yet.
  *
  * Why newest-first with a single jump, rather than walking from the
- * oldest block one certificate at a time: certificate production is
- * batched (one proof covers many transitions, amortizing the large
- * baseline — see ProverTiming in Spec/Model.lean and MoltPetit/Results/Results.lean), so the registry holds
- * certificates only at batch boundaries. A one-by-one walk stalls at
- * the first depth with no certificate, even though a newer batch
+ * oldest block one certificate at a time: some blocks may have no
+ * certificate, for example while proving lags, so the registry can have
+ * gaps. A one-by-one walk stalls at
+ * the first depth with no certificate, even though a newer
  * certificate exists; scanning from the newest admissible cut finds it.
  *
  * `droppedAcc` accumulates the blocks between the current claim's tip
@@ -954,7 +957,8 @@ function ccHeight(certOps: CertOps, cc: CertifiedChain): bigint {
 
 /**
  * Adopt the candidate certified chain only if it validates and is strictly
- * higher.
+ * higher. Simpler than Rust's selection and not proved: it does not check
+ * the clock and has no rule for equal heights.
  * @total
  */
 function selectCertifiedChain(n: bigint, sigOps: SigOps, certOps: CertOps, cur: CertifiedChain, candidate: CertifiedChain): CertifiedChain {
