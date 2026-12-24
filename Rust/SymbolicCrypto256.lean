@@ -514,6 +514,85 @@ theorem sym256_exposure_certified_agreement_on
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
     hSigned hSigned' hRecent hRecent' hc hc' hAvail hAvail' hDeep hDeep'
 
+/-- 256-bit symbolic cross-time certified finality helper (by tip height). -/
+theorem sym256_exposure_certified_finality_on
+    {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {G : Block}
+    (hexec : SymbolicExecution256 Adm exposed G)
+    (hClock : HonestClockOn Adm σ exposed
+      (traceLog256 hexec.h256 (OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+        hexec.keyOf hexec.events))
+    (hLag : HonestLagOn Adm δ_s exposed
+      (traceLog256 hexec.h256 (OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+        hexec.keyOf hexec.events) G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+      quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧ s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+      quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned : ∀ B ∈ s₁ :: srest,
+      SymSignedAtNonGen256 hexec.h256 (OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+        hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B)
+    (hSigned' : ∀ B ∈ s₁' :: srest',
+      SymSignedAtNonGen256 hexec.h256 (OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+        hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R' B ∧ Adm B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc : GroundedHistory n
+      (fun B => SymSignedAtNonGen256 hexec.h256
+        (OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+        hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B)
+      G cl c)
+    (hc' : GroundedHistory n
+      (fun B => SymSignedAtNonGen256 hexec.h256
+        (OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+        hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R' B ∧ Adm B)
+      G cl' c')
+    (hHeightLe : sTip.height ≤ sTip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ sTip.height) :
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h := by
+  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt
+      (traceLog256 hexec.h256 (OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+        hexec.keyOf hexec.events) G B R := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hc.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · exact Or.inr (sym256_hbridge_nonGen hexec.h256Inj (Or.inl rfl) hexec.hGFormed.2 hSig.1)
+    · exact Or.inr (sym256_hbridge_nonGen hexec.h256Inj (Or.inl rfl) hexec.hGFormed.2 (hSigned B hBs).1)
+  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt
+      (traceLog256 hexec.h256 (OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+        hexec.keyOf hexec.events) G B R' := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hc'.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · exact Or.inr (sym256_hbridge_nonGen hexec.h256Inj (Or.inl rfl) hexec.hGFormed.2 hSig.1)
+    · exact Or.inr (sym256_hbridge_nonGen hexec.h256Inj (Or.inl rfl) hexec.hGFormed.2 (hSigned' B hBs).1)
+  exact exposure_certified_finality_on hn
+    hexec.toSigningExecutionOn hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
+    (fun B hB => (hSigned B hB).2) (fun B hB => (hSigned' B hB).2)
+    hRecent hRecent'
+    { valid := hc.valid, head := hc.head, tip := hc.tip,
+      tail_eq := hc.tail_eq, len_eq := hc.len_eq,
+      signed := fun B hB => (hc.signed B hB).imp id And.right }
+    { valid := hc'.valid, head := hc'.head, tip := hc'.tip,
+      tail_eq := hc'.tail_eq, len_eq := hc'.len_eq,
+      signed := fun B hB => (hc'.signed B hB).imp id And.right }
+    hAvail hAvail' hHeightLe hDeep
+
 /-- 256-bit symbolic no-early-signing helper. -/
 theorem sym256_exposure_no_early_signing_on
     {n σ ℓ φ : Nat} (hn : 1 ≤ n)

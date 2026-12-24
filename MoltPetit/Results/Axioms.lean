@@ -622,6 +622,9 @@ info: 'MoltPetit.Model.LivenessTight.liveness_budget_tight_inside_safety' depend
 /-- info: 'MoltPetit.Model.symbolic_exposure_certified_agreement_on' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.symbolic_exposure_certified_agreement_on
+/-- info: 'MoltPetit.Model.symbolic_timed_light_client_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_timed_light_client_finality
 /-- info: 'MoltPetit.Model.sym_chainOrderOn' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.sym_chainOrderOn

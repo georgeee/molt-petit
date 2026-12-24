@@ -1843,7 +1843,7 @@ theorem thm_symbolic_rust_timed_certified_agreement_witness :
     hRecent, rfl, wit_groundedHistory2, hDeep,
     symbolic_rust_timed_certified_agreement hn witDeployCryptoD.CryptoInst () () witSymExec256
       hKey wit256_hClock hBudget hL'
-      hFormedAdm witDeploy_hVerify256 witDeploy_hVerify256 hUnf hUnf
+      hFormedAdm witDeploy_hVerify256 witDeploy_hVerify256 (hUnf wit256Hash2) (hUnf wit256Hash2)
       wit_validate_certified_chain wit_validate_certified_chain wit_held_suffix wit_held_suffix
       wit_strip_sigs wit_strip_sigs hTipS hTipS hFormedS hFormedS hRecent hRecent
       rfl rfl wit_groundedHistory2 wit_groundedHistory2 hDeep hDeep⟩
@@ -1903,7 +1903,8 @@ theorem thm_symbolic_rust_deployed_agreement_witness :
   exact ⟨hn, hq, hG, wit_sigOn_G, wit256_hClock, hBudget, hL', hClk,
     wit_validate_deployed, wit_strip_sigs, rfl, rfl, wit_attestsCore, wit_held_chain,
     wit_adm_fullChain, hDeep,
-    symbolic_rust_deployed_agreement hn hq witDeployCryptoD () hG wit_sigOn_G witDeploySym256
+    symbolic_rust_deployed_agreement hn hq witDeployCryptoD () () hG wit_sigOn_G wit_sigOn_G
+      witDeploySym256 witDeploySym256.hVerify256
       wit256_hClock hBudget hL' hClk hClk wit_validate_deployed wit_validate_deployed
       wit_strip_sigs wit_strip_sigs rfl rfl rfl rfl wit_attestsCore wit_attestsCore
       wit_held_chain wit_held_chain wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
@@ -1965,7 +1966,8 @@ theorem thm_symbolic_rust_deployed_k_agreement_witness :
   exact ⟨hn, hq, hG, wit_sigOn_G, wit256_hClock, hBudget, hL', hClk,
     wit_validate_deployed_k, wit_strip_sigs, rfl, rfl, rfl, wit_attestsK, wit_held_chain,
     wit_adm_fullChain, hDeep,
-    symbolic_rust_deployed_k_agreement hn hq witDeployCryptoD () hG wit_sigOn_G witDeploySym256
+    symbolic_rust_deployed_k_agreement hn hq witDeployCryptoD () () hG wit_sigOn_G wit_sigOn_G
+      witDeploySym256 witDeploySym256.hVerify256
       wit256_hClock hBudget hL' hClk hClk wit_validate_deployed_k wit_validate_deployed_k
       wit_strip_sigs wit_strip_sigs rfl rfl rfl rfl rfl rfl wit_attestsK wit_attestsK
       wit_held_chain wit_held_chain wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
@@ -2034,7 +2036,8 @@ theorem thm_symbolic_rust_deployed_sched_agreement_witness :
   exact ⟨hn, hq, hera, hG, wit_sigOn_G, hExp, wit256_hClock, hBudget, hL', hClk,
     wit_validate_deployed_sched, wit_strip_sigs, rfl, rfl, wit_attestsSched, wit_held_chain,
     wit_adm_fullChain, hDeep,
-    symbolic_rust_deployed_sched_agreement hn hq hera witDeployCryptoD () hG wit_sigOn_G witDeploySym256
+    symbolic_rust_deployed_sched_agreement hn hq hera witDeployCryptoD () () hG wit_sigOn_G wit_sigOn_G
+      witDeploySym256 witDeploySym256.hVerify256
       hExp wit256_hClock hBudget hL' hClk hClk wit_validate_deployed_sched wit_validate_deployed_sched
       wit_strip_sigs wit_strip_sigs rfl rfl rfl rfl wit_attestsSched wit_attestsSched
       wit_held_chain wit_held_chain wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
@@ -2093,7 +2096,8 @@ theorem thm_symbolic_rust_deployed_sched_loss_agreement_witness :
   exact ⟨hn, hq, hG, wit_sigOn_G, wit256_hClock, hBudget, hL', hClk,
     wit_validate_deployed_sched, wit_strip_sigs, rfl, rfl, wit_attestsSched, wit_held_chain,
     wit_adm_fullChain, hDeep,
-    symbolic_rust_deployed_sched_loss_agreement hn hq witDeployCryptoD () hG wit_sigOn_G witDeploySym256
+    symbolic_rust_deployed_sched_loss_agreement hn hq witDeployCryptoD () () hG wit_sigOn_G wit_sigOn_G
+      witDeploySym256 witDeploySym256.hVerify256
       wit256_hClock hBudget hL' hClk hClk wit_validate_deployed_sched wit_validate_deployed_sched
       wit_strip_sigs wit_strip_sigs rfl rfl rfl rfl wit_attestsSched wit_attestsSched
       wit_held_chain wit_held_chain wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
@@ -2153,7 +2157,8 @@ theorem thm_symbolic_rust_deployed_lock_loss_agreement_witness :
   exact ⟨hn, hq, hG, wit_sigOn_G, wit256_hClock, hBudget, hL', hClk,
     wit_validate_deployed_lock, wit_strip_sigs, rfl, rfl, rfl, wit_attestsLock, wit_held_chain,
     wit_adm_fullChain, hDeep,
-    symbolic_rust_deployed_lock_loss_agreement hn hq witDeployCryptoD () hG wit_sigOn_G witDeploySym256
+    symbolic_rust_deployed_lock_loss_agreement hn hq witDeployCryptoD () () hG wit_sigOn_G wit_sigOn_G
+      witDeploySym256 witDeploySym256.hVerify256
       wit256_hClock hBudget hL' hClk hClk wit_validate_deployed_lock wit_validate_deployed_lock
       wit_strip_sigs wit_strip_sigs rfl rfl rfl rfl rfl rfl wit_attestsLock wit_attestsLock
       wit_held_chain wit_held_chain wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩

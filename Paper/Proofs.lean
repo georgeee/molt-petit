@@ -404,6 +404,9 @@ theorem symbolic_no_early_signing : thm_symbolic_no_early_signing :=
 theorem symbolic_exposure_certified_agreement_on : thm_symbolic_exposure_certified_agreement_on :=
   @MoltPetit.Model.symbolic_exposure_certified_agreement_on
 
+theorem symbolic_timed_light_client_finality : thm_symbolic_timed_light_client_finality :=
+  @MoltPetit.Model.symbolic_timed_light_client_finality
+
 theorem symbolic_sync_run_nonvacuous : thm_symbolic_sync_run_nonvacuous :=
   @MoltPetit.Model.symbolic_sync_run_nonvacuous
 
@@ -416,17 +419,32 @@ theorem symbolic_ts_deployed_agreement : thm_symbolic_ts_deployed_agreement :=
 theorem symbolic_keyrot_loss_agreement : thm_symbolic_keyrot_loss_agreement :=
   @MoltPetit.Model.symbolic_keyrot_loss_agreement
 
+theorem symbolic_keyrot_loss_finality : thm_symbolic_keyrot_loss_finality :=
+  @MoltPetit.Model.symbolic_keyrot_loss_finality
+
 theorem symbolic_lockstep_loss_agreement : thm_symbolic_lockstep_loss_agreement :=
   @MoltPetit.Model.symbolic_lockstep_loss_agreement
+
+theorem symbolic_lockstep_loss_finality : thm_symbolic_lockstep_loss_finality :=
+  @MoltPetit.Model.symbolic_lockstep_loss_finality
 
 theorem symbolic_sched_loss_agreement : thm_symbolic_sched_loss_agreement :=
   @MoltPetit.Model.symbolic_sched_loss_agreement
 
+theorem symbolic_sched_loss_finality : thm_symbolic_sched_loss_finality :=
+  @MoltPetit.Model.symbolic_sched_loss_finality
+
 theorem symbolic_sched_exposure_agreement : thm_symbolic_sched_exposure_agreement :=
   @MoltPetit.Model.symbolic_sched_exposure_agreement
 
+theorem symbolic_sched_exposure_finality : thm_symbolic_sched_exposure_finality :=
+  @MoltPetit.Model.symbolic_sched_exposure_finality
+
 theorem symbolic_sched_exposure_certified_agreement : thm_symbolic_sched_exposure_certified_agreement :=
   @MoltPetit.Model.symbolic_sched_exposure_certified_agreement
+
+theorem symbolic_sched_exposure_certified_finality : thm_symbolic_sched_exposure_certified_finality :=
+  @MoltPetit.Model.symbolic_sched_exposure_certified_finality
 
 theorem symbolic_lockstepGen_recent_certified_suffix_agreement : thm_symbolic_lockstepGen_recent_certified_suffix_agreement :=
   @MoltPetit.Model.symbolic_lockstepGen_recent_certified_suffix_agreement
@@ -507,17 +525,32 @@ theorem symbolic_rust_timed_certified_agreement : thm_symbolic_rust_timed_certif
 theorem symbolic_rust_deployed_agreement : thm_symbolic_rust_deployed_agreement :=
   @Rust.symbolic_rust_deployed_agreement
 
+theorem symbolic_rust_deployed_finality : thm_symbolic_rust_deployed_finality :=
+  @Rust.symbolic_rust_deployed_finality
+
 theorem symbolic_rust_deployed_k_agreement : thm_symbolic_rust_deployed_k_agreement :=
   @Rust.symbolic_rust_deployed_k_agreement
+
+theorem symbolic_rust_deployed_k_finality : thm_symbolic_rust_deployed_k_finality :=
+  @Rust.symbolic_rust_deployed_k_finality
 
 theorem symbolic_rust_deployed_sched_agreement : thm_symbolic_rust_deployed_sched_agreement :=
   @Rust.symbolic_rust_deployed_sched_agreement
 
+theorem symbolic_rust_deployed_sched_finality : thm_symbolic_rust_deployed_sched_finality :=
+  @Rust.symbolic_rust_deployed_sched_finality
+
 theorem symbolic_rust_deployed_sched_loss_agreement : thm_symbolic_rust_deployed_sched_loss_agreement :=
   @Rust.symbolic_rust_deployed_sched_loss_agreement
 
+theorem symbolic_rust_deployed_sched_loss_finality : thm_symbolic_rust_deployed_sched_loss_finality :=
+  @Rust.symbolic_rust_deployed_sched_loss_finality
+
 theorem symbolic_rust_deployed_lock_loss_agreement : thm_symbolic_rust_deployed_lock_loss_agreement :=
   @Rust.symbolic_rust_deployed_lock_loss_agreement
+
+theorem symbolic_rust_deployed_lock_loss_finality : thm_symbolic_rust_deployed_lock_loss_finality :=
+  @Rust.symbolic_rust_deployed_lock_loss_finality
 
 theorem symbolic_rust_deployed_no_early_signing : thm_symbolic_rust_deployed_no_early_signing :=
   @Rust.symbolic_rust_deployed_no_early_signing

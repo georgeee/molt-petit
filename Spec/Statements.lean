@@ -4808,6 +4808,45 @@ def thm_symbolic_exposure_certified_agreement_on : Prop :=
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
 
+/-- Paper: symbolic-crypto corollary of `thm_timed_light_client_finality` (`thm:lc`, cross-time finality by tip height); derives `ChainOrderOn`, `id_inj`, and `AvailableAt` on the two compared certified chains from `SymbolicExecution`, assuming `HonestLagOn` on `traceLog` and `δ_s < φ`. -/
+def thm_symbolic_timed_light_client_finality : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {G : Block}
+    (hexec : SymbolicExecution Adm exposed G)
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
+    (hLag : HonestLagOn Adm δ_s exposed (traceLog hexec.keyOf hexec.events) G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+      quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧ s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+      quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned : ∀ B ∈ s₁ :: srest,
+      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B)
+    (hSigned' : ∀ B ∈ s₁' :: srest',
+      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R' B ∧ Adm B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc : GroundedHistory n
+      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B) G cl c)
+    (hc' : GroundedHistory n
+      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R' B ∧ Adm B) G cl' c')
+    (hHeightLe : sTip.height ≤ sTip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ sTip.height),
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
+
 /-- Paper: cited in sec:assumptions; non-vacuity of `thm_symbolic_liveness_global_timed` (there exists a `SymbolicSyncRun 4 (ModeSpec.plain 4) 2` meeting `livenessBudget 4`, so all premises of `thm_symbolic_liveness_global_timed` are jointly satisfiable). -/
 def thm_symbolic_sync_run_nonvacuous : Prop :=
   ∃ r : SymbolicSyncRun 4 (ModeSpec.plain 4) 2,
@@ -4934,6 +4973,37 @@ def thm_symbolic_keyrot_loss_agreement : Prop :=
     (hDeep' : h + n < (stripSigs sc').length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
+/-- Paper: symbolic-crypto corollary of `thm_keyrot_loss_finality` (`thm:keyloss`, cross-time finality by tip height). -/
+def thm_symbolic_keyrot_loss_finality : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {G : Block}
+    (hexec : SymbolicExecution Adm exposed G)
+    (hKey : hexec.keyOf = symKeyOf n)
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
+    (hLag : HonestLagOn Adm δ_s exposed (traceLog hexec.keyOf hexec.events) G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain SymTerm}
+    (hVal : validSignedChainK n symSigOps symRegistry sc = true)
+    (hVal' : validSignedChainK n symSigOps symRegistry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hAdm : ∀ B ∈ stripSigs sc, B ≠ G → Adm B)
+    (hAdm' : ∀ B ∈ stripSigs sc', B ≠ G → Adm B)
+    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc)
+    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R' sc')
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hHeightLe : tip.height ≤ tip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ tip.height),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
 /-- Paper: symbolic-crypto corollary of `thm_lockstep_loss_agreement` (`sec:rotation`); derives `ChainOrderOn`, `id_inj`, and `hbridge` from Dolev–Yao `SymbolicExecution` + check-time signature holding (`SymSignedChainAt`). -/
 def thm_symbolic_lockstep_loss_agreement : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
@@ -4963,6 +5033,37 @@ def thm_symbolic_lockstep_loss_agreement : Prop :=
     (hDeep' : h + n < (stripSigs sc').length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
+/-- Paper: symbolic-crypto corollary of `thm_lockstep_loss_finality` (`sec:rotation`, cross-time finality by tip height). -/
+def thm_symbolic_lockstep_loss_finality : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {G : Block}
+    (hexec : SymbolicExecution Adm exposed G)
+    (hKey : hexec.keyOf = symKeyOf n)
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
+    (hLag : HonestLagOn Adm δ_s exposed (traceLog hexec.keyOf hexec.events) G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain SymTerm}
+    (hVal : validSignedChainLock n symSigOps symRegistry sc = true)
+    (hVal' : validSignedChainLock n symSigOps symRegistry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hAdm : ∀ B ∈ stripSigs sc, B ≠ G → Adm B)
+    (hAdm' : ∀ B ∈ stripSigs sc', B ≠ G → Adm B)
+    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc)
+    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R' sc')
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hHeightLe : tip.height ≤ tip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ tip.height),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
 /-- Paper: symbolic-crypto corollary of `thm_sched_loss_agreement` (`sec:rotation`); derives `ChainOrderOn`, `id_inj`, and `hbridge` from Dolev–Yao `SymbolicExecution` + check-time signature holding (`SymSignedChainAt`). -/
 def thm_symbolic_sched_loss_agreement : Prop :=
   ∀ {n σ ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
@@ -4990,6 +5091,37 @@ def thm_symbolic_sched_loss_agreement : Prop :=
     {h : Nat}
     (hDeep : h + n < (stripSigs sc).length)
     (hDeep' : h + n < (stripSigs sc').length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Paper: symbolic-crypto corollary of `thm_sched_loss_finality` (`sec:rotation`, cross-time finality by tip height). -/
+def thm_symbolic_sched_loss_finality : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {G : Block}
+    (hexec : SymbolicExecution Adm exposed G)
+    (hKey : hexec.keyOf = symKeyOf n)
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
+    (hLag : HonestLagOn Adm δ_s exposed (traceLog hexec.keyOf hexec.events) G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain SymTerm}
+    (hVal : validSignedChainSched n schedule symSigOps symRegistry sc = true)
+    (hVal' : validSignedChainSched n schedule symSigOps symRegistry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hAdm : ∀ B ∈ stripSigs sc, B ≠ G → Adm B)
+    (hAdm' : ∀ B ∈ stripSigs sc', B ≠ G → Adm B)
+    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc)
+    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R' sc')
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hHeightLe : tip.height ≤ tip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ tip.height),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
 /-- Paper: symbolic-crypto corollary of `thm_sched_exposure_agreement` (`thm:sched`); derives `ChainOrderOn`, `id_inj`, and `hbridge` from Dolev–Yao `SymbolicExecution` (gated by `schedule B.slot ≤ B.keyIndex`) + check-time signature holding (`SymSignedChainAt`). -/
@@ -5023,6 +5155,42 @@ def thm_symbolic_sched_exposure_agreement : Prop :=
     {h : Nat}
     (hDeep : h + n < (stripSigs sc).length)
     (hDeep' : h + n < (stripSigs sc').length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Paper: symbolic-crypto corollary of `thm_sched_exposure_finality` (`thm:sched`, cross-time finality by tip height). -/
+def thm_symbolic_sched_exposure_finality : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {G : Block}
+    (hexec : SymbolicExecution (fun B => Adm B ∧ schedule B.slot ≤ B.keyIndex)
+      (schedExposed n schedule Controlled Stolen) G)
+    (hKey : hexec.keyOf = symKeyOf n)
+    (hClock : HonestClockOn (fun B => Adm B ∧ schedule B.slot ≤ B.keyIndex) σ
+      (schedExposed n schedule Controlled Stolen) (traceLog hexec.keyOf hexec.events))
+    (hLag : HonestLagOn (fun B => Adm B ∧ schedule B.slot ≤ B.keyIndex) δ_s
+      (schedExposed n schedule Controlled Stolen) (traceLog hexec.keyOf hexec.events) G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain SymTerm}
+    (hVal : validSignedChainSched n schedule symSigOps symRegistry sc = true)
+    (hVal' : validSignedChainSched n schedule symSigOps symRegistry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hAdm : ∀ B ∈ stripSigs sc, B ≠ G → Adm B)
+    (hAdm' : ∀ B ∈ stripSigs sc', B ≠ G → Adm B)
+    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc)
+    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R' sc')
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hHeightLe : tip.height ≤ tip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ tip.height),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
 /-- Paper: symbolic-crypto corollary of `thm_sched_exposure_certified_agreement` (`thm:sched`); derives `ChainOrderOn`, `id_inj`, and `hbridge` from Dolev–Yao `SymbolicExecution` (gated by `schedule B.slot ≤ B.keyIndex`) + `SymSignedAtNonGen` on the certified suffix/history. -/
@@ -5069,6 +5237,55 @@ def thm_symbolic_sched_exposure_certified_agreement : Prop :=
     {h : Nat}
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
+
+/-- Paper: symbolic-crypto corollary of `thm_sched_exposure_certified_finality` (`thm:sched`, cross-time certified finality by tip height). -/
+def thm_symbolic_sched_exposure_certified_finality : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {G : Block}
+    (hexec : SymbolicExecution (fun B => Adm B ∧ schedule B.slot ≤ B.keyIndex)
+      (schedExposed n schedule Controlled Stolen) G)
+    (hKey : hexec.keyOf = symKeyOf n)
+    (hClock : HonestClockOn (fun B => Adm B ∧ schedule B.slot ≤ B.keyIndex) σ
+      (schedExposed n schedule Controlled Stolen) (traceLog hexec.keyOf hexec.events))
+    (hLag : HonestLagOn (fun B => Adm B ∧ schedule B.slot ≤ B.keyIndex) δ_s
+      (schedExposed n schedule Controlled Stolen) (traceLog hexec.keyOf hexec.events) G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+    quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
+    s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+    quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned : ∀ B ∈ s₁ :: srest,
+      SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R B ∧
+      Adm B ∧ schedule B.slot ≤ B.keyIndex)
+    (hSigned' : ∀ B ∈ s₁' :: srest',
+      SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R' B ∧
+      Adm B ∧ schedule B.slot ≤ B.keyIndex)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc : GroundedHistorySched n schedule
+      (fun B => B = G ∨ (SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B)) G cl c)
+    (hc' : GroundedHistorySched n schedule
+      (fun B => B = G ∨ (SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R' B ∧ Adm B)) G cl' c')
+    (hHeightLe : sTip.height ≤ sTip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ sTip.height),
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
 
 /-- Paper: symbolic-crypto corollary of `thm_lockstepGen_recent_certified_suffix_agreement` (`sec:rotation`); derives `SignedHashInjective` from `SymGenesisHashed` and `SymHashed` while retaining `LockstepPackageGenOn`. -/
@@ -5661,21 +5878,21 @@ def thm_symbolic_rust_timed_certified_agreement : Prop :=
     {sigOfHash : molt_petit.Hash → Option MoltPetit.Model.SymTerm}
     (hVerify : RustVerify256 I crypto n hexec.h256 sigOfHash)
     (hVerify' : RustVerify256 I crypto' n hexec.h256 sigOfHash)
-    (hUnf : ∀ cert : molt_petit.Hash, I.cert_verify crypto cert = ok true →
+    {cert cert' : molt_petit.Hash} {suffix suffix' : molt_petit.SignedChain}
+    (hUnf : I.cert_verify crypto cert = ok true →
       ∃ cl, I.cert_claim crypto cert = ok cl ∧
         MoltPetit.Model.GroundedCert n.val
           (fun B => MoltPetit.Model.SymSignedAtNonGen256 hexec.h256
             (MoltPetit.Model.OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
             (MoltPetit.Model.symKeyOf n.val) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B)
           G (toModelClaim cl))
-    (hUnf' : ∀ cert : molt_petit.Hash, I.cert_verify crypto' cert = ok true →
-      ∃ cl, I.cert_claim crypto' cert = ok cl ∧
+    (hUnf' : I.cert_verify crypto' cert' = ok true →
+      ∃ cl, I.cert_claim crypto' cert' = ok cl ∧
         MoltPetit.Model.GroundedCert n.val
           (fun B => MoltPetit.Model.SymSignedAtNonGen256 hexec.h256
             (MoltPetit.Model.OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
             (MoltPetit.Model.symKeyOf n.val) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B)
           G (toModelClaim cl))
-    {cert cert' : molt_petit.Hash} {suffix suffix' : molt_petit.SignedChain}
     (hval  : molt_petit.validate_certified_chain I n crypto (.CC cert suffix) = ok true)
     (hval' : molt_petit.validate_certified_chain I n crypto' (.CC cert' suffix') = ok true)
     (hHeld  : SymHeldRustSuffixAt sigOfHash n.val hexec.events hexec.gidSeed hexec.gRand G R suffix)
@@ -5713,11 +5930,13 @@ def thm_symbolic_rust_timed_certified_agreement : Prop :=
 /-- Paper: symbolic-crypto corollary of `thm_rust_deployed_agreement` (`thm:lc`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time signature holding. -/
 def thm_symbolic_rust_deployed_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
-    {C} (I : CryptoD C) (crypto : C)
+    {C} (I : CryptoD C) (crypto crypto' : C)
     {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
     (cfg : RustDeploySym256 I crypto n G)
+    (hVerify256' : RustVerify256 I.CryptoInst crypto' n cfg.h256 cfg.sigOfHash)
     (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
       (MoltPetit.Model.traceLog256 cfg.h256
         (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
@@ -5728,15 +5947,15 @@ def thm_symbolic_rust_deployed_agreement : Prop :=
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed I n now  Δ lead crypto cert  suffix  = ok true)
-    (hval' : validate_deployed I n now' Δ lead crypto cert' suffix' = ok true)
+    (hval  : validate_deployed I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed I n now' Δ lead crypto' cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
-    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
     {stO stO' : CertStateG U64}
-    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
-    (hA  : AttestsCore I crypto n q G sG bs  stO  ts)
-    (hA' : AttestsCore I crypto n q G sG bs' stO' ts')
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsCore I crypto  n q G sG bs  stO  ts)
+    (hA' : AttestsCore I crypto' n q G sG bs' stO' ts')
     (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
     (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
@@ -5746,14 +5965,62 @@ def thm_symbolic_rust_deployed_agreement : Prop :=
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
+/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_finality` (`thm:lc`, cross-time finality by tip height); takes two verifier states `(crypto, crypto')`, derives `(C2)/(C3)` from `RustDeploySym256`, `hVerify256'`, and check-time signature holding, assuming `HonestLagOn` on `traceLog256` and `δ_s < φ`. -/
+def thm_symbolic_rust_deployed_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (cfg : RustDeploySym256 I crypto n G)
+    (hVerify256' : RustVerify256 I.CryptoInst crypto' n cfg.h256 cfg.sigOfHash)
+    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events))
+    (hLag : MoltPetit.Model.HonestLagOn cfg.Adm δ_s cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events)
+      (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ cfg.exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed I n now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsCore I crypto  n q G sG bs  stO  ts)
+    (hA' : AttestsCore I crypto' n q G sG bs' stO' ts')
+    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
+    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
+    (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
+    (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipHeightD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
 /-- Paper: symbolic-crypto corollary of `thm_rust_deployed_k_agreement` (`thm:keyloss`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time signature holding. -/
 def thm_symbolic_rust_deployed_k_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
-    {C} (I : CryptoD C) (crypto : C)
+    {C} (I : CryptoD C) (crypto crypto' : C)
     {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
     (cfg : RustDeploySym256 I crypto n G)
+    (hVerify256' : RustVerify256 I.CryptoInst crypto' n cfg.h256 cfg.sigOfHash)
     (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
       (MoltPetit.Model.traceLog256 cfg.h256
         (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
@@ -5764,17 +6031,17 @@ def thm_symbolic_rust_deployed_k_agreement : Prop :=
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_k I n now  Δ lead crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_k I n now' Δ lead crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_k I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_k I n now' Δ lead crypto' cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
-    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
     {stO stO' : CertStateG U64} {out out' : FloorsG U64}
-    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
-    (hfl  : I.cert_floors_state crypto cert  = ok out)
-    (hfl' : I.cert_floors_state crypto cert' = ok out')
-    (hA  : AttestsK I crypto n q G sG bs  stO  out ts)
-    (hA' : AttestsK I crypto n q G sG bs' stO' out' ts')
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hfl  : I.cert_floors_state crypto  cert  = ok out)
+    (hfl' : I.cert_floors_state crypto' cert' = ok out')
+    (hA  : AttestsK I crypto  n q G sG bs  stO  out  ts)
+    (hA' : AttestsK I crypto' n q G sG bs' stO' out' ts')
     (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
     (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
@@ -5786,16 +6053,68 @@ def thm_symbolic_rust_deployed_k_agreement : Prop :=
     MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs tl) ∧
     MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs' tl')
 
+/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_k_finality` (`thm:keyloss`, cross-time finality by tip height). -/
+def thm_symbolic_rust_deployed_k_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (cfg : RustDeploySym256 I crypto n G)
+    (hVerify256' : RustVerify256 I.CryptoInst crypto' n cfg.h256 cfg.sigOfHash)
+    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events))
+    (hLag : MoltPetit.Model.HonestLagOn cfg.Adm δ_s cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events)
+      (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ cfg.exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_k I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_k I n now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64} {out out' : FloorsG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hfl  : I.cert_floors_state crypto  cert  = ok out)
+    (hfl' : I.cert_floors_state crypto' cert' = ok out')
+    (hA  : AttestsK I crypto  n q G sG bs  stO  out  ts)
+    (hA' : AttestsK I crypto' n q G sG bs' stO' out' ts')
+    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
+    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
+    (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
+    (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipHeightD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h ∧
+    MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs tl) ∧
+    MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs' tl')
+
 /-- Paper: symbolic-crypto corollary of `thm_rust_deployed_sched_agreement` (`thm:sched`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time signature holding. -/
 def thm_symbolic_rust_deployed_sched_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     (hera : 0 < era.val)
-    {C} (I : CryptoD C) (crypto : C)
+    {C} (I : CryptoD C) (crypto crypto' : C)
     {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
     {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
     (cfg : RustDeploySym256 I crypto n G)
+    (hVerify256' : RustVerify256 I.CryptoInst crypto' n cfg.h256 cfg.sigOfHash)
     (hExp : cfg.exposed = MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen)
     (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
       (MoltPetit.Model.traceLog256 cfg.h256
@@ -5807,15 +6126,15 @@ def thm_symbolic_rust_deployed_sched_agreement : Prop :=
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_sched I n era now  Δ lead crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_sched I n era now' Δ lead crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto' cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
-    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
     {stO stO' : CertStateG U64}
-    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
-    (hA  : AttestsSched I crypto n q era G sG bs  stO ts)
-    (hA' : AttestsSched I crypto n q era G sG bs' stO' ts')
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
+    (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
     (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
     (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
@@ -5827,14 +6146,67 @@ def thm_symbolic_rust_deployed_sched_agreement : Prop :=
     (∀ B ∈ fullChain G bs tl, B.slot / era.val ≤ B.keyIndex) ∧
     (∀ B ∈ fullChain G bs' tl', B.slot / era.val ≤ B.keyIndex)
 
+/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_sched_finality` (`thm:sched`, cross-time finality by tip height). -/
+def thm_symbolic_rust_deployed_sched_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    (hera : 0 < era.val)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (cfg : RustDeploySym256 I crypto n G)
+    (hVerify256' : RustVerify256 I.CryptoInst crypto' n cfg.h256 cfg.sigOfHash)
+    (hExp : cfg.exposed = MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen)
+    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events))
+    (hLag : MoltPetit.Model.HonestLagOn cfg.Adm δ_s cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events)
+      (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ cfg.exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
+    (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
+    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
+    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
+    (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
+    (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipHeightD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h ∧
+    (∀ B ∈ fullChain G bs tl, B.slot / era.val ≤ B.keyIndex) ∧
+    (∀ B ∈ fullChain G bs' tl', B.slot / era.val ≤ B.keyIndex)
+
 /-- Paper: symbolic-crypto corollary of `thm_rust_deployed_sched_loss_agreement` (`sec:rotation`, `sec:impl`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time signature holding. -/
 def thm_symbolic_rust_deployed_sched_loss_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
-    {C} (I : CryptoD C) (crypto : C)
+    {C} (I : CryptoD C) (crypto crypto' : C)
     {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
     (cfg : RustDeploySym256 I crypto n G)
+    (hVerify256' : RustVerify256 I.CryptoInst crypto' n cfg.h256 cfg.sigOfHash)
     (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
       (MoltPetit.Model.traceLog256 cfg.h256
         (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
@@ -5845,15 +6217,15 @@ def thm_symbolic_rust_deployed_sched_loss_agreement : Prop :=
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_sched I n era now  Δ lead crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_sched I n era now' Δ lead crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto' cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
-    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
     {stO stO' : CertStateG U64}
-    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
-    (hA  : AttestsSched I crypto n q era G sG bs  stO  ts)
-    (hA' : AttestsSched I crypto n q era G sG bs' stO' ts')
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
+    (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
     (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
     (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
@@ -5863,14 +6235,62 @@ def thm_symbolic_rust_deployed_sched_loss_agreement : Prop :=
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
+/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_sched_loss_finality` (`sec:rotation`, `sec:impl`, cross-time finality by tip height). -/
+def thm_symbolic_rust_deployed_sched_loss_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (cfg : RustDeploySym256 I crypto n G)
+    (hVerify256' : RustVerify256 I.CryptoInst crypto' n cfg.h256 cfg.sigOfHash)
+    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events))
+    (hLag : MoltPetit.Model.HonestLagOn cfg.Adm δ_s cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events)
+      (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ cfg.exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
+    (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
+    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
+    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
+    (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
+    (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipHeightD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
 /-- Paper: symbolic-crypto corollary of `thm_rust_deployed_lock_loss_agreement` (`sec:rotation`, `sec:impl`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time signature holding. -/
 def thm_symbolic_rust_deployed_lock_loss_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
-    {C} (I : CryptoD C) (crypto : C)
+    {C} (I : CryptoD C) (crypto crypto' : C)
     {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
     (cfg : RustDeploySym256 I crypto n G)
+    (hVerify256' : RustVerify256 I.CryptoInst crypto' n cfg.h256 cfg.sigOfHash)
     (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
       (MoltPetit.Model.traceLog256 cfg.h256
         (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
@@ -5881,16 +6301,16 @@ def thm_symbolic_rust_deployed_lock_loss_agreement : Prop :=
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_lock I n now  Δ lead crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_lock I n now' Δ lead crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_lock I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ lead crypto' cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
-    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
     {stO stO' : CertStateG U64} {gO gO' : U64}
-    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
-    (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto cert' = ok gO')
-    (hA  : AttestsLock I crypto n q G sG bs  stO  gO  ts)
-    (hA' : AttestsLock I crypto n q G sG bs' stO' gO' ts')
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto' cert' = ok gO')
+    (hA  : AttestsLock I crypto  n q G sG bs  stO  gO  ts)
+    (hA' : AttestsLock I crypto' n q G sG bs' stO' gO' ts')
     (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
     (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
@@ -5898,6 +6318,53 @@ def thm_symbolic_rust_deployed_lock_loss_agreement : Prop :=
     {h : Nat}
     (hDeep  : h + n.val < (fullChain G bs  tl ).length)
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_lock_loss_finality` (`sec:rotation`, `sec:impl`, cross-time finality by tip height). -/
+def thm_symbolic_rust_deployed_lock_loss_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (cfg : RustDeploySym256 I crypto n G)
+    (hVerify256' : RustVerify256 I.CryptoInst crypto' n cfg.h256 cfg.sigOfHash)
+    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events))
+    (hLag : MoltPetit.Model.HonestLagOn cfg.Adm δ_s cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events)
+      (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ cfg.exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_lock I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64} {gO gO' : U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto' cert' = ok gO')
+    (hA  : AttestsLock I crypto  n q G sG bs  stO  gO  ts)
+    (hA' : AttestsLock I crypto' n q G sG bs' stO' gO' ts')
+    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
+    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
+    (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
+    (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipHeightD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
 /-- Paper: symbolic-crypto corollary of `thm_rust_deployed_no_early_signing` (`lem:forge`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time signature holding. -/

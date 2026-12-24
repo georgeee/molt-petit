@@ -19,6 +19,7 @@ import MoltPetit.Model.SymbolicWitnessExt
 import MoltPetit.Model.SymbolicWitnessJoint
 import MoltPetit.Model.SymbolicCryptoExt
 import MoltPetit.Model.SymbolicRotationBridge
+import MoltPetit.Model.SymbolicCrossTimeWitness
 import MoltPetit.TS.SymbolicTSBridge
 import MoltPetit.TS.Bridge
 import MoltPetit.Model.Grounded

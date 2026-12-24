@@ -3,6 +3,7 @@ import MoltPetit.Model.SymbolicRotationBridge
 import MoltPetit.TS.SymbolicTSBridge
 import MoltPetit.Model.SymbolicWitnessExt
 import MoltPetit.Model.SymbolicWitnessJoint
+import MoltPetit.Model.SymbolicCrossTimeWitness
 
 /-!
 # Axiom audit — Extended Symbolic Crypto Corollaries (WP1–WP3) and Witnesses
@@ -36,6 +37,21 @@ extended symbolic corollaries (or their witnesses) depends on anything beyond
 /-- info: 'MoltPetit.Model.symbolic_sched_exposure_certified_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.symbolic_sched_exposure_certified_agreement
+/-- info: 'MoltPetit.Model.symbolic_keyrot_loss_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_keyrot_loss_finality
+/-- info: 'MoltPetit.Model.symbolic_lockstep_loss_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_lockstep_loss_finality
+/-- info: 'MoltPetit.Model.symbolic_sched_loss_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_sched_loss_finality
+/-- info: 'MoltPetit.Model.symbolic_sched_exposure_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_sched_exposure_finality
+/-- info: 'MoltPetit.Model.symbolic_sched_exposure_certified_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_sched_exposure_certified_finality
 
 -- Mode-3 theft / lockstep symbolic corollaries (I4/I5a)
 /-- info: 'MoltPetit.Model.symbolic_lockstepGen_recent_certified_suffix_agreement' depends on axioms: [propext,
@@ -343,3 +359,25 @@ extended symbolic corollaries (or their witnesses) depends on anything beyond
 /-- info: 'MoltPetit.Model.symbolic_exposure_agreement_theft_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.symbolic_exposure_agreement_theft_witness
+/-- info: 'MoltPetit.Model.symbolic_timed_light_client_finality_witness' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_timed_light_client_finality_witness
+/-- info: 'MoltPetit.Model.symbolic_keyrot_loss_finality_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_keyrot_loss_finality_witness
+/-- info: 'MoltPetit.Model.symbolic_lockstep_loss_finality_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_lockstep_loss_finality_witness
+/-- info: 'MoltPetit.Model.symbolic_sched_loss_finality_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_sched_loss_finality_witness
+/-- info: 'MoltPetit.Model.symbolic_sched_exposure_finality_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_sched_exposure_finality_witness
+/-- info: 'MoltPetit.Model.symbolic_sched_exposure_certified_finality_witness' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_sched_exposure_certified_finality_witness

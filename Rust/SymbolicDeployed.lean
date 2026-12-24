@@ -108,7 +108,7 @@ private lemma mem_suffix_ne_G {n : Nat} {S : MoltPetit.Model.Block → Prop}
 theorem symbolic_rust_timed_certified_agreement :
     MoltPaper.thm_symbolic_rust_timed_certified_agreement := by
   intro σ ℓ φ n hn C I crypto crypto' exposed G R Adm Formed hexec hKey hClock hBudget hL'
-    hFormedAdm sigOfHash hVerify hVerify' hUnf hUnf' cert cert' suffix suffix'
+    hFormedAdm sigOfHash hVerify hVerify' cert cert' suffix suffix' hUnf hUnf'
     hval hval' hHeld hHeld' sr1 sr1' srtl srtl' hstr hstr' sTip sTip' hTipS hTipS'
     hFormedS hFormedS' hRecent hRecent' cl cl' hcl hcl' c c' hc hc' h hDeep hDeep'
   obtain ⟨cl0, stripped, hcl0, hstrip, hcv, hsg, hsfx⟩ :=
@@ -119,8 +119,8 @@ theorem symbolic_rust_timed_certified_agreement :
   rw [hstr'] at hstrip'; injection hstrip' with hstrip'; subst hstrip'
   rw [hcl] at hcl0; injection hcl0 with hcl0; subst hcl0
   rw [hcl'] at hcl0'; injection hcl0' with hcl0'; subst hcl0'
-  obtain ⟨clm, hclEq, _⟩ := hUnf cert hcv
-  obtain ⟨clm', hclEq', _⟩ := hUnf' cert' hcv'
+  obtain ⟨clm, hclEq, _⟩ := hUnf hcv
+  obtain ⟨clm', hclEq', _⟩ := hUnf' hcv'
   rw [hcl] at hclEq; injection hclEq with hclEq; subst hclEq
   rw [hcl'] at hclEq'; injection hclEq' with hclEq'; subst hclEq'
   obtain ⟨hLink, hLinks, hDense⟩ := validate_suffix_sound hTipS hsfx
@@ -184,11 +184,13 @@ theorem symbolic_rust_timed_certified_agreement :
 
 private theorem symbolic_rust_deployed_agreement_one_time :
   ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : molt_petit.quorum n = ok q)
-    {C} (I : CryptoD C) (crypto : C)
+    {C} (I : CryptoD C) (crypto crypto' : C)
     {G : molt_petit.Block} {R : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
     (cfg : RustDeploySym256 I crypto n G)
+    (hVerify256' : RustVerify256 I.CryptoInst crypto' n cfg.h256 cfg.sigOfHash)
     (hClock : HonestClockOn cfg.Adm σ cfg.exposed
       (traceLog256 cfg.h256 (OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
         (symKeyOf n.val) cfg.events))
@@ -197,15 +199,15 @@ private theorem symbolic_rust_deployed_agreement_one_time :
     {now now' : U64}
     (hClk : R + Δ.val ≤ now.val + φ) (hClk' : R + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed I n now  Δ lead crypto cert  suffix  = ok true)
-    (hval' : validate_deployed I n now' Δ lead crypto cert' suffix' = ok true)
+    (hval  : validate_deployed I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed I n now' Δ lead crypto' cert' suffix' = ok true)
     {tl tl' : molt_petit.Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (molt_petit.Block × Hash)} {ts ts' : Hash}
-    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
     {stO stO' : CertStateG U64}
-    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
-    (hA  : AttestsCore I crypto n q G sG bs  stO  ts)
-    (hA' : AttestsCore I crypto n q G sG bs' stO' ts')
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsCore I crypto  n q G sG bs  stO  ts)
+    (hA' : AttestsCore I crypto' n q G sG bs' stO' ts')
     (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs  suffix)
     (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
@@ -214,8 +216,8 @@ private theorem symbolic_rust_deployed_agreement_one_time :
     (hDeep  : h + n.val < (fullChain G bs  tl ).length)
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
     blockAt? (fullChain G bs tl) h = blockAt? (fullChain G bs' tl') h := by
-  intro σ ℓ φ n q Δ lead hn hq C I crypto G R hG sG hSigG cfg hClock hBudget hL'
-    now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+  intro σ ℓ φ n q Δ lead hn hq C I crypto crypto' G R hG sG hSigG hSigG' cfg hVerify256'
+    hClock hBudget hL' now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
     bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' hHeld hHeld' hAdm hAdm' h hDeep hDeep'
   obtain ⟨st, cl, stripped, tip, s1, tl_sub, ts0,
           hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent, _⟩ :=
@@ -238,7 +240,7 @@ private theorem symbolic_rust_deployed_agreement_one_time :
   rw [htip_rw'] at htip'
   obtain ⟨sTip', hTipS', _⟩ := tip_slot_from_eq_getLast tl_sub' s1'.slot (toModelBlock s1') rfl htip'
   obtain ⟨_, hhist, hview⟩ := attestsCore_history hn hq hG hSigG hA
-  obtain ⟨_, hhist', hview'⟩ := attestsCore_history hn hq hG hSigG hA'
+  obtain ⟨_, hhist', hview'⟩ := attestsCore_history hn hq hG hSigG' hA'
   have hcv : claimView (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)) =
       claimView (toModelClaim cl) := by rw [← hview, claim_of_state_sound hcl]
   have hcv' : claimView (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock)) =
@@ -250,13 +252,13 @@ private theorem symbolic_rust_deployed_agreement_one_time :
   have hHistSig := symSignedAtNonGen256_of_sigHist_held cfg.hVerify256 bs sG ts hA.1
     (fun B hB hBG => cfg.hAdmFormed (hAdm B (by rw [fullChain]; exact List.mem_append.mpr (Or.inl (by simp only [List.map_cons, List.mem_cons]; exact Or.inr hB))) hBG))
     hHeld.1
-  have hHistSig' := symSignedAtNonGen256_of_sigHist_held cfg.hVerify256 bs' sG ts' hA'.1
+  have hHistSig' := symSignedAtNonGen256_of_sigHist_held hVerify256' bs' sG ts' hA'.1
     (fun B hB hBG => cfg.hAdmFormed (hAdm' B (by rw [fullChain]; exact List.mem_append.mpr (Or.inl (by simp only [List.map_cons, List.mem_cons]; exact Or.inr hB))) hBG))
     hHeld'.1
   have hSfxSig := symSignedAtNonGen256_of_sigs_ok_held cfg.hVerify256 suffix hsig hstr
     (fun B hB hBG => cfg.hAdmFormed (hAdm B (by rw [fullChain]; exact List.mem_append.mpr (Or.inr hB)) hBG))
     hHeld.2
-  have hSfxSig' := symSignedAtNonGen256_of_sigs_ok_held cfg.hVerify256 suffix' hsig' hstr'
+  have hSfxSig' := symSignedAtNonGen256_of_sigs_ok_held hVerify256' suffix' hsig' hstr'
     (fun B hB hBG => cfg.hAdmFormed (hAdm' B (by rw [fullChain]; exact List.mem_append.mpr (Or.inr hB)) hBG))
     hHeld'.2
   rw [toModelChain_cons] at hSfxSig hSfxSig'
@@ -316,46 +318,180 @@ private theorem symbolic_rust_deployed_agreement_one_time :
 /-- 256-bit symbolic corollary of `rust_deployed_agreement`:
 `(C1)` assumed via `ass:hash` (`Hash256InjOn`), `(C2)`/`(C3)` derived. -/
 theorem symbolic_rust_deployed_agreement : MoltPaper.thm_symbolic_rust_deployed_agreement := by
-  intro σ ℓ φ n q Δ lead hn hq C I crypto G R R' hG sG hSigG cfg hClock hBudget hL'
-    now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+  intro σ ℓ φ n q Δ lead hn hq C I crypto crypto' G R R' hG sG hSigG hSigG' cfg hVerify256'
+    hClock hBudget hL' now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
     bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' hHeld hHeld' hAdm hAdm' h hDeep hDeep'
-  exact symbolic_rust_deployed_agreement_one_time hn hq I crypto hG hSigG cfg hClock hBudget hL'
+  exact symbolic_rust_deployed_agreement_one_time hn hq I crypto crypto' hG hSigG hSigG'
+    cfg hVerify256' hClock hBudget hL'
     hClk hClk' hval hval' hstr hstr' hts hts' hst hst' hA hA'
     (symHeldRustChainAt_mono (le_max_left R R') hHeld)
     (symHeldRustChainAt_mono (le_max_right R R') hHeld')
     hAdm hAdm' hDeep hDeep'
 
+/-- 256-bit symbolic corollary of `rust_deployed_finality` (`thm:lc`, cross-time finality by tip height). -/
+theorem symbolic_rust_deployed_finality : MoltPaper.thm_symbolic_rust_deployed_finality := by
+  intro σ δ_s ℓ φ n q Δ lead hn hq C I crypto crypto' G R R' hG sG hSigG hSigG'
+    cfg hVerify256' hClock hLag hLagLt hBudget hL' now now' hClk hClk'
+    cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+    bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' hHeld hHeld' hAdm hAdm' hHeightLe h hDeep
+  obtain ⟨st, cl, stripped, tip, s1, tl_sub, ts0,
+          hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent, _⟩ :=
+    validate_deployed_sound hval
+  obtain ⟨st', cl', stripped', tip', s1', tl_sub', ts0',
+          hst_val', hcl', hstrip', hcons', htip', hverify', hsig', hts_sig', hids', hsuf', hrecent', _⟩ :=
+    validate_deployed_sound hval'
+  rw [hstr] at hstrip; injection hstrip with hstrip; subst hstrip; subst hcons
+  rw [hstr'] at hstrip'; injection hstrip' with hstrip'; subst hstrip'; subst hcons'
+  rw [hst] at hst_val; injection hst_val with hst_val; subst hst_val
+  rw [hst'] at hst_val'; injection hst_val' with hst_val'; subst hst_val'
+  rw [hts] at hts_sig; injection hts_sig with hts_sig; subst hts_sig
+  rw [hts'] at hts_sig'; injection hts_sig' with hts_sig'; subst hts_sig'
+  have htip_rw : molt_petit.tip_slot_from cl.tip_slot (molt_petit.Chain.Cons s1 tl_sub) =
+      molt_petit.tip_slot_from s1.slot tl_sub := by rw [molt_petit.tip_slot_from]
+  rw [htip_rw] at htip
+  obtain ⟨sTip, hTipS, _⟩ := tip_slot_from_eq_getLast tl_sub s1.slot (toModelBlock s1) rfl htip
+  have htip_rw' : molt_petit.tip_slot_from cl'.tip_slot (molt_petit.Chain.Cons s1' tl_sub') =
+      molt_petit.tip_slot_from s1'.slot tl_sub' := by rw [molt_petit.tip_slot_from]
+  rw [htip_rw'] at htip'
+  obtain ⟨sTip', hTipS', _⟩ := tip_slot_from_eq_getLast tl_sub' s1'.slot (toModelBlock s1') rfl htip'
+  obtain ⟨_, hhist, hview⟩ := attestsCore_history hn hq hG hSigG hA
+  obtain ⟨_, hhist', hview'⟩ := attestsCore_history hn hq hG hSigG' hA'
+  have hcv : claimView (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)) =
+      claimView (toModelClaim cl) := by rw [← hview, claim_of_state_sound hcl]
+  have hcv' : claimView (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock)) =
+      claimView (toModelClaim cl') := by rw [← hview', claim_of_state_sound hcl']
+  obtain ⟨hLink, hLinks, hDense⟩ := validate_suffix_sound_view hTipS hsuf hcv
+  obtain ⟨hLink', hLinks', hDense'⟩ := validate_suffix_sound_view hTipS' hsuf' hcv'
+  have hNeG := mem_suffix_ne_G hhist hLink hLinks
+  have hNeG' := mem_suffix_ne_G hhist' hLink' hLinks'
+  have hHistSig := symSignedAtNonGen256_of_sigHist_held cfg.hVerify256 bs sG ts hA.1
+    (fun B hB hBG => cfg.hAdmFormed (hAdm B (by rw [fullChain]; exact List.mem_append.mpr (Or.inl (by simp only [List.map_cons, List.mem_cons]; exact Or.inr hB))) hBG))
+    hHeld.1
+  have hHistSig' := symSignedAtNonGen256_of_sigHist_held hVerify256' bs' sG ts' hA'.1
+    (fun B hB hBG => cfg.hAdmFormed (hAdm' B (by rw [fullChain]; exact List.mem_append.mpr (Or.inl (by simp only [List.map_cons, List.mem_cons]; exact Or.inr hB))) hBG))
+    hHeld'.1
+  have hSfxSig := symSignedAtNonGen256_of_sigs_ok_held cfg.hVerify256 suffix hsig hstr
+    (fun B hB hBG => cfg.hAdmFormed (hAdm B (by rw [fullChain]; exact List.mem_append.mpr (Or.inr hB)) hBG))
+    hHeld.2
+  have hSfxSig' := symSignedAtNonGen256_of_sigs_ok_held hVerify256' suffix' hsig' hstr'
+    (fun B hB hBG => cfg.hAdmFormed (hAdm' B (by rw [fullChain]; exact List.mem_append.mpr (Or.inr hB)) hBG))
+    hHeld'.2
+  rw [toModelChain_cons] at hSfxSig hSfxSig'
+  let hexec := cfg.toSymbolicExecution256
+  have hhist_sym : GroundedHistory n.val
+      (fun B => SymSignedAtNonGen256 hexec.h256
+        (OccPreimages256 hexec.events hexec.gidSeed (toModelBlock G) hexec.extra)
+        hexec.keyOf hexec.events hexec.gidSeed hexec.gRand (toModelBlock G) R B ∧ cfg.Adm B)
+      (toModelBlock G)
+      (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock))
+      ((G :: bs.map Prod.fst).map toModelBlock) := by
+    apply groundedHistory_mono_mem hhist
+    intro B hB hBG
+    have hAdmB := hAdm B (by rw [fullChain]; exact List.mem_append.mpr (Or.inl hB)) hBG
+    simp only [List.map_cons, List.mem_cons] at hB
+    rcases hB with rfl | hB_bs
+    · exact absurd rfl hBG
+    · exact ⟨hHistSig B hB_bs hBG, hAdmB⟩
+  have hhist_sym' : GroundedHistory n.val
+      (fun B => SymSignedAtNonGen256 hexec.h256
+        (OccPreimages256 hexec.events hexec.gidSeed (toModelBlock G) hexec.extra)
+        hexec.keyOf hexec.events hexec.gidSeed hexec.gRand (toModelBlock G) R' B ∧ cfg.Adm B)
+      (toModelBlock G)
+      (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock))
+      ((G :: bs'.map Prod.fst).map toModelBlock) := by
+    apply groundedHistory_mono_mem hhist'
+    intro B hB hBG
+    have hAdmB := hAdm' B (by rw [fullChain]; exact List.mem_append.mpr (Or.inl hB)) hBG
+    simp only [List.map_cons, List.mem_cons] at hB
+    rcases hB with rfl | hB_bs
+    · exact absurd rfl hBG
+    · exact ⟨hHistSig' B hB_bs hBG, hAdmB⟩
+  have hSigned : ∀ B ∈ toModelBlock s1 :: toModelChain tl_sub,
+      SymSignedAtNonGen256 hexec.h256
+        (OccPreimages256 hexec.events hexec.gidSeed (toModelBlock G) hexec.extra)
+        hexec.keyOf hexec.events hexec.gidSeed hexec.gRand (toModelBlock G) R B ∧ cfg.Adm B := by
+    intro B hB
+    have hBG := hNeG B hB
+    refine ⟨hSfxSig B hB hBG, hAdm B ?_ hBG⟩
+    rw [fullChain, List.mem_append, toModelChain_cons]
+    exact Or.inr hB
+  have hSigned' : ∀ B ∈ toModelBlock s1' :: toModelChain tl_sub',
+      SymSignedAtNonGen256 hexec.h256
+        (OccPreimages256 hexec.events hexec.gidSeed (toModelBlock G) hexec.extra)
+        hexec.keyOf hexec.events hexec.gidSeed hexec.gRand (toModelBlock G) R' B ∧ cfg.Adm B := by
+    intro B hB
+    have hBG := hNeG' B hB
+    refine ⟨hSfxSig' B hB hBG, hAdm' B ?_ hBG⟩
+    rw [fullChain, List.mem_append, toModelChain_cons]
+    exact Or.inr hB
+  have hRecent : R ≤ sTip.slot + φ := by have hrec := recent_ok_sound hrecent; omega
+  have hRecent' : R' ≤ sTip'.slot + φ := by have hrec' := recent_ok_sound hrecent'; omega
+  have hTipFull : (fullChain G bs (.Cons s1 tl_sub)).getLast? = some sTip := by
+    rw [fullChain, toModelChain_cons, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]
+    exact hTipS
+  have hTipFull' : (fullChain G bs' (.Cons s1' tl_sub')).getLast? = some sTip' := by
+    rw [fullChain, toModelChain_cons, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]
+    exact hTipS'
+  have hTH : tipHeightD (fullChain G bs (.Cons s1 tl_sub)) = sTip.height := by
+    simp [tipHeightD, hTipFull]
+  have hTH' : tipHeightD (fullChain G bs' (.Cons s1' tl_sub')) = sTip'.height := by
+    simp [tipHeightD, hTipFull']
+  rw [hTH, hTH'] at hHeightLe
+  rw [hTH] at hDeep
+  exact sym256_exposure_certified_finality_on hn hexec hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
+    hSigned hSigned' hRecent hRecent' hhist_sym hhist_sym' hHeightLe hDeep
+
 /-- 256-bit symbolic corollary of `rust_deployed_k_agreement`:
 `(C1)` assumed via `ass:hash` (`Hash256InjOn`), `(C2)`/`(C3)` derived. -/
 theorem symbolic_rust_deployed_k_agreement : MoltPaper.thm_symbolic_rust_deployed_k_agreement := by
-  intro σ ℓ φ n q Δ lead hn hq C I crypto G R R' hG sG hSigG cfg hClock hBudget hL'
-    now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+  intro σ ℓ φ n q Δ lead hn hq C I crypto crypto' G R R' hG sG hSigG hSigG' cfg hVerify256'
+    hClock hBudget hL' now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
     bs bs' ts ts' hts hts' stO stO' out out' hst hst' hfl hfl' hA hA' hHeld hHeld' hAdm hAdm'
     h hDeep hDeep'
   obtain ⟨hval_dep, _⟩ := validate_deployed_k_sound hval
   obtain ⟨hval'_dep, _⟩ := validate_deployed_k_sound hval'
-  have hagree := symbolic_rust_deployed_agreement hn hq I crypto hG hSigG cfg hClock hBudget hL'
+  have hagree := symbolic_rust_deployed_agreement hn hq I crypto crypto' hG hSigG hSigG'
+    cfg hVerify256' hClock hBudget hL'
     hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
     ⟨hA.1, foldKOut_to_coreOut hA.2⟩ ⟨hA'.1, foldKOut_to_coreOut hA'.2⟩
     hHeld hHeld' hAdm hAdm' hDeep hDeep'
   have hmono := rust_deployed_k_mono I crypto hn hq hG hSigG hval hstr hfl hA
-  have hmono' := rust_deployed_k_mono I crypto hn hq hG hSigG hval' hstr' hfl' hA'
+  have hmono' := rust_deployed_k_mono I crypto' hn hq hG hSigG' hval' hstr' hfl' hA'
+  exact ⟨hagree, hmono, hmono'⟩
+
+/-- 256-bit symbolic corollary of `rust_deployed_k_finality` (cross-time finality by tip height). -/
+theorem symbolic_rust_deployed_k_finality : MoltPaper.thm_symbolic_rust_deployed_k_finality := by
+  intro σ δ_s ℓ φ n q Δ lead hn hq C I crypto crypto' G R R' hG sG hSigG hSigG'
+    cfg hVerify256' hClock hLag hLagLt hBudget hL' now now' hClk hClk'
+    cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+    bs bs' ts ts' hts hts' stO stO' out out' hst hst' hfl hfl' hA hA'
+    hHeld hHeld' hAdm hAdm' hHeightLe h hDeep
+  obtain ⟨hval_dep, _⟩ := validate_deployed_k_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_k_sound hval'
+  have hagree := symbolic_rust_deployed_finality hn hq I crypto crypto' hG hSigG hSigG'
+    cfg hVerify256' hClock hLag hLagLt hBudget hL'
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldKOut_to_coreOut hA.2⟩ ⟨hA'.1, foldKOut_to_coreOut hA'.2⟩
+    hHeld hHeld' hAdm hAdm' hHeightLe hDeep
+  have hmono := rust_deployed_k_mono I crypto hn hq hG hSigG hval hstr hfl hA
+  have hmono' := rust_deployed_k_mono I crypto' hn hq hG hSigG' hval' hstr' hfl' hA'
   exact ⟨hagree, hmono, hmono'⟩
 
 /-- 256-bit symbolic corollary of `rust_deployed_sched_agreement`:
 `(C1)` assumed via `ass:hash` (`Hash256InjOn`), `(C2)`/`(C3)` derived. -/
 theorem symbolic_rust_deployed_sched_agreement :
     MoltPaper.thm_symbolic_rust_deployed_sched_agreement := by
-  intro σ ℓ φ n q era Δ lead hn hq hera C I crypto Controlled Stolen G R R' hG sG hSigG
-    cfg _hExp hClock hBudget hL' now now' hClk hClk' cert cert' suffix suffix' hval hval'
-    tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' hHeld hHeld' hAdm hAdm'
-    h hDeep hDeep'
+  intro σ ℓ φ n q era Δ lead hn hq hera C I crypto crypto' Controlled Stolen G R R'
+    hG sG hSigG hSigG' cfg hVerify256' _hExp hClock hBudget hL' now now' hClk hClk'
+    cert cert' suffix suffix' hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts'
+    stO stO' hst hst' hA hA' hHeld hHeld' hAdm hAdm' h hDeep hDeep'
   obtain ⟨hval_dep, stripped, hstrip_sched, hpin⟩ := validate_deployed_sched_sound hval
   obtain ⟨hval'_dep, stripped', hstrip_sched', hpin'⟩ := validate_deployed_sched_sound hval'
   rw [hstr] at hstrip_sched; injection hstrip_sched with hstrip_sched; subst hstrip_sched
   rw [hstr'] at hstrip_sched'; injection hstrip_sched' with hstrip_sched'; subst hstrip_sched'
   obtain ⟨_, _, _, hPin_hist⟩ := attestsSched_history hn hq hera hG hSigG hA
-  obtain ⟨_, _, _, hPin_hist'⟩ := attestsSched_history hn hq hera hG hSigG hA'
+  obtain ⟨_, _, _, hPin_hist'⟩ := attestsSched_history hn hq hera hG hSigG' hA'
   have hPinS := sched_pin_ok_sound tl hpin
   have hPinS' := sched_pin_ok_sound tl' hpin'
   have hPin_tl : ∀ B ∈ toModelChain tl, B.slot / era.val ≤ B.keyIndex := by
@@ -374,40 +510,112 @@ theorem symbolic_rust_deployed_sched_agreement :
     intro B hB
     rw [fullChain, List.mem_append] at hB
     exact hB.elim (hPin_hist' B) (hPin_tl' B)
-  have hagree := symbolic_rust_deployed_agreement hn hq I crypto hG hSigG cfg hClock hBudget hL'
+  have hagree := symbolic_rust_deployed_agreement hn hq I crypto crypto' hG hSigG hSigG'
+    cfg hVerify256' hClock hBudget hL'
     hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
     ⟨hA.1, foldSchedOut_to_coreOut hA.2⟩ ⟨hA'.1, foldSchedOut_to_coreOut hA'.2⟩
     hHeld hHeld' hAdm hAdm' hDeep hDeep'
+  exact ⟨hagree, hPin_full, hPin_full'⟩
+
+/-- 256-bit symbolic corollary of `rust_deployed_sched_finality` (cross-time finality by tip height). -/
+theorem symbolic_rust_deployed_sched_finality :
+    MoltPaper.thm_symbolic_rust_deployed_sched_finality := by
+  intro σ δ_s ℓ φ n q era Δ lead hn hq hera C I crypto crypto' Controlled Stolen G R R'
+    hG sG hSigG hSigG' cfg hVerify256' _hExp hClock hLag hLagLt hBudget hL' now now' hClk hClk'
+    cert cert' suffix suffix' hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts'
+    stO stO' hst hst' hA hA' hHeld hHeld' hAdm hAdm' hHeightLe h hDeep
+  obtain ⟨hval_dep, stripped, hstrip_sched, hpin⟩ := validate_deployed_sched_sound hval
+  obtain ⟨hval'_dep, stripped', hstrip_sched', hpin'⟩ := validate_deployed_sched_sound hval'
+  rw [hstr] at hstrip_sched; injection hstrip_sched with hstrip_sched; subst hstrip_sched
+  rw [hstr'] at hstrip_sched'; injection hstrip_sched' with hstrip_sched'; subst hstrip_sched'
+  obtain ⟨_, _, _, hPin_hist⟩ := attestsSched_history hn hq hera hG hSigG hA
+  obtain ⟨_, _, _, hPin_hist'⟩ := attestsSched_history hn hq hera hG hSigG' hA'
+  have hPinS := sched_pin_ok_sound tl hpin
+  have hPinS' := sched_pin_ok_sound tl' hpin'
+  have hPin_tl : ∀ B ∈ toModelChain tl, B.slot / era.val ≤ B.keyIndex := by
+    intro B hB
+    rw [schedPinned, List.all_eq_true] at hPinS
+    exact decide_eq_true_iff.mp (hPinS B hB)
+  have hPin_tl' : ∀ B ∈ toModelChain tl', B.slot / era.val ≤ B.keyIndex := by
+    intro B hB
+    rw [schedPinned, List.all_eq_true] at hPinS'
+    exact decide_eq_true_iff.mp (hPinS' B hB)
+  have hPin_full : ∀ B ∈ fullChain G bs tl, B.slot / era.val ≤ B.keyIndex := by
+    intro B hB
+    rw [fullChain, List.mem_append] at hB
+    exact hB.elim (hPin_hist B) (hPin_tl B)
+  have hPin_full' : ∀ B ∈ fullChain G bs' tl', B.slot / era.val ≤ B.keyIndex := by
+    intro B hB
+    rw [fullChain, List.mem_append] at hB
+    exact hB.elim (hPin_hist' B) (hPin_tl' B)
+  have hagree := symbolic_rust_deployed_finality hn hq I crypto crypto' hG hSigG hSigG'
+    cfg hVerify256' hClock hLag hLagLt hBudget hL'
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldSchedOut_to_coreOut hA.2⟩ ⟨hA'.1, foldSchedOut_to_coreOut hA'.2⟩
+    hHeld hHeld' hAdm hAdm' hHeightLe hDeep
   exact ⟨hagree, hPin_full, hPin_full'⟩
 
 /-- 256-bit symbolic corollary of `rust_deployed_sched_loss_agreement`:
 `(C1)` assumed via `ass:hash` (`Hash256InjOn`), `(C2)`/`(C3)` derived. -/
 theorem symbolic_rust_deployed_sched_loss_agreement :
     MoltPaper.thm_symbolic_rust_deployed_sched_loss_agreement := by
-  intro σ ℓ φ n q era Δ lead hn hq C I crypto G R R' hG sG hSigG cfg hClock hBudget hL'
-    now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+  intro σ ℓ φ n q era Δ lead hn hq C I crypto crypto' G R R' hG sG hSigG hSigG' cfg hVerify256'
+    hClock hBudget hL' now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
     bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' hHeld hHeld' hAdm hAdm' h hDeep hDeep'
   obtain ⟨hval_dep, _⟩ := validate_deployed_sched_sound hval
   obtain ⟨hval'_dep, _⟩ := validate_deployed_sched_sound hval'
-  exact symbolic_rust_deployed_agreement hn hq I crypto hG hSigG cfg hClock hBudget hL'
+  exact symbolic_rust_deployed_agreement hn hq I crypto crypto' hG hSigG hSigG'
+    cfg hVerify256' hClock hBudget hL'
     hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
     ⟨hA.1, foldSchedOut_to_coreOut hA.2⟩ ⟨hA'.1, foldSchedOut_to_coreOut hA'.2⟩
     hHeld hHeld' hAdm hAdm' hDeep hDeep'
+
+/-- 256-bit symbolic corollary of `rust_deployed_sched_loss_finality` (cross-time finality by tip height). -/
+theorem symbolic_rust_deployed_sched_loss_finality :
+    MoltPaper.thm_symbolic_rust_deployed_sched_loss_finality := by
+  intro σ δ_s ℓ φ n q era Δ lead hn hq C I crypto crypto' G R R' hG sG hSigG hSigG'
+    cfg hVerify256' hClock hLag hLagLt hBudget hL' now now' hClk hClk'
+    cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+    bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' hHeld hHeld' hAdm hAdm' hHeightLe h hDeep
+  obtain ⟨hval_dep, _⟩ := validate_deployed_sched_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_sched_sound hval'
+  exact symbolic_rust_deployed_finality hn hq I crypto crypto' hG hSigG hSigG'
+    cfg hVerify256' hClock hLag hLagLt hBudget hL'
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldSchedOut_to_coreOut hA.2⟩ ⟨hA'.1, foldSchedOut_to_coreOut hA'.2⟩
+    hHeld hHeld' hAdm hAdm' hHeightLe hDeep
 
 /-- 256-bit symbolic corollary of `rust_deployed_lock_loss_agreement`:
 `(C1)` assumed via `ass:hash` (`Hash256InjOn`), `(C2)`/`(C3)` derived. -/
 theorem symbolic_rust_deployed_lock_loss_agreement :
     MoltPaper.thm_symbolic_rust_deployed_lock_loss_agreement := by
-  intro σ ℓ φ n q Δ lead hn hq C I crypto G R R' hG sG hSigG cfg hClock hBudget hL'
-    now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+  intro σ ℓ φ n q Δ lead hn hq C I crypto crypto' G R R' hG sG hSigG hSigG' cfg hVerify256'
+    hClock hBudget hL' now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
     bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' hHeld hHeld' hAdm hAdm'
     h hDeep hDeep'
   obtain ⟨hval_dep, _⟩ := validate_deployed_lock_sound hval
   obtain ⟨hval'_dep, _⟩ := validate_deployed_lock_sound hval'
-  exact symbolic_rust_deployed_agreement hn hq I crypto hG hSigG cfg hClock hBudget hL'
+  exact symbolic_rust_deployed_agreement hn hq I crypto crypto' hG hSigG hSigG'
+    cfg hVerify256' hClock hBudget hL'
     hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
     ⟨hA.1, foldLockOut_to_coreOut hA.2⟩ ⟨hA'.1, foldLockOut_to_coreOut hA'.2⟩
     hHeld hHeld' hAdm hAdm' hDeep hDeep'
+
+/-- 256-bit symbolic corollary of `rust_deployed_lock_loss_finality` (cross-time finality by tip height). -/
+theorem symbolic_rust_deployed_lock_loss_finality :
+    MoltPaper.thm_symbolic_rust_deployed_lock_loss_finality := by
+  intro σ δ_s ℓ φ n q Δ lead hn hq C I crypto crypto' G R R' hG sG hSigG hSigG'
+    cfg hVerify256' hClock hLag hLagLt hBudget hL' now now' hClk hClk'
+    cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
+    bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA'
+    hHeld hHeld' hAdm hAdm' hHeightLe h hDeep
+  obtain ⟨hval_dep, _⟩ := validate_deployed_lock_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_lock_sound hval'
+  exact symbolic_rust_deployed_finality hn hq I crypto crypto' hG hSigG hSigG'
+    cfg hVerify256' hClock hLag hLagLt hBudget hL'
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldLockOut_to_coreOut hA.2⟩ ⟨hA'.1, foldLockOut_to_coreOut hA'.2⟩
+    hHeld hHeld' hAdm hAdm' hHeightLe hDeep
 
 /-- 256-bit symbolic corollary of `rust_deployed_no_early_signing`:
 `(C1)` assumed via `ass:hash` (`Hash256InjOn`), `(C2)`/`(C3)` derived. -/

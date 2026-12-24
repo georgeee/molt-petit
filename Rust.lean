@@ -21,6 +21,7 @@ import Rust.SymbolicCrypto256
 import Rust.SymbolicDeployed
 import Rust.SymbolicSelectTimed
 import Rust.SymbolicWitness256
+import Rust.SymbolicCrossTimeWitness
 import Rust.AxiomsSymbolic256
 import Rust.SymbolicSelectTimedH
 import Rust.SymbolicWitness256H

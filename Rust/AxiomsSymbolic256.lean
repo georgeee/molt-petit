@@ -2,12 +2,13 @@ import Rust.SymbolicCrypto256
 import Rust.SymbolicDeployed
 import Rust.SymbolicSelectTimed
 import Rust.SymbolicWitness256
+import Rust.SymbolicCrossTimeWitness
 
 /-!
 # Axiom audit — 256-bit Symbolic Crypto Layer (WP5)
 
 Each `#guard_msgs`-wrapped `#print axioms` fails the build if any of the 256-bit
-symbolic bridge lemmas, 12 headline corollaries, or 12 joint non-vacuity witnesses
+symbolic bridge lemmas, 17 headline corollaries, or 17 joint non-vacuity witnesses
 (plus `symbolic_safety_run256_nonvacuous`) depends on anything beyond `propext`,
 `Classical.choice`, `Quot.sound`.
 -/
@@ -59,6 +60,26 @@ symbolic bridge lemmas, 12 headline corollaries, or 12 joint non-vacuity witness
 /-- info: 'Rust.symbolic_rust_deployed_lock_loss_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Rust.symbolic_rust_deployed_lock_loss_agreement
+
+/-- info: 'Rust.symbolic_rust_deployed_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.symbolic_rust_deployed_finality
+
+/-- info: 'Rust.symbolic_rust_deployed_k_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.symbolic_rust_deployed_k_finality
+
+/-- info: 'Rust.symbolic_rust_deployed_sched_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.symbolic_rust_deployed_sched_finality
+
+/-- info: 'Rust.symbolic_rust_deployed_sched_loss_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.symbolic_rust_deployed_sched_loss_finality
+
+/-- info: 'Rust.symbolic_rust_deployed_lock_loss_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.symbolic_rust_deployed_lock_loss_finality
 
 /-- info: 'Rust.symbolic_rust_deployed_no_early_signing' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -151,3 +172,23 @@ info: 'Rust.thm_symbolic_rust_deployed_lock_lifetime_agreement_witness' depends 
 -/
 #guard_msgs in
 #print axioms Rust.thm_symbolic_rust_deployed_lock_lifetime_agreement_witness
+
+/-- info: 'Rust.thm_symbolic_rust_deployed_finality_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.thm_symbolic_rust_deployed_finality_witness
+
+/-- info: 'Rust.thm_symbolic_rust_deployed_k_finality_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.thm_symbolic_rust_deployed_k_finality_witness
+
+/-- info: 'Rust.thm_symbolic_rust_deployed_sched_finality_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.thm_symbolic_rust_deployed_sched_finality_witness
+
+/-- info: 'Rust.thm_symbolic_rust_deployed_sched_loss_finality_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.thm_symbolic_rust_deployed_sched_loss_finality_witness
+
+/-- info: 'Rust.thm_symbolic_rust_deployed_lock_loss_finality_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.thm_symbolic_rust_deployed_lock_loss_finality_witness

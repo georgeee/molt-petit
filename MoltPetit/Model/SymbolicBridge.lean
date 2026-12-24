@@ -345,4 +345,40 @@ theorem symbolic_exposure_certified_agreement_on :
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
     hSigned hSigned' hRecent hRecent' hc hc' hAvail hAvail' hDeep hDeep'
 
+/-- Symbolic-crypto corollary of `timed_light_client_finality` (`thm:lc`, cross-time
+    finality by tip height); derives `ChainOrderOn`, `id_inj`, and `AvailableAt` on the
+    two compared certified chains from `SymbolicExecution`, assuming `HonestLagOn` on
+    `traceLog` and `δ_s < φ`. -/
+theorem symbolic_timed_light_client_finality :
+    MoltPaper.thm_symbolic_timed_light_client_finality := by
+  intro n σ δ_s ℓ φ hn Adm exposed G hexec hClock hLag hLagLt hBudget hL' R R' cl cl'
+    s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense
+    hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent' c c' hc hc' hHeightLe h hDeep
+  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.keyOf hexec.events) G B R :=
+    fun B hB => by
+      rcases List.mem_append.mp hB with hBc | hBs
+      · rcases hc.signed B hBc with rfl | hSig
+        · exact Or.inl rfl
+        · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hSig.1)
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 (hSigned B hBs).1)
+  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.keyOf hexec.events) G B R' :=
+    fun B hB => by
+      rcases List.mem_append.mp hB with hBc | hBs
+      · rcases hc'.signed B hBc with rfl | hSig
+        · exact Or.inl rfl
+        · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hSig.1)
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 (hSigned' B hBs).1)
+  exact exposure_certified_finality_on hn
+    hexec.toSigningExecutionOn hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
+    (fun B hB => (hSigned B hB).2) (fun B hB => (hSigned' B hB).2)
+    hRecent hRecent'
+    { valid := hc.valid, head := hc.head, tip := hc.tip,
+      tail_eq := hc.tail_eq, len_eq := hc.len_eq,
+      signed := fun B hB => (hc.signed B hB).imp id And.right }
+    { valid := hc'.valid, head := hc'.head, tip := hc'.tip,
+      tail_eq := hc'.tail_eq, len_eq := hc'.len_eq,
+      signed := fun B hB => (hc'.signed B hB).imp id And.right }
+    hAvail hAvail' hHeightLe hDeep
+
 end MoltPetit.Model

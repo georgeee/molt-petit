@@ -102,6 +102,41 @@ private theorem symbolic_agreement_of_validSigs
     (avail_of_sigsOk hexec hKey hAdm' hSigs' hSigSc')
     hTip hTip' hRecent hRecent' hDeep hDeep'
 
+private theorem symbolic_finality_of_validSigs
+    {n σ δ_s ℓ φ R R' h : Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {G : Block}
+    (hexec : SymbolicExecution Adm exposed G)
+    (hKey : hexec.keyOf = symKeyOf n)
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
+    (hLag : HonestLagOn Adm δ_s exposed (traceLog hexec.keyOf hexec.events) G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {sc sc' : SignedChain SymTerm}
+    (hVS : ValidChain n (stripSigs sc))
+    (hVS' : ValidChain n (stripSigs sc'))
+    (hSigs : sigsOk n symSigOps symRegistry sc = true)
+    (hSigs' : sigsOk n symSigOps symRegistry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hAdm : ∀ B ∈ stripSigs sc, B ≠ G → Adm B)
+    (hAdm' : ∀ B ∈ stripSigs sc', B ≠ G → Adm B)
+    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc)
+    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R' sc')
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hHeightLe : tip.height ≤ tip'.height)
+    (hDeep : h + n ≤ tip.height) :
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h :=
+  exposure_agreement_cross_time_height_on hn hexec.toSigningExecutionOn hClock hLag hLagLt hBudget hL'
+    hVS hVS' hHead hHead' hAdm hAdm'
+    (avail_of_sigsOk hexec hKey hAdm hSigs hSigSc)
+    (avail_of_sigsOk hexec hKey hAdm' hSigs' hSigSc')
+    hTip hTip' hRecent hRecent' hHeightLe hDeep
+
 private theorem symHashed_of_groundedHistoryLock
     {n gidSeed : Nat} {Sig sk pk : Type} {ops : SigOps Sig sk pk}
     {registry : KeyRegistry pk} {G : Block} {cl : CertClaim} {g : Nat} {c sfx : Chain}
@@ -127,6 +162,18 @@ theorem symbolic_keyrot_loss_agreement :
     hVal.1 hVal'.1 hHead hHead' hAdm hAdm' hSigSc hSigSc'
     hTip hTip' hRecent hRecent' hDeep hDeep'
 
+/-- Symbolic-crypto corollary of `keyrot_loss_finality`. -/
+theorem symbolic_keyrot_loss_finality :
+    MoltPaper.thm_symbolic_keyrot_loss_finality := by
+  intro n σ δ_s ℓ φ hn Adm exposed G hexec hKey hClock hLag hLagLt hBudget hL' R R' sc sc'
+    hVal hVal' hHead hHead' hAdm hAdm' hSigSc hSigSc' tip tip'
+    hTip hTip' hRecent hRecent' hHeightLe h hDeep
+  rw [validSignedChainK, Bool.and_eq_true] at hVal hVal'
+  exact symbolic_finality_of_validSigs hn hexec hKey hClock hLag hLagLt hBudget hL'
+    (validChainK_sound hVal.2).1 (validChainK_sound hVal'.2).1
+    hVal.1 hVal'.1 hHead hHead' hAdm hAdm' hSigSc hSigSc'
+    hTip hTip' hRecent hRecent' hHeightLe hDeep
+
 /-- Symbolic-crypto corollary of `lockstep_loss_agreement`. -/
 theorem symbolic_lockstep_loss_agreement :
     MoltPaper.thm_symbolic_lockstep_loss_agreement := by
@@ -138,6 +185,18 @@ theorem symbolic_lockstep_loss_agreement :
     (validChainK_sound hVal.1.2).1 (validChainK_sound hVal'.1.2).1
     hVal.1.1 hVal'.1.1 hHead hHead' hAdm hAdm' hSigSc hSigSc'
     hTip hTip' hRecent hRecent' hDeep hDeep'
+
+/-- Symbolic-crypto corollary of `lockstep_loss_finality`. -/
+theorem symbolic_lockstep_loss_finality :
+    MoltPaper.thm_symbolic_lockstep_loss_finality := by
+  intro n σ δ_s ℓ φ hn Adm exposed G hexec hKey hClock hLag hLagLt hBudget hL' R R' sc sc'
+    hVal hVal' hHead hHead' hAdm hAdm' hSigSc hSigSc' tip tip'
+    hTip hTip' hRecent hRecent' hHeightLe h hDeep
+  rw [validSignedChainLock, Bool.and_eq_true, Bool.and_eq_true] at hVal hVal'
+  exact symbolic_finality_of_validSigs hn hexec hKey hClock hLag hLagLt hBudget hL'
+    (validChainK_sound hVal.1.2).1 (validChainK_sound hVal'.1.2).1
+    hVal.1.1 hVal'.1.1 hHead hHead' hAdm hAdm' hSigSc hSigSc'
+    hTip hTip' hRecent hRecent' hHeightLe hDeep
 
 /-- Symbolic-crypto corollary of `sched_loss_agreement`. -/
 theorem symbolic_sched_loss_agreement :
@@ -151,6 +210,19 @@ theorem symbolic_sched_loss_agreement :
   exact symbolic_agreement_of_validSigs hn hexec hKey hClock hBudget hL'
     hVS hVS' hVal.1.1 hVal'.1.1 hHead hHead' hAdm hAdm' hSigSc hSigSc'
     hTip hTip' hRecent hRecent' hDeep hDeep'
+
+/-- Symbolic-crypto corollary of `sched_loss_finality`. -/
+theorem symbolic_sched_loss_finality :
+    MoltPaper.thm_symbolic_sched_loss_finality := by
+  intro n σ δ_s ℓ φ schedule hn Adm exposed G hexec hKey hClock hLag hLagLt hBudget hL' R R' sc sc'
+    hVal hVal' hHead hHead' hAdm hAdm' hSigSc hSigSc' tip tip'
+    hTip hTip' hRecent hRecent' hHeightLe h hDeep
+  have hVS := validChain_of_validSignedChainSched hVal
+  have hVS' := validChain_of_validSignedChainSched hVal'
+  rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true] at hVal hVal'
+  exact symbolic_finality_of_validSigs hn hexec hKey hClock hLag hLagLt hBudget hL'
+    hVS hVS' hVal.1.1 hVal'.1.1 hHead hHead' hAdm hAdm' hSigSc hSigSc'
+    hTip hTip' hRecent hRecent' hHeightLe hDeep
 
 /-- Symbolic-crypto corollary of `sched_exposure_agreement`. -/
 theorem symbolic_sched_exposure_agreement :
@@ -174,6 +246,29 @@ theorem symbolic_sched_exposure_agreement :
   exact symbolic_agreement_of_validSigs hn hexec hKey hClock hBudget hL'
     hVS hVS' hVal.1.1 hVal'.1.1 hHead hHead' hPin hPin' hSigSc hSigSc'
     hTip hTip' hRecent hRecent' hDeep hDeep'
+
+/-- Symbolic-crypto corollary of `sched_exposure_finality`. -/
+theorem symbolic_sched_exposure_finality :
+    MoltPaper.thm_symbolic_sched_exposure_finality := by
+  intro n σ δ_s ℓ φ schedule hn Adm Controlled Stolen G hexec hKey hClock hLag hLagLt hBudget hL'
+    R R' sc sc' hVal hVal' hHead hHead' hAdm hAdm' hSigSc hSigSc' tip tip'
+    hTip hTip' hRecent hRecent' hHeightLe h hDeep
+  have hVS := validChain_of_validSignedChainSched hVal
+  have hVS' := validChain_of_validSignedChainSched hVal'
+  rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true] at hVal hVal'
+  have hPin : ∀ B ∈ stripSigs sc, B ≠ G → Adm B ∧ schedule B.slot ≤ B.keyIndex := by
+    intro B hB hBG
+    have hp := hVal.2
+    rw [schedPinned, List.all_eq_true] at hp
+    exact ⟨hAdm B hB hBG, of_decide_eq_true (hp B hB)⟩
+  have hPin' : ∀ B ∈ stripSigs sc', B ≠ G → Adm B ∧ schedule B.slot ≤ B.keyIndex := by
+    intro B hB hBG
+    have hp := hVal'.2
+    rw [schedPinned, List.all_eq_true] at hp
+    exact ⟨hAdm' B hB hBG, of_decide_eq_true (hp B hB)⟩
+  exact symbolic_finality_of_validSigs hn hexec hKey hClock hLag hLagLt hBudget hL'
+    hVS hVS' hVal.1.1 hVal'.1.1 hHead hHead' hPin hPin' hSigSc hSigSc'
+    hTip hTip' hRecent hRecent' hHeightLe hDeep
 
 /-- Symbolic-crypto corollary of `sched_exposure_certified_agreement`. -/
 theorem symbolic_sched_exposure_certified_agreement :
@@ -237,6 +332,64 @@ theorem symbolic_sched_exposure_certified_agreement :
     hBudget hL'
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
     hSfx hSfx' hRecent hRecent' hcG hcG' hAvail hAvail' hDeep hDeep'
+
+/-- Symbolic-crypto corollary of `sched_exposure_certified_finality`. -/
+theorem symbolic_sched_exposure_certified_finality :
+    MoltPaper.thm_symbolic_sched_exposure_certified_finality := by
+  intro n σ δ_s ℓ φ schedule hn Adm Controlled Stolen G hexec hKey hClock hLag hLagLt hBudget hL'
+    R R' cl cl' s₁ s₁' srest srest' sTip sTip' hTipS hTipS'
+    hLink hLinks hDense hLink' hLinks' hDense'
+    hSigned hSigned' hRecent hRecent' c c' hc hc' hHeightLe h hDeep
+  let AdmS := fun B => Adm B ∧ schedule B.slot ≤ B.keyIndex
+  have hcG : GroundedHistory n AdmS G cl c :=
+    { valid := hc.valid
+      head := hc.head
+      tip := hc.tip
+      tail_eq := hc.tail_eq
+      len_eq := hc.len_eq
+      signed := fun B hB => by
+        rcases hc.signed B hB with rfl | ⟨_, hs2⟩
+        · exact Or.inl rfl
+        · have hp := hc.pinned
+          rw [schedPinned, List.all_eq_true] at hp
+          exact Or.inr ⟨hs2, of_decide_eq_true (hp B hB)⟩ }
+  have hcG' : GroundedHistory n AdmS G cl' c' :=
+    { valid := hc'.valid
+      head := hc'.head
+      tip := hc'.tip
+      tail_eq := hc'.tail_eq
+      len_eq := hc'.len_eq
+      signed := fun B hB => by
+        rcases hc'.signed B hB with rfl | ⟨_, hs2⟩
+        · exact Or.inl rfl
+        · have hp := hc'.pinned
+          rw [schedPinned, List.all_eq_true] at hp
+          exact Or.inr ⟨hs2, of_decide_eq_true (hp B hB)⟩ }
+  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hc.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · have hs1 : SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B := by
+          simpa [hKey] using hSig.1
+        exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hs1)
+    · have hs1 : SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B := by
+        simpa [hKey] using (hSigned B hBs).1
+      exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hs1)
+  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.keyOf hexec.events) G B R' := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hc'.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · have hs1 : SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R' B := by
+          simpa [hKey] using hSig.1
+        exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hs1)
+    · have hs1 : SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R' B := by
+        simpa [hKey] using (hSigned' B hBs).1
+      exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hs1)
+  exact exposure_certified_finality_on hn
+    hexec.toSigningExecutionOn hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
+    (fun B hB => (hSigned B hB).2) (fun B hB => (hSigned' B hB).2)
+    hRecent hRecent' hcG hcG' hAvail hAvail' hHeightLe hDeep
 
 /-! ## I4/I5a: Symbolic Mode-3 Key-Theft Corollaries (13 Theorems) -/
 

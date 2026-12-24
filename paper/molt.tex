@@ -1120,12 +1120,12 @@ The symbolic form of a theorem \plaincode{X} is called \plaincode{symbolic\_X} (
 \toprule
 result & model & Rust & symbolic form for \\
 \midrule
-Light-client safety, Thm.~\ref{thm:lc} & \code{timed\_light\_client\_finality}$^{*}$ & \code{rust\_deployed\_finality} & both, same time \\
+Light-client safety, Thm.~\ref{thm:lc} & \code{timed\_light\_client\_finality} & \code{rust\_deployed\_finality} & both \\
 No early signing, Lem.~\ref{lem:forge} & \code{no\_early\_signing} & \code{rust\_deployed\_no\_early\_signing} & both \\
-Key loss, Thm.~\ref{thm:keyloss}, mode~1 & \code{keyrot\_loss\_finality} & \code{rust\_deployed\_k\_finality} & both, same time \\
---- mode~2 & \code{sched\_loss\_finality} & \code{rust\_deployed\_sched\_loss\_finality} & both, same time \\
---- mode~3 & \code{lockstep\_loss\_finality} & \code{rust\_deployed\_lock\_loss\_finality} & both, same time \\
-Mode~2 theft, Thm.~\ref{thm:sched} & \code{sched\_exposure\_finality}, \code{sched\_exposure\_certified\_finality} & \code{rust\_deployed\_sched\_finality} & both, same time \\
+Key loss, Thm.~\ref{thm:keyloss}, mode~1 & \code{keyrot\_loss\_finality} & \code{rust\_deployed\_k\_finality} & both \\
+--- mode~2 & \code{sched\_loss\_finality} & \code{rust\_deployed\_sched\_loss\_finality} & both \\
+--- mode~3 & \code{lockstep\_loss\_finality} & \code{rust\_deployed\_lock\_loss\_finality} & both \\
+Mode~2 theft, Thm.~\ref{thm:sched} & \code{sched\_exposure\_finality}, \code{sched\_exposure\_certified\_finality} & \code{rust\_deployed\_sched\_finality} & both \\
 Mode~3 theft, Thm.~\ref{thm:lock-gen} & \code{lockstepGen\_recent\_certified\_history\_agreement\_two\_readings} & \code{rust\_deployed\_lock\_agreement} & both \\
 Finality, Thm.~\ref{thm:final} & \code{timed\_safety\_finality}, \code{timed\_safety\_finality\_cross} (two nodes) & \plaincode{rust\_select\_chain\_timed\_safety\_finality} (one node) & both \\
 Liveness, Thm.~\ref{thm:live-run} & \code{liveness\_global\_timed}, \code{liveness\_global\_timed\_k}, \code{liveness\_global\_timed\_sched}, \code{liveness\_global\_timed\_lock} & \plaincode{rust\_select\_wire\_chain\_timed\_liveness} & both \\
@@ -1137,7 +1137,7 @@ Client on received blocks & none & \plaincode{validate\_deployed\_wire\_sound} (
 Selection equals Select & none & \plaincode{select\_wire\_chain\_equiv} (\code{Rust/Wire.lean}) & none \\
 \bottomrule
 \end{tabular}
-\caption{Lean names. ``Same time'': the symbolic form covers only two checks at the same time, and its name ends in \plaincode{\_agreement} instead of \plaincode{\_finality}. $^{*}$Its symbolic form is \code{symbolic\_exposure\_certified\_agreement\_on}. The Rust theorems for finality and liveness are in \code{Rust/SelectTimed.lean} and \code{Rust/SelectWireTimed.lean}.}
+\caption{Lean names. The Rust theorems for finality and liveness are in \code{Rust/SelectTimed.lean} and \code{Rust/SelectWireTimed.lean}.}
 \label{tab:names}
 \end{table}
 
@@ -1169,7 +1169,7 @@ The examples for the 256-bit Rust theorems contain no exposure and no theft. The
 \begin{triage}{T14}{Symbolic forms: horizon details and shared Lean names}
 The five horizon theorems are \code{symbolic\_rust\_select\_chain\_timed\_liveness}, \code{symbolic\_rust\_select\_chain\_timed\_finality}, \code{symbolic\_rust\_select\_signed\_chain\_timed\_liveness}, \code{symbolic\_rust\_select\_wire\_chain\_timed\_liveness}, and \code{symbolic\_rust\_select\_wire\_chain\_timed\_finality}.
 The other 256-bit theorems need no horizon on hash inputs (safety finality still bounds Rust's 64-bit slots by $H$).
-None of them requires signing to go on after the check time, so a signing log that ends there can meet their premises.
+None of them requires signing to go on after the check times, so a signing log that ends there can meet their premises.
 Rust mode-3 theft has no signing log: \code{Hash256InjOn} covers only the two compared chains.
 The non-symbolic forms (\plaincode{rust\_select\_chain\_timed\_liveness}, \plaincode{rust\_select\_chain\_timed\_finality}, \plaincode{rust\_select\_signed\_chain\_timed\_liveness}, \plaincode{rust\_select\_wire\_chain\_timed\_liveness}) take (C1)--(C3) as hypotheses over an endless model run, and bound only the Rust execution by $H$.
 
@@ -1185,16 +1185,15 @@ In the places below, a Lean theorem assumes more than Section~\ref{sec:assumptio
 \paragraph{Signatures that nobody has made.}
 For a real signature scheme, valid signatures exist that nobody has made and nobody can find.
 The theorems state~(C3) and Assumption~\ref{ass:cert} only for the chains and certificates that the clients or nodes hold, so such signatures do not matter there.
-In three places Lean still speaks of every signature or certificate that verifies. Read these premises as statements about signatures and certificates that someone has produced:
+In two places Lean still speaks of every signature or certificate that verifies. Read these premises as statements about signatures and certificates that someone has produced:
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item Assumption~\ref{ass:rotation-honest}(a), for the blocks on the two chains, in all theorems on mode~3 theft;
-\item the last four certificate lemmas in Table~\ref{tab:names};
-\item \code{symbolic\_rust\_timed\_certified\_agreement}.
+\item the last four certificate lemmas in Table~\ref{tab:names}.
 \end{itemize}
 
 \paragraph{One verifier state for two clients or nodes.}
-The Rust theorem on mode~3 theft, the symbolic forms of all Rust theorems about two deployed clients, and the timed-run theorems that check signatures use one verifier state. It must stand for all signatures, and for clients also all certificates, that these clients or nodes have imported.
-The other Rust theorems about two clients give each client its own verifier state.
+The Rust theorems on mode~3 theft, their symbolic forms, and the timed-run theorems that check signatures use one verifier state. It must stand for all signatures, and for clients also all certificates, that these clients or nodes have imported.
+The other Rust theorems about two clients, and any symbolic forms they have, give each client its own verifier state.
 
 \subsection{Conditions of the Rust theorems}
 \label{app:rust}
