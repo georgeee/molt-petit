@@ -107,37 +107,37 @@ theorem symbolic_ts_timed_certified_agreement :
   rw [hsc] at hSigsSym
   rw [hsc'] at hSigsSym'
   have hSigned : ∀ B ∈ s₁ :: srest,
-      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Formed B := by
+      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B := by
     intro B hB
     have hs := hSigsSym B hB (ne_genesis_of_tsChainLinks hexec.hGFormed.1 hChainL B hB)
     rw [← hKey] at hs
     exact ⟨hs, hFormedS B hB⟩
   have hSigned' : ∀ B ∈ s₁' :: srest',
-      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Formed B := by
+      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B := by
     intro B hB
     have hs := hSigsSym' B hB (ne_genesis_of_tsChainLinks hexec.hGFormed.1 hChainL' B hB)
     rw [← hKey] at hs
     exact ⟨hs, hFormedS' B hB⟩
   have hc'0 : GroundedHistory n
-      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Formed B)
+      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B)
       G cl c := by
     simpa [hKey] using hc
   have hc'1 : GroundedHistory n
-      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Formed B)
+      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B)
       G cl' c' := by
     simpa [hKey] using hc'
-  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B hB => by
     rcases List.mem_append.mp hB with hBc | hBs
     · rcases hc'0.signed B hBc with rfl | hSig
       · exact Or.inl rfl
-      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
-    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned B hBs).1)
-  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 (hSigned B hBs).1)
+  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B hB => by
     rcases List.mem_append.mp hB with hBc | hBs
     · rcases hc'1.signed B hBc with rfl | hSig
       · exact Or.inl rfl
-      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
-    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned' B hBs).1)
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 (hSigned' B hBs).1)
   exact exposure_certified_agreement_on hn
     (hexec.toSigningExecutionOn.weakenTS (fun _ hB => hFormedAdm hB.2))
     (hClock.weakenTS (fun _ hB => hFormedAdm hB.2))
@@ -242,7 +242,7 @@ theorem symbolic_ts_deployed_agreement :
   have hSigsSym := symSignedAtNonGen_of_tsSigsOk_tsFormed hexec.hGFormed hsig hFormedS hScSig
   have hSigsSym' := symSignedAtNonGen_of_tsSigsOk_tsFormed hexec.hGFormed hsig' hFormedS' hScSig'
   have hSigned : ∀ B ∈ s₁ :: srest,
-      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G (max R R') B ∧
+      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G (max R R') B ∧
       TSFormed n (tsSymSigOps hexec.gidSeed) G B := by
     intro B hB
     have hB' : B ∈ stripSigs (sb :: sbrest) := hB
@@ -251,7 +251,7 @@ theorem symbolic_ts_deployed_agreement :
     rw [← hKey] at hs
     exact ⟨hs, hFormedS B hB'⟩
   have hSigned' : ∀ B ∈ s₁' :: srest',
-      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G (max R R') B ∧
+      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G (max R R') B ∧
       TSFormed n (tsSymSigOps hexec.gidSeed) G B := by
     intro B hB
     have hB' : B ∈ stripSigs (sb' :: sbrest') := hB
@@ -260,35 +260,35 @@ theorem symbolic_ts_deployed_agreement :
     rw [← hKey] at hs
     exact ⟨hs, hFormedS' B hB'⟩
   have hcMax : GroundedHistory n
-      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G (max R R') B ∧
+      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G (max R R') B ∧
         TSFormed n (tsSymSigOps hexec.gidSeed) G B) G cl c := by
     have hc1 : GroundedHistory n
-        (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧
+        (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧
           TSFormed n (tsSymSigOps hexec.gidSeed) G B) G cl c := by
       simpa [hKey] using hc
     exact sym_groundedHistory_mono
       (fun B hB => ⟨symSignedAtNonGen_mono (Nat.le_max_left R R') hB.1, hB.2⟩) hc1
   have hcMax' : GroundedHistory n
-      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G (max R R') B ∧
+      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G (max R R') B ∧
         TSFormed n (tsSymSigOps hexec.gidSeed) G B) G cl' c' := by
     have hc1' : GroundedHistory n
-        (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R' B ∧
+        (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R' B ∧
           TSFormed n (tsSymSigOps hexec.gidSeed) G B) G cl' c' := by
       simpa [hKey] using hc'
     exact sym_groundedHistory_mono
       (fun B hB => ⟨symSignedAtNonGen_mono (Nat.le_max_right R R') hB.1, hB.2⟩) hc1'
-  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.events) G B (max R R') := fun B hB => by
+  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.keyOf hexec.events) G B (max R R') := fun B hB => by
     rcases List.mem_append.mp hB with hBc | hBs
     · rcases hcMax.signed B hBc with rfl | hSig
       · exact Or.inl rfl
-      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
-    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned B hBs).1)
-  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.events) G B (max R R') := fun B hB => by
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 (hSigned B hBs).1)
+  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.keyOf hexec.events) G B (max R R') := fun B hB => by
     rcases List.mem_append.mp hB with hBc | hBs
     · rcases hcMax'.signed B hBc with rfl | hSig
       · exact Or.inl rfl
-      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
-    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned' B hBs).1)
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 (hSigned' B hBs).1)
   exact exposure_certified_agreement_on hn
     (hexec.toSigningExecutionOn.weakenTS (fun _ hB => hFormedAdm hB.2))
     (hClock.weakenTS (fun _ hB => hFormedAdm hB.2))

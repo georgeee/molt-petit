@@ -969,23 +969,33 @@ def validSignedChainSched {σ sk pk : Type} (n : Nat) (schedule : Nat → Nat)
   sigsOk n ops registry sc && validChain n (stripSigs sc)
     && schedPinned schedule (stripSigs sc)
 
-/-- **Registry-level EUF-CMA over the scheduled validator** — the same
-transparent surface as `KeyStealingEUFCMA`, phrased over `validSignedChainSched`.
-A verifying signature under a non-stolen registered version, on a recent
-accepted scheduled chain, is the honest producer's unique slot block. -/
-structure SchedUnforgeable (n : Nat) (schedule : Nat → Nat) {Sig sk pk : Type}
-    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk) (rented : ByzantineSlots)
-    (Stolen : Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
-    (now Δ : Nat) : Prop where
+/-- **Registry-level EUF-CMA over the scheduled validator, scoped to `InScope`** —
+the same transparent surface as `SchedUnforgeable`, restricted to blocks
+satisfying `InScope` (e.g. blocks on the compared chains whose id is hashed
+from their fields, so id-only signature checks such as `FoldVerifier` are
+covered). -/
+structure SchedUnforgeableOn (InScope : Block → Prop) (n : Nat) (schedule : Nat → Nat)
+    {Sig sk pk : Type} (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
+    (rented : ByzantineSlots) (Stolen : Nat → Nat → Prop)
+    (honestSigned : Nat → Nat → Option Block) (now Δ : Nat) : Prop where
   unforgeable :
     ∀ {sc : SignedChain Sig} {sb : SignedBlock Sig} {j : Nat},
       validSignedChainSched n schedule ops registry sc = true →
       sb ∈ sc →
+      InScope sb.block →
       (∃ t, (stripSigs sc).getLast? = some t ∧ now ≤ t.slot + Δ) →
       ops.verify (registry (producerForSlot n sb.block.slot) j) sb.block sb.sig = true →
       ¬ rented sb.block.slot →
       ¬ Stolen (producerForSlot n sb.block.slot) j →
       honestSigned (producerForSlot n sb.block.slot) sb.block.slot = some sb.block
+
+/-- **Registry-level EUF-CMA over the scheduled validator** — the unscoped form
+(`InScope := fun _ => True`). -/
+abbrev SchedUnforgeable (n : Nat) (schedule : Nat → Nat) {Sig sk pk : Type}
+    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk) (rented : ByzantineSlots)
+    (Stolen : Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
+    (now Δ : Nat) : Prop :=
+  SchedUnforgeableOn (fun _ => True) n schedule ops registry rented Stolen honestSigned now Δ
 
 /-- The induced corruption under the schedule: a slot is bad if rented, or its
 producer holds any stolen not-yet-rotated-out key — where "not yet rotated out"
@@ -1128,19 +1138,26 @@ def lagSched (n : Nat) (rosterGen : Nat → Nat) (s : Nat) : Nat :=
 Honest accounting: assumption-wise this is `PackageA` at `lagSched` plus the
 behavioural `rosterGen` fields; what is *bought* is that the validator the
 deployment runs is schedule-free. -/
-structure LockstepPackage (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
-    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
+structure LockstepPackageOn (InScope : Block → Prop) (n : Nat) (rosterGen : Nat → Nat)
+    {Sig sk pk : Type} (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
     (rented : ByzantineSlots)
     (Stolen : Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
     (now Δ : Nat) (G : Block) (R T : Nat) : Prop where
   unforgeable :
-    SchedUnforgeable n (fun _ => 0) ops registry rented Stolen honestSigned now Δ
+    SchedUnforgeableOn InScope n (fun _ => 0) ops registry rented Stolen honestSigned now Δ
   declared : ∀ ⦃i s : Nat⦄ ⦃B : Block⦄, honestSigned i s = some B →
     B.keyIndex = rosterGen (s / n)
   genesis_gen : G.keyIndex = rosterGen (G.slot / n)
   rentBound : ∀ u, (badSlotsIn rented u n).card ≤ R
   exposedBound : ∀ u, (exposedProducersSched n (lagSched n rosterGen) Stolen u).card ≤ T
   budget_le : R + T ≤ maxByzantine n
+
+abbrev LockstepPackage (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
+    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
+    (rented : ByzantineSlots)
+    (Stolen : Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
+    (now Δ : Nat) (G : Block) (R T : Nat) : Prop :=
+  LockstepPackageOn (fun _ => True) n rosterGen ops registry rented Stolen honestSigned now Δ G R T
 end MoltPetit.Model
 
 /-! ### From `MoltPetit.Model.KeyStealingScheduleTimed` -/
@@ -1191,18 +1208,44 @@ generation, each `≤ maxByzantine n` with no `R`/`T` split). NO
 `mono`/`genesis_gen`. `LockstepPackage.toGen` converts from
 `LockstepPackage` to `LockstepPackageGen` when `rosterGen` is surjective
 (skips no generation). -/
-structure LockstepPackageGen (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
-    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
+structure LockstepPackageGenOn (InScope : Block → Prop) (n : Nat) (rosterGen : Nat → Nat)
+    {Sig sk pk : Type} (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
     (rented : ByzantineSlots)
     (Stolen : Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
     (now Δ : Nat) : Prop where
   unforgeable :
-    SchedUnforgeable n (fun _ => 0) ops registry rented Stolen honestSigned now Δ
+    SchedUnforgeableOn InScope n (fun _ => 0) ops registry rented Stolen honestSigned now Δ
   declared : ∀ ⦃i s : Nat⦄ ⦃B : Block⦄, honestSigned i s = some B →
     B.keyIndex = rosterGen (s / n)
   windowBound : ∀ W, now + 2 ≤ (W + 2) * n + Δ →
     (badSlotsIn (badLockAt n rosterGen rented Stolen) (W * n) n).card ≤ maxByzantine n
   genBound : ∀ j : Nat, ((Finset.range n).filter (fun i => Stolen i j)).card ≤ maxByzantine n
+
+abbrev LockstepPackageGen (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
+    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
+    (rented : ByzantineSlots)
+    (Stolen : Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
+    (now Δ : Nat) : Prop :=
+  LockstepPackageGenOn (fun _ => True) n rosterGen ops registry rented Stolen honestSigned now Δ
+
+/-- Unscoped alias for `LockstepPackageGenOn.windowBound` cited by the paper. -/
+def LockstepPackageGen.windowBound {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
+    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat}
+    (h : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ) :
+    ∀ W, now + 2 ≤ (W + 2) * n + Δ →
+      (badSlotsIn (badLockAt n rosterGen rented Stolen) (W * n) n).card ≤ maxByzantine n :=
+  LockstepPackageGenOn.windowBound h
+
+/-- Unscoped alias for `LockstepPackageGenOn.genBound` cited by the paper. -/
+def LockstepPackageGen.genBound {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
+    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat}
+    (h : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ) :
+    ∀ j : Nat, ((Finset.range n).filter (fun i => Stolen i j)).card ≤ maxByzantine n :=
+  LockstepPackageGenOn.genBound h
 end MoltPetit.Model
 
 /-! ### From `MoltPetit.Model.SchedExposure` -/
@@ -1267,13 +1310,13 @@ with no `R`/`T` split. `notAfter` is consumed (`toGen` via
 `genBound_of_preRetirementBound`). No-premature-theft
 (`NoPrematureTheftLock`) is not a field: no safety proof uses it (only
 `theft_in_era_lock`, which takes it as its own argument). -/
-structure LockstepPackageTimed (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
-    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
+structure LockstepPackageTimedOn (InScope : Block → Prop) (n : Nat) (rosterGen : Nat → Nat)
+    {Sig sk pk : Type} (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
     (rented : ByzantineSlots)
     (stolenAt : Nat → Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
     (now Δ : Nat) : Prop where
   unforgeable :
-    SchedUnforgeable n (fun _ => 0) ops registry rented (stolenOf stolenAt)
+    SchedUnforgeableOn InScope n (fun _ => 0) ops registry rented (stolenOf stolenAt)
       honestSigned now Δ
   declared : ∀ ⦃i s : Nat⦄ ⦃B : Block⦄, honestSigned i s = some B →
     B.keyIndex = rosterGen (s / n)
@@ -1283,6 +1326,13 @@ structure LockstepPackageTimed (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : 
       ∃ r, stolenAt (producerForSlot n s) (rosterGen W) r ∧
         rosterGen (r / n) ≤ rosterGen W) (W * n) n).card ≤ maxByzantine n
   preRetirementTheftBound : ∀ j, (preRetirementTheftProducers n rosterGen stolenAt j).card ≤ maxByzantine n
+
+abbrev LockstepPackageTimed (n : Nat) (rosterGen : Nat → Nat) {Sig sk pk : Type}
+    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk)
+    (rented : ByzantineSlots)
+    (stolenAt : Nat → Nat → Nat → Prop) (honestSigned : Nat → Nat → Option Block)
+    (now Δ : Nat) : Prop :=
+  LockstepPackageTimedOn (fun _ => True) n rosterGen ops registry rented stolenAt honestSigned now Δ
 end MoltPetit.Model
 
 /-! ### From `MoltPetit.Model.KeyStealingLockstepCert` -/

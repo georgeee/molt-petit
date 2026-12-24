@@ -35,16 +35,9 @@ theorem SymbolicSafetyRun256.unforge {n Δ : Nat} {spec : ModeSpec n}
       B ∈ r.log r_sig → r.Adm B → spec.blockFilter B → B ≠ r.G →
       ¬ r.exposed B.slot r_sig → r.HonestPart r_sig B := by
   intro r_sig B hLog hAdm hFilt hNeG hUnexp
-  have hMem : B ∈ (r.events r_sig).map SymEvent.block := by
-    simpa [SymbolicSafetyRun256.log, traceLog] using hLog
-  obtain ⟨ev, hev, rfl⟩ := List.mem_map.mp hMem
-  obtain ⟨k, hk, hEvEq⟩ := List.mem_iff_getElem.mp hev
-  have hCust := r.hCustody r_sig ⟨k, hk⟩
-  simp only [Fin.getElem_fin, hEvEq] at hCust
-  rcases hCust hAdm hFilt hNeG with ⟨hHon, _⟩ | ⟨_, hExp⟩
-  · have hProd := r.hHonestProd r_sig ⟨k, hk⟩
-    simp only [Fin.getElem_fin, hEvEq] at hProd
-    exact hProd hAdm hFilt hNeG hHon
+  obtain ⟨k, hkSigns⟩ := (mem_traceLog256_iff r.h256Inj).mp hLog
+  rcases r.hCustody r_sig k B hkSigns hAdm hFilt hNeG with ⟨hHon, _⟩ | ⟨_, hExp⟩
+  · exact r.hHonestProd r_sig k B hkSigns hAdm hFilt hNeG hHon
   · exact False.elim (hUnexp hExp)
 
 /-- Bridge a `SymbolicSafetyRun256` into `TimedSafetyRun` (`postChain` matches definitionally). -/
@@ -73,17 +66,20 @@ noncomputable def SymbolicSafetyRun256.toTimedSafetyRun {n Δ : Nat} {spec : Mod
   hPostSucc := r.hPostSucc
   hIdInj := sym256_id_inj r.h256Inj (Or.inl rfl)
     (mkGenesisBlock_formed256 r.h256 r.gidSeed) r.hAdmFormed r.log
-  hChainOrder := sym256_chainOrderOn r.h256Inj (Or.inl rfl)
-    (mkGenesisBlock_formed256 r.h256 r.gidSeed) r.hAdmFormed r.hValidEv
+  hChainOrder := sym256_chainOrderOn r.h256Inj
+    (fun r_ev ev hev t' ht' => Or.inr (Or.inl ⟨r_ev, ev, hev, ht'⟩))
+    (Or.inl rfl) (mkGenesisBlock_formed256 r.h256 r.gidSeed) r.hAdmFormed r.hValidEv r.h256Pre
   hT := r.hT
   hPreLo := r.hPreLo
   hPreHi := r.hPreHi
   hPostHi := r.hPostHi
   hRecvPreAvail := fun p s c hs hc B hB =>
-    sym256_availableAt_of_signedAt (mkGenesisBlock_formed256 r.h256 r.gidSeed).2 r.hValidEv
+    sym256_availableAt_of_signedAt r.h256Inj (Or.inl rfl)
+      (mkGenesisBlock_formed256 r.h256 r.gidSeed).2
       (if hBG : B = r.G then Or.inl hBG else Or.inr (r.hRecvPreSigned p s c hs hc B hB hBG))
   hRecvPostAvail := fun p s c hs hc B hB =>
-    sym256_availableAt_of_signedAt (mkGenesisBlock_formed256 r.h256 r.gidSeed).2 r.hValidEv
+    sym256_availableAt_of_signedAt r.h256Inj (Or.inl rfl)
+      (mkGenesisBlock_formed256 r.h256 r.gidSeed).2
       (if hBG : B = r.G then Or.inl hBG else Or.inr (r.hRecvPostSigned p s c hs hc B hB hBG))
   hUnforge := r.unforge
 

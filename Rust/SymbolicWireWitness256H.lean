@@ -58,7 +58,7 @@ theorem wit_wire_accepted_changes_chain :
           have hSig1 : SigOn witCryptoD.CryptoInst () 4#u64 witB1 witSig1 :=
             ⟨i, witH0, by simpa [molt_petit.producer_for_slot] using hi, rfl, by
               simp only [witCryptoD, witCrypto]
-              have h1 : blockEqb witB1 witB1 = true := blockEqb_iff.mpr rfl
+              have h1 : hashEqb witB1.id witH1 = true := hashEqb_iff.mpr rfl
               have h2 : hashEqb witSig1 witSig1 = true := hashEqb_iff.mpr rfl
               simp [h1, h2]⟩
           exact rustSigned_of_sigOn hSig1
@@ -320,7 +320,7 @@ private def witWireExec :
     have hPostDiv : witRun.post p s / witRun.K = s := by
       change (s * 10 + 9) / 10 = s; omega
     rw [hPostDiv]
-    change SymHeldRustChainAt witSigOfHash 4 witEvents 0
+    change SymHeldRustChainAt witSigOfHash 4 witEvents 0 0
       (genesisBlock (mkGenesisId256 witH256 0)) s [] sc
     rw [wit_genesis_eq]
     rcases wit_wire_spec hs1 hs8 hwc hBuild hok with
@@ -430,19 +430,51 @@ theorem wit_adm_eq_dsigned (b : molt_petit.Block)
     exact hChainDS (toModelBlock b) hMem
   · intro hDS
     obtain ⟨b', _, _, s, hbEq, _, _, hVer⟩ := hDS.1
-    dsimp only [witCryptoD, witCrypto] at hVer
-    injection hVer with hVer
-    simp only [Bool.or_eq_true, Bool.and_eq_true, blockEqb_iff, hashEqb_iff] at hVer
-    change witAdm (toModelBlock b)
-    rw [← hbEq]
-    rcases hVer with (((((⟨rfl, _⟩ | ⟨rfl, _⟩) | ⟨rfl, _⟩) | ⟨rfl, _⟩) |
-        ⟨rfl, _⟩) | ⟨rfl, _⟩) | ⟨rfl, _⟩
-    · exact absurd hbEq.symm hb
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inl rfl)
-    · exact Or.inr (Or.inr (Or.inl rfl))
-    · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))
+    obtain ⟨bf, hbfEq, hFormed⟩ := hDS.2
+    have hbf : bf = b' := wit_toModelBlock_inj (hbfEq.trans hbEq.symm)
+    subst hbf
+    cases hFormed with
+    | genesis => exact absurd hbEq.symm hb
+    | @step p bf sp hFp hSigP _ hBid =>
+      obtain ⟨_, _, _, _, hVerP⟩ := hSigP
+      dsimp only [witCryptoD, witCrypto] at hVer hVerP
+      injection hVer with hVer
+      injection hVerP with hVerP
+      simp only [Bool.or_eq_true, Bool.and_eq_true, hashEqb_iff] at hVer hVerP
+      have hpSig : ∃ pSig, witSigOfHash sp = Option.some pSig := by
+        rcases hVerP with (((((⟨_, rfl⟩ | ⟨_, rfl⟩) | ⟨_, rfl⟩) | ⟨_, rfl⟩) |
+            ⟨_, rfl⟩) | ⟨_, rfl⟩) | ⟨_, rfl⟩
+        · exact ⟨sig0, witSigOfHash_0⟩
+        · exact ⟨sig1, witSigOfHash_1⟩
+        · exact ⟨sig2, witSigOfHash_2⟩
+        · exact ⟨sig4, witSigOfHash_3⟩
+        · exact ⟨sig5, witSigOfHash_4⟩
+        · exact ⟨sig6, witSigOfHash_5⟩
+        · exact ⟨sig8, witSigOfHash_6⟩
+      obtain ⟨pSig, hpSig⟩ := hpSig
+      have hBId := wit_hBlockId bf sp bf.id pSig hpSig hBid
+      change witAdm (toModelBlock b)
+      rw [← hbEq]
+      rcases hVer with (((((⟨hId, _⟩ | ⟨hId, _⟩) | ⟨hId, _⟩) | ⟨hId, _⟩) |
+          ⟨hId, _⟩) | ⟨hId, _⟩) | ⟨hId, _⟩ <;>
+        rw [hId] at hBId <;>
+        dsimp only [witH256] at hBId <;>
+        split_ifs at hBId with h0 h1 h2 h4 h5 h6 h8
+      all_goals
+        first
+        | exact absurd h0 (pre0_ne_blockPreimage _ _)
+        | exact absurd (congrArg (fun z => z.a.val) hBId) (by decide)
+        | exact Or.inl (block_eq_of_preimage_id h1
+            (by rw [show (toModelBlock bf).id = hashToNat bf.id from rfl, hId, hashToNat_witH1]; rfl))
+        | exact Or.inr (Or.inl (block_eq_of_preimage_id h2
+            (by rw [show (toModelBlock bf).id = hashToNat bf.id from rfl, hId, hashToNat_witH2]; rfl)))
+        | exact Or.inr (Or.inr (Or.inl (block_eq_of_preimage_id h4
+            (by rw [show (toModelBlock bf).id = hashToNat bf.id from rfl, hId, hashToNat_witH3]; rfl))))
+        | exact Or.inr (Or.inr (Or.inr (Or.inl (block_eq_of_preimage_id h5
+            (by rw [show (toModelBlock bf).id = hashToNat bf.id from rfl, hId, hashToNat_witH4]; rfl)))))
+        | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (block_eq_of_preimage_id h6
+            (by rw [show (toModelBlock bf).id = hashToNat bf.id from rfl, hId, hashToNat_witH5]; rfl))))))
+        | exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (block_eq_of_preimage_id h8
+            (by rw [show (toModelBlock bf).id = hashToNat bf.id from rfl, hId, hashToNat_witH6]; rfl))))))
 
 end Rust

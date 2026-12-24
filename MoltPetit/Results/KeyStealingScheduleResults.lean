@@ -72,13 +72,46 @@ corruption predicate by construction, so the recency anchor is discharged.
 
 namespace MoltPetit.Model
 
-/-- **Scheduled deep-block agreement, depth from length.** The verifier-facing
-shape of `sched_deep_block_agreement`: the explicit `n`-deep descendant
-witnesses are discharged from the chains' own lengths. Two chains accepted by
-the scheduled signed validator, sharing genesis and with recent tips, agree on
-any block `B`/`B'` at the same global height `k` that is at least `n` blocks from
-the end of **both** chains (`k + n < length`). Chain-independent budget; no
-`Δconf`, no anchor beyond genesis. -/
+/-- Scoped form of `sched_deep_block_agreement_of_length`.
+Two chains accepted by the scheduled signed validator, sharing genesis and with recent
+tips, agree on any block `B`/`B'` at the same global height `k` that is at least `n` blocks from
+the end of **both** chains (`k + n < length`), under `SchedUnforgeableOn InScope`. -/
+theorem sched_deep_block_agreement_of_length_on
+    {InScope : Block → Prop}
+    {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
+    {Formed : Block → Prop}
+    {sc sc' : SignedChain Sig}
+    (hUnf : SchedUnforgeableOn InScope n schedule ops registry rented Stolen honestSigned now Δ)
+    (hBudget : ByzantineBounded n (badSched n schedule rented Stolen))
+    (hVal  : validSignedChainSched n schedule ops registry sc  = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hScope : ∀ B ∈ stripSigs sc, InScope B)
+    (hScope' : ∀ B ∈ stripSigs sc', InScope B)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
+    (hHead  : blockAt? (stripSigs sc ) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hRecent  : ∃ t,  (stripSigs sc ).getLast? = some t ∧ now ≤ t.slot + Δ)
+    (hRecent' : ∃ t', (stripSigs sc').getLast? = some t' ∧ now ≤ t'.slot + Δ)
+    {k : Nat} {B B' : Block}
+    (hB  : blockAt? (stripSigs sc ) k = some B)
+    (hB' : blockAt? (stripSigs sc') k = some B')
+    (hLen  : k + n < (stripSigs sc ).length)
+    (hLen' : k + n < (stripSigs sc').length) :
+    B = B' := by
+  obtain ⟨D, hD⟩ : ∃ D, blockAt? (stripSigs sc) (k + n) = some D := by
+    unfold blockAt?
+    exact ⟨(stripSigs sc)[k + n]'hLen, List.getElem?_eq_getElem hLen⟩
+  obtain ⟨D', hD'⟩ : ∃ D', blockAt? (stripSigs sc') (k + n) = some D' := by
+    unfold blockAt?
+    exact ⟨(stripSigs sc')[k + n]'hLen', List.getElem?_eq_getElem hLen'⟩
+  exact sched_deep_block_agreement_on hn hUnf hBudget hVal hVal' hScope hScope'
+    hFormed hFormed' hIds hHead hHead' hRecent hRecent' hB hB' hD hD' (Nat.le_refl _) (Nat.le_refl _)
+
 theorem sched_deep_block_agreement_of_length
     {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
@@ -102,40 +135,59 @@ theorem sched_deep_block_agreement_of_length
     (hB' : blockAt? (stripSigs sc') k = some B')
     (hLen  : k + n < (stripSigs sc ).length)
     (hLen' : k + n < (stripSigs sc').length) :
-    B = B' := by
-  obtain ⟨D, hD⟩ : ∃ D, blockAt? (stripSigs sc) (k + n) = some D := by
-    unfold blockAt?
-    exact ⟨(stripSigs sc)[k + n]'hLen, List.getElem?_eq_getElem hLen⟩
-  obtain ⟨D', hD'⟩ : ∃ D', blockAt? (stripSigs sc') (k + n) = some D' := by
-    unfold blockAt?
-    exact ⟨(stripSigs sc')[k + n]'hLen', List.getElem?_eq_getElem hLen'⟩
-  exact sched_deep_block_agreement hn hUnf hBudget hVal hVal' hFormed hFormed' hIds hHead hHead'
-    hRecent hRecent' hB hB' hD hD' (Nat.le_refl _) (Nat.le_refl _)
+    B = B' :=
+  sched_deep_block_agreement_of_length_on hn hUnf hBudget hVal hVal'
+    (fun _ _ => trivial) (fun _ _ => trivial)
+    hFormed hFormed' hIds hHead hHead' hRecent hRecent' hB hB' hLen hLen'
 
 -- ===========================================================================
 -- The scheduled final light-client theorem: tip-ancestor agreement, no anchor
 -- ===========================================================================
 
-/-- **The scheduled light-client safety theorem — anchor-free.** Two chains
-accepted by the scheduled signed validator (`validSignedChainSched`) descending
-from a shared genesis `G`, each with a tip recent within `Δ` of the verifier's
-clock `now`, and the two tips at **equal height**, **agree on the block `n` below
-each tip** — the `n`-confirmed ancestor a light client commits to.
+/-- Scoped form of `sched_recent_tip_ancestor_agreement` (see below for full explanation). -/
+theorem sched_recent_tip_ancestor_agreement_on
+    {InScope : Block → Prop}
+    {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
+    {Formed : Block → Prop}
+    {sc sc' : SignedChain Sig}
+    (hUnf : SchedUnforgeableOn InScope n schedule ops registry rented Stolen honestSigned now Δ)
+    (hBudget : ByzantineBounded n (badSched n schedule rented Stolen))
+    (hVal  : validSignedChainSched n schedule ops registry sc  = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hScope : ∀ B ∈ stripSigs sc, InScope B)
+    (hScope' : ∀ B ∈ stripSigs sc', InScope B)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
+    (hHead  : blockAt? (stripSigs sc ) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    {sTip sTip' : Block}
+    (hTipS  : (stripSigs sc ).getLast? = some sTip)
+    (hTipS' : (stripSigs sc').getLast? = some sTip')
+    (hRecent  : now ≤ sTip.slot  + Δ)
+    (hRecent' : now ≤ sTip'.slot + Δ)
+    (hLong  : n < (stripSigs sc ).length)
+    (hLong' : n < (stripSigs sc').length)
+    (hTipHeight : sTip.height = sTip'.height)
+    {B B' : Block}
+    (hB  : blockAt? (stripSigs sc ) ((stripSigs sc ).length - 1 - n) = some B)
+    (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - n) = some B') :
+    B = B' := by
+  have hVc  : ValidChain n (stripSigs sc)  := validChain_of_validSignedChainSched hVal
+  have hVc' : ValidChain n (stripSigs sc') := validChain_of_validSignedChainSched hVal'
+  -- height = list index (SequentialHeights), so equal tip heights ⇒ equal length
+  have hTipIdx  : sTip.height  = (stripSigs sc ).length - 1 := hVc.1  (blockAt_getLast hTipS)
+  have hTipIdx' : sTip'.height = (stripSigs sc').length - 1 := hVc'.1 (blockAt_getLast hTipS')
+  have hLenEq : (stripSigs sc).length - 1 - n = (stripSigs sc').length - 1 - n := by omega
+  -- realign the second ancestor to the common global index
+  rw [← hLenEq] at hB'
+  exact sched_deep_block_agreement_of_length_on hn hUnf hBudget hVal hVal' hScope hScope'
+    hFormed hFormed' hIds hHead hHead' ⟨sTip, hTipS, hRecent⟩ ⟨sTip', hTipS', hRecent'⟩ hB hB'
+    (by omega) (by omega)
 
-This is the scheduled analogue of `keyrot_recent_tip_ancestor_agreement`, but the
-statement is strictly leaner: there is **no `Δconf ≥ 2n`** and the budget
-`ByzantineBounded n (badSched …)` takes **no chain argument** — the two chains
-are judged by the same, position-determined corruption predicate. Beyond the
-shared genesis and recency (the domain scope of `SchedUnforgeable`) there is
-**no anchor hypothesis**. The defense is entirely
-the scheduled index pin (`schedPinned`) plus recency; no key-evolving
-signatures. The two operational packages A/B (see `KeyStealingScheduleBudget`)
-are what license treating `schedule` as a legitimate function of the slot.
-
-Proof: equal tip heights + `SequentialHeights` (height = list index on a
-genesis-rooted chain) force the two chains to the **same length**, so the two
-`n`-deep ancestors sit at the **same global height/index**;
-`sched_deep_block_agreement_of_length` then collapses them. -/
 theorem sched_recent_tip_ancestor_agreement
     {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
@@ -163,35 +215,29 @@ theorem sched_recent_tip_ancestor_agreement
     {B B' : Block}
     (hB  : blockAt? (stripSigs sc ) ((stripSigs sc ).length - 1 - n) = some B)
     (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - n) = some B') :
-    B = B' := by
-  have hVc  : ValidChain n (stripSigs sc)  := validChain_of_validSignedChainSched hVal
-  have hVc' : ValidChain n (stripSigs sc') := validChain_of_validSignedChainSched hVal'
-  -- height = list index (SequentialHeights), so equal tip heights ⇒ equal length
-  have hTipIdx  : sTip.height  = (stripSigs sc ).length - 1 := hVc.1  (blockAt_getLast hTipS)
-  have hTipIdx' : sTip'.height = (stripSigs sc').length - 1 := hVc'.1 (blockAt_getLast hTipS')
-  have hLenEq : (stripSigs sc).length - 1 - n = (stripSigs sc').length - 1 - n := by omega
-  -- realign the second ancestor to the common global index
-  rw [← hLenEq] at hB'
-  exact sched_deep_block_agreement_of_length hn hUnf hBudget hVal hVal' hFormed hFormed' hIds
-    hHead hHead' ⟨sTip, hTipS, hRecent⟩ ⟨sTip', hTipS', hRecent'⟩ hB hB'
-    (by omega) (by omega)
+    B = B' :=
+  sched_recent_tip_ancestor_agreement_on hn hUnf hBudget hVal hVal'
+    (fun _ _ => trivial) (fun _ _ => trivial)
+    hFormed hFormed' hIds hHead hHead' hTipS hTipS' hRecent hRecent' hLong hLong' hTipHeight hB hB'
 
-/-- **Consistency form of the scheduled final theorem.** When two recent
+/-- Scoped form of `sched_recent_tip_ancestor_mem`. When two recent
 scheduled-validated chains have **unequal** tip heights, the `n`-deep ancestor
 `B` of the chain with the **lower-or-equal** tip is a **block of the other chain
-too**, at least `n` deep there. Scheduled analogue of
-`keyrot_recent_tip_ancestor_mem`; same anchor-free budget. -/
-theorem sched_recent_tip_ancestor_mem
+too**, at least `n` deep there. -/
+theorem sched_recent_tip_ancestor_mem_on
+    {InScope : Block → Prop}
     {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
     {Formed : Block → Prop}
     {sc sc' : SignedChain Sig}
-    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
+    (hUnf : SchedUnforgeableOn InScope n schedule ops registry rented Stolen honestSigned now Δ)
     (hBudget : ByzantineBounded n (badSched n schedule rented Stolen))
     (hVal  : validSignedChainSched n schedule ops registry sc  = true)
     (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hScope : ∀ B ∈ stripSigs sc, InScope B)
+    (hScope' : ∀ B ∈ stripSigs sc', InScope B)
     (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
     (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -218,10 +264,40 @@ theorem sched_recent_tip_ancestor_mem
     unfold blockAt?
     exact ⟨(stripSigs sc')[k]'(by omega), List.getElem?_eq_getElem (by omega)⟩
   have hBX : B = X :=
-    sched_deep_block_agreement_of_length hn hUnf hBudget hVal hVal' hFormed hFormed' hIds
-      hHead hHead' ⟨sTip, hTipS, hRecent⟩ ⟨sTip', hTipS', hRecent'⟩ hB hX
-      (by omega) hkn'
+    sched_deep_block_agreement_of_length_on hn hUnf hBudget hVal hVal' hScope hScope'
+      hFormed hFormed' hIds hHead hHead' ⟨sTip, hTipS, hRecent⟩ ⟨sTip', hTipS', hRecent'⟩
+      hB hX (by omega) hkn'
   exact ⟨k, hkn', by rw [hBX]; exact hX⟩
+
+theorem sched_recent_tip_ancestor_mem
+    {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
+    {Formed : Block → Prop}
+    {sc sc' : SignedChain Sig}
+    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
+    (hBudget : ByzantineBounded n (badSched n schedule rented Stolen))
+    (hVal  : validSignedChainSched n schedule ops registry sc  = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
+    (hHead  : blockAt? (stripSigs sc ) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    {sTip sTip' : Block}
+    (hTipS  : (stripSigs sc ).getLast? = some sTip)
+    (hTipS' : (stripSigs sc').getLast? = some sTip')
+    (hRecent  : now ≤ sTip.slot  + Δ)
+    (hRecent' : now ≤ sTip'.slot + Δ)
+    (hLong  : n < (stripSigs sc ).length)
+    (hLe : sTip.height ≤ sTip'.height)
+    {B : Block}
+    (hB : blockAt? (stripSigs sc) ((stripSigs sc).length - 1 - n) = some B) :
+    ∃ i', i' + n < (stripSigs sc').length ∧ blockAt? (stripSigs sc') i' = some B :=
+  sched_recent_tip_ancestor_mem_on hn hUnf hBudget hVal hVal'
+    (fun _ _ => trivial) (fun _ _ => trivial)
+    hFormed hFormed' hIds hHead hHead' hTipS hTipS' hRecent hRecent' hLong hLe hB
 
 -- ===========================================================================
 -- A retired-generation fork is stale

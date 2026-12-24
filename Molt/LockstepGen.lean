@@ -18,9 +18,15 @@ uses) rather than an `alias`, since the headline theorems here range over
 
 namespace Molt
 
+/-- The per-generation lockstep package (scoped form). -/
+abbrev LockstepPackageGenOn := @MoltPetit.Model.LockstepPackageGenOn
+
 /-- The per-generation lockstep package: per-generation budget, no `mono`/
 `genesis_gen` (unconsumed by the non-inductive, genesis-free pinning route). -/
 abbrev LockstepPackageGen := @MoltPetit.Model.LockstepPackageGen
+
+/-- Mode 3 with its temporal content formalized (scoped form). -/
+abbrev LockstepPackageTimedOn := @MoltPetit.Model.LockstepPackageTimedOn
 
 /-- Mode 3 with its temporal content formalized: theft is time-stamped,
 erasure (`notAfter`) is load-bearing here — the mirror of mode 2's
@@ -50,9 +56,9 @@ theorem lockstep_client_safety_gen
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : SigningLog} {now Δ : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen
-      honestSigned now Δ)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageGenOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -66,6 +72,7 @@ theorem lockstep_client_safety_gen
     (hDeep' : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc').length) :
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
   rw [validSignedChainLock_eq_core] at hVal hVal'
+  rw [stripSigs_eq_core] at hP
   exact MoltPetit.Model.lockstepGen_shared_prefix_symmetric hn hP
     hVal hVal' hIds hTipS hTipS' hRecent hRecent' hDeep hDeep'
 
@@ -77,9 +84,9 @@ theorem lockstep_client_safety_timed
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {stolenAt : Nat → Nat → Nat → Prop}
     {honestSigned : SigningLog} {now Δ : Nat}
-    (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt
-      honestSigned now Δ)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageTimedOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented stolenAt honestSigned now Δ)
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -93,7 +100,9 @@ theorem lockstep_client_safety_timed
     (hDeep' : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc').length) :
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
   rw [validSignedChainLock_eq_core] at hVal hVal'
-  exact MoltPetit.Model.lockstepGen_shared_prefix_symmetric hn hP.toGen
+  rw [stripSigs_eq_core] at hP
+  exact MoltPetit.Model.lockstepGen_shared_prefix_symmetric hn
+    (MoltPetit.Model.LockstepPackageTimed.toGen hP)
     hVal hVal' hIds hTipS hTipS' hRecent hRecent' hDeep hDeep'
 
 /-- Operator erasure turns while-live theft into timeless per-generation theft

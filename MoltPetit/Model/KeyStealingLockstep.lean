@@ -86,6 +86,21 @@ theorem lockstepOk_iff_pairwise {n : Nat} (c : Chain) :
 -- Small transports
 -- ===========================================================================
 
+/-- Weaken an unscoped `LockstepPackage` assumption to any chain-local `InScope` predicate. -/
+theorem lockstepPackageOn_of_lockstepPackage {InScope : Block → Prop}
+    {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
+    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
+    {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
+    {now Δ : Nat} {G : Block} {R T : Nat}
+    (h : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T) :
+    LockstepPackageOn InScope n rosterGen ops registry rented Stolen honestSigned now Δ G R T where
+  unforgeable := schedUnforgeableOn_of_schedUnforgeable h.unforgeable
+  declared := h.declared
+  genesis_gen := h.genesis_gen
+  rentBound := h.rentBound
+  exposedBound := h.exposedBound
+  budget_le := h.budget_le
+
 /-- The scheduled pin is antitone in the schedule. -/
 theorem schedPinned_mono {sched₁ sched₂ : Nat → Nat}
     (hle : ∀ s, sched₁ s ≤ sched₂ s) {c : Chain}
@@ -105,6 +120,17 @@ theorem sched_mono {σ sk pk : Type} {n : Nat} {sched₁ sched₂ : Nat → Nat}
   rw [validSignedChainSched, Bool.and_eq_true, Bool.and_eq_true] at h ⊢
   exact ⟨h.1, schedPinned_mono hle h.2⟩
 
+/-- Scoped form of `schedUnforgeable_mono`: monotone in the schedule. -/
+theorem schedUnforgeableOn_mono {InScope : Block → Prop} {n : Nat} {sched₁ sched₂ : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat}
+    (hle : ∀ s, sched₁ s ≤ sched₂ s)
+    (h : SchedUnforgeableOn InScope n sched₁ ops registry rented Stolen honestSigned now Δ) :
+    SchedUnforgeableOn InScope n sched₂ ops registry rented Stolen honestSigned now Δ where
+  unforgeable hVal hmem hScope hRecent hver hrent hstol :=
+    h.unforgeable (sched_mono hle hVal) hmem hScope hRecent hver hrent hstol
+
 /-- The scheduled EUF-CMA surface is **monotone** in the schedule: a surface assumed
 at a pointwise-smaller schedule quantifies over a larger accepted set, hence
 covers every chain the larger schedule accepts. -/
@@ -114,9 +140,8 @@ theorem schedUnforgeable_mono {n : Nat} {sched₁ sched₂ : Nat → Nat}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat}
     (hle : ∀ s, sched₁ s ≤ sched₂ s)
     (h : SchedUnforgeable n sched₁ ops registry rented Stolen honestSigned now Δ) :
-    SchedUnforgeable n sched₂ ops registry rented Stolen honestSigned now Δ where
-  unforgeable hVal hmem hRecent hver hrent hstol :=
-    h.unforgeable (sched_mono hle hVal) hmem hRecent hver hrent hstol
+    SchedUnforgeable n sched₂ ops registry rented Stolen honestSigned now Δ :=
+  schedUnforgeableOn_mono hle h
 
 /-- An accepted lockstep chain passes the scheduled validator at the
 constant-0 schedule (the pin is vacuous there) — this is what scopes the
@@ -205,6 +230,21 @@ private theorem window_producer_inj' {n u s s' : Nat}
 -- The package
 -- ===========================================================================
 
+/-- A scoped lockstep package is `PackageAOn` at the lagged schedule. -/
+theorem LockstepPackageOn.toPackageAOn
+    {InScope : Block → Prop}
+    {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
+    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
+    {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
+    {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
+    (hP : LockstepPackageOn InScope n rosterGen ops registry rented Stolen honestSigned now Δ G R T) :
+    PackageAOn InScope n (lagSched n rosterGen) ops registry Formed rented Stolen honestSigned
+      now Δ G R T where
+  unforgeable := schedUnforgeableOn_mono (fun _ => Nat.zero_le _) hP.unforgeable
+  rentBound := hP.rentBound
+  exposedBound := hP.exposedBound
+  budget_le := hP.budget_le
+
 /-- A lockstep package is `PackageA` at the lagged schedule — the transport
 that hands the entire scheduled theorem set to lockstep chains. -/
 theorem LockstepPackage.toPackageA
@@ -214,36 +254,24 @@ theorem LockstepPackage.toPackageA
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
     (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T) :
     PackageA n (lagSched n rosterGen) ops registry Formed rented Stolen honestSigned
-      now Δ G R T where
-  unforgeable := schedUnforgeable_mono (fun _ => Nat.zero_le _) hP.unforgeable
-  rentBound := hP.rentBound
-  exposedBound := hP.exposedBound
-  budget_le := hP.budget_le
+      now Δ G R T :=
+  LockstepPackageOn.toPackageAOn hP
 
 -- ===========================================================================
 -- The pinning theorem
 -- ===========================================================================
 
-/-- **The pinning theorem — "no-mixing pins any fork to one generation."**
-On an accepted recent lockstep chain, every block whose window is matured
-(witnessed by any chain block `D` with `W·n + n ≤ D.slot + 1`) declares
-exactly `rosterGen` of its window.
-
-Census: the window is quorum-dense with per-window-distinct producers, all at
-one generation `g` (no-mixing). If `g ≠ rosterGen W`, then by the EUF-CMA
-surface and the `declared` discipline none of those blocks is honest, so every
-one sits at a rented slot or at a producer whose generation-`g` key is stolen:
-at most `R + T ≤ ⌊(n-1)/3⌋ < quorum` slots — contradiction. The `≥ lagSched`
-side condition the exposure census needs is supplied by the induction
-hypothesis one window down. -/
-theorem lockstep_declares_rosterGen
+/-- Scoped form of `lockstep_declares_rosterGen`. -/
+theorem lockstep_declares_rosterGen_on
+    {InScope : Block → Prop}
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
+    (hP : LockstepPackageOn InScope n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {sc : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
+    (hScope : ∀ B ∈ stripSigs sc, InScope B)
     (hHead : blockAt? (stripSigs sc) 0 = some G)
     (hRecent : ∃ t, (stripSigs sc).getLast? = some t ∧ now ≤ t.slot + Δ) :
     ∀ W, ∀ B ∈ stripSigs sc, B.slot / n = W →
@@ -351,7 +379,7 @@ theorem lockstep_declares_rosterGen
           have hstol' : ¬ Stolen (producerForSlot n sb.block.slot) sb.block.keyIndex := by
             rw [hsbeq, hBsSlot, hBsKey]; exact hst
           have hhon := hP.unforgeable.unforgeable (sched0_of_lock hVal)
-            hsbmem hRecent hver hrent' hstol'
+            hsbmem (hScope _ (hsbeq ▸ hBsMem)) hRecent hver hrent' hstol'
           have hdecl := hP.declared hhon
           rw [hsbeq, hBsKey, hsW] at hdecl
           exact hne hdecl
@@ -402,23 +430,38 @@ theorem lockstep_declares_rosterGen
       have := hP.budget_le
       omega
 
--- ===========================================================================
--- The transport, and the headline corollaries
--- ===========================================================================
-
-/-- **The lagged-schedule transport.** An accepted recent lockstep chain rooted
-in `G` passes the *scheduled* validator at `lagSched n rosterGen`. Blocks in a
-matured window declare exactly their window's `rosterGen` (pinning) — at or
-above the lag; a block in the one unmatured window still clears the lag by
-no-mixing monotonicity from the previous window, which is always matured. -/
-theorem lockstep_validSignedChainSched
+/-- **The pinning theorem — "no-mixing pins any fork to one generation."** -/
+theorem lockstep_declares_rosterGen
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
+    {sc : SignedChain Sig}
+    (hP : LockstepPackageOn (fun B => B ∈ stripSigs sc)
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
+    (hVal : validSignedChainLock n ops registry sc = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hRecent : ∃ t, (stripSigs sc).getLast? = some t ∧ now ≤ t.slot + Δ) :
+    ∀ W, ∀ B ∈ stripSigs sc, B.slot / n = W →
+      (∃ D ∈ stripSigs sc, W * n + n ≤ D.slot + 1) →
+      B.keyIndex = rosterGen W :=
+  lockstep_declares_rosterGen_on hn hP hVal (fun _ hB => hB) hHead hRecent
+
+-- ===========================================================================
+-- The transport, and the headline corollaries
+-- ===========================================================================
+
+/-- Scoped form of `lockstep_validSignedChainSched`. -/
+theorem lockstep_validSignedChainSched_on
+    {InScope : Block → Prop}
+    {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
+    (hP : LockstepPackageOn InScope n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {sc : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
+    (hScope : ∀ B ∈ stripSigs sc, InScope B)
     (hHead : blockAt? (stripSigs sc) 0 = some G)
     (hRecent : ∃ t, (stripSigs sc).getLast? = some t ∧ now ≤ t.slot + Δ) :
     validSignedChainSched n (lagSched n rosterGen) ops registry sc = true := by
@@ -480,13 +523,28 @@ theorem lockstep_validSignedChainSched
         omega
       omega
     have hAkey : A.keyIndex = rosterGen (W - 1) :=
-      lockstep_declares_rosterGen hn hP hVal hHead hRecent (W - 1) A hAmem hAdiv
+      lockstep_declares_rosterGen_on hn hP hVal hScope hHead hRecent (W - 1) A hAmem hAdiv
         ⟨B, hB, by omega⟩
     show rosterGen (B.slot / n - 1) ≤ B.keyIndex
     rw [← hW]
     have hAB : A.slot < B.slot := by omega
     have := (lockstep_rel hS hLock hAmem hB hAB).2
     omega
+
+/-- **The lagged-schedule transport.** -/
+theorem lockstep_validSignedChainSched
+    {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
+    {sc : SignedChain Sig}
+    (hP : LockstepPackageOn (fun B => B ∈ stripSigs sc)
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
+    (hVal : validSignedChainLock n ops registry sc = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hRecent : ∃ t, (stripSigs sc).getLast? = some t ∧ now ≤ t.slot + Δ) :
+    validSignedChainSched n (lagSched n rosterGen) ops registry sc = true :=
+  lockstep_validSignedChainSched_on hn hP hVal (fun _ hB => hB) hHead hRecent
 
 /-- **Free-cadence lockstep, headline (equal-tip form).** Under the lockstep
 package alone, two chains accepted by the schedule-free lockstep validator,
@@ -498,8 +556,9 @@ theorem lockstep_recent_tip_ancestor_agreement
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -517,11 +576,46 @@ theorem lockstep_recent_tip_ancestor_agreement
     (hB  : blockAt? (stripSigs sc ) ((stripSigs sc ).length - 1 - n) = some B)
     (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - n) = some B') :
     B = B' :=
-  packageA_recent_tip_ancestor_agreement hn (hP.toPackageA (Formed := fun _ => True))
-    (lockstep_validSignedChainSched hn hP hVal  hHead  ⟨sTip,  hTipS,  hRecent⟩)
-    (lockstep_validSignedChainSched hn hP hVal' hHead' ⟨sTip', hTipS', hRecent'⟩)
+  packageAOn_recent_tip_ancestor_agreement hn (hP.toPackageAOn (Formed := fun _ => True))
+    (lockstep_validSignedChainSched_on hn hP hVal (fun _ hB => Or.inl hB) hHead ⟨sTip, hTipS, hRecent⟩)
+    (lockstep_validSignedChainSched_on hn hP hVal' (fun _ hB => Or.inr hB) hHead' ⟨sTip', hTipS', hRecent'⟩)
+    (fun _ hB => Or.inl hB) (fun _ hB => Or.inr hB)
     (fun _ _ _ => trivial) (fun _ _ _ => trivial) hIds
     hHead hHead' hTipS hTipS' hRecent hRecent' hLong hLong' hTipHeight hB hB'
+
+/-- Scoped form of `lockstep_recent_tip_ancestor_mem`. -/
+theorem lockstep_recent_tip_ancestor_mem_on
+    {InScope : Block → Prop}
+    {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
+    (hP : LockstepPackageOn InScope n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
+    {sc sc' : SignedChain Sig}
+    (hVal  : validSignedChainLock n ops registry sc  = true)
+    (hVal' : validSignedChainLock n ops registry sc' = true)
+    (hScope : ∀ B ∈ stripSigs sc, InScope B)
+    (hScope' : ∀ B ∈ stripSigs sc', InScope B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
+    (hHead  : blockAt? (stripSigs sc ) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    {sTip sTip' : Block}
+    (hTipS  : (stripSigs sc ).getLast? = some sTip)
+    (hTipS' : (stripSigs sc').getLast? = some sTip')
+    (hRecent  : now ≤ sTip.slot  + Δ)
+    (hRecent' : now ≤ sTip'.slot + Δ)
+    (hLong  : n < (stripSigs sc ).length)
+    (hLe : sTip.height ≤ sTip'.height)
+    {B : Block}
+    (hB : blockAt? (stripSigs sc) ((stripSigs sc).length - 1 - n) = some B) :
+    ∃ i', i' + n < (stripSigs sc').length ∧ blockAt? (stripSigs sc') i' = some B :=
+  sched_recent_tip_ancestor_mem_on (Formed := fun _ => True) hn
+    (hP.toPackageAOn (Formed := fun _ => True)).unforgeable
+    (packageAOn_byzantine_bounded (hP.toPackageAOn (Formed := fun _ => True)))
+    (lockstep_validSignedChainSched_on hn hP hVal hScope hHead ⟨sTip, hTipS, hRecent⟩)
+    (lockstep_validSignedChainSched_on hn hP hVal' hScope' hHead' ⟨sTip', hTipS', hRecent'⟩)
+    hScope hScope' (fun _ _ _ => trivial) (fun _ _ _ => trivial) hIds
+    hHead hHead' hTipS hTipS' hRecent hRecent' hLong hLe hB
 
 /-- **Free-cadence lockstep, membership form.** The `n`-deep ancestor of the
 lower-tipped lockstep chain is a block of the other chain too, at least `n`
@@ -531,8 +625,9 @@ theorem lockstep_recent_tip_ancestor_mem
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -548,28 +643,23 @@ theorem lockstep_recent_tip_ancestor_mem
     {B : Block}
     (hB : blockAt? (stripSigs sc) ((stripSigs sc).length - 1 - n) = some B) :
     ∃ i', i' + n < (stripSigs sc').length ∧ blockAt? (stripSigs sc') i' = some B :=
-  sched_recent_tip_ancestor_mem (Formed := fun _ => True) hn
-    (hP.toPackageA (Formed := fun _ => True)).unforgeable
-    (packageA_byzantine_bounded (hP.toPackageA (Formed := fun _ => True)))
-    (lockstep_validSignedChainSched hn hP hVal  hHead  ⟨sTip,  hTipS,  hRecent⟩)
-    (lockstep_validSignedChainSched hn hP hVal' hHead' ⟨sTip', hTipS', hRecent'⟩)
-    (fun _ _ _ => trivial) (fun _ _ _ => trivial) hIds
-    hHead hHead' hTipS hTipS' hRecent hRecent' hLong hLe hB
+  lockstep_recent_tip_ancestor_mem_on hn hP hVal hVal'
+    (fun _ hB => Or.inl hB) (fun _ hB => Or.inr hB)
+    hIds hHead hHead' hTipS hTipS' hRecent hRecent' hLong hLe hB
 
-/-- **Free-cadence lockstep, symmetric prefix agreement (depth `n`).** Two
-recent lockstep-validated chains from genesis `G` agree on every height `h`
-with `h + n` below both chain lengths — subsuming both equal-height
-(`lockstep_recent_tip_ancestor_agreement`) and unequal-height
-(`lockstep_recent_tip_ancestor_mem`) forms. -/
-theorem lockstep_recent_prefix_agreement
+/-- Scoped form of `lockstep_recent_prefix_agreement`. -/
+theorem lockstep_recent_prefix_agreement_on
+    {InScope : Block → Prop}
     {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
+    (hP : LockstepPackageOn InScope n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {sc sc' : SignedChain Sig}
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
+    (hScope : ∀ B ∈ stripSigs sc, InScope B)
+    (hScope' : ∀ B ∈ stripSigs sc', InScope B)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
@@ -590,14 +680,45 @@ theorem lockstep_recent_prefix_agreement
   obtain ⟨B', hB'eq⟩ : ∃ B', blockAt? (stripSigs sc') h = some B' := by
     unfold blockAt?
     exact ⟨(stripSigs sc')[h]'hlt', List.getElem?_eq_getElem hlt'⟩
-  have heq := sched_deep_block_agreement_of_length (Formed := fun _ => True) hn
-    (hP.toPackageA (Formed := fun _ => True)).unforgeable
-    (packageA_byzantine_bounded (hP.toPackageA (Formed := fun _ => True)))
-    (lockstep_validSignedChainSched hn hP hVal  hHead  ⟨sTip,  hTipS,  hRecent⟩)
-    (lockstep_validSignedChainSched hn hP hVal' hHead' ⟨sTip', hTipS', hRecent'⟩)
-    (fun _ _ _ => trivial) (fun _ _ _ => trivial) hIds
+  have heq := sched_deep_block_agreement_of_length_on (Formed := fun _ => True) hn
+    (hP.toPackageAOn (Formed := fun _ => True)).unforgeable
+    (packageAOn_byzantine_bounded (hP.toPackageAOn (Formed := fun _ => True)))
+    (lockstep_validSignedChainSched_on hn hP hVal hScope hHead ⟨sTip, hTipS, hRecent⟩)
+    (lockstep_validSignedChainSched_on hn hP hVal' hScope' hHead' ⟨sTip', hTipS', hRecent'⟩)
+    hScope hScope' (fun _ _ _ => trivial) (fun _ _ _ => trivial) hIds
     hHead hHead' ⟨sTip, hTipS, hRecent⟩ ⟨sTip', hTipS', hRecent'⟩
     hBeq hB'eq hDeep hDeep'
   rw [hBeq, hB'eq, heq]
+
+/-- **Free-cadence lockstep, symmetric prefix agreement (depth `n`).** Two
+recent lockstep-validated chains from genesis `G` agree on every height `h`
+with `h + n` below both chain lengths — subsuming both equal-height
+(`lockstep_recent_tip_ancestor_agreement`) and unequal-height
+(`lockstep_recent_tip_ancestor_mem`) forms. -/
+theorem lockstep_recent_prefix_agreement
+    {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
+    {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
+    (hVal  : validSignedChainLock n ops registry sc  = true)
+    (hVal' : validSignedChainLock n ops registry sc' = true)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
+    (hHead  : blockAt? (stripSigs sc ) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    {sTip sTip' : Block}
+    (hTipS  : (stripSigs sc ).getLast? = some sTip)
+    (hTipS' : (stripSigs sc').getLast? = some sTip')
+    (hRecent  : now ≤ sTip.slot  + Δ)
+    (hRecent' : now ≤ sTip'.slot + Δ)
+    {h : Nat}
+    (hDeep  : h + n < (stripSigs sc ).length)
+    (hDeep' : h + n < (stripSigs sc').length) :
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h :=
+  lockstep_recent_prefix_agreement_on hn hP hVal hVal'
+    (fun _ hB => Or.inl hB) (fun _ hB => Or.inr hB)
+    hIds hHead hHead' hTipS hTipS' hRecent hRecent' hDeep hDeep'
 
 end MoltPetit.Model

@@ -65,31 +65,31 @@ def mB8 : MoltPetit.Model.Block := toModelBlock witB8
 
 def pre0 : SymTerm := genesisPreimage 0 mB0
 def idT0 : SymTerm := SymTerm.hash pre0
-def sig0 : SymTerm := SymTerm.sig (symKeyOf 4 mB0).1 (symKeyOf 4 mB0).2 (blockMsg mB0 idT0)
+def sig0 : SymTerm := SymTerm.sig (symKeyOf 4 mB0).1 (symKeyOf 4 mB0).2 idT0 0
 
 def pre1 : SymTerm := blockPreimage mB1 sig0
 def idT1 : SymTerm := SymTerm.hash pre1
-def sig1 : SymTerm := SymTerm.sig (symKeyOf 4 mB1).1 (symKeyOf 4 mB1).2 (blockMsg mB1 idT1)
+def sig1 : SymTerm := SymTerm.sig (symKeyOf 4 mB1).1 (symKeyOf 4 mB1).2 idT1 0
 
 def pre2 : SymTerm := blockPreimage mB2 sig1
 def idT2 : SymTerm := SymTerm.hash pre2
-def sig2 : SymTerm := SymTerm.sig (symKeyOf 4 mB2).1 (symKeyOf 4 mB2).2 (blockMsg mB2 idT2)
+def sig2 : SymTerm := SymTerm.sig (symKeyOf 4 mB2).1 (symKeyOf 4 mB2).2 idT2 0
 
 def pre4 : SymTerm := blockPreimage mB4 sig2
 def idT4 : SymTerm := SymTerm.hash pre4
-def sig4 : SymTerm := SymTerm.sig (symKeyOf 4 mB4).1 (symKeyOf 4 mB4).2 (blockMsg mB4 idT4)
+def sig4 : SymTerm := SymTerm.sig (symKeyOf 4 mB4).1 (symKeyOf 4 mB4).2 idT4 0
 
 def pre5 : SymTerm := blockPreimage mB5 sig4
 def idT5 : SymTerm := SymTerm.hash pre5
-def sig5 : SymTerm := SymTerm.sig (symKeyOf 4 mB5).1 (symKeyOf 4 mB5).2 (blockMsg mB5 idT5)
+def sig5 : SymTerm := SymTerm.sig (symKeyOf 4 mB5).1 (symKeyOf 4 mB5).2 idT5 0
 
 def pre6 : SymTerm := blockPreimage mB6 sig5
 def idT6 : SymTerm := SymTerm.hash pre6
-def sig6 : SymTerm := SymTerm.sig (symKeyOf 4 mB6).1 (symKeyOf 4 mB6).2 (blockMsg mB6 idT6)
+def sig6 : SymTerm := SymTerm.sig (symKeyOf 4 mB6).1 (symKeyOf 4 mB6).2 idT6 0
 
 def pre8 : SymTerm := blockPreimage mB8 sig6
 def idT8 : SymTerm := SymTerm.hash pre8
-def sig8 : SymTerm := SymTerm.sig (symKeyOf 4 mB8).1 (symKeyOf 4 mB8).2 (blockMsg mB8 idT8)
+def sig8 : SymTerm := SymTerm.sig (symKeyOf 4 mB8).1 (symKeyOf 4 mB8).2 idT8 0
 
 def witH256 (t : SymTerm) : molt_petit.Hash :=
   if t = pre0 then witH0
@@ -102,12 +102,12 @@ def witH256 (t : SymTerm) : molt_petit.Hash :=
   else witH7
 
 def witEvents : Nat → List SymEvent
-  | 1 => [{ block := mB1, key := symKeyOf 4 mB1, formed := true, parentSig := sig0, honest := true }]
-  | 2 => [{ block := mB2, key := symKeyOf 4 mB2, formed := true, parentSig := sig1, honest := true }]
-  | 4 => [{ block := mB4, key := symKeyOf 4 mB4, formed := true, parentSig := sig2, honest := true }]
-  | 5 => [{ block := mB5, key := symKeyOf 4 mB5, formed := true, parentSig := sig4, honest := true }]
-  | 6 => [{ block := mB6, key := symKeyOf 4 mB6, formed := true, parentSig := sig5, honest := true }]
-  | 8 => [{ block := mB8, key := symKeyOf 4 mB8, formed := true, parentSig := sig6, honest := true }]
+  | 1 => [{ key := symKeyOf 4 mB1, msg := idT1, rand := 0, honest := true }]
+  | 2 => [{ key := symKeyOf 4 mB2, msg := idT2, rand := 0, honest := true }]
+  | 4 => [{ key := symKeyOf 4 mB4, msg := idT4, rand := 0, honest := true }]
+  | 5 => [{ key := symKeyOf 4 mB5, msg := idT5, rand := 0, honest := true }]
+  | 6 => [{ key := symKeyOf 4 mB6, msg := idT6, rand := 0, honest := true }]
+  | 8 => [{ key := symKeyOf 4 mB8, msg := idT8, rand := 0, honest := true }]
   | _ => []
 
 def witSlotIdx : Nat → Nat
@@ -205,31 +205,31 @@ lemma wit_pre_in_occ :
     pre6 ∈ OccPreimages256H witEvents 8 0 mB0 ∅ ∧
     pre8 ∈ OccPreimages256H witEvents 8 0 mB0 ∅ := by
   refine ⟨Or.inl rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact Or.inr (Or.inl ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], rfl, rfl⟩)
-  · exact Or.inr (Or.inl ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], rfl, rfl⟩)
-  · exact Or.inr (Or.inl ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], rfl, rfl⟩)
-  · exact Or.inr (Or.inl ⟨5, by omega, (witEvents 5)[0]'(by decide), by simp [witEvents], rfl, rfl⟩)
-  · exact Or.inr (Or.inl ⟨6, by omega, (witEvents 6)[0]'(by decide), by simp [witEvents], rfl, rfl⟩)
-  · exact Or.inr (Or.inl ⟨8, by omega, (witEvents 8)[0]'(by decide), by simp [witEvents], rfl, rfl⟩)
+  · exact Or.inr (Or.inl ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], rfl⟩)
+  · exact Or.inr (Or.inl ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], rfl⟩)
+  · exact Or.inr (Or.inl ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], rfl⟩)
+  · exact Or.inr (Or.inl ⟨5, by omega, (witEvents 5)[0]'(by decide), by simp [witEvents], rfl⟩)
+  · exact Or.inr (Or.inl ⟨6, by omega, (witEvents 6)[0]'(by decide), by simp [witEvents], rfl⟩)
+  · exact Or.inr (Or.inl ⟨8, by omega, (witEvents 8)[0]'(by decide), by simp [witEvents], rfl⟩)
 
-private lemma wit_occ_sub :
+lemma wit_occ_sub :
     ∀ t ∈ OccPreimages256H witEvents 8 0 mB0 ∅,
       t = pre0 ∨ t = pre1 ∨ t = pre2 ∨ t = pre4 ∨ t = pre5 ∨ t = pre6 ∨ t = pre8 := by
   intro t ht
-  rcases ht with rfl | ⟨r, hr, ev, hev, _, rfl⟩ | hEmp
+  rcases ht with rfl | ⟨r, hr, ev, hev, hMsg⟩ | hEmp
   · exact Or.inl rfl
   · rcases (by omega : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 ∨ r = 7 ∨ r = 8 ∨ r = 9)
       with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       simp only [witEvents, List.mem_singleton, List.not_mem_nil] at hev
-    · subst hev; exact Or.inr (Or.inl rfl)
-    · subst hev; exact Or.inr (Or.inr (Or.inl rfl))
-    · subst hev; exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
-    · subst hev; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
-    · subst hev; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
-    · subst hev; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))
+    · subst hev; cases hMsg; exact Or.inr (Or.inl rfl)
+    · subst hev; cases hMsg; exact Or.inr (Or.inr (Or.inl rfl))
+    · subst hev; cases hMsg; exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+    · subst hev; cases hMsg; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+    · subst hev; cases hMsg; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
+    · subst hev; cases hMsg; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))
   · cases hEmp
 
-private lemma wit_h256Inj :
+lemma wit_h256Inj :
     Hash256InjOn witH256 (OccPreimages256H witEvents 8 0 mB0 ∅) := by
   intro t₁ t₂ h₁ h₂ hEq
   rcases wit_occ_sub t₁ h₁ with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
@@ -247,15 +247,25 @@ private lemma wit_formed :
   have f0 : SymFormedTerm256 witH256 (OccPreimages256H witEvents 8 0 mB0 ∅) (symKeyOf 4) 0 mB0 mB0 idT0 :=
     SymFormedTerm256.genesis hS.1 (by decide) (by rw [show genesisPreimage 0 mB0 = pre0 from rfl, witH256_pre0]; decide)
   have f1 : SymFormedTerm256 witH256 (OccPreimages256H witEvents 8 0 mB0 ∅) (symKeyOf 4) 0 mB0 mB1 idT1 :=
-    SymFormedTerm256.step f0 hS.2.1 (by decide) (by change mB1.id = hashToNat (witH256 pre1); rw [witH256_pre1]; decide)
+    SymFormedTerm256.step f0
+      (by change Option.some (Rust.hashToNat (witH256 pre0)) = Option.some mB0.id; rw [witH256_pre0]; decide)
+      hS.2.1 (by decide) (by change mB1.id = hashToNat (witH256 pre1); rw [witH256_pre1]; decide)
   have f2 : SymFormedTerm256 witH256 (OccPreimages256H witEvents 8 0 mB0 ∅) (symKeyOf 4) 0 mB0 mB2 idT2 :=
-    SymFormedTerm256.step f1 hS.2.2.1 (by decide) (by change mB2.id = hashToNat (witH256 pre2); rw [witH256_pre2]; decide)
+    SymFormedTerm256.step f1
+      (by change Option.some (Rust.hashToNat (witH256 pre1)) = Option.some mB1.id; rw [witH256_pre1]; decide)
+      hS.2.2.1 (by decide) (by change mB2.id = hashToNat (witH256 pre2); rw [witH256_pre2]; decide)
   have f4 : SymFormedTerm256 witH256 (OccPreimages256H witEvents 8 0 mB0 ∅) (symKeyOf 4) 0 mB0 mB4 idT4 :=
-    SymFormedTerm256.step f2 hS.2.2.2.1 (by decide) (by change mB4.id = hashToNat (witH256 pre4); rw [witH256_pre4]; decide)
+    SymFormedTerm256.step f2
+      (by change Option.some (Rust.hashToNat (witH256 pre2)) = Option.some mB2.id; rw [witH256_pre2]; decide)
+      hS.2.2.2.1 (by decide) (by change mB4.id = hashToNat (witH256 pre4); rw [witH256_pre4]; decide)
   have f5 : SymFormedTerm256 witH256 (OccPreimages256H witEvents 8 0 mB0 ∅) (symKeyOf 4) 0 mB0 mB5 idT5 :=
-    SymFormedTerm256.step f4 hS.2.2.2.2.1 (by decide) (by change mB5.id = hashToNat (witH256 pre5); rw [witH256_pre5]; decide)
+    SymFormedTerm256.step f4
+      (by change Option.some (Rust.hashToNat (witH256 pre4)) = Option.some mB4.id; rw [witH256_pre4]; decide)
+      hS.2.2.2.2.1 (by decide) (by change mB5.id = hashToNat (witH256 pre5); rw [witH256_pre5]; decide)
   have f6 : SymFormedTerm256 witH256 (OccPreimages256H witEvents 8 0 mB0 ∅) (symKeyOf 4) 0 mB0 mB6 idT6 :=
-    SymFormedTerm256.step f5 hS.2.2.2.2.2.1 (by decide) (by change mB6.id = hashToNat (witH256 pre6); rw [witH256_pre6]; decide)
+    SymFormedTerm256.step f5
+      (by change Option.some (Rust.hashToNat (witH256 pre5)) = Option.some mB5.id; rw [witH256_pre5]; decide)
+      hS.2.2.2.2.2.1 (by decide) (by change mB6.id = hashToNat (witH256 pre6); rw [witH256_pre6]; decide)
   intro B hB
   rcases hB with rfl | rfl | rfl | rfl | rfl | rfl
   · exact ⟨_, f1⟩
@@ -263,7 +273,9 @@ private lemma wit_formed :
   · exact ⟨_, f4⟩
   · exact ⟨_, f5⟩
   · exact ⟨_, f6⟩
-  · exact ⟨_, SymFormedTerm256.step f6 hS.2.2.2.2.2.2 (by decide)
+  · exact ⟨_, SymFormedTerm256.step f6
+      (by change Option.some (Rust.hashToNat (witH256 pre6)) = Option.some mB6.id; rw [witH256_pre6]; decide)
+      hS.2.2.2.2.2.2 (by decide)
       (by change mB8.id = hashToNat (witH256 pre8); rw [witH256_pre8]; decide)⟩
 
 private lemma derivable_pair6 {pub : Set SymTerm}
@@ -276,9 +288,7 @@ private lemma derivable_pair6 {pub : Set SymTerm}
 
 lemma wit_validEv :
     ∀ r ≤ 9, ∀ (k : Fin (witEvents r).length),
-      SymEventValid256 witH256 (OccPreimages256H witEvents 8 0 mB0 ∅)
-        witEvents (symKeyOf 4) 0 mB0 r k := by
-  have hS := wit_pre_in_occ
+      SymEventValid witEvents (symKeyOf 4) 0 0 mB0 r k := by
   intro r hr k
   rcases (by omega : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 ∨ r = 7 ∨ r = 8 ∨ r = 9)
     with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
@@ -287,74 +297,91 @@ lemma wit_validEv :
     simp only [witEvents, List.length_singleton] at hk
     have hk0 : k = 0 := by omega
     subst hk0
-    change blockPreimage mB1 sig0 ∈ _ ∧ mB1.id = Rust.hashToNat (witH256 pre1) ∧
-      Derivable (publishedBefore witEvents (symKeyOf 4) 0 mB0 1 0) (.hash pre1)
-    refine ⟨hS.2.1, by rw [witH256_pre1]; decide, Derivable.hash ?_⟩
-    exact derivable_pair6 _ _ _ _ _ _ (Derivable.nat _) (Derivable.nat _)
+    change Derivable (publishedBefore witEvents (symKeyOf 4) 0 0 mB0 1 0) (.hash pre1)
+    exact Derivable.hash (derivable_pair6 _ _ _ _ _ _ (Derivable.nat _) (Derivable.nat _)
       (Derivable.some (Derivable.nat _)) (Derivable.pub (Or.inl (Or.inr rfl)))
-      (Derivable.nat _) (Derivable.nat _)
+      (Derivable.nat _) (Derivable.nat _))
   · obtain ⟨k, hk⟩ := k
     simp only [witEvents, List.length_singleton] at hk
     have hk0 : k = 0 := by omega
     subst hk0
-    change blockPreimage mB2 sig1 ∈ _ ∧ mB2.id = Rust.hashToNat (witH256 pre2) ∧
-      Derivable (publishedBefore witEvents (symKeyOf 4) 0 mB0 2 0) (.hash pre2)
-    refine ⟨hS.2.2.1, by rw [witH256_pre2]; decide, Derivable.hash ?_⟩
-    have hPub : sig1 ∈ publishedBefore witEvents (symKeyOf 4) 0 mB0 2 0 :=
-      Or.inr (Or.inl ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩)
-    exact derivable_pair6 _ _ _ _ _ _ (Derivable.nat _) (Derivable.nat _)
+    change Derivable (publishedBefore witEvents (symKeyOf 4) 0 0 mB0 2 0) (.hash pre2)
+    have hPub : sig1 ∈ publishedBefore witEvents (symKeyOf 4) 0 0 mB0 2 0 :=
+      Or.inr (Or.inl ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], rfl⟩)
+    exact Derivable.hash (derivable_pair6 _ _ _ _ _ _ (Derivable.nat _) (Derivable.nat _)
       (Derivable.some (Derivable.nat _)) (Derivable.pub hPub)
-      (Derivable.nat _) (Derivable.nat _)
+      (Derivable.nat _) (Derivable.nat _))
   · exact Fin.elim0 k
   · obtain ⟨k, hk⟩ := k
     simp only [witEvents, List.length_singleton] at hk
     have hk0 : k = 0 := by omega
     subst hk0
-    change blockPreimage mB4 sig2 ∈ _ ∧ mB4.id = Rust.hashToNat (witH256 pre4) ∧
-      Derivable (publishedBefore witEvents (symKeyOf 4) 0 mB0 4 0) (.hash pre4)
-    refine ⟨hS.2.2.2.1, by rw [witH256_pre4]; decide, Derivable.hash ?_⟩
-    have hPub : sig2 ∈ publishedBefore witEvents (symKeyOf 4) 0 mB0 4 0 :=
-      Or.inr (Or.inl ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩)
-    exact derivable_pair6 _ _ _ _ _ _ (Derivable.nat _) (Derivable.nat _)
+    change Derivable (publishedBefore witEvents (symKeyOf 4) 0 0 mB0 4 0) (.hash pre4)
+    have hPub : sig2 ∈ publishedBefore witEvents (symKeyOf 4) 0 0 mB0 4 0 :=
+      Or.inr (Or.inl ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], rfl⟩)
+    exact Derivable.hash (derivable_pair6 _ _ _ _ _ _ (Derivable.nat _) (Derivable.nat _)
       (Derivable.some (Derivable.nat _)) (Derivable.pub hPub)
-      (Derivable.nat _) (Derivable.nat _)
+      (Derivable.nat _) (Derivable.nat _))
   · obtain ⟨k, hk⟩ := k
     simp only [witEvents, List.length_singleton] at hk
     have hk0 : k = 0 := by omega
     subst hk0
-    change blockPreimage mB5 sig4 ∈ _ ∧ mB5.id = Rust.hashToNat (witH256 pre5) ∧
-      Derivable (publishedBefore witEvents (symKeyOf 4) 0 mB0 5 0) (.hash pre5)
-    refine ⟨hS.2.2.2.2.1, by rw [witH256_pre5]; decide, Derivable.hash ?_⟩
-    have hPub : sig4 ∈ publishedBefore witEvents (symKeyOf 4) 0 mB0 5 0 :=
-      Or.inr (Or.inl ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩)
-    exact derivable_pair6 _ _ _ _ _ _ (Derivable.nat _) (Derivable.nat _)
+    change Derivable (publishedBefore witEvents (symKeyOf 4) 0 0 mB0 5 0) (.hash pre5)
+    have hPub : sig4 ∈ publishedBefore witEvents (symKeyOf 4) 0 0 mB0 5 0 :=
+      Or.inr (Or.inl ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], rfl⟩)
+    exact Derivable.hash (derivable_pair6 _ _ _ _ _ _ (Derivable.nat _) (Derivable.nat _)
       (Derivable.some (Derivable.nat _)) (Derivable.pub hPub)
-      (Derivable.nat _) (Derivable.nat _)
+      (Derivable.nat _) (Derivable.nat _))
   · obtain ⟨k, hk⟩ := k
     simp only [witEvents, List.length_singleton] at hk
     have hk0 : k = 0 := by omega
     subst hk0
-    change blockPreimage mB6 sig5 ∈ _ ∧ mB6.id = Rust.hashToNat (witH256 pre6) ∧
-      Derivable (publishedBefore witEvents (symKeyOf 4) 0 mB0 6 0) (.hash pre6)
-    refine ⟨hS.2.2.2.2.2.1, by rw [witH256_pre6]; decide, Derivable.hash ?_⟩
-    have hPub : sig5 ∈ publishedBefore witEvents (symKeyOf 4) 0 mB0 6 0 :=
-      Or.inr (Or.inl ⟨5, by omega, (witEvents 5)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩)
-    exact derivable_pair6 _ _ _ _ _ _ (Derivable.nat _) (Derivable.nat _)
+    change Derivable (publishedBefore witEvents (symKeyOf 4) 0 0 mB0 6 0) (.hash pre6)
+    have hPub : sig5 ∈ publishedBefore witEvents (symKeyOf 4) 0 0 mB0 6 0 :=
+      Or.inr (Or.inl ⟨5, by omega, (witEvents 5)[0]'(by decide), by simp [witEvents], rfl⟩)
+    exact Derivable.hash (derivable_pair6 _ _ _ _ _ _ (Derivable.nat _) (Derivable.nat _)
       (Derivable.some (Derivable.nat _)) (Derivable.pub hPub)
-      (Derivable.nat _) (Derivable.nat _)
+      (Derivable.nat _) (Derivable.nat _))
   · exact Fin.elim0 k
   · obtain ⟨k, hk⟩ := k
     simp only [witEvents, List.length_singleton] at hk
     have hk0 : k = 0 := by omega
     subst hk0
-    change blockPreimage mB8 sig6 ∈ _ ∧ mB8.id = Rust.hashToNat (witH256 pre8) ∧
-      Derivable (publishedBefore witEvents (symKeyOf 4) 0 mB0 8 0) (.hash pre8)
-    refine ⟨hS.2.2.2.2.2.2, by rw [witH256_pre8]; decide, Derivable.hash ?_⟩
-    have hPub : sig6 ∈ publishedBefore witEvents (symKeyOf 4) 0 mB0 8 0 :=
-      Or.inr (Or.inl ⟨6, by omega, (witEvents 6)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩)
-    exact derivable_pair6 _ _ _ _ _ _ (Derivable.nat _) (Derivable.nat _)
+    change Derivable (publishedBefore witEvents (symKeyOf 4) 0 0 mB0 8 0) (.hash pre8)
+    have hPub : sig6 ∈ publishedBefore witEvents (symKeyOf 4) 0 0 mB0 8 0 :=
+      Or.inr (Or.inl ⟨6, by omega, (witEvents 6)[0]'(by decide), by simp [witEvents], rfl⟩)
+    exact Derivable.hash (derivable_pair6 _ _ _ _ _ _ (Derivable.nat _) (Derivable.nat _)
       (Derivable.some (Derivable.nat _)) (Derivable.pub hPub)
-      (Derivable.nat _) (Derivable.nat _)
+      (Derivable.nat _) (Derivable.nat _))
+  · exact Fin.elim0 k
+
+private lemma wit_h256Pre :
+    Hash256PreimageKnowledgeH witH256 (OccPreimages256H witEvents 8 0 mB0 ∅)
+      witEvents 8 (symKeyOf 4) 0 0 mB0 := by
+  intro r _ k v t hMsg
+  rcases (by omega : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 ∨ r = 7 ∨ r = 8 ∨ r = 9)
+    with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact Fin.elim0 k
+  · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
+    have hk0 : k = 0 := by omega
+    subst hk0; cases hMsg
+  · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
+    have hk0 : k = 0 := by omega
+    subst hk0; cases hMsg
+  · exact Fin.elim0 k
+  · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
+    have hk0 : k = 0 := by omega
+    subst hk0; cases hMsg
+  · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
+    have hk0 : k = 0 := by omega
+    subst hk0; cases hMsg
+  · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
+    have hk0 : k = 0 := by omega
+    subst hk0; cases hMsg
+  · exact Fin.elim0 k
+  · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
+    have hk0 : k = 0 := by omega
+    subst hk0; cases hMsg
   · exact Fin.elim0 k
 
 private lemma wit_sel_keep_eq {now : Nat} {cur cand : MoltPetit.Model.Chain}
@@ -542,6 +569,89 @@ private lemma wit_preChain_canon (s : Nat) (hs : s ≤ 8) :
   rcases (by omega : s = 0 ∨ s = 1 ∨ s = 2 ∨ s = 3 ∨ s = 4 ∨ s = 5 ∨ s = 6 ∨ s = 7 ∨ s = 8) with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
+private lemma wit_ev_eq_block {r : Nat} (k : Fin (witEvents r).length) {B : MoltPetit.Model.Block}
+    (hAdm : witAdm B)
+    (hSign : EventSignsBlock256 witH256 (OccPreimages256H witEvents 8 0 mB0 ∅) (symKeyOf 4) (witEvents r)[k] B) :
+    match r with
+    | 1 => B = mB1
+    | 2 => B = mB2
+    | 4 => B = mB4
+    | 5 => B = mB5
+    | 6 => B = mB6
+    | 8 => B = mB8
+    | _ => False := by
+  obtain ⟨_, pSig, _, hBid, hDig⟩ := hSign
+  rcases (by omega : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 ∨ r = 7 ∨ r = 8 ∨ r ≥ 9)
+    with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | hr
+  · exact Fin.elim0 k
+  · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
+    have hk0 : k = 0 := by omega
+    subst hk0
+    change msgDigest256 witH256 idT1 = Option.some B.id at hDig
+    simp only [idT1, msgDigest256, witH256_pre1] at hDig
+    rcases hAdm with rfl | rfl | rfl | rfl | rfl | rfl
+    · rfl
+    all_goals exact absurd (Option.some.inj hDig) (by decide)
+  · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
+    have hk0 : k = 0 := by omega
+    subst hk0
+    change msgDigest256 witH256 idT2 = Option.some B.id at hDig
+    simp only [idT2, msgDigest256, witH256_pre2] at hDig
+    rcases hAdm with rfl | rfl | rfl | rfl | rfl | rfl
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · rfl
+    all_goals exact absurd (Option.some.inj hDig) (by decide)
+  · exact Fin.elim0 k
+  · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
+    have hk0 : k = 0 := by omega
+    subst hk0
+    change msgDigest256 witH256 idT4 = Option.some B.id at hDig
+    simp only [idT4, msgDigest256, witH256_pre4] at hDig
+    rcases hAdm with rfl | rfl | rfl | rfl | rfl | rfl
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · rfl
+    all_goals exact absurd (Option.some.inj hDig) (by decide)
+  · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
+    have hk0 : k = 0 := by omega
+    subst hk0
+    change msgDigest256 witH256 idT5 = Option.some B.id at hDig
+    simp only [idT5, msgDigest256, witH256_pre5] at hDig
+    rcases hAdm with rfl | rfl | rfl | rfl | rfl | rfl
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · rfl
+    all_goals exact absurd (Option.some.inj hDig) (by decide)
+  · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
+    have hk0 : k = 0 := by omega
+    subst hk0
+    change msgDigest256 witH256 idT6 = Option.some B.id at hDig
+    simp only [idT6, msgDigest256, witH256_pre6] at hDig
+    rcases hAdm with rfl | rfl | rfl | rfl | rfl | rfl
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · rfl
+    · exact absurd (Option.some.inj hDig) (by decide)
+  · exact Fin.elim0 k
+  · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
+    have hk0 : k = 0 := by omega
+    subst hk0
+    change msgDigest256 witH256 idT8 = Option.some B.id at hDig
+    simp only [idT8, msgDigest256, witH256_pre8] at hDig
+    rcases hAdm with rfl | rfl | rfl | rfl | rfl | rfl
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · exact absurd (Option.some.inj hDig) (by decide)
+    · rfl
+  · match r with
+    | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 => omega
+    | _ + 9 => exact Fin.elim0 k
+
 noncomputable def witRun :
     SymbolicSyncRun256H 4 (toModelMode256 4 witRosterGen .Plain) 2 8 where
   Owner := Unit
@@ -549,6 +659,7 @@ noncomputable def witRun :
   inNet := fun _ _ => True
   honestNonempty := ⟨()⟩
   gidSeed := 0
+  gRand := 0
   h256 := witH256
   extra := ∅
   Adm := witAdm
@@ -585,6 +696,9 @@ noncomputable def witRun :
   h256Inj := by
     rw [wit_genesis_eq]
     exact wit_h256Inj
+  h256Pre := by
+    rw [wit_genesis_eq]
+    exact wit_h256Pre
   hT := by omega
   hPreLo := fun _ _ _ _ => by omega
   hPreHi := fun _ _ _ _ => by omega
@@ -594,161 +708,270 @@ noncomputable def witRun :
   hRecvPostSigned := fun p s c hs1 hsH hc B hB hBG => by
     rw [wit_genesis_eq] at hBG ⊢
     refine ⟨hBG, ?_⟩
+    have hS := wit_pre_in_occ
+    have hSignedB : ∀ (R : Nat), B = mB1 ∨ B = mB2 ∨ B = mB4 ∨ B = mB5 ∨ B = mB6 ∨ B = mB8 →
+        (B = mB1 → 1 ≤ R) → (B = mB2 → 2 ≤ R) → (B = mB4 → 4 ≤ R) →
+        (B = mB5 → 5 ≤ R) → (B = mB6 → 6 ≤ R) → (B = mB8 → 8 ≤ R) →
+        ∃ (pSig msg : SymTerm) (ρ : Nat),
+          blockPreimage B pSig ∈ OccPreimages256H witEvents 8 0 mB0 ∅ ∧
+          B.id = Rust.hashToNat (witH256 (blockPreimage B pSig)) ∧
+          msgDigest256 witH256 msg = Option.some B.id ∧
+          Derivable (publishedBy witEvents (symKeyOf 4) 0 0 mB0 R)
+            (.sig (symKeyOf 4 B).1 (symKeyOf 4 B).2 msg ρ) := by
+      intro R hBm h1 h2 h4 h5 h6 h8
+      rcases hBm with rfl | rfl | rfl | rfl | rfl | rfl
+      · exact ⟨sig0, idT1, 0, hS.2.1, by decide,
+          by change Option.some (Rust.hashToNat (witH256 pre1)) = Option.some mB1.id; rw [witH256_pre1]; decide,
+          Derivable.pub (Or.inr ⟨1, h1 rfl, (witEvents 1)[0]'(by decide), by simp [witEvents], rfl⟩)⟩
+      · exact ⟨sig1, idT2, 0, hS.2.2.1, by decide,
+          by change Option.some (Rust.hashToNat (witH256 pre2)) = Option.some mB2.id; rw [witH256_pre2]; decide,
+          Derivable.pub (Or.inr ⟨2, h2 rfl, (witEvents 2)[0]'(by decide), by simp [witEvents], rfl⟩)⟩
+      · exact ⟨sig2, idT4, 0, hS.2.2.2.1, by decide,
+          by change Option.some (Rust.hashToNat (witH256 pre4)) = Option.some mB4.id; rw [witH256_pre4]; decide,
+          Derivable.pub (Or.inr ⟨4, h4 rfl, (witEvents 4)[0]'(by decide), by simp [witEvents], rfl⟩)⟩
+      · exact ⟨sig4, idT5, 0, hS.2.2.2.2.1, by decide,
+          by change Option.some (Rust.hashToNat (witH256 pre5)) = Option.some mB5.id; rw [witH256_pre5]; decide,
+          Derivable.pub (Or.inr ⟨5, h5 rfl, (witEvents 5)[0]'(by decide), by simp [witEvents], rfl⟩)⟩
+      · exact ⟨sig5, idT6, 0, hS.2.2.2.2.2.1, by decide,
+          by change Option.some (Rust.hashToNat (witH256 pre6)) = Option.some mB6.id; rw [witH256_pre6]; decide,
+          Derivable.pub (Or.inr ⟨6, h6 rfl, (witEvents 6)[0]'(by decide), by simp [witEvents], rfl⟩)⟩
+      · exact ⟨sig6, idT8, 0, hS.2.2.2.2.2.2, by decide,
+          by change Option.some (Rust.hashToNat (witH256 pre8)) = Option.some mB8.id; rw [witH256_pre8]; decide,
+          Derivable.pub (Or.inr ⟨8, h8 rfl, (witEvents 8)[0]'(by decide), by simp [witEvents], rfl⟩)⟩
     rcases (by omega : s = 1 ∨ s = 2 ∨ s = 3 ∨ s = 4 ∨ s = 5 ∨ s = 6 ∨ s = 7 ∨ s = 8) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · simp only [witRecvPostM, List.mem_singleton] at hc; subst hc
       simp only [canonM, List.mem_cons, List.not_mem_nil, or_false] at hB
       rcases hB with rfl | rfl
       · exact False.elim (hBG rfl)
-      · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+      · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+          (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
     · simp only [witRecvPostM, List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl <;>
         simp only [canonM, List.mem_cons, List.not_mem_nil, or_false] at hB
       · rcases hB with rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
     · simp only [witRecvPostM, List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl <;>
         simp only [canonM, List.mem_cons, List.not_mem_nil, or_false] at hB
       · rcases hB with rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
     · simp only [witRecvPostM, List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl | rfl <;>
         simp only [canonM, List.mem_cons, List.not_mem_nil, or_false] at hB
       · rcases hB with rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre4, sig4, by decide, Derivable.pub (Or.inr ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inl rfl))) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
     · simp only [witRecvPostM, List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl | rfl | rfl <;>
         simp only [canonM, List.mem_cons, List.not_mem_nil, or_false] at hB
       · rcases hB with rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre4, sig4, by decide, Derivable.pub (Or.inr ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inl rfl))) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre4, sig4, by decide, Derivable.pub (Or.inr ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre5, sig5, by decide, Derivable.pub (Or.inr ⟨5, by omega, (witEvents 5)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inl rfl))) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) (fun h => by cases h) (fun h => by cases h)
+            (fun h => by cases h) (fun _ => by omega) (fun h => by cases h) (fun h => by cases h)
     · simp only [witRecvPostM, List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl | rfl | rfl | rfl <;>
         simp only [canonM, List.mem_cons, List.not_mem_nil, or_false] at hB
       · rcases hB with rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre4, sig4, by decide, Derivable.pub (Or.inr ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inl rfl))) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre4, sig4, by decide, Derivable.pub (Or.inr ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre5, sig5, by decide, Derivable.pub (Or.inr ⟨5, by omega, (witEvents 5)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inl rfl))) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) (fun h => by cases h) (fun h => by cases h)
+            (fun h => by cases h) (fun _ => by omega) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl | rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre4, sig4, by decide, Derivable.pub (Or.inr ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre5, sig5, by decide, Derivable.pub (Or.inr ⟨5, by omega, (witEvents 5)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre6, sig6, by decide, Derivable.pub (Or.inr ⟨6, by omega, (witEvents 6)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inl rfl))) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) (fun h => by cases h) (fun h => by cases h)
+            (fun h => by cases h) (fun _ => by omega) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h)
     · simp only [witRecvPostM, List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl | rfl | rfl | rfl <;>
         simp only [canonM, List.mem_cons, List.not_mem_nil, or_false] at hB
       · rcases hB with rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre4, sig4, by decide, Derivable.pub (Or.inr ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inl rfl))) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre4, sig4, by decide, Derivable.pub (Or.inr ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre5, sig5, by decide, Derivable.pub (Or.inr ⟨5, by omega, (witEvents 5)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inl rfl))) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) (fun h => by cases h) (fun h => by cases h)
+            (fun h => by cases h) (fun _ => by omega) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl | rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre4, sig4, by decide, Derivable.pub (Or.inr ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre5, sig5, by decide, Derivable.pub (Or.inr ⟨5, by omega, (witEvents 5)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre6, sig6, by decide, Derivable.pub (Or.inr ⟨6, by omega, (witEvents 6)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inl rfl))) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) (fun h => by cases h) (fun h => by cases h)
+            (fun h => by cases h) (fun _ => by omega) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h)
     · simp only [witRecvPostM, List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl | rfl | rfl | rfl | rfl <;>
         simp only [canonM, List.mem_cons, List.not_mem_nil, or_false] at hB
       · rcases hB with rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre4, sig4, by decide, Derivable.pub (Or.inr ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inl rfl))) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre4, sig4, by decide, Derivable.pub (Or.inr ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre5, sig5, by decide, Derivable.pub (Or.inr ⟨5, by omega, (witEvents 5)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inl rfl))) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) (fun h => by cases h) (fun h => by cases h)
+            (fun h => by cases h) (fun _ => by omega) (fun h => by cases h) (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl | rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre4, sig4, by decide, Derivable.pub (Or.inr ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre5, sig5, by decide, Derivable.pub (Or.inr ⟨5, by omega, (witEvents 5)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre6, sig6, by decide, Derivable.pub (Or.inr ⟨6, by omega, (witEvents 6)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inl rfl))) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) (fun h => by cases h) (fun h => by cases h)
+            (fun h => by cases h) (fun _ => by omega) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h)
       · rcases hB with rfl | rfl | rfl | rfl | rfl | rfl | rfl
         · exact False.elim (hBG rfl)
-        · exact ⟨pre1, sig1, by decide, Derivable.pub (Or.inr ⟨1, by omega, (witEvents 1)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre2, sig2, by decide, Derivable.pub (Or.inr ⟨2, by omega, (witEvents 2)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre4, sig4, by decide, Derivable.pub (Or.inr ⟨4, by omega, (witEvents 4)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre5, sig5, by decide, Derivable.pub (Or.inr ⟨5, by omega, (witEvents 5)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre6, sig6, by decide, Derivable.pub (Or.inr ⟨6, by omega, (witEvents 6)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
-        · exact ⟨pre8, sig8, by decide, Derivable.pub (Or.inr ⟨8, by omega, (witEvents 8)[0]'(by decide), by simp [witEvents], Or.inr rfl⟩), rfl⟩
+        · exact hSignedB _ (Or.inl rfl) (fun _ => by omega) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inl rfl)) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inl rfl))) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) (fun h => by cases h) (fun h => by cases h)
+            (fun h => by cases h) (fun _ => by omega) (fun h => by cases h) (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ => by omega)
+            (fun h => by cases h)
+        · exact hSignedB _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))) (fun h => by cases h)
+            (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+            (fun _ => by omega)
   hHonAdm := fun _ s b hs1 hsH hProd => by
     rw [wit_genesis_eq, wit_produced_eq s hs1 hsH] at hProd
     rcases (by omega : s = 1 ∨ s = 2 ∨ s = 3 ∨ s = 4 ∨ s = 5 ∨ s = 6 ∨ s = 7 ∨ s = 8) with
@@ -759,7 +982,7 @@ noncomputable def witRun :
     · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))
-  hCustody := fun r hr k _ _ _ _ => Or.inl ⟨by
+  hCustody := fun r hr k _ _ _ _ _ _ => Or.inl ⟨by
     rcases (by omega : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 ∨ r = 7 ∨ r = 8 ∨ r = 9) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact Fin.elim0 k
@@ -785,44 +1008,34 @@ noncomputable def witRun :
       subst hk0; rfl
     · exact Fin.elim0 k,
     id⟩
-  hHonestProd := fun r hr k _ hAdm hFilt hNeG hHon => by
+  hHonestProd := fun r hr k B hSign _ hAdm _ _ _ => by
     rw [wit_genesis_eq]
+    rw [wit_genesis_eq] at hSign
+    have hBeq := wit_ev_eq_block k hAdm hSign
     rcases (by omega : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 ∨ r = 7 ∨ r = 8 ∨ r = 9) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · exact Fin.elim0 k
-    · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
-      have hk0 : k = 0 := by omega
-      subst hk0
+    · exact False.elim hBeq
+    · subst hBeq
       refine ⟨(), 1, 10, by omega, by omega, ?_, by omega, by omega, by decide⟩
-      rw [wit_produced_eq 1 (by omega) (by omega)]; rfl
-    · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
-      have hk0 : k = 0 := by omega
-      subst hk0
+      rw [wit_produced_eq 1 (by omega) (by omega)]
+    · subst hBeq
       refine ⟨(), 2, 20, by omega, by omega, ?_, by omega, by omega, by decide⟩
-      rw [wit_produced_eq 2 (by omega) (by omega)]; rfl
-    · exact Fin.elim0 k
-    · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
-      have hk0 : k = 0 := by omega
-      subst hk0
+      rw [wit_produced_eq 2 (by omega) (by omega)]
+    · exact False.elim hBeq
+    · subst hBeq
       refine ⟨(), 4, 40, by omega, by omega, ?_, by omega, by omega, by decide⟩
-      rw [wit_produced_eq 4 (by omega) (by omega)]; rfl
-    · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
-      have hk0 : k = 0 := by omega
-      subst hk0
+      rw [wit_produced_eq 4 (by omega) (by omega)]
+    · subst hBeq
       refine ⟨(), 5, 50, by omega, by omega, ?_, by omega, by omega, by decide⟩
-      rw [wit_produced_eq 5 (by omega) (by omega)]; rfl
-    · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
-      have hk0 : k = 0 := by omega
-      subst hk0
+      rw [wit_produced_eq 5 (by omega) (by omega)]
+    · subst hBeq
       refine ⟨(), 6, 60, by omega, by omega, ?_, by omega, by omega, by decide⟩
-      rw [wit_produced_eq 6 (by omega) (by omega)]; rfl
-    · exact Fin.elim0 k
-    · obtain ⟨k, hk⟩ := k; simp only [witEvents, List.length_singleton] at hk
-      have hk0 : k = 0 := by omega
-      subst hk0
+      rw [wit_produced_eq 6 (by omega) (by omega)]
+    · exact False.elim hBeq
+    · subst hBeq
       refine ⟨(), 8, 80, by omega, by omega, ?_, by omega, by omega, by decide⟩
-      rw [wit_produced_eq 8 (by omega) (by omega)]; rfl
-    · exact Fin.elim0 k
+      rw [wit_produced_eq 8 (by omega) (by omega)]
+    · exact False.elim hBeq
   hExpDecomp := fun _ _ _ _ _ _ _ hExp => False.elim hExp
   hNet := fun _ s b hs1 hsH _ hProd v s' hs'H _ hArr => by
     rw [wit_genesis_eq, wit_produced_eq s hs1 hsH] at hProd
@@ -1086,29 +1299,58 @@ private def witTimedExec :
       simpa only [witRecvPreM, List.foldl_nil, toModelMode, toModelMode256] using hSucc
     rw [hres, wit_toModelChain_inj hResM']
 
+private def witSig0 : molt_petit.Hash := ⟨100#u64, 0#u64, 0#u64, 0#u64⟩
+private def witSig1 : molt_petit.Hash := ⟨101#u64, 0#u64, 0#u64, 0#u64⟩
+private def witSig2 : molt_petit.Hash := ⟨102#u64, 0#u64, 0#u64, 0#u64⟩
+private def witSig3 : molt_petit.Hash := ⟨103#u64, 0#u64, 0#u64, 0#u64⟩
+private def witSig4 : molt_petit.Hash := ⟨104#u64, 0#u64, 0#u64, 0#u64⟩
+private def witSig5 : molt_petit.Hash := ⟨105#u64, 0#u64, 0#u64, 0#u64⟩
+private def witSig6 : molt_petit.Hash := ⟨106#u64, 0#u64, 0#u64, 0#u64⟩
+
+private def witHashEqb (x y : molt_petit.Hash) : Bool :=
+  x.a == y.a && x.b == y.b && x.c == y.c && x.d == y.d
+
+private lemma witHashEqb_iff {x y : molt_petit.Hash} : witHashEqb x y = true ↔ x = y := by
+  cases x; cases y
+  simp [witHashEqb, Bool.and_eq_true, beq_iff_eq]
+
 private def witScBad : molt_petit.SignedChain := .SCons witG witH0 .SNil
-private def witScHon1 : molt_petit.SignedChain := .SCons witG witH1 (.SCons witB1 witH1 .SNil)
+private def witScHon1 : molt_petit.SignedChain := .SCons witG witSig0 (.SCons witB1 witSig1 .SNil)
 private def witScHon2 : molt_petit.SignedChain :=
-  .SCons witG witH1 (.SCons witB1 witH1 (.SCons witB2 witH1 .SNil))
+  .SCons witG witSig0 (.SCons witB1 witSig1 (.SCons witB2 witSig2 .SNil))
 private def witScHon3 : molt_petit.SignedChain :=
-  .SCons witG witH1 (.SCons witB1 witH1 (.SCons witB2 witH1 (.SCons witB4 witH1 .SNil)))
+  .SCons witG witSig0 (.SCons witB1 witSig1 (.SCons witB2 witSig2 (.SCons witB4 witSig3 .SNil)))
 private def witScHon4 : molt_petit.SignedChain :=
-  .SCons witG witH1 (.SCons witB1 witH1 (.SCons witB2 witH1 (.SCons witB4 witH1 (.SCons witB5 witH1 .SNil))))
+  .SCons witG witSig0 (.SCons witB1 witSig1 (.SCons witB2 witSig2 (.SCons witB4 witSig3 (.SCons witB5 witSig4 .SNil))))
 private def witScHon5 : molt_petit.SignedChain :=
-  .SCons witG witH1 (.SCons witB1 witH1 (.SCons witB2 witH1 (.SCons witB4 witH1 (.SCons witB5 witH1 (.SCons witB6 witH1 .SNil)))))
+  .SCons witG witSig0 (.SCons witB1 witSig1 (.SCons witB2 witSig2 (.SCons witB4 witSig3 (.SCons witB5 witSig4 (.SCons witB6 witSig5 .SNil)))))
 private def witScHon6 : molt_petit.SignedChain :=
-  .SCons witG witH1 (.SCons witB1 witH1 (.SCons witB2 witH1 (.SCons witB4 witH1 (.SCons witB5 witH1 (.SCons witB6 witH1 (.SCons witB8 witH1 .SNil))))))
+  .SCons witG witSig0 (.SCons witB1 witSig1 (.SCons witB2 witSig2 (.SCons witB4 witSig3 (.SCons witB5 witSig4 (.SCons witB6 witSig5 (.SCons witB8 witSig6 .SNil))))))
 
 private def witCrypto : molt_petit.Crypto Unit where
-  verify := fun _ _ _ s => ok (decide (s.a = 1#u64))
+  verify := fun _ _ b s => ok (
+    (witHashEqb b.id witH0 && witHashEqb s witSig0) ||
+    (witHashEqb b.id witH1 && witHashEqb s witSig1) ||
+    (witHashEqb b.id witH2 && witHashEqb s witSig2) ||
+    (witHashEqb b.id witH3 && witHashEqb s witSig3) ||
+    (witHashEqb b.id witH4 && witHashEqb s witSig4) ||
+    (witHashEqb b.id witH5 && witHashEqb s witSig5) ||
+    (witHashEqb b.id witH6 && witHashEqb s witSig6))
   key_for := fun _ _ _ => ok witH0
-  sign := fun _ _ _ => ok witH1
+  sign := fun _ _ _ => ok witSig0
   cert_verify := fun _ _ => ok false
   cert_claim := fun _ _ => fail .panic
 
 private def witSigOps : MoltPetit.Model.SigOps molt_petit.Hash Unit Unit where
-  sign := fun _ _ => witH1
-  verify := fun _ _ s => decide (s.a = 1#u64)
+  sign := fun _ _ => witSig0
+  verify := fun _ B s =>
+    (decide (B.id = 0) && witHashEqb s witSig0) ||
+    (decide (B.id = 1) && witHashEqb s witSig1) ||
+    (decide (B.id = 2) && witHashEqb s witSig2) ||
+    (decide (B.id = 3) && witHashEqb s witSig3) ||
+    (decide (B.id = 4) && witHashEqb s witSig4) ||
+    (decide (B.id = 5) && witHashEqb s witSig5) ||
+    (decide (B.id = 6) && witHashEqb s witSig6)
 
 private def witRegistry : MoltPetit.Model.KeyRegistry Unit := fun _ _ => ()
 
@@ -1123,8 +1365,24 @@ private lemma wit_hSig :
             (toModelBlock b) s) := by
   intro n' b s hn'
   obtain ⟨i, hi, _⟩ := u64_rem_tot (x := b.slot) (y := n') hn'
-  refine ⟨i, witH0, ?_, rfl, rfl⟩
-  simpa [molt_petit.producer_for_slot] using hi
+  refine ⟨i, witH0, by simpa [molt_petit.producer_for_slot] using hi, rfl, ?_⟩
+  dsimp [witCrypto, witSigOps]
+  have hId : ∀ (x : molt_petit.Hash) (k : Nat), hashToNat x = k →
+      witHashEqb b.id x = decide ((toModelBlock b).id = k) := by
+    intro x k hx
+    apply Bool.eq_iff_iff.mpr
+    rw [witHashEqb_iff, decide_eq_true_eq]
+    change b.id = x ↔ hashToNat b.id = k
+    rw [← hx]
+    exact ⟨fun h => congrArg hashToNat h, hashToNat_inj⟩
+  simp only [
+    hId witH0 0 (by simp [hashToNat, witH0]),
+    hId witH1 1 (by simp [hashToNat, witH1]),
+    hId witH2 2 (by simp [hashToNat, witH2]),
+    hId witH3 3 (by simp [hashToNat, witH3]),
+    hId witH4 4 (by simp [hashToNat, witH4]),
+    hId witH5 5 (by simp [hashToNat, witH5]),
+    hId witH6 6 (by simp [hashToNat, witH6])]
 
 private def witRecvPreSigned (_ : Unit) (_ : Nat) : List molt_petit.SignedChain := []
 

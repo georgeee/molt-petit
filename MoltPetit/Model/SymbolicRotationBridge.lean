@@ -53,22 +53,28 @@ private theorem avail_of_sigsOk {n R : Nat} {Adm : Block → Prop} {exposed : Ex
     {G : Block} (hexec : SymbolicExecution Adm exposed G)
     (hKey : hexec.keyOf = symKeyOf n)
     {sc : SignedChain SymTerm}
+    (hAdm : ∀ B ∈ stripSigs sc, B ≠ G → Adm B)
     (hSigs : sigsOk n symSigOps symRegistry sc = true)
-    (hSc : SymSignedChainAt n hexec.events hexec.gidSeed G R sc) :
-    ∀ B ∈ stripSigs sc, AvailableAt (traceLog hexec.events) G B R := by
+    (hSc : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc) :
+    ∀ B ∈ stripSigs sc, AvailableAt (traceLog hexec.keyOf hexec.events) G B R := by
   intro B hB
   by_cases hBG : B = G
-  · exact sym_availableAt_of_signedAt hexec.hGFormed.2 hexec.hValidEv (Or.inl hBG)
-  · have hSigned := symSignedAtNonGen_of_sigsOk hSigs hSc B hB hBG
+  · exact sym_availableAt_of_signedAt (gRand := hexec.gRand) hexec.hGFormed.2 (Or.inl hBG)
+  · have hFormed : ∀ B' ∈ stripSigs sc, B' ≠ G →
+        SymFormed (symKeyOf n) hexec.gidSeed G B' := by
+      intro B' hB' hB'G
+      have hF := hexec.hAdm (hAdm B' hB' hB'G)
+      rwa [hKey] at hF
+    have hSigned := symSignedAtNonGen_of_sigsOk hSigs hFormed hSc B hB hBG
     rw [← hKey] at hSigned
-    exact sym_availableAt_of_signedAt hexec.hGFormed.2 hexec.hValidEv (Or.inr hSigned)
+    exact sym_availableAt_of_signedAt hexec.hGFormed.2 (Or.inr hSigned)
 
 private theorem symbolic_agreement_of_validSigs
     {n σ ℓ φ R h : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {G : Block}
     (hexec : SymbolicExecution Adm exposed G)
     (hKey : hexec.keyOf = symKeyOf n)
-    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.events))
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {sc sc' : SignedChain SymTerm}
@@ -80,8 +86,8 @@ private theorem symbolic_agreement_of_validSigs
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     (hAdm : ∀ B ∈ stripSigs sc, B ≠ G → Adm B)
     (hAdm' : ∀ B ∈ stripSigs sc', B ≠ G → Adm B)
-    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed G R sc)
-    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed G R sc')
+    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc)
+    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc')
     {tip tip' : Block}
     (hTip : (stripSigs sc).getLast? = some tip)
     (hTip' : (stripSigs sc').getLast? = some tip')
@@ -92,8 +98,8 @@ private theorem symbolic_agreement_of_validSigs
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h :=
   exposure_agreement_on hn hexec.toSigningExecutionOn hClock hBudget hL' hVS hVS'
     hHead hHead' hAdm hAdm'
-    (avail_of_sigsOk hexec hKey hSigs hSigSc)
-    (avail_of_sigsOk hexec hKey hSigs' hSigSc')
+    (avail_of_sigsOk hexec hKey hAdm hSigs hSigSc)
+    (avail_of_sigsOk hexec hKey hAdm' hSigs' hSigSc')
     hTip hTip' hRecent hRecent' hDeep hDeep'
 
 private theorem symHashed_of_groundedHistoryLock
@@ -177,7 +183,7 @@ theorem symbolic_sched_exposure_certified_agreement :
     hLink hLinks hDense hLink' hLinks' hDense'
     hSigned hSigned' hRecent hRecent' c c' hc hc' h hDeep hDeep'
   let S := fun B =>
-    SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧
+    SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧
     (Adm B ∧ schedule B.slot ≤ B.keyIndex)
   have hSfx : ∀ B ∈ s₁ :: srest, S B := fun B hB => by
     have hs := hSigned B hB
@@ -213,18 +219,18 @@ theorem symbolic_sched_exposure_certified_agreement :
           rw [schedPinned, List.all_eq_true] at hp
           have hPin := of_decide_eq_true (hp B hB)
           exact Or.inr ⟨by simpa [hKey] using hs1, ⟨hs2, hPin⟩⟩ }
-  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B hB => by
     rcases List.mem_append.mp hB with hBc | hBs
     · rcases hcG.signed B hBc with rfl | hSig
       · exact Or.inl rfl
-      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
-    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSfx B hBs).1)
-  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 (hSfx B hBs).1)
+  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B hB => by
     rcases List.mem_append.mp hB with hBc | hBs
     · rcases hcG'.signed B hBc with rfl | hSig
       · exact Or.inl rfl
-      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
-    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSfx' B hBs).1)
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 (hSfx' B hBs).1)
   exact exposure_certified_agreement_on hn
     (hexec.toSigningExecutionOn.weaken' (fun _ hB => hB.2))
     (hClock.weaken' (fun _ hB => hB.2))
@@ -234,11 +240,16 @@ theorem symbolic_sched_exposure_certified_agreement :
 
 /-! ## I4/I5a: Symbolic Mode-3 Key-Theft Corollaries (13 Theorems) -/
 
+private theorem symHashed_of_symChainHashed {gidSeed : Nat} {c : Chain}
+    (h : SymChainHashed gidSeed c) : ∀ B ∈ c, SymHashed gidSeed B := fun B hB =>
+  (Nat.eq_zero_or_pos B.height).elim (fun h0 => Or.inl ((h B hB).1 h0))
+    (fun hp => Or.inr ((h B hB).2 hp))
+
 /-- Symbolic-crypto corollary of `lockstepGen_recent_certified_suffix_agreement`. -/
 theorem symbolic_lockstepGen_recent_certified_suffix_agreement :
     MoltPaper.thm_symbolic_lockstepGen_recent_certified_suffix_agreement := by
   intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now Δ G
-    gidSeed hG hP Occurred cl cl' g g' hcl hcl' s₁ s₁' srest srest' sTip sTip'
+    gidSeed hG Occurred hP cl cl' g g' hcl hcl' s₁ s₁' srest srest' sTip sTip'
     hTipS hTipS' hLink hLinks hDense hLockS hSigned hLink' hLinks' hDense' hLockS' hSigned'
     hRecent hRecent' i i' B B' hB hB' hHeight hDeep hDeep'
   exact lockstepGen_recent_certified_suffix_agreement hn hP
@@ -250,7 +261,7 @@ theorem symbolic_lockstepGen_recent_certified_suffix_agreement :
 theorem symbolic_lockstep_recent_certified_suffix_agreement :
     MoltPaper.thm_symbolic_lockstep_recent_certified_suffix_agreement := by
   intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now Δ G R T
-    gidSeed hG hP Occurred cl cl' g g' hcl hcl' s₁ s₁' srest srest' sTip sTip'
+    gidSeed hG Occurred hP cl cl' g g' hcl hcl' s₁ s₁' srest srest' sTip sTip'
     hTipS hTipS' hLink hLinks hDense hLockS hSigned hLink' hLinks' hDense' hLockS' hSigned'
     hRecent hRecent' i i' B B' hB hB' hHeight hDeep hDeep'
   exact lockstep_recent_certified_suffix_agreement hn hP
@@ -262,7 +273,7 @@ theorem symbolic_lockstep_recent_certified_suffix_agreement :
 theorem symbolic_lockstep_recent_certified_history_agreement :
     MoltPaper.thm_symbolic_lockstep_recent_certified_history_agreement := by
   intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now Δ G R T
-    gidSeed hP cl cl' g g' c hc c' hc' s₁ s₁' srest srest' sTip sTip'
+    gidSeed c c' s₁ s₁' srest srest' hP cl cl' g g' hc hc' sTip sTip'
     hTipS hTipS' hLink hLinks hDense hLockS hSigned hLink' hLinks' hDense' hLockS' hSigned'
     hRecent hRecent' k hDeep hDeep'
   have hIds : ChainsIdInjective (c ++ s₁ :: srest) (c' ++ s₁' :: srest') :=
@@ -277,7 +288,7 @@ theorem symbolic_lockstep_recent_certified_history_agreement :
 theorem symbolic_lockstepGen_recent_certified_history_agreement :
     MoltPaper.thm_symbolic_lockstepGen_recent_certified_history_agreement := by
   intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now Δ G
-    gidSeed hP cl cl' g g' c hc c' hc' s₁ s₁' srest srest' sTip sTip'
+    gidSeed c c' s₁ s₁' srest srest' hP cl cl' g g' hc hc' sTip sTip'
     hTipS hTipS' hLink hLinks hDense hLockS hSigned hLink' hLinks' hDense' hLockS' hSigned'
     hRecent hRecent' k hDeep hDeep'
   have hIds : ChainsIdInjective (c ++ s₁ :: srest) (c' ++ s₁' :: srest') :=
@@ -292,7 +303,7 @@ theorem symbolic_lockstepGen_recent_certified_history_agreement :
 theorem symbolic_lockstepGen_recent_certified_history_agreement_two_readings :
     MoltPaper.thm_symbolic_lockstepGen_recent_certified_history_agreement_two_readings := by
   intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now now' Δ G
-    gidSeed hP cl cl' g g' c hc c' hc' s₁ s₁' srest srest' sTip sTip'
+    gidSeed c c' s₁ s₁' srest srest' hP cl cl' g g' hc hc' sTip sTip'
     hTipS hTipS' hLink hLinks hDense hLockS hSigned hLink' hLinks' hDense' hLockS' hSigned'
     hRecent hRecent' k hDeep hDeep'
   have hIds : ChainsIdInjective (c ++ s₁ :: srest) (c' ++ s₁' :: srest') :=
@@ -307,9 +318,11 @@ theorem symbolic_lockstepGen_recent_certified_history_agreement_two_readings :
 theorem symbolic_lockstep_recent_tip_ancestor_mem :
     MoltPaper.thm_symbolic_lockstep_recent_tip_ancestor_mem := by
   intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now Δ G R T
-    hP sc sc' hVal hVal' gidSeed hHashed hHashed' hHead hHead' sTip sTip'
+    gidSeed sc sc' hP hVal hVal' hHashed hHashed' hHead hHead' sTip sTip'
     hTipS hTipS' hRecent hRecent' hLong hLe B hB
-  exact lockstep_recent_tip_ancestor_mem hn hP hVal hVal'
+  exact lockstep_recent_tip_ancestor_mem_on hn hP hVal hVal'
+    (fun X hX => ⟨Or.inl hX, symHashed_of_symChainHashed hHashed X hX⟩)
+    (fun X hX => ⟨Or.inr hX, symHashed_of_symChainHashed hHashed' X hX⟩)
     (sym_chainsIdInjective_of_hashed hHashed hHashed')
     hHead hHead' hTipS hTipS' hRecent hRecent' hLong hLe hB
 
@@ -317,9 +330,11 @@ theorem symbolic_lockstep_recent_tip_ancestor_mem :
 theorem symbolic_lockstepGen_recent_genesis_agreement :
     MoltPaper.thm_symbolic_lockstepGen_recent_genesis_agreement := by
   intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now Δ
-    hP sc sc' hVal hVal' gidSeed hHashed hHashed' sTip sTip'
+    gidSeed sc sc' hP hVal hVal' hHashed hHashed' sTip sTip'
     hTipS hTipS' hRecent hRecent' hLong hLong'
-  exact lockstepGen_recent_genesis_agreement hn hP hVal hVal'
+  exact lockstepGen_recent_genesis_agreement_on hn hP hVal hVal'
+    (fun X hX => ⟨Or.inl hX, symHashed_of_symChainHashed hHashed X hX⟩)
+    (fun X hX => ⟨Or.inr hX, symHashed_of_symChainHashed hHashed' X hX⟩)
     (sym_chainsIdInjective_of_hashed hHashed hHashed')
     hTipS hTipS' hRecent hRecent' hLong hLong'
 
@@ -327,9 +342,11 @@ theorem symbolic_lockstepGen_recent_genesis_agreement :
 theorem symbolic_lockstepGen_recent_tip_ancestor_mem :
     MoltPaper.thm_symbolic_lockstepGen_recent_tip_ancestor_mem := by
   intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now Δ
-    hP sc sc' hVal hVal' gidSeed hHashed hHashed' sTip sTip'
+    gidSeed sc sc' hP hVal hVal' hHashed hHashed' sTip sTip'
     hTipS hTipS' hRecent hRecent' hLong hLe B hB
-  exact lockstepGen_recent_tip_ancestor_mem hn hP hVal hVal'
+  exact lockstepGen_recent_tip_ancestor_mem_on hn hP hVal hVal'
+    (fun X hX => ⟨Or.inl hX, symHashed_of_symChainHashed hHashed X hX⟩)
+    (fun X hX => ⟨Or.inr hX, symHashed_of_symChainHashed hHashed' X hX⟩)
     (sym_chainsIdInjective_of_hashed hHashed hHashed')
     hTipS hTipS' hRecent hRecent' hLong hLe hB
 
@@ -337,9 +354,11 @@ theorem symbolic_lockstepGen_recent_tip_ancestor_mem :
 theorem symbolic_lockstepGen_shared_prefix_sharp :
     MoltPaper.thm_symbolic_lockstepGen_shared_prefix_sharp := by
   intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now Δ
-    hP sc sc' hVal hVal' gidSeed hHashed hHashed' sTip sTip'
+    gidSeed sc sc' hP hVal hVal' hHashed hHashed' sTip sTip'
     hTipS hTipS' hRecent hRecent' hle k B hB hDeep
-  exact lockstepGen_shared_prefix_sharp hn hP hVal hVal'
+  exact lockstepGen_shared_prefix_sharp_on hn hP hVal hVal'
+    (fun X hX => ⟨Or.inl hX, symHashed_of_symChainHashed hHashed X hX⟩)
+    (fun X hX => ⟨Or.inr hX, symHashed_of_symChainHashed hHashed' X hX⟩)
     (sym_chainsIdInjective_of_hashed hHashed hHashed')
     hTipS hTipS' hRecent hRecent' hle hB hDeep
 
@@ -347,9 +366,11 @@ theorem symbolic_lockstepGen_shared_prefix_sharp :
 theorem symbolic_lockstepGen_shared_prefix_symmetric :
     MoltPaper.thm_symbolic_lockstepGen_shared_prefix_symmetric := by
   intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now Δ
-    hP sc sc' hVal hVal' gidSeed hHashed hHashed' sTip sTip'
+    gidSeed sc sc' hP hVal hVal' hHashed hHashed' sTip sTip'
     hTipS hTipS' hRecent hRecent' h hDeep hDeep'
-  exact lockstepGen_shared_prefix_symmetric hn hP hVal hVal'
+  exact lockstepGen_shared_prefix_symmetric_on hn hP hVal hVal'
+    (fun X hX => ⟨Or.inl hX, symHashed_of_symChainHashed hHashed X hX⟩)
+    (fun X hX => ⟨Or.inr hX, symHashed_of_symChainHashed hHashed' X hX⟩)
     (sym_chainsIdInjective_of_hashed hHashed hHashed')
     hTipS hTipS' hRecent hRecent' hDeep hDeep'
 
@@ -357,9 +378,11 @@ theorem symbolic_lockstepGen_shared_prefix_symmetric :
 theorem symbolic_lockstep_client_safety :
     MoltPaper.thm_symbolic_lockstep_client_safety := by
   intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now Δ G R T
-    hP sc sc' hVal hVal' gidSeed hHashed hHashed' hHead hHead' sTip sTip'
+    gidSeed sc sc' hP hVal hVal' hHashed hHashed' hHead hHead' sTip sTip'
     hTipS hTipS' hRecent hRecent' h hDeep hDeep'
-  exact lockstep_recent_prefix_agreement hn hP hVal hVal'
+  exact lockstep_recent_prefix_agreement_on hn hP hVal hVal'
+    (fun X hX => ⟨Or.inl hX, symHashed_of_symChainHashed hHashed X hX⟩)
+    (fun X hX => ⟨Or.inr hX, symHashed_of_symChainHashed hHashed' X hX⟩)
     (sym_chainsIdInjective_of_hashed hHashed hHashed')
     hHead hHead' hTipS hTipS' hRecent hRecent' hDeep hDeep'
 
@@ -367,9 +390,11 @@ theorem symbolic_lockstep_client_safety :
 theorem symbolic_lockstep_client_safety_gen :
     MoltPaper.thm_symbolic_lockstep_client_safety_gen := by
   intro n hn rosterGen Sig sk pk ops registry rented Stolen honestSigned now Δ
-    hP sc sc' hVal hVal' gidSeed hHashed hHashed' sTip sTip'
+    gidSeed sc sc' hP hVal hVal' hHashed hHashed' sTip sTip'
     hTipS hTipS' hRecent hRecent' h hDeep hDeep'
-  exact lockstepGen_shared_prefix_symmetric hn hP hVal hVal'
+  exact lockstepGen_shared_prefix_symmetric_on hn hP hVal hVal'
+    (fun X hX => ⟨Or.inl hX, symHashed_of_symChainHashed hHashed X hX⟩)
+    (fun X hX => ⟨Or.inr hX, symHashed_of_symChainHashed hHashed' X hX⟩)
     (sym_chainsIdInjective_of_hashed hHashed hHashed')
     hTipS hTipS' hRecent hRecent' hDeep hDeep'
 
@@ -377,9 +402,11 @@ theorem symbolic_lockstep_client_safety_gen :
 theorem symbolic_lockstep_client_safety_timed :
     MoltPaper.thm_symbolic_lockstep_client_safety_timed := by
   intro n hn rosterGen Sig sk pk ops registry rented stolenAt honestSigned now Δ
-    hP sc sc' hVal hVal' gidSeed hHashed hHashed' sTip sTip'
+    gidSeed sc sc' hP hVal hVal' hHashed hHashed' sTip sTip'
     hTipS hTipS' hRecent hRecent' h hDeep hDeep'
-  exact lockstepGen_shared_prefix_symmetric hn hP.toGen hVal hVal'
+  exact lockstepGen_shared_prefix_symmetric_on hn (LockstepPackageTimed.toGen hP) hVal hVal'
+    (fun X hX => ⟨Or.inl hX, symHashed_of_symChainHashed hHashed X hX⟩)
+    (fun X hX => ⟨Or.inr hX, symHashed_of_symChainHashed hHashed' X hX⟩)
     (sym_chainsIdInjective_of_hashed hHashed hHashed')
     hTipS hTipS' hRecent hRecent' hDeep hDeep'
 

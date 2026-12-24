@@ -57,66 +57,24 @@ def tsSymSigOps (gidSeed : Nat) : MoltPetit.SigOps where
           | Option.none => -1
         else -1
     else -1
-  verify pk slot height prev id sig :=
-    if 0 ≤ pk ∧ 0 ≤ slot ∧ 0 ≤ height ∧ 0 ≤ id ∧ 0 ≤ sig then
+  verify pk _slot _height _prev id sig :=
+    if 0 ≤ pk ∧ 0 ≤ id ∧ 0 ≤ sig then
       let ij := pk.toNat.unpair
-      let i := ij.1
-      let j := ij.2
-      match natToTerm? id.toNat with
-      | Option.some (.hash pre) =>
-        match pre with
-        | .pair (.nat 0) (.pair (.nat gs) (.pair (.nat gSlot)
-            (.pair (.nat gHeight) (.pair (.nat gCh) (.nat gKi))))) =>
-          let b' : Block :=
-            { slot := slot.toNat
-              height := height.toNat
-              prev := Option.none
-              id := id.toNat
-              contentsHash := gCh
-              keyIndex := gKi }
-          decide (gs = gidSeed ∧ gSlot = slot.toNat ∧ gHeight = height.toNat ∧
-            prev = Option.none ∧ gKi = j ∧
-            sig = Int.ofNat (termToNat (.sig i j (blockMsg b' (.hash pre)))))
-        | .pair (.nat 1) (.pair (.nat bSlot) (.pair (.nat bHeight)
-            (.pair bPrev (.pair _ (.pair (.nat bCh) (.nat bKi)))))) =>
-          match prev with
-          | Option.none =>
-            let b' : Block :=
-              { slot := slot.toNat
-                height := height.toNat
-                prev := Option.none
-                id := id.toNat
-                contentsHash := bCh
-                keyIndex := bKi }
-            decide (bSlot = slot.toNat ∧ bHeight = height.toNat ∧
-              bPrev = .none ∧ bKi = j ∧
-              sig = Int.ofNat (termToNat (.sig i j (blockMsg b' (.hash pre)))))
-          | Option.some p =>
-            if 0 ≤ p then
-              let b' : Block :=
-                { slot := slot.toNat
-                  height := height.toNat
-                  prev := Option.some p.toNat
-                  id := id.toNat
-                  contentsHash := bCh
-                  keyIndex := bKi }
-              decide (bSlot = slot.toNat ∧ bHeight = height.toNat ∧
-                bPrev = .some (.nat p.toNat) ∧ bKi = j ∧
-                sig = Int.ofNat (termToNat (.sig i j (blockMsg b' (.hash pre)))))
-            else false
-        | _ => false
+      match natToTerm? sig.toNat with
+      | Option.some (.sig i j m _ρ) =>
+        decide (i = ij.1 ∧ j = ij.2 ∧ msgDigest m = Option.some id.toNat)
       | _ => false
     else false
 
 /-- Check-time signature holding on a TypeScript `SignedChain MoltPetit.RawSignature`:
     every non-genesis signature in `sc` is the `Int.ofNat (termToNat sT)` image of a
     `SymTerm` derivable from terms published at or before real slot `R`. -/
-def SymSignedTSChainAt (n : Nat) (events : Nat → List SymEvent) (gidSeed : Nat)
+def SymSignedTSChainAt (n : Nat) (events : Nat → List SymEvent) (gidSeed gRand : Nat)
     (G : Block) (R : Nat) (sc : SignedChain MoltPetit.RawSignature) : Prop :=
   ∀ sb ∈ sc, sb.block ≠ G →
     ∃ sT : SymTerm,
       sb.sig = Int.ofNat (termToNat sT) ∧
-      Derivable (publishedBy events (symKeyOf n) gidSeed G R) sT
+      Derivable (publishedBy events (symKeyOf n) gidSeed gRand G R) sT
 
 /-! ## Key-Rotation Symbolic Registry and Check-Time Holding -/
 
@@ -126,10 +84,10 @@ def symRegistry : KeyRegistry (Nat × Nat) := fun i j => (i, j)
 /-- Check-time signature holding on a model `SignedChain SymTerm`:
     every non-genesis signature term carried in `sc` is derivable from terms
     published at or before real slot `R`. -/
-def SymSignedChainAt (n : Nat) (events : Nat → List SymEvent) (gidSeed : Nat)
+def SymSignedChainAt (n : Nat) (events : Nat → List SymEvent) (gidSeed gRand : Nat)
     (G : Block) (R : Nat) (sc : SignedChain SymTerm) : Prop :=
   ∀ sb ∈ sc, sb.block ≠ G →
-    Derivable (publishedBy events (symKeyOf n) gidSeed G R) sb.sig
+    Derivable (publishedBy events (symKeyOf n) gidSeed gRand G R) sb.sig
 
 /-! ## Unchained Symbolic Block-Id Hashing (Mode-3 Key Theft) -/
 

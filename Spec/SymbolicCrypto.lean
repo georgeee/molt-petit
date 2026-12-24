@@ -15,14 +15,14 @@ No proofs (`tools/paper-check.sh`).
 
 namespace MoltPetit.Model
 
-/-- Dolev-Yao symbolic terms. `hash` and `sig` are free constructors. -/
+/-- Dolev-Yao symbolic terms. `hash` and randomized `sig` (`seat, keyIndex, msg, rand`) are free constructors. -/
 inductive SymTerm where
   | nat  : Nat → SymTerm
   | none : SymTerm
   | some : SymTerm → SymTerm
   | pair : SymTerm → SymTerm → SymTerm
   | hash : SymTerm → SymTerm
-  | sig  : Nat → Nat → SymTerm → SymTerm
+  | sig  : Nat → Nat → SymTerm → Nat → SymTerm
   deriving DecidableEq, Repr
 
 /-- Encode `Option Nat` into `SymTerm`. -/
@@ -33,12 +33,12 @@ def optNatTerm : Option Nat → SymTerm
 /-- Total injective encoding of `SymTerm` into `Nat` via Cantor pairing (`Nat.pair`).
 Outer tags `0..5` ensure `nat` atoms and `hash` outputs are disjoint in `Nat`. -/
 def termToNat : SymTerm → Nat
-  | .nat n     => Nat.pair 0 n
-  | .none      => Nat.pair 1 0
-  | .some t    => Nat.pair 2 (termToNat t)
-  | .pair a b  => Nat.pair 3 (Nat.pair (termToNat a) (termToNat b))
-  | .hash t    => Nat.pair 4 (termToNat t)
-  | .sig i j m => Nat.pair 5 (Nat.pair i (Nat.pair j (termToNat m)))
+  | .nat n       => Nat.pair 0 n
+  | .none        => Nat.pair 1 0
+  | .some t      => Nat.pair 2 (termToNat t)
+  | .pair a b    => Nat.pair 3 (Nat.pair (termToNat a) (termToNat b))
+  | .hash t      => Nat.pair 4 (termToNat t)
+  | .sig i j m ρ => Nat.pair 5 (Nat.pair i (Nat.pair j (Nat.pair (termToNat m) ρ)))
 
 /-- Fuel-bounded computable partial inverse of `termToNat`. -/
 def natToTermAux : Nat → Nat → Option SymTerm
@@ -57,7 +57,8 @@ def natToTermAux : Nat → Nat → Option SymTerm
     else if p.1 = 5 then
       let q := p.2.unpair
       let r := q.2.unpair
-      (natToTermAux fuel r.2).map (.sig q.1 r.1)
+      let s := r.2.unpair
+      (natToTermAux fuel s.1).map (fun m => .sig q.1 r.1 m s.2)
     else Option.none
 
 /-- Partial inverse of `termToNat` (satisfies `natToTerm? (termToNat t) = some t`). -/
@@ -71,9 +72,9 @@ def IsHashTerm : SymTerm → Prop
 
 /-- Predicate recognizing atomic cryptographic terms (`hash` or `sig`). -/
 def IsHashOrSig : SymTerm → Prop
-  | .hash _    => True
-  | .sig _ _ _ => True
-  | _          => False
+  | .hash _      => True
+  | .sig _ _ _ _ => True
+  | _            => False
 
 /-- Domain-separated (`0`) preimage for the genesis block `G`. Ignores `G.id` and `G.prev`. -/
 def genesisPreimage (gidSeed : Nat) (G : Block) : SymTerm :=
@@ -121,125 +122,151 @@ inductive Derivable (pub : Set SymTerm) : SymTerm → Prop
   | unsome {t}   : Derivable pub (.some t) → Derivable pub t
   | hash   {t}   : Derivable pub t → Derivable pub (.hash t)
 
-/-- A single block-signing event at a real slot. -/
+/-- A single signing event at a real slot: key `(seat, keyIndex)` signs arbitrary message
+`msg` (e.g. a hash `.hash t` or raw bytes `.nat v`) with randomness `rand`. -/
 structure SymEvent where
-  block     : Block
-  key       : Nat × Nat
-  formed    : Bool
-  parentSig : SymTerm
-  honest    : Bool
+  key    : Nat × Nat
+  msg    : SymTerm
+  rand   : Nat
+  honest : Bool
   deriving DecidableEq, Repr
-
-/-- Symbolic id term associated with `ev`. -/
-def SymEvent.idTerm (ev : SymEvent) : SymTerm :=
-  if ev.formed then .hash (blockPreimage ev.block ev.parentSig) else .nat ev.block.id
 
 /-- Signature term produced by `ev`. -/
 def SymEvent.sigTerm (ev : SymEvent) : SymTerm :=
-  .sig ev.key.1 ev.key.2 (blockMsg ev.block ev.idTerm)
+  .sig ev.key.1 ev.key.2 ev.msg ev.rand
 
-/-- Cryptographic terms published by `ev` (its signature, plus its id term if hashed). -/
+/-- Terms published by `ev`: its signature only (its message is already derivable from `pub`). -/
 def eventPub (ev : SymEvent) : Set SymTerm :=
-  { t | (IsHashTerm ev.idTerm ∧ t = ev.idTerm) ∨ t = ev.sigTerm }
+  { t | t = ev.sigTerm }
 
-/-- Terms publicly known before slot 0 events: genesis hash id and genesis signature. -/
-def initialPub (keyOf : Block → Nat × Nat) (gidSeed : Nat) (G : Block) : Set SymTerm :=
+/-- Terms publicly known before slot 0 events: genesis hash id and genesis signature
+(with genesis signature randomness `gRand`). -/
+def initialPub (keyOf : Block → Nat × Nat) (gidSeed gRand : Nat) (G : Block) : Set SymTerm :=
   let gIdT := SymTerm.hash (genesisPreimage gidSeed G)
-  let gSig := SymTerm.sig (keyOf G).1 (keyOf G).2 (blockMsg G gIdT)
+  let gSig := SymTerm.sig (keyOf G).1 (keyOf G).2 gIdT gRand
   { t | t = gIdT ∨ t = gSig }
 
 /-- Terms published strictly before event index `k` of real slot `r`. -/
 def publishedBefore (events : Nat → List SymEvent) (keyOf : Block → Nat × Nat)
-    (gidSeed : Nat) (G : Block) (r k : Nat) : Set SymTerm :=
-  initialPub keyOf gidSeed G ∪
+    (gidSeed gRand : Nat) (G : Block) (r k : Nat) : Set SymTerm :=
+  initialPub keyOf gidSeed gRand G ∪
     { t | (∃ r' < r, ∃ ev ∈ events r', t ∈ eventPub ev) ∨
           (∃ ev ∈ (events r).take k, t ∈ eventPub ev) }
 
 /-- Terms published at or before real slot `R`. -/
 def publishedBy (events : Nat → List SymEvent) (keyOf : Block → Nat × Nat)
-    (gidSeed : Nat) (G : Block) (R : Nat) : Set SymTerm :=
-  initialPub keyOf gidSeed G ∪
+    (gidSeed gRand : Nat) (G : Block) (R : Nat) : Set SymTerm :=
+  initialPub keyOf gidSeed gRand G ∪
     { t | ∃ r ≤ R, ∃ ev ∈ events r, t ∈ eventPub ev }
+
+/-- Concrete `Nat` digest represented by a signed symbolic message (unbounded model). -/
+def msgDigest : SymTerm → Option Nat
+  | .hash t => Option.some (termToNat (.hash t))
+  | .nat v  => Option.some v
+  | _       => Option.none
+
+/-- Signing event `ev` signs block `B` (under `B`'s producer key `keyOf B` and `B`'s
+domain-1 hashed id). Non-block messages and wrong-key signatures do not log blocks. -/
+def EventSignsBlock (keyOf : Block → Nat × Nat) (ev : SymEvent) (B : Block) : Prop :=
+  ev.key = keyOf B ∧
+  ∃ pSig : SymTerm,
+    B.id = termToNat (.hash (blockPreimage B pSig)) ∧
+    msgDigest ev.msg = Option.some B.id
+
+open Classical in
+/-- Recover the unique domain-1 block signed by `ev`, if any. -/
+noncomputable def eventBlock? (keyOf : Block → Nat × Nat) (ev : SymEvent) : Option Block :=
+  if h : ∃ B, EventSignsBlock keyOf ev B then Option.some (Classical.choose h) else Option.none
 
 open Classical in
 /-- Project the per-slot event trace into the model's `TimedLog`. -/
-noncomputable def traceLog (events : Nat → List SymEvent) : TimedLog :=
-  fun r => ((events r).map SymEvent.block).toFinset
+noncomputable def traceLog (keyOf : Block → Nat × Nat) (events : Nat → List SymEvent) : TimedLog :=
+  fun r => ((events r).filterMap (eventBlock? keyOf)).toFinset
 
-/-- Inductive symbolic formation of block `B` together with its symbolic id term `idT`. -/
+/-- Inductive symbolic formation of block `B` rooted at `G`, allowing randomized parent signatures
+(`.sig ... pMsg ρP` for any randomness `ρP` and any message `pMsg` representing `P.id`). -/
 inductive SymFormedTerm (keyOf : Block → Nat × Nat) (gidSeed : Nat) (G : Block) :
     Block → SymTerm → Prop
   | genesis :
       G.prev = Option.none →
       G.id = termToNat (SymTerm.hash (genesisPreimage gidSeed G)) →
       SymFormedTerm keyOf gidSeed G G (SymTerm.hash (genesisPreimage gidSeed G))
-  | step {P B : Block} {pIdT : SymTerm} :
+  | step {P B : Block} {pIdT pMsg : SymTerm} {ρP : Nat} :
       SymFormedTerm keyOf gidSeed G P pIdT →
+      msgDigest pMsg = Option.some P.id →
       B.prev = Option.some P.id →
       B.id = termToNat (SymTerm.hash (blockPreimage B
-        (SymTerm.sig (keyOf P).1 (keyOf P).2 (blockMsg P pIdT)))) →
+        (SymTerm.sig (keyOf P).1 (keyOf P).2 pMsg ρP))) →
       SymFormedTerm keyOf gidSeed G B
         (SymTerm.hash (blockPreimage B
-          (SymTerm.sig (keyOf P).1 (keyOf P).2 (blockMsg P pIdT))))
+          (SymTerm.sig (keyOf P).1 (keyOf P).2 pMsg ρP)))
 
 /-- Existential wrapper: `B` has a formed symbolic id chain rooted at `G`. -/
 def SymFormed (keyOf : Block → Nat × Nat) (gidSeed : Nat) (G B : Block) : Prop :=
   ∃ idT, SymFormedTerm keyOf gidSeed G B idT
 
-/-- Causal validity of event `k` in real slot `r`:
-formed events derive their hash id from strictly earlier terms; unformed events may only
-copy a hash-encoded `Nat` id if that hash term was already published strictly earlier. -/
+/-- Causal event validity (Dolev-Yao computability): any signer may sign any derivable message
+(arbitrary raw bytes `.nat v`, privately computed hashes `.hash t`, pairs, etc.). -/
 def SymEventValid (events : Nat → List SymEvent) (keyOf : Block → Nat × Nat)
-    (gidSeed : Nat) (G : Block) (r : Nat) (k : Fin (events r).length) : Prop :=
-  let ev := (events r)[k]
-  let pub := publishedBefore events keyOf gidSeed G r k.val
-  if ev.formed then
-    ev.block.id = termToNat ev.idTerm ∧ Derivable pub ev.idTerm
-  else
-    ∀ t, ev.block.id = termToNat (.hash t) → .hash t ∈ pub
+    (gidSeed gRand : Nat) (G : Block) (r : Nat) (k : Fin (events r).length) : Prop :=
+  Derivable (publishedBefore events keyOf gidSeed gRand G r k.val) (events r)[k].msg
 
-/-- Symbolic `SigOps` over `SymTerm` signatures and `(seat, keyIndex)` keys. -/
+/-- Standard hash assumption (Preimage Knowledge, unbounded model, occurring hashes):
+if an event signs raw bytes `.nat v` matching an admissible formed block's hash id `termToNat (.hash t)`,
+then `.hash t` is already derivable at signing time. -/
+def HashPreimageKnowledge (Adm : Block → Prop) (events : Nat → List SymEvent)
+    (keyOf : Block → Nat × Nat) (gidSeed gRand : Nat) (G : Block) : Prop :=
+  ∀ (r : Nat) (k : Fin (events r).length) (v : Nat) (t : SymTerm),
+    (events r)[k].msg = .nat v →
+    (∃ B : Block, Adm B ∧ SymFormedTerm keyOf gidSeed G B (.hash t)) →
+    v = termToNat (.hash t) →
+    Derivable (publishedBefore events keyOf gidSeed gRand G r k.val) (.hash t)
+
+/-- Symbolic `SigOps` over randomized `SymTerm` signatures (`(seat, keyIndex, msg, ρ)`) on `B.id`. -/
 def symSigOps : SigOps SymTerm (Nat × Nat) (Nat × Nat) where
   sign k B :=
     match natToTerm? B.id with
-    | Option.some idT => .sig k.1 k.2 (blockMsg B idT)
+    | Option.some idT => .sig k.1 k.2 idT 0
     | Option.none     => .none
   verify pk B s :=
-    match natToTerm? B.id with
-    | Option.some (.hash t) => decide (s = .sig pk.1 pk.2 (blockMsg B (.hash t)))
-    | _                     => false
+    match s with
+    | .sig i j m _ρ => decide (i = pk.1 ∧ j = pk.2 ∧ msgDigest m = Option.some B.id)
+    | _             => false
 
 /-- Verifier-at-`R` signature predicate: verifier at real slot `R` holds a verifying
-signature term for `B` derivable from `publishedBy ... R` (for `B ≠ G`). -/
+signature term on `msg` representing `B.id` derivable from `publishedBy ... R` (for `B ≠ G`). -/
 def SymSignedAtNonGen (keyOf : Block → Nat × Nat) (events : Nat → List SymEvent)
-    (gidSeed : Nat) (G : Block) (R : Nat) (B : Block) : Prop :=
+    (gidSeed gRand : Nat) (G : Block) (R : Nat) (B : Block) : Prop :=
   B ≠ G ∧
-  ∃ idT s : SymTerm,
-    IsHashTerm idT ∧
-    B.id = termToNat idT ∧
-    Derivable (publishedBy events keyOf gidSeed G R) s ∧
-    s = .sig (keyOf B).1 (keyOf B).2 (blockMsg B idT)
+  ∃ (pSig msg : SymTerm) (ρ : Nat),
+    B.id = termToNat (.hash (blockPreimage B pSig)) ∧
+    msgDigest msg = Option.some B.id ∧
+    Derivable (publishedBy events keyOf gidSeed gRand G R)
+      (.sig (keyOf B).1 (keyOf B).2 msg ρ)
 
 /-- Symbolic execution replacing `SigningExecutionOn` (neither `ChainOrderOn` nor `id_inj` assumed). -/
 structure SymbolicExecution (Adm : Block → Prop) (exposed : Exposure) (G : Block) where
   gidSeed  : Nat
+  gRand    : Nat
   keyOf    : Block → Nat × Nat
   events   : Nat → List SymEvent
   hGFormed : G.prev = Option.none ∧ G.id = termToNat (.hash (genesisPreimage gidSeed G))
   hAdm     : ∀ ⦃B : Block⦄, Adm B → SymFormed keyOf gidSeed G B
-  hValidEv : ∀ (r : Nat) (k : Fin (events r).length), SymEventValid events keyOf gidSeed G r k
-  hCustody : ∀ (r : Nat) (k : Fin (events r).length),
+  hValidEv : ∀ (r : Nat) (k : Fin (events r).length), SymEventValid events keyOf gidSeed gRand G r k
+  hPreKnow : HashPreimageKnowledge Adm events keyOf gidSeed gRand G
+  hCustody : ∀ (r : Nat) (k : Fin (events r).length) (B : Block),
     let ev := (events r)[k]
-    Adm ev.block →
-    (ev.honest = true ∧ ¬ exposed ev.block.slot r) ∨
-    (ev.honest = false ∧ exposed ev.block.slot r)
-  hHonOnce : ∀ (r r' : Nat) (k : Fin (events r).length) (k' : Fin (events r').length),
+    EventSignsBlock keyOf ev B → Adm B →
+    (ev.honest = true ∧ ¬ exposed B.slot r) ∨
+    (ev.honest = false ∧ exposed B.slot r)
+  hHonOnce : ∀ (r r' : Nat) (k : Fin (events r).length) (k' : Fin (events r').length) (B B' : Block),
     let e₁ := (events r)[k]
     let e₂ := (events r')[k']
-    Adm e₁.block → Adm e₂.block →
+    EventSignsBlock keyOf e₁ B → EventSignsBlock keyOf e₂ B' →
+    Adm B → Adm B' →
     e₁.honest = true → e₂.honest = true →
-    e₁.block.slot = e₂.block.slot →
-    e₁.block = e₂.block
+    B.slot = B'.slot →
+    B = B'
 
 /-- Symbolic safety-only timed run.
     Omits `hIdInj`, `hChainOrder`, raw `log` / `hUnforge`, and raw `hRecvPreAvail` /
@@ -252,6 +279,7 @@ structure SymbolicSafetyRun (n : Nat) (spec : ModeSpec n) (Δ : Nat) where
   Owner          : Type
   ownerOf        : Nat → Option Owner
   gidSeed        : Nat
+  gRand          : Nat
   Adm            : Block → Prop
   exposed        : Exposure
   offline        : ByzantineSlots
@@ -278,33 +306,38 @@ structure SymbolicSafetyRun (n : Nat) (spec : ModeSpec n) (Δ : Nat) where
   hAdmFormed     : ∀ ⦃B : Block⦄, Adm B →
                      SymFormed (symKeyOf n) gidSeed (genesisBlock (mkGenesisId gidSeed)) B
   hValidEv       : ∀ (r : Nat) (k : Fin (events r).length),
-                     SymEventValid events (symKeyOf n) gidSeed (genesisBlock (mkGenesisId gidSeed)) r k
+                     SymEventValid events (symKeyOf n) gidSeed gRand
+                       (genesisBlock (mkGenesisId gidSeed)) r k
+  hPreKnow       : HashPreimageKnowledge Adm events (symKeyOf n) gidSeed gRand
+                     (genesisBlock (mkGenesisId gidSeed))
   hT             : σ_t + δ_t + d_net + 1 ≤ K
   hPreLo         : ∀ (p : Owner) (s : Nat), 1 ≤ s → s * K ≤ pre p s + σ_t
   hPreHi         : ∀ (p : Owner) (s : Nat), 1 ≤ s → pre p s ≤ s * K + δ_t
   hPostHi        : ∀ (p : Owner) (s : Nat), 1 ≤ s → post p s + 1 ≤ (s + 1) * K + δ_t
   hRecvPreSigned  : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPre p s →
                       ∀ B ∈ c, B ≠ genesisBlock (mkGenesisId gidSeed) →
-                        SymSignedAtNonGen (symKeyOf n) events gidSeed
+                        SymSignedAtNonGen (symKeyOf n) events gidSeed gRand
                           (genesisBlock (mkGenesisId gidSeed)) (pre p s / K) B
   hRecvPostSigned : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPost p s →
                       ∀ B ∈ c, B ≠ genesisBlock (mkGenesisId gidSeed) →
-                        SymSignedAtNonGen (symKeyOf n) events gidSeed
+                        SymSignedAtNonGen (symKeyOf n) events gidSeed gRand
                           (genesisBlock (mkGenesisId gidSeed)) (post p s / K) B
-  hCustody       : ∀ (r : Nat) (k : Fin (events r).length),
+  hCustody       : ∀ (r : Nat) (k : Fin (events r).length) (B : Block),
                      let ev := (events r)[k]
-                     Adm ev.block → spec.blockFilter ev.block →
-                     ev.block ≠ genesisBlock (mkGenesisId gidSeed) →
-                     (ev.honest = true ∧ ¬ exposed ev.block.slot r) ∨
-                     (ev.honest = false ∧ exposed ev.block.slot r)
-  hHonestProd    : ∀ (r : Nat) (k : Fin (events r).length),
+                     EventSignsBlock (symKeyOf n) ev B →
+                     Adm B → spec.blockFilter B →
+                     B ≠ genesisBlock (mkGenesisId gidSeed) →
+                     (ev.honest = true ∧ ¬ exposed B.slot r) ∨
+                     (ev.honest = false ∧ exposed B.slot r)
+  hHonestProd    : ∀ (r : Nat) (k : Fin (events r).length) (B : Block),
                      let ev := (events r)[k]
-                     Adm ev.block → spec.blockFilter ev.block →
-                     ev.block ≠ genesisBlock (mkGenesisId gidSeed) →
+                     EventSignsBlock (symKeyOf n) ev B →
+                     Adm B → spec.blockFilter B →
+                     B ≠ genesisBlock (mkGenesisId gidSeed) →
                      ev.honest = true →
                      ∃ (p : Owner) (s τ : Nat),
                        safetyProduced n Δ spec (genesisBlock (mkGenesisId gidSeed)) Adm offline ownerOf
-                         newId ch kiOwn recvPre postChain p s = Option.some ev.block ∧
+                         newId ch kiOwn recvPre postChain p s = Option.some B ∧
                        pre p s ≤ τ ∧ τ ≤ pre p s + d_net ∧ τ / K = r
 
 /-- Genesis block of a `SymbolicSafetyRun`. -/
@@ -315,7 +348,7 @@ def SymbolicSafetyRun.G {n Δ : Nat} {spec : ModeSpec n}
 /-- Derived `TimedLog` of a `SymbolicSafetyRun`. -/
 noncomputable def SymbolicSafetyRun.log {n Δ : Nat} {spec : ModeSpec n}
     (r : SymbolicSafetyRun n spec Δ) : TimedLog :=
-  traceLog r.events
+  traceLog (symKeyOf n) r.events
 
 /-- Symbolic synchronous run extending `SymbolicSafetyRun` (derives `hIdInj`,
     `hChainOrder`, and `hRecvPreAvail`/`hRecvPostAvail`; projects `hUnforge` from

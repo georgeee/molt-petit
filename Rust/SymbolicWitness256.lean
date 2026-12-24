@@ -78,32 +78,32 @@ def wit256B5_M : MoltPetit.Model.Block := toModelBlock wit256B5
 def wit256GPre : SymTerm := genesisPreimage 0 wit256G_M
 
 def wit256SigG_term : SymTerm :=
-  .sig (symKeyOf 2 wit256G_M).1 (symKeyOf 2 wit256G_M).2 (blockMsg wit256G_M (.hash wit256GPre))
+  .sig (symKeyOf 2 wit256G_M).1 (symKeyOf 2 wit256G_M).2 (.hash wit256GPre) 0
 
 def wit256B1Pre : SymTerm := blockPreimage wit256B1_M wit256SigG_term
 
 def wit256Sig1_term : SymTerm :=
-  .sig (symKeyOf 2 wit256B1_M).1 (symKeyOf 2 wit256B1_M).2 (blockMsg wit256B1_M (.hash wit256B1Pre))
+  .sig (symKeyOf 2 wit256B1_M).1 (symKeyOf 2 wit256B1_M).2 (.hash wit256B1Pre) 0
 
 def wit256B2Pre : SymTerm := blockPreimage wit256B2_M wit256Sig1_term
 
 def wit256Sig2_term : SymTerm :=
-  .sig (symKeyOf 2 wit256B2_M).1 (symKeyOf 2 wit256B2_M).2 (blockMsg wit256B2_M (.hash wit256B2Pre))
+  .sig (symKeyOf 2 wit256B2_M).1 (symKeyOf 2 wit256B2_M).2 (.hash wit256B2Pre) 0
 
 def wit256B3Pre : SymTerm := blockPreimage wit256B3_M wit256Sig2_term
 
 def wit256Sig3_term : SymTerm :=
-  .sig (symKeyOf 2 wit256B3_M).1 (symKeyOf 2 wit256B3_M).2 (blockMsg wit256B3_M (.hash wit256B3Pre))
+  .sig (symKeyOf 2 wit256B3_M).1 (symKeyOf 2 wit256B3_M).2 (.hash wit256B3Pre) 0
 
 def wit256B4Pre : SymTerm := blockPreimage wit256B4_M wit256Sig3_term
 
 def wit256Sig4_term : SymTerm :=
-  .sig (symKeyOf 2 wit256B4_M).1 (symKeyOf 2 wit256B4_M).2 (blockMsg wit256B4_M (.hash wit256B4Pre))
+  .sig (symKeyOf 2 wit256B4_M).1 (symKeyOf 2 wit256B4_M).2 (.hash wit256B4Pre) 0
 
 def wit256B5Pre : SymTerm := blockPreimage wit256B5_M wit256Sig4_term
 
 def wit256Sig5_term : SymTerm :=
-  .sig (symKeyOf 2 wit256B5_M).1 (symKeyOf 2 wit256B5_M).2 (blockMsg wit256B5_M (.hash wit256B5Pre))
+  .sig (symKeyOf 2 wit256B5_M).1 (symKeyOf 2 wit256B5_M).2 (.hash wit256B5Pre) 0
 
 def wit256H256 (t : SymTerm) : molt_petit.Hash :=
   if t = wit256GPre then wit256Hash0
@@ -199,20 +199,15 @@ private lemma wit256SigOfHash_5 : wit256SigOfHash wit256Hash5 = Option.some wit2
     show (5#u64 : U64) ≠ 3#u64 by decide, show (5#u64 : U64) ≠ 4#u64 by decide]
 
 def wit256Ev1 : SymEvent :=
-  { block := wit256B1_M, key := symKeyOf 2 wit256B1_M, formed := true,
-    parentSig := wit256SigG_term, honest := true }
+  { key := symKeyOf 2 wit256B1_M, msg := .hash wit256B1Pre, rand := 0, honest := true }
 def wit256Ev2 : SymEvent :=
-  { block := wit256B2_M, key := symKeyOf 2 wit256B2_M, formed := true,
-    parentSig := wit256Sig1_term, honest := true }
+  { key := symKeyOf 2 wit256B2_M, msg := .hash wit256B2Pre, rand := 0, honest := true }
 def wit256Ev3 : SymEvent :=
-  { block := wit256B3_M, key := symKeyOf 2 wit256B3_M, formed := true,
-    parentSig := wit256Sig2_term, honest := true }
+  { key := symKeyOf 2 wit256B3_M, msg := .hash wit256B3Pre, rand := 0, honest := true }
 def wit256Ev4 : SymEvent :=
-  { block := wit256B4_M, key := symKeyOf 2 wit256B4_M, formed := true,
-    parentSig := wit256Sig3_term, honest := true }
+  { key := symKeyOf 2 wit256B4_M, msg := .hash wit256B4Pre, rand := 0, honest := true }
 def wit256Ev5 : SymEvent :=
-  { block := wit256B5_M, key := symKeyOf 2 wit256B5_M, formed := true,
-    parentSig := wit256Sig4_term, honest := true }
+  { key := symKeyOf 2 wit256B5_M, msg := .hash wit256B5Pre, rand := 0, honest := true }
 
 def wit256Events : Nat → List SymEvent
   | 1 => [wit256Ev1]
@@ -284,19 +279,19 @@ private def wit256PreList : List SymTerm :=
 private lemma wit256_occ_mem_iff {t : SymTerm} :
     t ∈ OccPreimages256 wit256Events 0 wit256G_M ∅ → t ∈ wit256PreList := by
   intro ht
-  rcases ht with rfl | ⟨r, ev, hev, _, rfl⟩ | hEmpty
+  rcases ht with rfl | ⟨r, ev, hev, hMsg⟩ | hEmpty
   · simp [wit256PreList, wit256GPre]
   · match r with
     | 0 => simp [wit256Events] at hev
-    | 1 => simp only [wit256Events, List.mem_singleton] at hev; subst hev
+    | 1 => simp only [wit256Events, List.mem_singleton] at hev; subst hev; cases hMsg
            simp [wit256PreList, wit256B1Pre, wit256Ev1]
-    | 2 => simp only [wit256Events, List.mem_singleton] at hev; subst hev
+    | 2 => simp only [wit256Events, List.mem_singleton] at hev; subst hev; cases hMsg
            simp [wit256PreList, wit256B2Pre, wit256Ev2]
-    | 3 => simp only [wit256Events, List.mem_singleton] at hev; subst hev
+    | 3 => simp only [wit256Events, List.mem_singleton] at hev; subst hev; cases hMsg
            simp [wit256PreList, wit256B3Pre, wit256Ev3]
-    | 4 => simp only [wit256Events, List.mem_singleton] at hev; subst hev
+    | 4 => simp only [wit256Events, List.mem_singleton] at hev; subst hev; cases hMsg
            simp [wit256PreList, wit256B4Pre, wit256Ev4]
-    | 5 => simp only [wit256Events, List.mem_singleton] at hev; subst hev
+    | 5 => simp only [wit256Events, List.mem_singleton] at hev; subst hev; cases hMsg
            simp [wit256PreList, wit256B5Pre, wit256Ev5]
     | _ + 6 => simp [wit256Events] at hev
   · exact False.elim hEmpty
@@ -359,50 +354,52 @@ private lemma derivable_blockPreimage {pub : Set SymTerm} {B : MoltPetit.Model.B
 
 private lemma wit256_validEv :
     ∀ (r : Nat) (k : Fin (wit256Events r).length),
-      SymEventValid256 wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅)
-        wit256Events (symKeyOf 2) 0 wit256G_M r k := by
+      SymEventValid wit256Events (symKeyOf 2) 0 0 wit256G_M r k := by
   intro r k
   match r with
   | 0 => exact Fin.elim0 k
   | 1 =>
     have hk0 : k = ⟨0, by decide⟩ := Fin.ext (Nat.lt_one_iff.mp k.isLt)
-    subst hk0; dsimp only [SymEventValid256]
-    refine ⟨Or.inr (Or.inl ⟨1, wit256Ev1, by simp [wit256Events], rfl, rfl⟩), ?_, ?_⟩
-    · change 1 = hashToNat (wit256H256 wit256B1Pre); rw [wit256H256_B1Pre, hashToNat_wit1]
-    · exact derivable_blockPreimage (Derivable.pub (Or.inl (Or.inr rfl)))
-        (by change wit256B1_M.prev = Option.some 0; rw [wit256B1_M_eq])
+    subst hk0; dsimp only [SymEventValid]
+    exact derivable_blockPreimage (Derivable.pub (Or.inl (Or.inr rfl)))
+      (by change wit256B1_M.prev = Option.some 0; rw [wit256B1_M_eq])
   | 2 =>
     have hk0 : k = ⟨0, by decide⟩ := Fin.ext (Nat.lt_one_iff.mp k.isLt)
-    subst hk0; dsimp only [SymEventValid256]
-    refine ⟨Or.inr (Or.inl ⟨2, wit256Ev2, by simp [wit256Events], rfl, rfl⟩), ?_, ?_⟩
-    · change 2 = hashToNat (wit256H256 wit256B2Pre); rw [wit256H256_B2Pre, hashToNat_wit2]
-    · exact derivable_blockPreimage
-        (Derivable.pub (Or.inr (Or.inl ⟨1, by decide, wit256Ev1, by simp [wit256Events], Or.inr rfl⟩)))
-        (by change wit256B2_M.prev = Option.some 1; rw [wit256B2_M_eq])
+    subst hk0; dsimp only [SymEventValid]
+    exact derivable_blockPreimage
+      (Derivable.pub (Or.inr (Or.inl ⟨1, by decide, wit256Ev1, by simp [wit256Events], rfl⟩)))
+      (by change wit256B2_M.prev = Option.some 1; rw [wit256B2_M_eq])
   | 3 =>
     have hk0 : k = ⟨0, by decide⟩ := Fin.ext (Nat.lt_one_iff.mp k.isLt)
-    subst hk0; dsimp only [SymEventValid256]
-    refine ⟨Or.inr (Or.inl ⟨3, wit256Ev3, by simp [wit256Events], rfl, rfl⟩), ?_, ?_⟩
-    · change 3 = hashToNat (wit256H256 wit256B3Pre); rw [wit256H256_B3Pre, hashToNat_wit3]
-    · exact derivable_blockPreimage
-        (Derivable.pub (Or.inr (Or.inl ⟨2, by decide, wit256Ev2, by simp [wit256Events], Or.inr rfl⟩)))
-        (by change wit256B3_M.prev = Option.some 2; rw [wit256B3_M_eq])
+    subst hk0; dsimp only [SymEventValid]
+    exact derivable_blockPreimage
+      (Derivable.pub (Or.inr (Or.inl ⟨2, by decide, wit256Ev2, by simp [wit256Events], rfl⟩)))
+      (by change wit256B3_M.prev = Option.some 2; rw [wit256B3_M_eq])
   | 4 =>
     have hk0 : k = ⟨0, by decide⟩ := Fin.ext (Nat.lt_one_iff.mp k.isLt)
-    subst hk0; dsimp only [SymEventValid256]
-    refine ⟨Or.inr (Or.inl ⟨4, wit256Ev4, by simp [wit256Events], rfl, rfl⟩), ?_, ?_⟩
-    · change 4 = hashToNat (wit256H256 wit256B4Pre); rw [wit256H256_B4Pre, hashToNat_wit4]
-    · exact derivable_blockPreimage
-        (Derivable.pub (Or.inr (Or.inl ⟨3, by decide, wit256Ev3, by simp [wit256Events], Or.inr rfl⟩)))
-        (by change wit256B4_M.prev = Option.some 3; rw [wit256B4_M_eq])
+    subst hk0; dsimp only [SymEventValid]
+    exact derivable_blockPreimage
+      (Derivable.pub (Or.inr (Or.inl ⟨3, by decide, wit256Ev3, by simp [wit256Events], rfl⟩)))
+      (by change wit256B4_M.prev = Option.some 3; rw [wit256B4_M_eq])
   | 5 =>
     have hk0 : k = ⟨0, by decide⟩ := Fin.ext (Nat.lt_one_iff.mp k.isLt)
-    subst hk0; dsimp only [SymEventValid256]
-    refine ⟨Or.inr (Or.inl ⟨5, wit256Ev5, by simp [wit256Events], rfl, rfl⟩), ?_, ?_⟩
-    · change 5 = hashToNat (wit256H256 wit256B5Pre); rw [wit256H256_B5Pre, hashToNat_wit5]
-    · exact derivable_blockPreimage
-        (Derivable.pub (Or.inr (Or.inl ⟨4, by decide, wit256Ev4, by simp [wit256Events], Or.inr rfl⟩)))
-        (by change wit256B5_M.prev = Option.some 4; rw [wit256B5_M_eq])
+    subst hk0; dsimp only [SymEventValid]
+    exact derivable_blockPreimage
+      (Derivable.pub (Or.inr (Or.inl ⟨4, by decide, wit256Ev4, by simp [wit256Events], rfl⟩)))
+      (by change wit256B5_M.prev = Option.some 4; rw [wit256B5_M_eq])
+  | _ + 6 => exact Fin.elim0 k
+
+private lemma wit256_h256Pre :
+    Hash256PreimageKnowledge wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅)
+      wit256Events (symKeyOf 2) 0 0 wit256G_M := by
+  intro r k v t hMsg
+  match r with
+  | 0 => exact Fin.elim0 k
+  | 1 => have hk0 : k = ⟨0, by decide⟩ := Fin.ext (Nat.lt_one_iff.mp k.isLt); subst hk0; cases hMsg
+  | 2 => have hk0 : k = ⟨0, by decide⟩ := Fin.ext (Nat.lt_one_iff.mp k.isLt); subst hk0; cases hMsg
+  | 3 => have hk0 : k = ⟨0, by decide⟩ := Fin.ext (Nat.lt_one_iff.mp k.isLt); subst hk0; cases hMsg
+  | 4 => have hk0 : k = ⟨0, by decide⟩ := Fin.ext (Nat.lt_one_iff.mp k.isLt); subst hk0; cases hMsg
+  | 5 => have hk0 : k = ⟨0, by decide⟩ := Fin.ext (Nat.lt_one_iff.mp k.isLt); subst hk0; cases hMsg
   | _ + 6 => exact Fin.elim0 k
 
 private def wit256Adm (B : MoltPetit.Model.Block) : Prop :=
@@ -418,23 +415,33 @@ private lemma wit256_adm_formed :
       (by change 0 = hashToNat (wit256H256 wit256GPre); rw [wit256H256_GPre, hashToNat_wit0])
   have h1 : SymFormedTerm256 wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅)
       (symKeyOf 2) 0 wit256G_M wit256B1_M (.hash wit256B1Pre) :=
-    SymFormedTerm256.step hG (Or.inr (Or.inl ⟨1, wit256Ev1, by simp [wit256Events], rfl, rfl⟩))
+    SymFormedTerm256.step hG
+      (by change Option.some (hashToNat (wit256H256 wit256GPre)) = _; rw [wit256H256_GPre, hashToNat_wit0]; rfl)
+      (Or.inr (Or.inl ⟨1, wit256Ev1, by simp [wit256Events], rfl⟩))
       rfl (by change 1 = hashToNat (wit256H256 wit256B1Pre); rw [wit256H256_B1Pre, hashToNat_wit1])
   have h2 : SymFormedTerm256 wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅)
       (symKeyOf 2) 0 wit256G_M wit256B2_M (.hash wit256B2Pre) :=
-    SymFormedTerm256.step h1 (Or.inr (Or.inl ⟨2, wit256Ev2, by simp [wit256Events], rfl, rfl⟩))
+    SymFormedTerm256.step h1
+      (by change Option.some (hashToNat (wit256H256 wit256B1Pre)) = _; rw [wit256H256_B1Pre, hashToNat_wit1]; rfl)
+      (Or.inr (Or.inl ⟨2, wit256Ev2, by simp [wit256Events], rfl⟩))
       rfl (by change 2 = hashToNat (wit256H256 wit256B2Pre); rw [wit256H256_B2Pre, hashToNat_wit2])
   have h3 : SymFormedTerm256 wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅)
       (symKeyOf 2) 0 wit256G_M wit256B3_M (.hash wit256B3Pre) :=
-    SymFormedTerm256.step h2 (Or.inr (Or.inl ⟨3, wit256Ev3, by simp [wit256Events], rfl, rfl⟩))
+    SymFormedTerm256.step h2
+      (by change Option.some (hashToNat (wit256H256 wit256B2Pre)) = _; rw [wit256H256_B2Pre, hashToNat_wit2]; rfl)
+      (Or.inr (Or.inl ⟨3, wit256Ev3, by simp [wit256Events], rfl⟩))
       rfl (by change 3 = hashToNat (wit256H256 wit256B3Pre); rw [wit256H256_B3Pre, hashToNat_wit3])
   have h4 : SymFormedTerm256 wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅)
       (symKeyOf 2) 0 wit256G_M wit256B4_M (.hash wit256B4Pre) :=
-    SymFormedTerm256.step h3 (Or.inr (Or.inl ⟨4, wit256Ev4, by simp [wit256Events], rfl, rfl⟩))
+    SymFormedTerm256.step h3
+      (by change Option.some (hashToNat (wit256H256 wit256B3Pre)) = _; rw [wit256H256_B3Pre, hashToNat_wit3]; rfl)
+      (Or.inr (Or.inl ⟨4, wit256Ev4, by simp [wit256Events], rfl⟩))
       rfl (by change 4 = hashToNat (wit256H256 wit256B4Pre); rw [wit256H256_B4Pre, hashToNat_wit4])
   have h5 : SymFormedTerm256 wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅)
       (symKeyOf 2) 0 wit256G_M wit256B5_M (.hash wit256B5Pre) :=
-    SymFormedTerm256.step h4 (Or.inr (Or.inl ⟨5, wit256Ev5, by simp [wit256Events], rfl, rfl⟩))
+    SymFormedTerm256.step h4
+      (by change Option.some (hashToNat (wit256H256 wit256B4Pre)) = _; rw [wit256H256_B4Pre, hashToNat_wit4]; rfl)
+      (Or.inr (Or.inl ⟨5, wit256Ev5, by simp [wit256Events], rfl⟩))
       rfl (by change 5 = hashToNat (wit256H256 wit256B5Pre); rw [wit256H256_B5Pre, hashToNat_wit5])
   intro B hB
   rcases hB with rfl | rfl | rfl | rfl | rfl
@@ -459,54 +466,125 @@ private lemma wit256Events_get {r : Nat} (k : Fin (wit256Events r).length) :
   | 5 => have hk0 : k = ⟨0, by decide⟩ := Fin.ext (Nat.lt_one_iff.mp k.isLt); subst hk0; exact Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩)))
   | _ + 6 => exact Fin.elim0 k
 
+private lemma wit256_ev_eq_block (ev : SymEvent) (hEv : ev = wit256Ev1 ∨ ev = wit256Ev2 ∨
+    ev = wit256Ev3 ∨ ev = wit256Ev4 ∨ ev = wit256Ev5)
+    {B : MoltPetit.Model.Block} (hAdm : wit256Adm B)
+    (hS : EventSignsBlock256 wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅)
+      (symKeyOf 2) ev B) :
+    (ev = wit256Ev1 → B = wit256B1_M) ∧
+    (ev = wit256Ev2 → B = wit256B2_M) ∧
+    (ev = wit256Ev3 → B = wit256B3_M) ∧
+    (ev = wit256Ev4 → B = wit256B4_M) ∧
+    (ev = wit256Ev5 → B = wit256B5_M) := by
+  obtain ⟨_, _, _, _, hDig⟩ := hS
+  rcases hEv with rfl | rfl | rfl | rfl | rfl
+  · simp only [wit256Ev1, msgDigest256, wit256H256_B1Pre, hashToNat_wit1, Option.some.injEq] at hDig
+    refine ⟨fun _ => ?_, fun h => (by cases h), fun h => (by cases h), fun h => (by cases h), fun h => (by cases h)⟩
+    rcases hAdm with rfl | rfl | rfl | rfl | rfl
+    · rfl
+    all_goals simp [wit256B2_M_eq, wit256B3_M_eq, wit256B4_M_eq, wit256B5_M_eq] at hDig
+  · simp only [wit256Ev2, msgDigest256, wit256H256_B2Pre, hashToNat_wit2, Option.some.injEq] at hDig
+    refine ⟨fun h => (by cases h), fun _ => ?_, fun h => (by cases h), fun h => (by cases h), fun h => (by cases h)⟩
+    rcases hAdm with rfl | rfl | rfl | rfl | rfl
+    · simp [wit256B1_M_eq] at hDig
+    · rfl
+    all_goals simp [wit256B3_M_eq, wit256B4_M_eq, wit256B5_M_eq] at hDig
+  · simp only [wit256Ev3, msgDigest256, wit256H256_B3Pre, hashToNat_wit3, Option.some.injEq] at hDig
+    refine ⟨fun h => (by cases h), fun h => (by cases h), fun _ => ?_, fun h => (by cases h), fun h => (by cases h)⟩
+    rcases hAdm with rfl | rfl | rfl | rfl | rfl
+    · simp [wit256B1_M_eq] at hDig
+    · simp [wit256B2_M_eq] at hDig
+    · rfl
+    all_goals simp [wit256B4_M_eq, wit256B5_M_eq] at hDig
+  · simp only [wit256Ev4, msgDigest256, wit256H256_B4Pre, hashToNat_wit4, Option.some.injEq] at hDig
+    refine ⟨fun h => (by cases h), fun h => (by cases h), fun h => (by cases h), fun _ => ?_, fun h => (by cases h)⟩
+    rcases hAdm with rfl | rfl | rfl | rfl | rfl
+    · simp [wit256B1_M_eq] at hDig
+    · simp [wit256B2_M_eq] at hDig
+    · simp [wit256B3_M_eq] at hDig
+    · rfl
+    · simp [wit256B5_M_eq] at hDig
+  · simp only [wit256Ev5, msgDigest256, wit256H256_B5Pre, hashToNat_wit5, Option.some.injEq] at hDig
+    refine ⟨fun h => (by cases h), fun h => (by cases h), fun h => (by cases h), fun h => (by cases h), fun _ => ?_⟩
+    rcases hAdm with rfl | rfl | rfl | rfl | rfl
+    · simp [wit256B1_M_eq] at hDig
+    · simp [wit256B2_M_eq] at hDig
+    · simp [wit256B3_M_eq] at hDig
+    · simp [wit256B4_M_eq] at hDig
+    · rfl
+
 private lemma witDeploy_hCustody :
-    ∀ (r : Nat) (k : Fin (wit256Events r).length),
+    ∀ (r : Nat) (k : Fin (wit256Events r).length) (B : MoltPetit.Model.Block),
       let ev := (wit256Events r)[k]
-      wit256Adm ev.block →
+      EventSignsBlock256 wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅)
+        (symKeyOf 2) ev B →
+      wit256Adm B →
       (ev.honest = true ∧ ¬ False) ∨ (ev.honest = false ∧ False) := by
-  intro r k
-  dsimp only
-  intro _
+  intro r k B _ _ _
   rcases wit256Events_get k with ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩
-  · left; exact ⟨by rw [h]; rfl, fun f => f⟩
-  · left; exact ⟨by rw [h]; rfl, fun f => f⟩
-  · left; exact ⟨by rw [h]; rfl, fun f => f⟩
-  · left; exact ⟨by rw [h]; rfl, fun f => f⟩
-  · left; exact ⟨by rw [h]; rfl, fun f => f⟩
+  · left; exact ⟨by change (wit256Events r)[k].honest = true; rw [h]; rfl, fun f => f⟩
+  · left; exact ⟨by change (wit256Events r)[k].honest = true; rw [h]; rfl, fun f => f⟩
+  · left; exact ⟨by change (wit256Events r)[k].honest = true; rw [h]; rfl, fun f => f⟩
+  · left; exact ⟨by change (wit256Events r)[k].honest = true; rw [h]; rfl, fun f => f⟩
+  · left; exact ⟨by change (wit256Events r)[k].honest = true; rw [h]; rfl, fun f => f⟩
+
+private lemma wit256_block_of_get {r : Nat} {k : Fin (wit256Events r).length}
+    {B : MoltPetit.Model.Block}
+    (hA : wit256Adm B)
+    (hS : EventSignsBlock256 wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅)
+      (symKeyOf 2) (wit256Events r)[k] B) :
+    (r = 1 ∧ B = wit256B1_M) ∨ (r = 2 ∧ B = wit256B2_M) ∨ (r = 3 ∧ B = wit256B3_M) ∨
+    (r = 4 ∧ B = wit256B4_M) ∨ (r = 5 ∧ B = wit256B5_M) := by
+  rcases wit256Events_get k with ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩
+  · exact Or.inl ⟨rfl, (wit256_ev_eq_block _ (by rw [h]; tauto) hA hS).1 h⟩
+  · exact Or.inr (Or.inl ⟨rfl, (wit256_ev_eq_block _ (by rw [h]; tauto) hA hS).2.1 h⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨rfl, (wit256_ev_eq_block _ (by rw [h]; tauto) hA hS).2.2.1 h⟩))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, (wit256_ev_eq_block _ (by rw [h]; tauto) hA hS).2.2.2.1 h⟩)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, (wit256_ev_eq_block _ (by rw [h]; tauto) hA hS).2.2.2.2 h⟩)))
 
 private lemma witDeploy_hHonOnce :
-    ∀ (r r' : Nat) (k : Fin (wit256Events r).length) (k' : Fin (wit256Events r').length),
+    ∀ (r r' : Nat) (k : Fin (wit256Events r).length) (k' : Fin (wit256Events r').length)
+      (B B' : MoltPetit.Model.Block),
       let e₁ := (wit256Events r)[k]
       let e₂ := (wit256Events r')[k']
-      wit256Adm e₁.block → wit256Adm e₂.block →
+      EventSignsBlock256 wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅)
+        (symKeyOf 2) e₁ B →
+      EventSignsBlock256 wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅)
+        (symKeyOf 2) e₂ B' →
+      wit256Adm B → wit256Adm B' →
       e₁.honest = true → e₂.honest = true →
-      e₁.block.slot = e₂.block.slot →
-      e₁.block = e₂.block := by
-  intro r r' k k'
+      B.slot = B'.slot →
+      B = B' := by
+  intro r r' k k' B B'
   dsimp only
-  intro _ _ _ _ hSlot
-  rcases wit256Events_get k with ⟨_, h1⟩ | ⟨_, h1⟩ | ⟨_, h1⟩ | ⟨_, h1⟩ | ⟨_, h1⟩ <;>
-    rcases wit256Events_get k' with ⟨_, h2⟩ | ⟨_, h2⟩ | ⟨_, h2⟩ | ⟨_, h2⟩ | ⟨_, h2⟩ <;>
-    rw [h1, h2] at hSlot ⊢
-  all_goals
-    first
-    | rfl
-    | (simp [wit256Ev1, wit256Ev2, wit256Ev3, wit256Ev4, wit256Ev5,
-        wit256B1_M_eq, wit256B2_M_eq, wit256B3_M_eq, wit256B4_M_eq, wit256B5_M_eq] at hSlot)
+  intro hS1 hS2 hA1 hA2 _ _ hSlot
+  rcases wit256_block_of_get hA1 hS1 with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
+    rcases wit256_block_of_get hA2 hS2 with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
+    first | rfl | (simp [wit256B1_M_eq, wit256B2_M_eq, wit256B3_M_eq, wit256B4_M_eq, wit256B5_M_eq] at hSlot)
 
 private lemma wit256_hClock :
-    HonestClockOn wit256Adm 0 (fun _ _ => False) (traceLog wit256Events) := by
-  intro r B hr _ _
-  simp only [traceLog, List.mem_toFinset, List.mem_map] at hr
-  obtain ⟨ev, hev, rfl⟩ := hr
-  match r with
-  | 0 => cases hev
-  | 1 => simp only [wit256Events, List.mem_singleton] at hev; subst hev; rw [wit256Ev1, wit256B1_M_eq]
-  | 2 => simp only [wit256Events, List.mem_singleton] at hev; subst hev; rw [wit256Ev2, wit256B2_M_eq]
-  | 3 => simp only [wit256Events, List.mem_singleton] at hev; subst hev; rw [wit256Ev3, wit256B3_M_eq]
-  | 4 => simp only [wit256Events, List.mem_singleton] at hev; subst hev; rw [wit256Ev4, wit256B4_M_eq]
-  | 5 => simp only [wit256Events, List.mem_singleton] at hev; subst hev; rw [wit256Ev5, wit256B5_M_eq]
-  | _ + 6 => cases hev
+    HonestClockOn wit256Adm 0 (fun _ _ => False)
+      (traceLog256 wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅) (symKeyOf 2) wit256Events) := by
+  intro r B hr hAdm _
+  simp only [traceLog256, List.mem_toFinset, List.mem_filterMap] at hr
+  obtain ⟨ev, hev, hEvB⟩ := hr
+  dsimp only [eventBlock256?] at hEvB
+  split_ifs at hEvB with hEx
+  · obtain ⟨rfl⟩ := Option.some.inj hEvB
+    have hSigns := Classical.choose_spec hEx
+    match r with
+    | 0 => cases hev
+    | 1 => simp only [wit256Events, List.mem_singleton] at hev
+           rw [(wit256_ev_eq_block ev (by rw [hev]; tauto) hAdm hSigns).1 hev, wit256B1_M_eq]
+    | 2 => simp only [wit256Events, List.mem_singleton] at hev
+           rw [(wit256_ev_eq_block ev (by rw [hev]; tauto) hAdm hSigns).2.1 hev, wit256B2_M_eq]
+    | 3 => simp only [wit256Events, List.mem_singleton] at hev
+           rw [(wit256_ev_eq_block ev (by rw [hev]; tauto) hAdm hSigns).2.2.1 hev, wit256B3_M_eq]
+    | 4 => simp only [wit256Events, List.mem_singleton] at hev
+           rw [(wit256_ev_eq_block ev (by rw [hev]; tauto) hAdm hSigns).2.2.2.1 hev, wit256B4_M_eq]
+    | 5 => simp only [wit256Events, List.mem_singleton] at hev
+           rw [(wit256_ev_eq_block ev (by rw [hev]; tauto) hAdm hSigns).2.2.2.2 hev, wit256B5_M_eq]
+    | _ + 6 => cases hev
 
 /-! ## Shared `CryptoD`, `RustDeploySym256`, `wit256Bs`, and `wit256Suffix` -/
 
@@ -561,12 +639,12 @@ def wit256CertClaim2 : molt_petit.CertClaim :=
 def witDeployCryptoD : molt_petit.CryptoD Unit where
   CryptoInst :=
     { verify := fun _ _ b s =>
-        ok ((wit256BlockEq b wit256G  && wit256HashEq s wit256Hash0) ||
-            (wit256BlockEq b wit256B1 && wit256HashEq s wit256Hash1) ||
-            (wit256BlockEq b wit256B2 && wit256HashEq s wit256Hash2) ||
-            (wit256BlockEq b wit256B3 && wit256HashEq s wit256Hash3) ||
-            (wit256BlockEq b wit256B4 && wit256HashEq s wit256Hash4) ||
-            (wit256BlockEq b wit256B5 && wit256HashEq s wit256Hash5))
+        ok ((wit256HashEq b.id wit256Hash0 && wit256HashEq s wit256Hash0) ||
+            (wit256HashEq b.id wit256Hash1 && wit256HashEq s wit256Hash1) ||
+            (wit256HashEq b.id wit256Hash2 && wit256HashEq s wit256Hash2) ||
+            (wit256HashEq b.id wit256Hash3 && wit256HashEq s wit256Hash3) ||
+            (wit256HashEq b.id wit256Hash4 && wit256HashEq s wit256Hash4) ||
+            (wit256HashEq b.id wit256Hash5 && wit256HashEq s wit256Hash5))
       key_for := fun _ _ _ => ok wit256Hash0
       sign := fun _ _ _ => ok wit256Hash1
       cert_verify := fun _ _ => ok true
@@ -593,35 +671,183 @@ private lemma witDeploy_hBlockId256 :
   rw [blockPreimage_with_id0] at hOk
   exact (ok.inj hOk).symm
 
+private lemma blockPre_slot_ki_eq {B₁ B₂ : MoltPetit.Model.Block} {p₁ p₂ : SymTerm}
+    (h : blockPreimage B₁ p₁ = blockPreimage B₂ p₂) :
+    B₁.slot = B₂.slot ∧ B₁.keyIndex = B₂.keyIndex := by
+  unfold blockPreimage at h
+  simp only [SymTerm.pair.injEq, SymTerm.nat.injEq] at h
+  exact ⟨h.2.1, h.2.2.2.2.2.2⟩
+
 private lemma witDeploy_hVerify256 :
     RustVerify256 witDeployCryptoD.CryptoInst () 2#u64 wit256H256 wit256SigOfHash := by
-  intro b s hSig
+  intro b s pSig hbId hSig
   rcases hSig with ⟨_, _, _, _, hVer⟩
   dsimp only [witDeployCryptoD] at hVer
   have hB := ok.inj hVer
-  simp only [Bool.or_eq_true, Bool.and_eq_true, wit256BlockEq_true, wit256HashEq_true] at hB
-  rcases hB with (((((⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) | ⟨rfl, rfl⟩) | ⟨rfl, rfl⟩) | ⟨rfl, rfl⟩) | ⟨rfl, rfl⟩)
-  · refine ⟨wit256GPre, wit256SigG_term, ?_, wit256SigOfHash_0, ?_⟩
-    · change wit256G_M.id = hashToNat (wit256H256 wit256GPre); rw [wit256G_M_eq, wit256H256_GPre, hashToNat_wit0]
-    · simp only [wit256SigG_term, wit256G_M, show (2#u64 : U64).val = 2 from rfl]
-  · refine ⟨wit256B1Pre, wit256Sig1_term, ?_, wit256SigOfHash_1, ?_⟩
-    · change wit256B1_M.id = hashToNat (wit256H256 wit256B1Pre); rw [wit256B1_M_eq, wit256H256_B1Pre, hashToNat_wit1]
-    · simp only [wit256Sig1_term, wit256B1_M, show (2#u64 : U64).val = 2 from rfl]
-  · refine ⟨wit256B2Pre, wit256Sig2_term, ?_, wit256SigOfHash_2, ?_⟩
-    · change wit256B2_M.id = hashToNat (wit256H256 wit256B2Pre); rw [wit256B2_M_eq, wit256H256_B2Pre, hashToNat_wit2]
-    · simp only [wit256Sig2_term, wit256B2_M, show (2#u64 : U64).val = 2 from rfl]
-  · refine ⟨wit256B3Pre, wit256Sig3_term, ?_, wit256SigOfHash_3, ?_⟩
-    · change wit256B3_M.id = hashToNat (wit256H256 wit256B3Pre); rw [wit256B3_M_eq, wit256H256_B3Pre, hashToNat_wit3]
-    · simp only [wit256Sig3_term, wit256B3_M, show (2#u64 : U64).val = 2 from rfl]
-  · refine ⟨wit256B4Pre, wit256Sig4_term, ?_, wit256SigOfHash_4, ?_⟩
-    · change wit256B4_M.id = hashToNat (wit256H256 wit256B4Pre); rw [wit256B4_M_eq, wit256H256_B4Pre, hashToNat_wit4]
-    · simp only [wit256Sig4_term, wit256B4_M, show (2#u64 : U64).val = 2 from rfl]
-  · refine ⟨wit256B5Pre, wit256Sig5_term, ?_, wit256SigOfHash_5, ?_⟩
-    · change wit256B5_M.id = hashToNat (wit256H256 wit256B5Pre); rw [wit256B5_M_eq, wit256H256_B5Pre, hashToNat_wit5]
-    · simp only [wit256Sig5_term, wit256B5_M, show (2#u64 : U64).val = 2 from rfl]
+  simp only [Bool.or_eq_true, Bool.and_eq_true, wit256HashEq_true] at hB
+  rcases hB with (((((⟨hId, rfl⟩ | ⟨hId, rfl⟩) | ⟨hId, rfl⟩) | ⟨hId, rfl⟩) | ⟨hId, rfl⟩) | ⟨hId, rfl⟩) <;>
+    rw [hId] at hbId <;>
+    dsimp only [wit256H256] at hbId <;>
+    split_ifs at hbId with h0 h1 h2 h3 h4 h5
+  · exact absurd h0.symm genesisPre_ne_blockPre
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd h0.symm genesisPre_ne_blockPre
+  · obtain ⟨hSl, hKi⟩ := blockPre_slot_ki_eq h1
+    refine ⟨.hash wit256B1Pre, 0,
+      by rw [hId, hashToNat_wit1]; change Option.some (hashToNat (wit256H256 wit256B1Pre)) = _; rw [wit256H256_B1Pre, hashToNat_wit1],
+      by rw [wit256SigOfHash_1, wit256Sig1_term]; simp only [symKeyOf, hSl, hKi, wit256B1_M_eq]; rfl⟩
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd h0.symm genesisPre_ne_blockPre
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · obtain ⟨hSl, hKi⟩ := blockPre_slot_ki_eq h2
+    refine ⟨.hash wit256B2Pre, 0,
+      by rw [hId, hashToNat_wit2]; change Option.some (hashToNat (wit256H256 wit256B2Pre)) = _; rw [wit256H256_B2Pre, hashToNat_wit2],
+      by rw [wit256SigOfHash_2, wit256Sig2_term]; simp only [symKeyOf, hSl, hKi, wit256B2_M_eq]; rfl⟩
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd h0.symm genesisPre_ne_blockPre
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · obtain ⟨hSl, hKi⟩ := blockPre_slot_ki_eq h3
+    refine ⟨.hash wit256B3Pre, 0,
+      by rw [hId, hashToNat_wit3]; change Option.some (hashToNat (wit256H256 wit256B3Pre)) = _; rw [wit256H256_B3Pre, hashToNat_wit3],
+      by rw [wit256SigOfHash_3, wit256Sig3_term]; simp only [symKeyOf, hSl, hKi, wit256B3_M_eq]; rfl⟩
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd h0.symm genesisPre_ne_blockPre
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · obtain ⟨hSl, hKi⟩ := blockPre_slot_ki_eq h4
+    refine ⟨.hash wit256B4Pre, 0,
+      by rw [hId, hashToNat_wit4]; change Option.some (hashToNat (wit256H256 wit256B4Pre)) = _; rw [wit256H256_B4Pre, hashToNat_wit4],
+      by rw [wit256SigOfHash_4, wit256Sig4_term]; simp only [symKeyOf, hSl, hKi, wit256B4_M_eq]; rfl⟩
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd h0.symm genesisPre_ne_blockPre
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+  · obtain ⟨hSl, hKi⟩ := blockPre_slot_ki_eq h5
+    refine ⟨.hash wit256B5Pre, 0,
+      by rw [hId, hashToNat_wit5]; change Option.some (hashToNat (wit256H256 wit256B5Pre)) = _; rw [wit256H256_B5Pre, hashToNat_wit5],
+      by rw [wit256SigOfHash_5, wit256Sig5_term]; simp only [symKeyOf, hSl, hKi, wit256B5_M_eq]; rfl⟩
+  · exact absurd (congrArg (fun z => z.a.val) hbId) (by decide)
+
+/-- Id-only `witDeployCryptoD.CryptoInst.verify` accepts `{ wit256B1 with height := 99#u64 }`
+with `wit256Hash1`, whereas `witDeployCryptoD.block_id` returns `wit256Hash6 ≠ wit256Hash1`. -/
+lemma witDeploy_verify_id_only_mutated :
+    let bMut : molt_petit.Block := { wit256B1 with height := 99#u64 }
+    witDeployCryptoD.CryptoInst.verify () wit256Hash0 bMut wit256Hash1 = ok true ∧
+    witDeployCryptoD.block_id () bMut.slot bMut.height bMut.prev (some wit256Hash0)
+      bMut.contents_hash bMut.key_index = ok wit256Hash6 := by
+  refine ⟨?_, ?_⟩
+  · simp only [witDeployCryptoD]
+    have h1 : wit256HashEq wit256B1.id wit256Hash1 = true := wit256HashEq_true.mpr rfl
+    have h2 : wit256HashEq wit256Hash1 wit256Hash1 = true := wit256HashEq_true.mpr rfl
+    simp [h1, h2]
+  · dsimp only [witDeployCryptoD, wit256BlockIdFn]
+    rw [wit256SigOfHash_0]
+    dsimp only [wit256H256]
+    have hNeHt : ∀ {B : MoltPetit.Model.Block} {p : SymTerm}, B.height ≠ 99 →
+        blockPreimage
+            { slot := (wit256B1.slot : Nat), height := (99#u64 : U64).val,
+              prev := Option.map hashToNat wit256B1.prev, id := 0,
+              contentsHash := hashToNat wit256B1.contents_hash, keyIndex := (wit256B1.key_index : Nat) }
+            wit256SigG_term ≠
+          blockPreimage B p := by
+      intro B p hNe h
+      unfold blockPreimage at h
+      simp only [SymTerm.pair.injEq, SymTerm.nat.injEq] at h
+      exact hNe (h.2.2.1.symm.trans (by decide))
+    dsimp only [wit256GPre, wit256B1Pre, wit256B2Pre, wit256B3Pre, wit256B4Pre, wit256B5Pre]
+    rw [if_neg (fun h => genesisPre_ne_blockPre h.symm),
+      if_neg (hNeHt (B := wit256B1_M) (by decide)),
+      if_neg (hNeHt (B := wit256B2_M) (by decide)),
+      if_neg (hNeHt (B := wit256B3_M) (by decide)),
+      if_neg (hNeHt (B := wit256B4_M) (by decide)),
+      if_neg (hNeHt (B := wit256B5_M) (by decide))]
+
+/-- Two signatures on the same 256-bit block with distinct randomness `0 ≠ 1` yield
+distinct parent signature terms, distinct `blockPreimage` inputs, and distinct `wit256H256` ids. -/
+lemma randomized_sigs256_distinct_child_ids :
+    let sig0 := SymTerm.sig (symKeyOf 2 wit256G_M).1 (symKeyOf 2 wit256G_M).2 (.hash wit256GPre) 0
+    let sig1 := SymTerm.sig (symKeyOf 2 wit256G_M).1 (symKeyOf 2 wit256G_M).2 (.hash wit256GPre) 1
+    sig0 ≠ sig1 ∧
+    blockPreimage wit256B1_M sig0 ≠ blockPreimage wit256B1_M sig1 ∧
+    wit256H256 (blockPreimage wit256B1_M sig0) ≠ wit256H256 (blockPreimage wit256B1_M sig1) := by
+  have hS : SymTerm.sig (symKeyOf 2 wit256G_M).1 (symKeyOf 2 wit256G_M).2 (.hash wit256GPre) 0 ≠
+      SymTerm.sig (symKeyOf 2 wit256G_M).1 (symKeyOf 2 wit256G_M).2 (.hash wit256GPre) 1 := by
+    intro h; cases h
+  refine ⟨hS, fun h => hS (by unfold blockPreimage at h; cases h), ?_⟩
+  have hPre0 : blockPreimage wit256B1_M
+      (SymTerm.sig (symKeyOf 2 wit256G_M).1 (symKeyOf 2 wit256G_M).2 (.hash wit256GPre) 0) =
+      wit256B1Pre := rfl
+  have hPre1Ne : ∀ preR ∈ [wit256GPre, wit256B1Pre, wit256B2Pre, wit256B3Pre, wit256B4Pre, wit256B5Pre],
+      blockPreimage wit256B1_M
+        (SymTerm.sig (symKeyOf 2 wit256G_M).1 (symKeyOf 2 wit256G_M).2 (.hash wit256GPre) 1) ≠ preR := by
+    intro preR hMem h
+    rcases List.mem_cons.mp hMem with rfl | hMem
+    · exact genesisPre_ne_blockPre h.symm
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hMem
+      rcases hMem with rfl | rfl | rfl | rfl | rfl
+      · exact absurd (by unfold wit256B1Pre blockPreimage wit256SigG_term at h; cases h) id
+      · exact blockPre_ne_of_slot (by rw [wit256B1_M_eq, wit256B2_M_eq]; decide) h
+      · exact blockPre_ne_of_slot (by rw [wit256B1_M_eq, wit256B3_M_eq]; decide) h
+      · exact blockPre_ne_of_slot (by rw [wit256B1_M_eq, wit256B4_M_eq]; decide) h
+      · exact blockPre_ne_of_slot (by rw [wit256B1_M_eq, wit256B5_M_eq]; decide) h
+  rw [hPre0, wit256H256_B1Pre]
+  dsimp only [wit256H256]
+  rw [if_neg (hPre1Ne _ (by simp)), if_neg (hPre1Ne _ (by simp)),
+    if_neg (hPre1Ne _ (by simp)), if_neg (hPre1Ne _ (by simp)),
+    if_neg (hPre1Ne _ (by simp)), if_neg (hPre1Ne _ (by simp))]
+  exact wit256Hash_a_ne (by decide)
+
+/-- Under 256-bit `SymEventValid` and `Hash256PreimageKnowledge`, a dishonest party may sign
+arbitrary raw bytes `.nat 42` or a privately computed hash `.hash (.nat 77)`. -/
+lemma thief256_raw_bytes_and_private_hash_valid :
+    let evRaw : SymEvent := { key := (0, 0), msg := .nat 42, rand := 0, honest := false }
+    let evPriv : SymEvent := { key := (0, 0), msg := .hash (.nat 77), rand := 1, honest := false }
+    let events : Nat → List SymEvent := fun r => if r = 1 then [evRaw, evPriv] else []
+    (∀ k : Fin (events 1).length, SymEventValid events (symKeyOf 2) 0 0 wit256G_M 1 k) ∧
+    Hash256PreimageKnowledge wit256H256 {wit256GPre} events (symKeyOf 2) 0 0 wit256G_M := by
+  intro evRaw evPriv events
+  refine ⟨fun k => ?_, fun r k v t hMsg ht hv => ?_⟩
+  · rcases k with ⟨k, hk⟩
+    simp only [events, ↓reduceIte, List.length_cons, List.length_nil] at hk
+    match k with
+    | 0 => exact Derivable.nat 42
+    | 1 => exact Derivable.hash (Derivable.nat 77)
+    | _ + 2 => omega
+  · obtain rfl : t = wit256GPre := ht
+    have hv0 : v = 0 := by rw [hv, wit256H256_GPre, hashToNat_wit0]
+    subst hv0
+    by_cases hr1 : r = 1
+    · subst hr1
+      rcases k with ⟨k, hk⟩
+      simp only [events, ↓reduceIte, List.length_cons, List.length_nil] at hk
+      match k with
+      | 0 => simp [events, evRaw] at hMsg
+      | 1 => simp [events, evPriv] at hMsg
+      | _ + 2 => omega
+    · exfalso; exact absurd k.isLt (by simp [events, hr1])
 
 def witDeploySym256 : RustDeploySym256 witDeployCryptoD () 2#u64 wit256G where
   gidSeed := 0
+  gRand := 0
   h256 := wit256H256
   sigOfHash := wit256SigOfHash
   extra := ∅
@@ -635,6 +861,7 @@ def witDeploySym256 : RustDeploySym256 witDeployCryptoD () 2#u64 wit256G where
   hCustody := witDeploy_hCustody
   hHonOnce := witDeploy_hHonOnce
   h256InjOn := wit256_h256InjOn
+  h256PreKnow := wit256_h256Pre
 
 def wit256Bs : List (molt_petit.Block × molt_petit.Hash) :=
   [(wit256B1, wit256Hash1), (wit256B2, wit256Hash2)]
@@ -655,20 +882,20 @@ private lemma wit_verify_bool (b : molt_petit.Block) (s : molt_petit.Hash)
     (h : (b = wit256G ∧ s = wit256Hash0) ∨ (b = wit256B1 ∧ s = wit256Hash1) ∨
          (b = wit256B2 ∧ s = wit256Hash2) ∨ (b = wit256B3 ∧ s = wit256Hash3) ∨
          (b = wit256B4 ∧ s = wit256Hash4) ∨ (b = wit256B5 ∧ s = wit256Hash5)) :
-    ((wit256BlockEq b wit256G  && wit256HashEq s wit256Hash0) ||
-     (wit256BlockEq b wit256B1 && wit256HashEq s wit256Hash1) ||
-     (wit256BlockEq b wit256B2 && wit256HashEq s wit256Hash2) ||
-     (wit256BlockEq b wit256B3 && wit256HashEq s wit256Hash3) ||
-     (wit256BlockEq b wit256B4 && wit256HashEq s wit256Hash4) ||
-     (wit256BlockEq b wit256B5 && wit256HashEq s wit256Hash5)) = true := by
-  simp only [Bool.or_eq_true, Bool.and_eq_true, wit256BlockEq_true, wit256HashEq_true]
-  rcases h with h | h | h | h | h | h
-  · left; left; left; left; left; exact h
-  · left; left; left; left; right; exact h
-  · left; left; left; right; exact h
-  · left; left; right; exact h
-  · left; right; exact h
-  · right; exact h
+    ((wit256HashEq b.id wit256Hash0 && wit256HashEq s wit256Hash0) ||
+     (wit256HashEq b.id wit256Hash1 && wit256HashEq s wit256Hash1) ||
+     (wit256HashEq b.id wit256Hash2 && wit256HashEq s wit256Hash2) ||
+     (wit256HashEq b.id wit256Hash3 && wit256HashEq s wit256Hash3) ||
+     (wit256HashEq b.id wit256Hash4 && wit256HashEq s wit256Hash4) ||
+     (wit256HashEq b.id wit256Hash5 && wit256HashEq s wit256Hash5)) = true := by
+  simp only [Bool.or_eq_true, Bool.and_eq_true, wit256HashEq_true]
+  rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · left; left; left; left; left; exact ⟨rfl, rfl⟩
+  · left; left; left; left; right; exact ⟨rfl, rfl⟩
+  · left; left; left; right; exact ⟨rfl, rfl⟩
+  · left; left; right; exact ⟨rfl, rfl⟩
+  · left; right; exact ⟨rfl, rfl⟩
+  · right; exact ⟨rfl, rfl⟩
 
 private lemma wit_verify_ok (b : molt_petit.Block) (s : molt_petit.Hash)
     (h : (b = wit256G ∧ s = wit256Hash0) ∨ (b = wit256B1 ∧ s = wit256Hash1) ∨
@@ -1371,29 +1598,29 @@ private lemma wit_attestsLock :
 private lemma wit_held_bs :
     ∀ p ∈ wit256Bs, toModelBlock p.1 ≠ wit256G_M →
       ∃ sT : SymTerm, witDeploySym256.sigOfHash p.2 = Option.some sT ∧
-        Derivable (publishedBy witDeploySym256.events (symKeyOf 2) witDeploySym256.gidSeed wit256G_M 5) sT := by
+        Derivable (publishedBy witDeploySym256.events (symKeyOf 2) witDeploySym256.gidSeed witDeploySym256.gRand wit256G_M 5) sT := by
   intro p hp _
   simp only [wit256Bs, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl | rfl
   · exact ⟨wit256Sig1_term, wit256SigOfHash_1,
-      Derivable.pub (Or.inr ⟨1, by decide, wit256Ev1, List.Mem.head _, Or.inr rfl⟩)⟩
+      Derivable.pub (Or.inr ⟨1, by decide, wit256Ev1, List.Mem.head _, rfl⟩)⟩
   · exact ⟨wit256Sig2_term, wit256SigOfHash_2,
-      Derivable.pub (Or.inr ⟨2, by decide, wit256Ev2, List.Mem.head _, Or.inr rfl⟩)⟩
+      Derivable.pub (Or.inr ⟨2, by decide, wit256Ev2, List.Mem.head _, rfl⟩)⟩
 
 private lemma wit_held_suffix :
     SymHeldRustSuffixAt witDeploySym256.sigOfHash 2 witDeploySym256.events witDeploySym256.gidSeed
-      wit256G_M 5 wit256Suffix := by
+      witDeploySym256.gRand wit256G_M 5 wit256Suffix := by
   refine ⟨fun _ => ⟨wit256Sig3_term, wit256SigOfHash_3,
-      Derivable.pub (Or.inr ⟨3, by decide, wit256Ev3, List.Mem.head _, Or.inr rfl⟩)⟩,
+      Derivable.pub (Or.inr ⟨3, by decide, wit256Ev3, List.Mem.head _, rfl⟩)⟩,
     fun _ => ⟨wit256Sig4_term, wit256SigOfHash_4,
-      Derivable.pub (Or.inr ⟨4, by decide, wit256Ev4, List.Mem.head _, Or.inr rfl⟩)⟩,
+      Derivable.pub (Or.inr ⟨4, by decide, wit256Ev4, List.Mem.head _, rfl⟩)⟩,
     fun _ => ⟨wit256Sig5_term, wit256SigOfHash_5,
-      Derivable.pub (Or.inr ⟨5, by decide, wit256Ev5, List.Mem.head _, Or.inr rfl⟩)⟩,
+      Derivable.pub (Or.inr ⟨5, by decide, wit256Ev5, List.Mem.head _, rfl⟩)⟩,
     trivial⟩
 
 private lemma wit_held_chain :
     SymHeldRustChainAt witDeploySym256.sigOfHash 2 witDeploySym256.events witDeploySym256.gidSeed
-      wit256G_M 5 wit256Bs wit256Suffix :=
+      witDeploySym256.gRand wit256G_M 5 wit256Bs wit256Suffix :=
   ⟨wit_held_bs, wit_held_suffix⟩
 
 private lemma wit_fullChain_eq :
@@ -1418,6 +1645,7 @@ private lemma wit_adm_fullChain :
 def witSymExec256 :
     SymbolicExecution256 wit256Adm (fun _ _ => False) wit256G_M where
   gidSeed := 0
+  gRand := 0
   h256 := wit256H256
   extra := ∅
   keyOf := symKeyOf 2
@@ -1428,33 +1656,46 @@ def witSymExec256 :
   hAdm := wit256_adm_formed
   hValidEv := wit256_validEv
   h256Inj := wit256_h256InjOn
+  h256Pre := wit256_h256Pre
   hCustody := witDeploy_hCustody
   hHonOnce := witDeploy_hHonOnce
 
 private lemma wit_signed_B1 :
-    SymSignedAtNonGen256 witSymExec256.h256 (symKeyOf 2) witSymExec256.events
-      witSymExec256.gidSeed wit256G_M 5 wit256B1_M ∧ wit256Adm wit256B1_M := by
-  refine ⟨⟨?_, wit256B1Pre, wit256Sig1_term, ?_, ?_, rfl⟩, Or.inl rfl⟩
+    SymSignedAtNonGen256 witSymExec256.h256
+      (OccPreimages256 witSymExec256.events witSymExec256.gidSeed wit256G_M witSymExec256.extra)
+      (symKeyOf 2) witSymExec256.events
+      witSymExec256.gidSeed witSymExec256.gRand wit256G_M 5 wit256B1_M ∧ wit256Adm wit256B1_M := by
+  refine ⟨⟨?_, wit256SigG_term, .hash wit256B1Pre, 0,
+    Or.inr (Or.inl ⟨1, wit256Ev1, by simp [witSymExec256, wit256Events], rfl⟩), ?_, ?_, ?_⟩, Or.inl rfl⟩
   · intro h; rw [wit256B1_M_eq, wit256G_M_eq] at h; cases h
   · change wit256B1_M.id = hashToNat (wit256H256 wit256B1Pre); rw [wit256B1_M_eq, wit256H256_B1Pre, hashToNat_wit1]
-  · exact Derivable.pub (Or.inr ⟨1, by decide, wit256Ev1, List.Mem.head _, Or.inr rfl⟩)
+  · change Option.some (hashToNat (wit256H256 wit256B1Pre)) = _; rw [wit256H256_B1Pre, hashToNat_wit1, wit256B1_M_eq]
+  · exact Derivable.pub (Or.inr ⟨1, by decide, wit256Ev1, List.Mem.head _, rfl⟩)
 
 private lemma wit_signed_B2 :
-    SymSignedAtNonGen256 witSymExec256.h256 (symKeyOf 2) witSymExec256.events
-      witSymExec256.gidSeed wit256G_M 5 wit256B2_M ∧ wit256Adm wit256B2_M := by
-  refine ⟨⟨?_, wit256B2Pre, wit256Sig2_term, ?_, ?_, rfl⟩, Or.inr (Or.inl rfl)⟩
+    SymSignedAtNonGen256 witSymExec256.h256
+      (OccPreimages256 witSymExec256.events witSymExec256.gidSeed wit256G_M witSymExec256.extra)
+      (symKeyOf 2) witSymExec256.events
+      witSymExec256.gidSeed witSymExec256.gRand wit256G_M 5 wit256B2_M ∧ wit256Adm wit256B2_M := by
+  refine ⟨⟨?_, wit256Sig1_term, .hash wit256B2Pre, 0,
+    Or.inr (Or.inl ⟨2, wit256Ev2, by simp [witSymExec256, wit256Events], rfl⟩), ?_, ?_, ?_⟩, Or.inr (Or.inl rfl)⟩
   · intro h; rw [wit256B2_M_eq, wit256G_M_eq] at h; cases h
   · change wit256B2_M.id = hashToNat (wit256H256 wit256B2Pre); rw [wit256B2_M_eq, wit256H256_B2Pre, hashToNat_wit2]
-  · exact Derivable.pub (Or.inr ⟨2, by decide, wit256Ev2, List.Mem.head _, Or.inr rfl⟩)
+  · change Option.some (hashToNat (wit256H256 wit256B2Pre)) = _; rw [wit256H256_B2Pre, hashToNat_wit2, wit256B2_M_eq]
+  · exact Derivable.pub (Or.inr ⟨2, by decide, wit256Ev2, List.Mem.head _, rfl⟩)
 
 private lemma wit_groundedCert2 :
     GroundedCert 2
-      (fun B => SymSignedAtNonGen256 witSymExec256.h256 (symKeyOf 2)
-        witSymExec256.events witSymExec256.gidSeed wit256G_M 5 B ∧ wit256Adm B)
+      (fun B => SymSignedAtNonGen256 witSymExec256.h256
+        (OccPreimages256 witSymExec256.events witSymExec256.gidSeed wit256G_M witSymExec256.extra)
+        (symKeyOf 2) witSymExec256.events
+        witSymExec256.gidSeed witSymExec256.gRand wit256G_M 5 B ∧ wit256Adm B)
       wit256G_M (toModelClaim wit256CertClaim2) := by
   have hcG := GroundedCert.genesis (n := 2) (G := wit256G_M)
-    (Signed := fun B => SymSignedAtNonGen256 witSymExec256.h256 (symKeyOf 2)
-      witSymExec256.events witSymExec256.gidSeed wit256G_M 5 B ∧ wit256Adm B)
+    (Signed := fun B => SymSignedAtNonGen256 witSymExec256.h256
+      (OccPreimages256 witSymExec256.events witSymExec256.gidSeed wit256G_M witSymExec256.extra)
+      (symKeyOf 2) witSymExec256.events
+      witSymExec256.gidSeed witSymExec256.gRand wit256G_M 5 B ∧ wit256Adm B)
     (by rw [wit256G_M_eq]; decide) (by rw [wit256G_M_eq])
   have hc1 := GroundedCert.extend _ wit256B1_M hcG
     (by rw [wit256B1_M_eq, wit256G_M_eq]) (by rw [wit256B1_M_eq, wit256G_M_eq]; decide)
@@ -1485,8 +1726,10 @@ private lemma wit_groundedCert2 :
 
 private lemma wit_groundedHistory2 :
     GroundedHistory 2
-      (fun B => SymSignedAtNonGen256 witSymExec256.h256 (symKeyOf 2)
-        witSymExec256.events witSymExec256.gidSeed wit256G_M 5 B ∧ wit256Adm B)
+      (fun B => SymSignedAtNonGen256 witSymExec256.h256
+        (OccPreimages256 witSymExec256.events witSymExec256.gidSeed wit256G_M witSymExec256.extra)
+        (symKeyOf 2) witSymExec256.events
+        witSymExec256.gidSeed witSymExec256.gRand wit256G_M 5 B ∧ wit256Adm B)
       wit256G_M (toModelClaim wit256CertClaim2) [wit256G_M, wit256B1_M, wit256B2_M] := by
   refine ⟨by rw [wit256G_M_eq, wit256B1_M_eq, wit256B2_M_eq]; decide, rfl,
     ⟨wit256B2_M, by simp, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
@@ -1536,7 +1779,9 @@ theorem thm_symbolic_rust_timed_certified_agreement_witness :
     let h := 1
     (1 ≤ n.val) ∧
     (hexec.keyOf = symKeyOf n.val) ∧
-    HonestClockOn Adm σ exposed (traceLog hexec.events) ∧
+    HonestClockOn Adm σ exposed
+      (traceLog256 hexec.h256 (OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+        (symKeyOf n.val) hexec.events) ∧
     ExposureBounded n.val ℓ φ exposed ∧
     (n.val + maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ) ∧
     (∀ ⦃B : MoltPetit.Model.Block⦄, Formed B → Adm B) ∧
@@ -1544,17 +1789,21 @@ theorem thm_symbolic_rust_timed_certified_agreement_witness :
     (∀ cert0 : molt_petit.Hash, witDeployCryptoD.CryptoInst.cert_verify () cert0 = ok true →
       ∃ cl0, witDeployCryptoD.CryptoInst.cert_claim () cert0 = ok cl0 ∧
         GroundedCert n.val
-          (fun B => SymSignedAtNonGen256 hexec.h256 (symKeyOf n.val) hexec.events hexec.gidSeed G R B ∧ Formed B)
+          (fun B => SymSignedAtNonGen256 hexec.h256
+            (OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+            (symKeyOf n.val) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B)
           G (toModelClaim cl0)) ∧
     (molt_petit.validate_certified_chain witDeployCryptoD.CryptoInst n () (.CC cert suffix) = ok true) ∧
-    SymHeldRustSuffixAt sigOfHash n.val hexec.events hexec.gidSeed G R suffix ∧
+    SymHeldRustSuffixAt sigOfHash n.val hexec.events hexec.gidSeed hexec.gRand G R suffix ∧
     (molt_petit.strip_sigs suffix = ok (.Cons sr1 srtl)) ∧
     ((toModelBlock sr1 :: toModelChain srtl).getLast? = some sTip) ∧
     (∀ B ∈ toModelBlock sr1 :: toModelChain srtl, Formed B) ∧
     (R ≤ sTip.slot + φ) ∧
     (witDeployCryptoD.CryptoInst.cert_claim () cert = ok cl) ∧
     GroundedHistory n.val
-      (fun B => SymSignedAtNonGen256 hexec.h256 (symKeyOf n.val) hexec.events hexec.gidSeed G R B ∧ Formed B)
+      (fun B => SymSignedAtNonGen256 hexec.h256
+        (OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+        (symKeyOf n.val) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B)
       G (toModelClaim cl) c ∧
     (h + n.val < (c ++ toModelBlock sr1 :: toModelChain srtl).length) ∧
     (blockAt? (c ++ toModelBlock sr1 :: toModelChain srtl) h =
@@ -1568,8 +1817,10 @@ theorem thm_symbolic_rust_timed_certified_agreement_witness :
   have hUnf : ∀ cert0 : molt_petit.Hash, witDeployCryptoD.CryptoInst.cert_verify () cert0 = ok true →
       ∃ cl0, witDeployCryptoD.CryptoInst.cert_claim () cert0 = ok cl0 ∧
         GroundedCert (2#u64 : U64).val
-          (fun B => SymSignedAtNonGen256 witSymExec256.h256 (symKeyOf (2#u64 : U64).val)
-            witSymExec256.events witSymExec256.gidSeed wit256G_M 5 B ∧ wit256Adm B)
+          (fun B => SymSignedAtNonGen256 witSymExec256.h256
+            (OccPreimages256 witSymExec256.events witSymExec256.gidSeed wit256G_M witSymExec256.extra)
+            (symKeyOf (2#u64 : U64).val)
+            witSymExec256.events witSymExec256.gidSeed witSymExec256.gRand wit256G_M 5 B ∧ wit256Adm B)
           wit256G_M (toModelClaim cl0) :=
     fun _ _ => ⟨wit256CertClaim2, rfl, wit_groundedCert2⟩
   have hTipS : (toModelBlock wit256B3 :: toModelChain (.Cons wit256B4 (.Cons wit256B5 .Nil))).getLast? =
@@ -1625,7 +1876,9 @@ theorem thm_symbolic_rust_deployed_agreement_witness :
     (molt_petit.quorum n = ok q) ∧
     (cert_genesis_ok_be UB () (toBlockG G) = ok true) ∧
     SigOn witDeployCryptoD.CryptoInst () n G sG ∧
-    HonestClockOn cfg.Adm σ cfg.exposed (traceLog cfg.events) ∧
+    HonestClockOn cfg.Adm σ cfg.exposed
+      (traceLog256 cfg.h256 (OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (symKeyOf n.val) cfg.events) ∧
     ExposureBounded n.val ℓ φ cfg.exposed ∧
     (n.val + maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ) ∧
     (max R R' + Δ.val ≤ now.val + φ) ∧
@@ -1634,7 +1887,7 @@ theorem thm_symbolic_rust_deployed_agreement_witness :
     (witDeployCryptoD.cert_tip_sig () cert = ok ts) ∧
     (witDeployCryptoD.cert_state () cert = ok stO) ∧
     AttestsCore witDeployCryptoD () n q G sG bs stO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R bs suffix ∧
+    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (h + n.val < (fullChain G bs tl).length) ∧
     (blockAt? (fullChain G bs tl) h = blockAt? (fullChain G bs tl) h) := by
@@ -1682,7 +1935,9 @@ theorem thm_symbolic_rust_deployed_k_agreement_witness :
     (molt_petit.quorum n = ok q) ∧
     (cert_genesis_ok_be UB () (toBlockG G) = ok true) ∧
     SigOn witDeployCryptoD.CryptoInst () n G sG ∧
-    HonestClockOn cfg.Adm σ cfg.exposed (traceLog cfg.events) ∧
+    HonestClockOn cfg.Adm σ cfg.exposed
+      (traceLog256 cfg.h256 (OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (symKeyOf n.val) cfg.events) ∧
     ExposureBounded n.val ℓ φ cfg.exposed ∧
     (n.val + maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ) ∧
     (max R R' + Δ.val ≤ now.val + φ) ∧
@@ -1692,7 +1947,7 @@ theorem thm_symbolic_rust_deployed_k_agreement_witness :
     (witDeployCryptoD.cert_state () cert = ok stO) ∧
     (witDeployCryptoD.cert_floors_state () cert = ok out) ∧
     AttestsK witDeployCryptoD () n q G sG bs stO out ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R bs suffix ∧
+    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (h + n.val < (fullChain G bs tl).length) ∧
     (blockAt? (fullChain G bs tl) h = blockAt? (fullChain G bs tl) h ∧
@@ -1746,7 +2001,9 @@ theorem thm_symbolic_rust_deployed_sched_agreement_witness :
     (cert_genesis_ok_be UB () (toBlockG G) = ok true) ∧
     SigOn witDeployCryptoD.CryptoInst () n G sG ∧
     (cfg.exposed = schedExposed n.val (fun s => s / era.val) Controlled Stolen) ∧
-    HonestClockOn cfg.Adm σ cfg.exposed (traceLog cfg.events) ∧
+    HonestClockOn cfg.Adm σ cfg.exposed
+      (traceLog256 cfg.h256 (OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (symKeyOf n.val) cfg.events) ∧
     ExposureBounded n.val ℓ φ cfg.exposed ∧
     (n.val + maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ) ∧
     (max R R' + Δ.val ≤ now.val + φ) ∧
@@ -1755,7 +2012,7 @@ theorem thm_symbolic_rust_deployed_sched_agreement_witness :
     (witDeployCryptoD.cert_tip_sig () cert = ok ts) ∧
     (witDeployCryptoD.cert_state () cert = ok stO) ∧
     AttestsSched witDeployCryptoD () n q era G sG bs stO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R bs suffix ∧
+    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (h + n.val < (fullChain G bs tl).length) ∧
     (blockAt? (fullChain G bs tl) h = blockAt? (fullChain G bs tl) h ∧
@@ -1809,7 +2066,9 @@ theorem thm_symbolic_rust_deployed_sched_loss_agreement_witness :
     (molt_petit.quorum n = ok q) ∧
     (cert_genesis_ok_be UB () (toBlockG G) = ok true) ∧
     SigOn witDeployCryptoD.CryptoInst () n G sG ∧
-    HonestClockOn cfg.Adm σ cfg.exposed (traceLog cfg.events) ∧
+    HonestClockOn cfg.Adm σ cfg.exposed
+      (traceLog256 cfg.h256 (OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (symKeyOf n.val) cfg.events) ∧
     ExposureBounded n.val ℓ φ cfg.exposed ∧
     (n.val + maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ) ∧
     (max R R' + Δ.val ≤ now.val + φ) ∧
@@ -1818,7 +2077,7 @@ theorem thm_symbolic_rust_deployed_sched_loss_agreement_witness :
     (witDeployCryptoD.cert_tip_sig () cert = ok ts) ∧
     (witDeployCryptoD.cert_state () cert = ok stO) ∧
     AttestsSched witDeployCryptoD () n q era G sG bs stO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R bs suffix ∧
+    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (h + n.val < (fullChain G bs tl).length) ∧
     (blockAt? (fullChain G bs tl) h = blockAt? (fullChain G bs tl) h) := by
@@ -1866,7 +2125,9 @@ theorem thm_symbolic_rust_deployed_lock_loss_agreement_witness :
     (molt_petit.quorum n = ok q) ∧
     (cert_genesis_ok_be UB () (toBlockG G) = ok true) ∧
     SigOn witDeployCryptoD.CryptoInst () n G sG ∧
-    HonestClockOn cfg.Adm σ cfg.exposed (traceLog cfg.events) ∧
+    HonestClockOn cfg.Adm σ cfg.exposed
+      (traceLog256 cfg.h256 (OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (symKeyOf n.val) cfg.events) ∧
     ExposureBounded n.val ℓ φ cfg.exposed ∧
     (n.val + maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ) ∧
     (max R R' + Δ.val ≤ now.val + φ) ∧
@@ -1876,7 +2137,7 @@ theorem thm_symbolic_rust_deployed_lock_loss_agreement_witness :
     (witDeployCryptoD.cert_state () cert = ok stO) ∧
     (witDeployCryptoD.cert_gen () cert = ok gO) ∧
     AttestsLock witDeployCryptoD () n q G sG bs stO gO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R bs suffix ∧
+    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (h + n.val < (fullChain G bs tl).length) ∧
     (blockAt? (fullChain G bs tl) h = blockAt? (fullChain G bs tl) h) := by
@@ -1923,7 +2184,9 @@ theorem thm_symbolic_rust_deployed_no_early_signing_witness :
     (molt_petit.quorum n = ok q) ∧
     (cert_genesis_ok_be UB () (toBlockG G) = ok true) ∧
     SigOn witDeployCryptoD.CryptoInst () n G sG ∧
-    HonestClockOn cfg.Adm σ cfg.exposed (traceLog cfg.events) ∧
+    HonestClockOn cfg.Adm σ cfg.exposed
+      (traceLog256 cfg.h256 (OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (symKeyOf n.val) cfg.events) ∧
     ExposureBounded n.val ℓ φ cfg.exposed ∧
     (n.val ≤ ℓ + 1) ∧
     (n.val + maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ) ∧
@@ -1932,11 +2195,12 @@ theorem thm_symbolic_rust_deployed_no_early_signing_witness :
     (witDeployCryptoD.cert_tip_sig () cert = ok ts) ∧
     (witDeployCryptoD.cert_state () cert = ok stO) ∧
     AttestsCore witDeployCryptoD () n q G sG bs stO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R bs suffix ∧
+    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
     (∀ B0 ∈ fullChain G bs tl, B0 ≠ toModelBlock G → cfg.Adm B0) ∧
     (B ∈ fullChain G bs tl) ∧
     (B ≠ toModelBlock G) ∧
-    (B ∈ traceLog cfg.events r) ∧
+    (B ∈ traceLog256 cfg.h256 (OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+      (symKeyOf n.val) cfg.events r) ∧
     (B.slot ≤ r + ℓ) := by
   have hn : 1 ≤ (2#u64 : U64).val := by decide
   have hq : molt_petit.quorum 2#u64 = ok 2#u64 := rfl
@@ -1948,8 +2212,46 @@ theorem thm_symbolic_rust_deployed_no_early_signing_witness :
   have hB : wit256B1_M ∈ fullChain wit256G wit256Bs wit256Tl := by rw [wit_fullChain_eq]; simp
   have hBG : wit256B1_M ≠ toModelBlock wit256G := by
     intro h; change wit256B1_M = wit256G_M at h; rw [wit256B1_M_eq, wit256G_M_eq] at h; cases h
-  have hr : wit256B1_M ∈ traceLog witDeploySym256.events 1 := by
-    simp [witDeploySym256, traceLog, wit256Events, wit256Ev1]
+  have hr : wit256B1_M ∈ traceLog256 witDeploySym256.h256
+      (OccPreimages256 witDeploySym256.events witDeploySym256.gidSeed (toModelBlock wit256G) witDeploySym256.extra)
+      (symKeyOf (2#u64 : U64).val) witDeploySym256.events 1 := by
+    simp only [witDeploySym256, traceLog256, wit256Events, List.filterMap_cons, List.filterMap_nil,
+      List.mem_toFinset]
+    have hSigns : EventSignsBlock256 wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅)
+        (symKeyOf 2) wit256Ev1 wit256B1_M :=
+      ⟨rfl, wit256SigG_term, Or.inr (Or.inl ⟨1, wit256Ev1, by simp [wit256Events], rfl⟩),
+        by change wit256B1_M.id = hashToNat (wit256H256 wit256B1Pre); rw [wit256B1_M_eq, wit256H256_B1Pre, hashToNat_wit1],
+        by change Option.some (hashToNat (wit256H256 wit256B1Pre)) = _; rw [wit256H256_B1Pre, hashToNat_wit1, wit256B1_M_eq]⟩
+    have hEv1 : eventBlock256? wit256H256 (OccPreimages256 wit256Events 0 wit256G_M ∅) (symKeyOf 2) wit256Ev1 =
+        Option.some wit256B1_M := by
+      dsimp only [eventBlock256?]
+      rw [dif_pos ⟨wit256B1_M, hSigns⟩]
+      congr 1
+      obtain ⟨_, pSig, hpPre, hBId, hDig⟩ := Classical.choose_spec ⟨wit256B1_M, hSigns⟩
+      have hId1 : (Classical.choose ⟨wit256B1_M, hSigns⟩).id = 1 := by
+        simp only [wit256Ev1, msgDigest256, wit256H256_B1Pre, hashToNat_wit1, Option.some.injEq] at hDig
+        exact hDig.symm
+      have hPreEq := wit256_h256InjOn hpPre
+        (Or.inr (Or.inl ⟨1, wit256Ev1, by simp [wit256Events], rfl⟩))
+        (hashToNat_inj (by rw [← hBId, hId1, wit256H256_B1Pre, hashToNat_wit1]))
+      simp only [wit256B1Pre, blockPreimage, SymTerm.pair.injEq, SymTerm.nat.injEq] at hPreEq
+      obtain ⟨_, hSl, hHt, hPv, _, hCh, hKi⟩ := hPreEq
+      have hPv' : (Classical.choose ⟨wit256B1_M, hSigns⟩).prev = wit256B1_M.prev := by
+        cases h1 : (Classical.choose ⟨wit256B1_M, hSigns⟩).prev <;>
+          simp [optNatTerm, h1, wit256B1_M_eq] at hPv ⊢
+        exact hPv
+      have hBEq : Classical.choose ⟨wit256B1_M, hSigns⟩ = wit256B1_M := by
+        have hId' : (Classical.choose ⟨wit256B1_M, hSigns⟩).id = wit256B1_M.id := by
+          rw [hId1, wit256B1_M_eq]
+        cases hChB : Classical.choose ⟨wit256B1_M, hSigns⟩
+        rw [hChB] at hSl hHt hPv' hId' hCh hKi
+        rw [wit256B1_M_eq] at hSl hHt hPv' hId' hCh hKi ⊢
+        dsimp only at hSl hHt hPv' hId' hCh hKi
+        cases hSl; cases hHt; cases hPv'; cases hId'; cases hCh; cases hKi; rfl
+      exact hBEq
+    rw [show toModelBlock wit256G = wit256G_M from rfl,
+      show (2#u64 : U64).val = 2 from rfl, hEv1]
+    simp
   exact ⟨hn, hq, hG, wit_sigOn_G, wit256_hClock, hBudget, hL, hL',
     wit_validate_deployed, wit_strip_sigs, rfl, rfl, wit_attestsCore, wit_held_chain,
     wit_adm_fullChain, hB, hBG, hr,
@@ -2062,6 +2364,7 @@ def witSafetyRun256 :
   Owner := Fin 2
   ownerOf i := if h : i < 2 then Option.some ⟨i, h⟩ else Option.none
   gidSeed := 0
+  gRand := 0
   h256 := wit256H256
   extra := ∅
   Adm := wit256Adm
@@ -2122,6 +2425,12 @@ def witSafetyRun256 :
       change hashToNat (wit256H256 wit256GPre) = 0; rw [wit256H256_GPre, hashToNat_wit0]
     rw [hm, ← wit256G_M_eq_genesis0]
     exact wit256_h256InjOn
+  h256Pre := by
+    have hm : mkGenesisId256 wit256H256 0 = 0 := by
+      simp only [mkGenesisId256, ← wit256G_M_eq_genesis0]
+      change hashToNat (wit256H256 wit256GPre) = 0; rw [wit256H256_GPre, hashToNat_wit0]
+    rw [hm, ← wit256G_M_eq_genesis0]
+    exact wit256_h256Pre
   hT := by decide
   hPreLo := fun _ _ _ => by omega
   hPreHi := fun _ _ _ => by omega
@@ -2142,42 +2451,52 @@ def witSafetyRun256 :
         all_goals tauto
       rcases hB' with rfl | rfl | rfl | rfl | rfl | rfl
       · exact absurd rfl hNeG
-      · refine ⟨hNeG, wit256B1Pre, wit256Sig1_term,
+      · refine ⟨hNeG, wit256SigG_term, .hash wit256B1Pre, 0,
+          Or.inr (Or.inl ⟨1, wit256Ev1, by simp [wit256Events], rfl⟩),
           by change 1 = hashToNat (wit256H256 wit256B1Pre); rw [wit256H256_B1Pre, hashToNat_wit1],
-          Derivable.pub (Or.inr ⟨1, by omega, wit256Ev1, by simp [wit256Events], Or.inr rfl⟩), rfl⟩
+          by change Option.some (hashToNat (wit256H256 wit256B1Pre)) = _; rw [wit256H256_B1Pre, hashToNat_wit1, wit256B1_M_eq],
+          Derivable.pub (Or.inr ⟨1, by omega, wit256Ev1, by simp [wit256Events], rfl⟩)⟩
       · have hs2 : 2 ≤ s := by
           rcases s with _ | _ | s <;> [omega; simp [witRunChainM] at hB; omega]
           rcases hB with h | h <;> [rw [wit256G_M_eq, wit256B2_M_eq] at h; rw [wit256B1_M_eq, wit256B2_M_eq] at h] <;> cases h
-        refine ⟨hNeG, wit256B2Pre, wit256Sig2_term,
+        refine ⟨hNeG, wit256Sig1_term, .hash wit256B2Pre, 0,
+          Or.inr (Or.inl ⟨2, wit256Ev2, by simp [wit256Events], rfl⟩),
           by change 2 = hashToNat (wit256H256 wit256B2Pre); rw [wit256H256_B2Pre, hashToNat_wit2],
-          Derivable.pub (Or.inr ⟨2, by omega, wit256Ev2, by simp [wit256Events], Or.inr rfl⟩), rfl⟩
+          by change Option.some (hashToNat (wit256H256 wit256B2Pre)) = _; rw [wit256H256_B2Pre, hashToNat_wit2, wit256B2_M_eq],
+          Derivable.pub (Or.inr ⟨2, by omega, wit256Ev2, by simp [wit256Events], rfl⟩)⟩
       · have hs3 : 3 ≤ s := by
           rcases s with _ | _ | _ | s <;> try omega
           · simp [witRunChainM] at hB; rcases hB with h | h <;> [rw [wit256G_M_eq, wit256B3_M_eq] at h; rw [wit256B1_M_eq, wit256B3_M_eq] at h] <;> cases h
           · simp [witRunChainM] at hB; rcases hB with h | h | h <;> [rw [wit256G_M_eq, wit256B3_M_eq] at h; rw [wit256B1_M_eq, wit256B3_M_eq] at h; rw [wit256B2_M_eq, wit256B3_M_eq] at h] <;> cases h
-        refine ⟨hNeG, wit256B3Pre, wit256Sig3_term,
+        refine ⟨hNeG, wit256Sig2_term, .hash wit256B3Pre, 0,
+          Or.inr (Or.inl ⟨3, wit256Ev3, by simp [wit256Events], rfl⟩),
           by change 3 = hashToNat (wit256H256 wit256B3Pre); rw [wit256H256_B3Pre, hashToNat_wit3],
-          Derivable.pub (Or.inr ⟨3, by omega, wit256Ev3, by simp [wit256Events], Or.inr rfl⟩), rfl⟩
+          by change Option.some (hashToNat (wit256H256 wit256B3Pre)) = _; rw [wit256H256_B3Pre, hashToNat_wit3, wit256B3_M_eq],
+          Derivable.pub (Or.inr ⟨3, by omega, wit256Ev3, by simp [wit256Events], rfl⟩)⟩
       · have hs4 : 4 ≤ s := by
           rcases s with _ | _ | _ | _ | s <;> try omega
           · simp [witRunChainM] at hB; rcases hB with h | h <;> [rw [wit256G_M_eq, wit256B4_M_eq] at h; rw [wit256B1_M_eq, wit256B4_M_eq] at h] <;> cases h
           · simp [witRunChainM] at hB; rcases hB with h | h | h <;> [rw [wit256G_M_eq, wit256B4_M_eq] at h; rw [wit256B1_M_eq, wit256B4_M_eq] at h; rw [wit256B2_M_eq, wit256B4_M_eq] at h] <;> cases h
           · simp [witRunChainM] at hB; rcases hB with h | h | h | h <;> [rw [wit256G_M_eq, wit256B4_M_eq] at h; rw [wit256B1_M_eq, wit256B4_M_eq] at h; rw [wit256B2_M_eq, wit256B4_M_eq] at h; rw [wit256B3_M_eq, wit256B4_M_eq] at h] <;> cases h
-        refine ⟨hNeG, wit256B4Pre, wit256Sig4_term,
+        refine ⟨hNeG, wit256Sig3_term, .hash wit256B4Pre, 0,
+          Or.inr (Or.inl ⟨4, wit256Ev4, by simp [wit256Events], rfl⟩),
           by change 4 = hashToNat (wit256H256 wit256B4Pre); rw [wit256H256_B4Pre, hashToNat_wit4],
-          Derivable.pub (Or.inr ⟨4, by omega, wit256Ev4, by simp [wit256Events], Or.inr rfl⟩), rfl⟩
+          by change Option.some (hashToNat (wit256H256 wit256B4Pre)) = _; rw [wit256H256_B4Pre, hashToNat_wit4, wit256B4_M_eq],
+          Derivable.pub (Or.inr ⟨4, by omega, wit256Ev4, by simp [wit256Events], rfl⟩)⟩
       · have hs5 : 5 ≤ s := by
           rcases s with _ | _ | _ | _ | _ | s <;> try omega
           · simp [witRunChainM] at hB; rcases hB with h | h <;> [rw [wit256G_M_eq, wit256B5_M_eq] at h; rw [wit256B1_M_eq, wit256B5_M_eq] at h] <;> cases h
           · simp [witRunChainM] at hB; rcases hB with h | h | h <;> [rw [wit256G_M_eq, wit256B5_M_eq] at h; rw [wit256B1_M_eq, wit256B5_M_eq] at h; rw [wit256B2_M_eq, wit256B5_M_eq] at h] <;> cases h
           · simp [witRunChainM] at hB; rcases hB with h | h | h | h <;> [rw [wit256G_M_eq, wit256B5_M_eq] at h; rw [wit256B1_M_eq, wit256B5_M_eq] at h; rw [wit256B2_M_eq, wit256B5_M_eq] at h; rw [wit256B3_M_eq, wit256B5_M_eq] at h] <;> cases h
           · simp [witRunChainM] at hB; rcases hB with h | h | h | h | h <;> [rw [wit256G_M_eq, wit256B5_M_eq] at h; rw [wit256B1_M_eq, wit256B5_M_eq] at h; rw [wit256B2_M_eq, wit256B5_M_eq] at h; rw [wit256B3_M_eq, wit256B5_M_eq] at h; rw [wit256B4_M_eq, wit256B5_M_eq] at h] <;> cases h
-        refine ⟨hNeG, wit256B5Pre, wit256Sig5_term,
+        refine ⟨hNeG, wit256Sig4_term, .hash wit256B5Pre, 0,
+          Or.inr (Or.inl ⟨5, wit256Ev5, by simp [wit256Events], rfl⟩),
           by change 5 = hashToNat (wit256H256 wit256B5Pre); rw [wit256H256_B5Pre, hashToNat_wit5],
-          Derivable.pub (Or.inr ⟨5, by omega, wit256Ev5, by simp [wit256Events], Or.inr rfl⟩), rfl⟩
+          by change Option.some (hashToNat (wit256H256 wit256B5Pre)) = _; rw [wit256H256_B5Pre, hashToNat_wit5, wit256B5_M_eq],
+          Derivable.pub (Or.inr ⟨5, by omega, wit256Ev5, by simp [wit256Events], rfl⟩)⟩
     · simp at hMem
   hCustody := by
-    intro r k _ _ _ _
+    intro r k _ _ _ _ _ _
     rcases wit256Events_get k with ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩ <;>
       · left; exact ⟨by change (wit256Events r)[k].honest = true; rw [h]; rfl, fun f => f⟩
   hHonestProd := by
@@ -2185,7 +2504,9 @@ def witSafetyRun256 :
       simp only [mkGenesisId256, ← wit256G_M_eq_genesis0]
       change hashToNat (wit256H256 wit256GPre) = 0; rw [wit256H256_GPre, hashToNat_wit0]
     rw [hm, ← wit256G_M_eq_genesis0]
-    intro r k _ _ _ _
+    intro r k B
+    dsimp only
+    intro hSign hAdm _ _ _
     have hProd : ∀ (s : Nat), 1 ≤ s → s ≤ 5 →
         safetyProduced 2 0 (toModelMode256 2 (fun _ => 0) .Plain) wit256G_M wit256Adm
           (fun s => 6 ≤ s) (fun i => if h : i < 2 then some (⟨i, h⟩ : Fin 2) else none)
@@ -2263,16 +2584,16 @@ def witSafetyRun256 :
         rw [hTip]; dsimp only; rw [hNext, if_pos hv5]
       | _ + 6 => omega
     rcases wit256Events_get k with ⟨rfl, hEv⟩ | ⟨rfl, hEv⟩ | ⟨rfl, hEv⟩ | ⟨rfl, hEv⟩ | ⟨rfl, hEv⟩
-    · intro _; refine ⟨⟨1, by decide⟩, 1, 1, ?_, le_rfl, le_rfl, rfl⟩
-      change _ = some ((wit256Events 1)[k].block); rw [hEv]; exact hProd 1 (by decide) (by decide)
-    · intro _; refine ⟨⟨0, by decide⟩, 2, 2, ?_, le_rfl, le_rfl, rfl⟩
-      change _ = some ((wit256Events 2)[k].block); rw [hEv]; exact hProd 2 (by decide) (by decide)
-    · intro _; refine ⟨⟨1, by decide⟩, 3, 3, ?_, le_rfl, le_rfl, rfl⟩
-      change _ = some ((wit256Events 3)[k].block); rw [hEv]; exact hProd 3 (by decide) (by decide)
-    · intro _; refine ⟨⟨0, by decide⟩, 4, 4, ?_, le_rfl, le_rfl, rfl⟩
-      change _ = some ((wit256Events 4)[k].block); rw [hEv]; exact hProd 4 (by decide) (by decide)
-    · intro _; refine ⟨⟨1, by decide⟩, 5, 5, ?_, le_rfl, le_rfl, rfl⟩
-      change _ = some ((wit256Events 5)[k].block); rw [hEv]; exact hProd 5 (by decide) (by decide)
+    · have hBeq := (wit256_ev_eq_block _ (by rw [hEv]; tauto) hAdm hSign).1 hEv
+      subst hBeq; exact ⟨⟨1, by decide⟩, 1, 1, hProd 1 (by decide) (by decide), le_rfl, le_rfl, rfl⟩
+    · have hBeq := (wit256_ev_eq_block _ (by rw [hEv]; tauto) hAdm hSign).2.1 hEv
+      subst hBeq; exact ⟨⟨0, by decide⟩, 2, 2, hProd 2 (by decide) (by decide), le_rfl, le_rfl, rfl⟩
+    · have hBeq := (wit256_ev_eq_block _ (by rw [hEv]; tauto) hAdm hSign).2.2.1 hEv
+      subst hBeq; exact ⟨⟨1, by decide⟩, 3, 3, hProd 3 (by decide) (by decide), le_rfl, le_rfl, rfl⟩
+    · have hBeq := (wit256_ev_eq_block _ (by rw [hEv]; tauto) hAdm hSign).2.2.2.1 hEv
+      subst hBeq; exact ⟨⟨0, by decide⟩, 4, 4, hProd 4 (by decide) (by decide), le_rfl, le_rfl, rfl⟩
+    · have hBeq := (wit256_ev_eq_block _ (by rw [hEv]; tauto) hAdm hSign).2.2.2.2 hEv
+      subst hBeq; exact ⟨⟨1, by decide⟩, 5, 5, hProd 5 (by decide) (by decide), le_rfl, le_rfl, rfl⟩
 
 private lemma witBlock_inj {a b : molt_petit.Block} (h : toModelBlock a = toModelBlock b) : a = b := by
   rcases a with ⟨s1, h1, p1, i1, c1, k1⟩; rcases b with ⟨s2, h2, p2, i2, c2, k2⟩
@@ -2520,15 +2841,9 @@ private lemma wit_ts_validateDeployedState :
     have hlt3 := hlt256 3 (by decide)
     have hlt4 := hlt256 4 (by decide)
     have hlt5 := hlt256 5 (by decide)
-    have hG3 : ((0 : Int) ≤ 2 ∧ (0 : Int) ≤ 3 ∧ (0 : Int) ≤ 3 ∧
-        (0 : Int) ≤ 3 ∧ (0 : Int) ≤ 3 ∧ 3 < 2 ^ 256 ∧
-        (Option.some (2 : Int)).all (fun p => decide (0 ≤ p)) = true) := by decide
-    have hG4 : ((0 : Int) ≤ 0 ∧ (0 : Int) ≤ 4 ∧ (0 : Int) ≤ 4 ∧
-        (0 : Int) ≤ 4 ∧ (0 : Int) ≤ 4 ∧ 4 < 2 ^ 256 ∧
-        (Option.some (3 : Int)).all (fun p => decide (0 ≤ p)) = true) := by decide
-    have hG5 : ((0 : Int) ≤ 2 ∧ (0 : Int) ≤ 5 ∧ (0 : Int) ≤ 5 ∧
-        (0 : Int) ≤ 5 ∧ (0 : Int) ≤ 5 ∧ 5 < 2 ^ 256 ∧
-        (Option.some (4 : Int)).all (fun p => decide (0 ≤ p)) = true) := by decide
+    have hG3 : ((0 : Int) ≤ 2 ∧ (0 : Int) ≤ 3 ∧ (0 : Int) ≤ 3 ∧ 3 < 2 ^ 256) := by decide
+    have hG4 : ((0 : Int) ≤ 0 ∧ (0 : Int) ≤ 4 ∧ (0 : Int) ≤ 4 ∧ 4 < 2 ^ 256) := by decide
+    have hG5 : ((0 : Int) ≤ 2 ∧ (0 : Int) ≤ 5 ∧ (0 : Int) ≤ 5 ∧ 5 < 2 ^ 256) := by decide
     have hunp2 : Nat.unpair 2 = (1, 0) := by
       rw [show (2 : Nat) = Nat.pair 1 0 from rfl, Nat.unpair_pair]
     have hV3 : (tsSymSigOps256 wit256H256 wit256SigOfHash).verify
@@ -2538,8 +2853,7 @@ private lemma wit_ts_validateDeployedState :
       split_ifs with hCond
       · simp only [show (3 : Int).toNat = 3 from rfl, show (2 : Int).toNat = 2 from rfl,
           natToHash256_3, wit256SigOfHash_3, wit256Sig3_term, symKeyOf, producerForSlot,
-          blockMsg, wit256B3_M_eq, optNatTerm, Option.map_some, wit256H256_B3Pre,
-          hashToNat_wit3, hunp2]
+          msgDigest256, wit256H256_B3Pre, hashToNat_wit3, hunp2]
         decide
       · exact False.elim (hCond (by simp only [show (3 : Int).toNat = 3 from rfl]; exact hG3))
     have hV4 : (tsSymSigOps256 wit256H256 wit256SigOfHash).verify
@@ -2547,10 +2861,9 @@ private lemma wit_ts_validateDeployedState :
         4 4 (Option.some (3 : Int)) 4 4 = true := by
       rw [hk4]; dsimp only [tsSymSigOps256]
       split_ifs with hCond
-      · simp only [show (4 : Int).toNat = 4 from rfl, show (3 : Int).toNat = 3 from rfl,
+      · simp only [show (4 : Int).toNat = 4 from rfl,
           show (0 : Int).toNat = 0 from rfl, natToHash256_4, wit256SigOfHash_4, wit256Sig4_term,
-          symKeyOf, producerForSlot, blockMsg, wit256B4_M_eq, optNatTerm, Option.map_some,
-          wit256H256_B4Pre, hashToNat_wit4]
+          symKeyOf, producerForSlot, msgDigest256, wit256H256_B4Pre, hashToNat_wit4]
         decide
       · exact False.elim (hCond (by simp only [show (4 : Int).toNat = 4 from rfl]; exact hG4))
     have hV5 : (tsSymSigOps256 wit256H256 wit256SigOfHash).verify
@@ -2558,10 +2871,9 @@ private lemma wit_ts_validateDeployedState :
         5 5 (Option.some (4 : Int)) 5 5 = true := by
       rw [hk5]; dsimp only [tsSymSigOps256]
       split_ifs with hCond
-      · simp only [show (5 : Int).toNat = 5 from rfl, show (4 : Int).toNat = 4 from rfl,
+      · simp only [show (5 : Int).toNat = 5 from rfl,
           show (2 : Int).toNat = 2 from rfl, natToHash256_5, wit256SigOfHash_5, wit256Sig5_term,
-          symKeyOf, producerForSlot, blockMsg, wit256B5_M_eq, optNatTerm, Option.map_some,
-          wit256H256_B5Pre, hashToNat_wit5, hunp2]
+          symKeyOf, producerForSlot, msgDigest256, wit256H256_B5Pre, hashToNat_wit5, hunp2]
         decide
       · exact False.elim (hCond (by simp only [show (5 : Int).toNat = 5 from rfl]; exact hG5))
     rw [MoltPetit.sigsOk]
@@ -2621,19 +2933,19 @@ private lemma wit_ts_validateDeployedState :
 
 private lemma wit_held_sc :
     SymHeldTSChainAt256 witDeploySym256.sigOfHash 2 witDeploySym256.events
-      witDeploySym256.gidSeed wit256G_M 5 witTSSC := by
+      witDeploySym256.gidSeed witDeploySym256.gRand wit256G_M 5 witTSSC := by
   intro sb hsb _
   have hlt256 : ∀ m : Nat, m ≤ 5 → m < 2 ^ 256 := fun m hm => Nat.lt_of_le_of_lt hm (by decide)
   simp only [witTSSC, List.mem_cons, List.not_mem_nil, or_false] at hsb
   rcases hsb with rfl | rfl | rfl
   · refine ⟨wit256Sig3_term, by decide, hlt256 3 (by decide), ?_,
-      Derivable.pub (Or.inr ⟨3, by decide, wit256Ev3, List.Mem.head _, Or.inr rfl⟩)⟩
+      Derivable.pub (Or.inr ⟨3, by decide, wit256Ev3, List.Mem.head _, rfl⟩)⟩
     rw [show natToHash256 (3 : Int).toNat = wit256Hash3 from natToHash256_3]; exact wit256SigOfHash_3
   · refine ⟨wit256Sig4_term, by decide, hlt256 4 (by decide), ?_,
-      Derivable.pub (Or.inr ⟨4, by decide, wit256Ev4, List.Mem.head _, Or.inr rfl⟩)⟩
+      Derivable.pub (Or.inr ⟨4, by decide, wit256Ev4, List.Mem.head _, rfl⟩)⟩
     rw [show natToHash256 (4 : Int).toNat = wit256Hash4 from natToHash256_4]; exact wit256SigOfHash_4
   · refine ⟨wit256Sig5_term, by decide, hlt256 5 (by decide), ?_,
-      Derivable.pub (Or.inr ⟨5, by decide, wit256Ev5, List.Mem.head _, Or.inr rfl⟩)⟩
+      Derivable.pub (Or.inr ⟨5, by decide, wit256Ev5, List.Mem.head _, rfl⟩)⟩
     rw [show natToHash256 (5 : Int).toNat = wit256Hash5 from natToHash256_5]; exact wit256SigOfHash_5
 
 /-- Joint non-vacuity witness for #9 `thm_symbolic_ts_deployed_state_agreement`
@@ -2664,7 +2976,9 @@ theorem thm_symbolic_ts_deployed_state_agreement_witness :
     (molt_petit.quorum n = ok q) ∧
     (cert_genesis_ok_be UB () (toBlockG G) = ok true) ∧
     SigOn witDeployCryptoD.CryptoInst () n G sG ∧
-    HonestClockOn cfg.Adm σ cfg.exposed (traceLog cfg.events) ∧
+    HonestClockOn cfg.Adm σ cfg.exposed
+      (traceLog256 cfg.h256 (OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (symKeyOf n.val) cfg.events) ∧
     ExposureBounded n.val ℓ φ cfg.exposed ∧
     (n.val + maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ) ∧
     ((max R R' : Int) + Δ ≤ now + φ) ∧
@@ -2676,8 +2990,8 @@ theorem thm_symbolic_ts_deployed_state_agreement_witness :
       tsStateView n.val (stateOf h) = stateView n.val stO) ∧
     (∀ p ∈ bs, toModelBlock p.1 ≠ toModelBlock G →
       ∃ sT : SymTerm, cfg.sigOfHash p.2 = Option.some sT ∧
-        Derivable (publishedBy cfg.events (symKeyOf n.val) cfg.gidSeed (toModelBlock G) R) sT) ∧
-    SymHeldTSChainAt256 cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R sc ∧
+        Derivable (publishedBy cfg.events (symKeyOf n.val) cfg.gidSeed cfg.gRand (toModelBlock G) R) sT) ∧
+    SymHeldTSChainAt256 cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R sc ∧
     (∀ B ∈ (G :: bs.map Prod.fst).map toModelBlock ++ stripSigs sc, B ≠ toModelBlock G → cfg.Adm B) ∧
     (k + n.val < ((G :: bs.map Prod.fst).map toModelBlock ++ stripSigs sc).length) ∧
     (blockAt? ((G :: bs.map Prod.fst).map toModelBlock ++ stripSigs sc) k =
@@ -2723,24 +3037,251 @@ def witLockHonestSigned : Nat → Nat → Option MoltPetit.Model.Block
   | _, 5 => Option.some wit256B5_M
   | _, _ => Option.none
 
+/-- Id-only `CryptoD` for the Mode-3 witnesses: `verify` reads only `key`,
+`b.key_index`, `b.id`, and `s` (ignoring `b.slot`, `b.height`, `b.prev`, and
+`b.contents_hash`), matching `FoldVerifier::verify`. -/
+def witLockCryptoD : molt_petit.CryptoD Unit where
+  CryptoInst :=
+    { witDeployCryptoD.CryptoInst with
+      verify := fun _ key b s =>
+        ok (wit256HashEq key wit256Hash0 &&
+            ((wit256HashEq b.id wit256Hash0 && decide (b.key_index = 0#u64) && wit256HashEq s wit256Hash0) ||
+             (wit256HashEq b.id wit256Hash1 && decide (b.key_index = 0#u64) && wit256HashEq s wit256Hash1) ||
+             (wit256HashEq b.id wit256Hash2 && decide (b.key_index = 0#u64) && wit256HashEq s wit256Hash2) ||
+             (wit256HashEq b.id wit256Hash3 && decide (b.key_index = 0#u64) && wit256HashEq s wit256Hash3) ||
+             (wit256HashEq b.id wit256Hash4 && decide (b.key_index = 0#u64) && wit256HashEq s wit256Hash4) ||
+             (wit256HashEq b.id wit256Hash5 && decide (b.key_index = 0#u64) && wit256HashEq s wit256Hash5))) }
+  block_id := witDeployCryptoD.block_id
+  cert_tip_sig := witDeployCryptoD.cert_tip_sig
+  cert_state := witDeployCryptoD.cert_state
+  cert_floors_state := witDeployCryptoD.cert_floors_state
+  cert_gen := witDeployCryptoD.cert_gen
+
+private lemma witLock_verify_ok (b : molt_petit.Block) (s : molt_petit.Hash)
+    (h : (b = wit256G ∧ s = wit256Hash0) ∨ (b = wit256B1 ∧ s = wit256Hash1) ∨
+         (b = wit256B2 ∧ s = wit256Hash2) ∨ (b = wit256B3 ∧ s = wit256Hash3) ∨
+         (b = wit256B4 ∧ s = wit256Hash4) ∨ (b = wit256B5 ∧ s = wit256Hash5)) :
+    witLockCryptoD.CryptoInst.verify () wit256Hash0 b s = ok true := by
+  dsimp only [witLockCryptoD]
+  have hk : wit256HashEq wit256Hash0 wit256Hash0 = true := wit256HashEq_true.mpr rfl
+  rw [hk, Bool.true_and]
+  apply congrArg ok
+  simp only [Bool.or_eq_true, Bool.and_eq_true, wit256HashEq_true, decide_eq_true_eq]
+  rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · left; left; left; left; left; exact ⟨⟨rfl, rfl⟩, rfl⟩
+  · left; left; left; left; right; exact ⟨⟨rfl, rfl⟩, rfl⟩
+  · left; left; left; right; exact ⟨⟨rfl, rfl⟩, rfl⟩
+  · left; left; right; exact ⟨⟨rfl, rfl⟩, rfl⟩
+  · left; right; exact ⟨⟨rfl, rfl⟩, rfl⟩
+  · right; exact ⟨⟨rfl, rfl⟩, rfl⟩
+
+/-- `witLockCryptoD.CryptoInst.verify` accepts a mutated height/contents_hash
+because it is id-only. -/
+private lemma witLock_verify_id_only_mutated :
+    witLockCryptoD.CryptoInst.verify () wit256Hash0
+      { wit256B1 with height := 99#u64, contents_hash := wit256Hash6 } wit256Hash1 = ok true := by
+  dsimp only [witLockCryptoD]
+  have hk : wit256HashEq wit256Hash0 wit256Hash0 = true := wit256HashEq_true.mpr rfl
+  have hid : wit256HashEq wit256B1.id wit256Hash1 = true := wit256HashEq_true.mpr rfl
+  have hki : decide (wit256B1.key_index = 0#u64) = true := rfl
+  have hs : wit256HashEq wit256Hash1 wit256Hash1 = true := wit256HashEq_true.mpr rfl
+  simp [hk, hid, hki, hs]
+
+private lemma witLock_sigOn_G : SigOn witLockCryptoD.CryptoInst () 2#u64 wit256G wit256Hash0 := by
+  obtain ⟨rem, hrem, _⟩ := u64_rem_tot (x := 0#u64) (y := 2#u64) (by decide)
+  exact ⟨rem, wit256Hash0, by simp [producer_for_slot, wit256G, hrem], rfl,
+    witLock_verify_ok wit256G wit256Hash0 (Or.inl ⟨rfl, rfl⟩)⟩
+
+private lemma witLock_sigOn_B1 : SigOn witLockCryptoD.CryptoInst () 2#u64 wit256B1 wit256Hash1 := by
+  obtain ⟨rem, hrem, _⟩ := u64_rem_tot (x := 1#u64) (y := 2#u64) (by decide)
+  exact ⟨rem, wit256Hash0, by simp [producer_for_slot, wit256B1, hrem], rfl,
+    witLock_verify_ok wit256B1 wit256Hash1 (Or.inr (Or.inl ⟨rfl, rfl⟩))⟩
+
+private lemma witLock_sigOn_B2 : SigOn witLockCryptoD.CryptoInst () 2#u64 wit256B2 wit256Hash2 := by
+  obtain ⟨rem, hrem, _⟩ := u64_rem_tot (x := 2#u64) (y := 2#u64) (by decide)
+  exact ⟨rem, wit256Hash0, by simp [producer_for_slot, wit256B2, hrem], rfl,
+    witLock_verify_ok wit256B2 wit256Hash2 (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩)))⟩
+
+private lemma witLock_sigs_ok :
+    molt_petit.sigs_ok witLockCryptoD.CryptoInst 2#u64 () wit256Suffix = ok true := by
+  obtain ⟨r3, hr3, _⟩ := u64_rem_tot (x := 3#u64) (y := 2#u64) (by decide)
+  obtain ⟨r4, hr4, _⟩ := u64_rem_tot (x := 4#u64) (y := 2#u64) (by decide)
+  obtain ⟨r5, hr5, _⟩ := u64_rem_tot (x := 5#u64) (y := 2#u64) (by decide)
+  have hv3 := witLock_verify_ok wit256B3 wit256Hash3 (Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))))
+  have hv4 := witLock_verify_ok wit256B4 wit256Hash4 (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩)))))
+  have hv5 := witLock_verify_ok wit256B5 wit256Hash5 (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩)))))
+  have hkf3 : witLockCryptoD.CryptoInst.key_for () r3 0#u64 = ok wit256Hash0 := rfl
+  have hkf4 : witLockCryptoD.CryptoInst.key_for () r4 0#u64 = ok wit256Hash0 := rfl
+  have hkf5 : witLockCryptoD.CryptoInst.key_for () r5 0#u64 = ok wit256Hash0 := rfl
+  have hbs3 : wit256B3.slot = 3#u64 := rfl
+  have hbk3 : wit256B3.key_index = 0#u64 := rfl
+  have hbs4 : wit256B4.slot = 4#u64 := rfl
+  have hbk4 : wit256B4.key_index = 0#u64 := rfl
+  have hbs5 : wit256B5.slot = 5#u64 := rfl
+  have hbk5 : wit256B5.key_index = 0#u64 := rfl
+  rw [wit256Suffix, molt_petit.sigs_ok]
+  simp only [molt_petit.producer_for_slot, hbs3, hbk3, hr3, hkf3, bind_tc_ok]
+  rw [hv3]; simp only [bind_tc_ok, ↓reduceIte]; rw [molt_petit.sigs_ok]
+  simp only [molt_petit.producer_for_slot, hbs4, hbk4, hr4, hkf4, bind_tc_ok]
+  rw [hv4]; simp only [bind_tc_ok, ↓reduceIte]; rw [molt_petit.sigs_ok]
+  simp only [molt_petit.producer_for_slot, hbs5, hbk5, hr5, hkf5, bind_tc_ok]
+  rw [hv5]; simp only [bind_tc_ok, ↓reduceIte]; rw [molt_petit.sigs_ok]
+
+private lemma witLock_ids_ok :
+    molt_petit.ids_ok witLockCryptoD () (some wit256Hash2) wit256Suffix = ok true := by
+  have h3 : wit256BlockIdFn () wit256B3.slot wit256B3.height wit256B3.prev (some wit256Hash2)
+      wit256B3.contents_hash wit256B3.key_index = ok wit256Hash3 :=
+    wit_block_id_step wit256B3 wit256Hash2 wit256Sig2_term wit256B3Pre wit256Hash3
+      wit256SigOfHash_2 rfl wit256H256_B3Pre
+  have h4 : wit256BlockIdFn () wit256B4.slot wit256B4.height wit256B4.prev (some wit256Hash3)
+      wit256B4.contents_hash wit256B4.key_index = ok wit256Hash4 :=
+    wit_block_id_step wit256B4 wit256Hash3 wit256Sig3_term wit256B4Pre wit256Hash4
+      wit256SigOfHash_3 rfl wit256H256_B4Pre
+  have h5 : wit256BlockIdFn () wit256B5.slot wit256B5.height wit256B5.prev (some wit256Hash4)
+      wit256B5.contents_hash wit256B5.key_index = ok wit256Hash5 :=
+    wit_block_id_step wit256B5 wit256Hash4 wit256Sig4_term wit256B5Pre wit256Hash5
+      wit256SigOfHash_4 rfl wit256H256_B5Pre
+  rw [wit256Suffix, molt_petit.ids_ok]
+  dsimp only [witLockCryptoD, witDeployCryptoD]
+  rw [h3]; simp only [bind_tc_ok, hash_eq_iff, wit256B3, decide_true, ↓reduceIte]; rw [molt_petit.ids_ok]
+  dsimp only [witLockCryptoD, witDeployCryptoD]
+  rw [h4]; simp only [bind_tc_ok, hash_eq_iff, wit256B4, decide_true, ↓reduceIte]; rw [molt_petit.ids_ok]
+  dsimp only [witLockCryptoD, witDeployCryptoD]
+  rw [h5]; simp only [bind_tc_ok, hash_eq_iff, wit256B5, decide_true, ↓reduceIte]; rw [molt_petit.ids_ok]
+
+private lemma witLock_sigHist :
+    SigHist witLockCryptoD () 2#u64 wit256Hash0 wit256Bs wit256Hash2 := by
+  refine ⟨witLock_sigOn_B1, ?_, witLock_sigOn_B2, ?_, rfl⟩
+  · exact wit_block_id_step wit256B1 wit256Hash0 wit256SigG_term wit256B1Pre wit256Hash1
+      wit256SigOfHash_0 rfl wit256H256_B1Pre
+  · exact wit_block_id_step wit256B2 wit256Hash1 wit256Sig1_term wit256B2Pre wit256Hash2
+      wit256SigOfHash_1 rfl wit256H256_B2Pre
+
+private lemma witLock_attestsLock :
+    AttestsLock witLockCryptoD () 2#u64 2#u64 wit256G wit256Hash0 wit256Bs
+      wit256CertState2 0#u64 wit256Hash2 :=
+  ⟨witLock_sigHist, wit_attestsLock.2⟩
+
+private lemma witLock_validate_deployed_lock :
+    molt_petit.validate_deployed_lock witLockCryptoD 2#u64 5#u64 1#u64 0#u64 () wit256Hash2 wit256Suffix =
+      ok true := by
+  have hvd : molt_petit.validate_deployed witLockCryptoD 2#u64 5#u64 1#u64 0#u64 () wit256Hash2 wit256Suffix =
+      ok true := by
+    rw [molt_petit.validate_deployed]
+    dsimp only [witLockCryptoD, witDeployCryptoD]
+    have hTip : molt_petit.tip_slot_from 2#u64 wit256Tl = ok 5#u64 := by
+      obtain ⟨t, ht, htv⟩ := tip_slot_from_total wit256Tl 2#u64
+      have ht5 : t = 5#u64 := UScalar.eq_of_val_eq (by
+        simp only [wit256Tl, toModelChain, List.getLast?_cons] at htv
+        simpa [wit256B5, toModelBlock] using htv)
+      rwa [← ht5]
+    have hRec : molt_petit.recent_ok 5#u64 1#u64 5#u64 = ok true := by
+      rw [recent_ok_iff]; exact congrArg ok (by decide)
+    have hFut : molt_petit.future_ok 5#u64 0#u64 5#u64 = ok true := by
+      rw [molt_petit.future_ok]; simp
+    have hNil : molt_petit.is_nil wit256Tl = ok false := by
+      rw [wit256Tl, molt_petit.is_nil]
+    have hsg := witLock_sigs_ok; dsimp only [witLockCryptoD, witDeployCryptoD] at hsg
+    have hids := witLock_ids_ok; dsimp only [witLockCryptoD, witDeployCryptoD] at hids
+    have hSfx0 := wit_validate_sfx_state
+    rw [wit256Tl, molt_petit.validate_suffix] at hSfx0
+    obtain ⟨b5, hb5, hSfx1⟩ := molt_petit.bind_inv hSfx0
+    cases b5 with
+    | false => simp at hSfx1
+    | true =>
+      dsimp only at hSfx1
+      obtain ⟨b6, hb6, hSfx2⟩ := molt_petit.bind_inv hSfx1
+      cases b6 with
+      | false => simp at hSfx2
+      | true =>
+        have hRawFields :
+            ({ tip_slot := wit256CertState2.tip_slot, tip_height := wit256CertState2.tip_height,
+               tip_id := { a := wit256CertState2.tip_id.a, b := wit256CertState2.tip_id.b,
+                           c := wit256CertState2.tip_id.c, d := wit256CertState2.tip_id.d },
+               tail := Chain.Nil } : molt_petit.CertClaim) =
+            { tip_slot := 2#u64, tip_height := 2#u64, tip_id := wit256Hash2, tail := Chain.Nil } := by
+          have hcs := wit_claim_of_state
+          rw [molt_petit.claim_of_state] at hcs
+          obtain ⟨_, _, hcs⟩ := molt_petit.bind_inv hcs
+          obtain ⟨_, _, hcs⟩ := molt_petit.bind_inv hcs
+          injection hcs with hcs
+          have hs := congrArg molt_petit.CertClaim.tip_slot hcs
+          have hh := congrArg molt_petit.CertClaim.tip_height hcs
+          have hi := congrArg molt_petit.CertClaim.tip_id hcs
+          simp only [] at hs hh hi
+          rw [hs, hh, hi]
+        have hRawLink : molt_petit.links_to_claim
+            { tip_slot := wit256CertState2.tip_slot, tip_height := wit256CertState2.tip_height,
+              tip_id := { a := wit256CertState2.tip_id.a, b := wit256CertState2.tip_id.b,
+                          c := wit256CertState2.tip_id.c, d := wit256CertState2.tip_id.d },
+              tail := Chain.Nil } wit256B3 = ok true := by
+          rw [hRawFields, molt_petit.links_to_claim]
+          rw [molt_petit.links_to_claim] at hb5
+          obtain ⟨⟨cl1, pok⟩, hm, hb⟩ := molt_petit.bind_inv hb5
+          cases hp : wit256B3.prev with
+          | none =>
+            rw [hp] at hm; injection hm with hm
+            obtain ⟨_, hpok⟩ := Prod.mk.inj hm; cases hpok
+            change (if cl1.tip_slot < wit256B3.slot then (do
+              let i ← cl1.tip_height + 1#u64
+              if wit256B3.height = i then ok false else ok false) else ok false) = ok true at hb
+            split at hb
+            · obtain ⟨_, _, hb⟩ := molt_petit.bind_inv hb; split at hb <;> simp at hb
+            · simp at hb
+          | some p =>
+            rw [hp] at hm
+            obtain ⟨hev, hhe, hm⟩ := molt_petit.bind_inv hm
+            injection hm with hm
+            obtain ⟨hcl1, hpok⟩ := Prod.mk.inj hm
+            cases hcl1; cases hpok
+            dsimp
+            rw [hhe]
+            simp only [bind_tc_ok]
+            dsimp
+            exact hb
+        have hSlot : wit256CertState2.tip_slot = 2#u64 :=
+          congrArg molt_petit.CertClaim.tip_slot hRawFields
+        rw [← hSlot] at hTip
+        simp only [wit_claim_of_state, wit_strip_sigs, bind_tc_ok]
+        simp only [hsg, hids, hNil, ↓reduceIte, bind_tc_ok]
+        rw [wit256Tl]
+        dsimp
+        simp only [hRawLink, hb6, ↓reduceIte, bind_tc_ok]
+        dsimp
+        rw [← wit256Tl]
+        simp only [wit_validate_sfx_state, hTip, hFut, hRec, ↓reduceIte, bind_tc_ok]
+  rw [molt_petit.validate_deployed_lock]
+  dsimp only [witLockCryptoD, witDeployCryptoD]
+  have hLock : molt_petit.lockstep_from 2#u64 2#u64 0#u64 wit256Tl = ok true := by
+    rw [lockstep_from_iff 2#u64 (by decide)]
+    simp only [wit256Tl, toModelChain, toModelBlock, wit256B3, wit256B4, wit256B5]
+    exact congrArg ok (by decide)
+  dsimp only [witLockCryptoD, witDeployCryptoD] at hvd
+  simp only [wit_strip_sigs, hvd, bind_tc_ok]
+  have hts : wit256CertState2.tip_slot = 2#u64 := rfl
+  simp only [hts, if_pos trivial, hLock]
+
 private lemma witLock_unforgeable :
-    SchedUnforgeable 2 (fun _ => 0)
-      (rustOps witDeployCryptoD.CryptoInst ()) (rustRegistry witDeployCryptoD.CryptoInst ())
+    SchedUnforgeableOn
+      (fun B => (B ∈ fullChain wit256G wit256Bs wit256Tl ∨ B ∈ fullChain wit256G wit256Bs wit256Tl) ∧
+        RustFormed witLockCryptoD () 2#u64 wit256G B)
+      2 (fun _ => 0)
+      (rustOps witLockCryptoD.CryptoInst ()) (rustRegistry witLockCryptoD.CryptoInst ())
       (fun _ => False) (fun _ _ => False) witLockHonestSigned 5 1 := by
   refine ⟨?_⟩
-  intro sc sb j _ _ _ hVer _ _
-  dsimp only [rustOps] at hVer
-  obtain ⟨b, hbEq, hbVer⟩ := @of_decide_eq_true _ (Classical.propDecidable _) hVer
-  dsimp only [witDeployCryptoD] at hbVer
-  have hB := ok.inj hbVer
-  simp only [Bool.or_eq_true, Bool.and_eq_true, wit256BlockEq_true, wit256HashEq_true] at hB
-  rcases hB with (((((⟨rfl, _⟩ | ⟨rfl, _⟩) | ⟨rfl, _⟩) | ⟨rfl, _⟩) | ⟨rfl, _⟩) | ⟨rfl, _⟩)
-  · rw [← hbEq, show (toModelBlock wit256G).slot = 0 from by rw [← show wit256G_M = toModelBlock wit256G from rfl, wit256G_M_eq]]; rfl
-  · rw [← hbEq, show (toModelBlock wit256B1).slot = 1 from by rw [← show wit256B1_M = toModelBlock wit256B1 from rfl, wit256B1_M_eq]]; rfl
-  · rw [← hbEq, show (toModelBlock wit256B2).slot = 2 from by rw [← show wit256B2_M = toModelBlock wit256B2 from rfl, wit256B2_M_eq]]; rfl
-  · rw [← hbEq, show (toModelBlock wit256B3).slot = 3 from by rw [← show wit256B3_M = toModelBlock wit256B3 from rfl, wit256B3_M_eq]]; rfl
-  · rw [← hbEq, show (toModelBlock wit256B4).slot = 4 from by rw [← show wit256B4_M = toModelBlock wit256B4 from rfl, wit256B4_M_eq]]; rfl
-  · rw [← hbEq, show (toModelBlock wit256B5).slot = 5 from by rw [← show wit256B5_M = toModelBlock wit256B5 from rfl, wit256B5_M_eq]]; rfl
+  intro sc sb j _ _ hScope _ _ _ _
+  rcases hScope with ⟨hMem, _⟩
+  have hM : sb.block ∈ fullChain wit256G wit256Bs wit256Tl := by
+    rcases hMem with h | h <;> exact h
+  rw [wit_fullChain_eq] at hM
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hM
+  rcases hM with hEq | hEq | hEq | hEq | hEq | hEq <;> rw [hEq]
+  · rw [wit256G_M_eq]; rfl
+  · rw [wit256B1_M_eq]; rfl
+  · rw [wit256B2_M_eq]; rfl
+  · rw [wit256B3_M_eq]; rfl
+  · rw [wit256B4_M_eq]; rfl
+  · rw [wit256B5_M_eq]; rfl
 
 private lemma witLock_declared :
     ∀ ⦃i s : Nat⦄ ⦃B : MoltPetit.Model.Block⦄, witLockHonestSigned i s = Option.some B →
@@ -2806,8 +3347,11 @@ private lemma wit_lock_h256InjOn :
   exact fun _ _ ht₁ ht₂ hEq => wit256_h256_inj_on_preList (hSub _ ht₁) (hSub _ ht₂) hEq
 
 private lemma wit_lockstepPackageGen :
-    LockstepPackageGen 2 (fun _ => 0)
-      (rustOps witDeployCryptoD.CryptoInst ()) (rustRegistry witDeployCryptoD.CryptoInst ())
+    LockstepPackageGenOn
+      (fun B => (B ∈ fullChain wit256G wit256Bs wit256Tl ∨ B ∈ fullChain wit256G wit256Bs wit256Tl) ∧
+        RustFormed witLockCryptoD () 2#u64 wit256G B)
+      2 (fun _ => 0)
+      (rustOps witLockCryptoD.CryptoInst ()) (rustRegistry witLockCryptoD.CryptoInst ())
       (fun _ => False) (fun _ _ => False) witLockHonestSigned (min (5#u64 : U64).val (5#u64 : U64).val)
       (1#u64 : U64).val :=
   ⟨witLock_unforgeable, witLock_declared,
@@ -2815,12 +3359,18 @@ private lemma wit_lockstepPackageGen :
     (fun j => by simp)⟩
 
 private lemma wit_lockstepPackageTimed :
-    LockstepPackageTimed 2 (fun _ => 0)
-      (rustOps witDeployCryptoD.CryptoInst ()) (rustRegistry witDeployCryptoD.CryptoInst ())
+    LockstepPackageTimedOn
+      (fun B => (B ∈ fullChain wit256G wit256Bs wit256Tl ∨ B ∈ fullChain wit256G wit256Bs wit256Tl) ∧
+        RustFormed witLockCryptoD () 2#u64 wit256G B)
+      2 (fun _ => 0)
+      (rustOps witLockCryptoD.CryptoInst ()) (rustRegistry witLockCryptoD.CryptoInst ())
       (fun _ => False) (fun _ _ _ => False) witLockHonestSigned (min (5#u64 : U64).val (5#u64 : U64).val)
       (1#u64 : U64).val := by
-  have hUnfT : SchedUnforgeable 2 (fun _ => 0)
-      (rustOps witDeployCryptoD.CryptoInst ()) (rustRegistry witDeployCryptoD.CryptoInst ())
+  have hUnfT : SchedUnforgeableOn
+      (fun B => (B ∈ fullChain wit256G wit256Bs wit256Tl ∨ B ∈ fullChain wit256G wit256Bs wit256Tl) ∧
+        RustFormed witLockCryptoD () 2#u64 wit256G B)
+      2 (fun _ => 0)
+      (rustOps witLockCryptoD.CryptoInst ()) (rustRegistry witLockCryptoD.CryptoInst ())
       (fun _ => False) (stolenOf (fun _ _ _ => False)) witLockHonestSigned 5 1 := by
     have hEq : stolenOf (fun _ _ _ : Nat => False) = fun _ _ => False := by funext i j; simp [stolenOf]
     rw [hEq]; exact witLock_unforgeable
@@ -2829,8 +3379,11 @@ private lemma wit_lockstepPackageTimed :
     (fun j => by simp [preRetirementTheftProducers])⟩
 
 private lemma wit_lockstepPackage :
-    LockstepPackage 2 (fun _ => 0)
-      (rustOps witDeployCryptoD.CryptoInst ()) (rustRegistry witDeployCryptoD.CryptoInst ())
+    LockstepPackageOn
+      (fun B => (B ∈ fullChain wit256G wit256Bs wit256Tl ∨ B ∈ fullChain wit256G wit256Bs wit256Tl) ∧
+        RustFormed witLockCryptoD () 2#u64 wit256G B)
+      2 (fun _ => 0)
+      (rustOps witLockCryptoD.CryptoInst ()) (rustRegistry witLockCryptoD.CryptoInst ())
       (fun _ => False) (fun _ _ => False) witLockHonestSigned (min (5#u64 : U64).val (5#u64 : U64).val)
       (1#u64 : U64).val wit256G_M 0 0 :=
   ⟨witLock_unforgeable, witLock_declared, (by rw [wit256G_M_eq]),
@@ -2865,19 +3418,21 @@ theorem thm_symbolic_rust_deployed_lock_agreement_witness :
     let h := 1
     (1 ≤ n.val) ∧
     (molt_petit.quorum n = ok q) ∧
-    Nonempty (LockstepPackageGen n.val rosterGen
-      (rustOps witDeployCryptoD.CryptoInst ()) (rustRegistry witDeployCryptoD.CryptoInst ())
+    Nonempty (LockstepPackageGenOn
+      (fun B => (B ∈ fullChain G bs tl ∨ B ∈ fullChain G bs tl) ∧ RustFormed witLockCryptoD () n G B)
+      n.val rosterGen
+      (rustOps witLockCryptoD.CryptoInst ()) (rustRegistry witLockCryptoD.CryptoInst ())
       rented Stolen honestSigned (min now.val now.val) Δ.val) ∧
     (cert_genesis_ok_be UB () (toBlockG G) = ok true) ∧
-    SigOn witDeployCryptoD.CryptoInst () n G sG ∧
-    (validate_deployed_lock witDeployCryptoD n now Δ lead () cert suffix = ok true) ∧
+    SigOn witLockCryptoD.CryptoInst () n G sG ∧
+    (validate_deployed_lock witLockCryptoD n now Δ lead () cert suffix = ok true) ∧
     (strip_sigs suffix = ok tl) ∧
-    (witDeployCryptoD.cert_tip_sig () cert = ok ts) ∧
-    (witDeployCryptoD.cert_state () cert = ok stO) ∧
-    (witDeployCryptoD.cert_gen () cert = ok gO) ∧
-    AttestsLock witDeployCryptoD () n q G sG bs stO gO ts ∧
+    (witLockCryptoD.cert_tip_sig () cert = ok ts) ∧
+    (witLockCryptoD.cert_state () cert = ok stO) ∧
+    (witLockCryptoD.cert_gen () cert = ok gO) ∧
+    AttestsLock witLockCryptoD () n q G sG bs stO gO ts ∧
     (G.prev = Option.none ∧ G.id = h256 (genesisPreimage gidSeed (toModelBlock G))) ∧
-    RustBlockId256 witDeployCryptoD () h256 sigOfHash ∧
+    RustBlockId256 witLockCryptoD () h256 sigOfHash ∧
     SymLockSigsDecoded sigOfHash sG bs suffix ∧
     Hash256InjOn h256 (LockOccPreimages256 sigOfHash gidSeed G sG bs ts suffix bs ts suffix) ∧
     (h + 2 * n.val < (fullChain G bs tl).length) ∧
@@ -2890,12 +3445,13 @@ theorem thm_symbolic_rust_deployed_lock_agreement_witness :
     ⟨rfl, wit256H256_GPre.symm⟩
   have hDeep : 1 + 2 * (2#u64 : U64).val < (fullChain wit256G wit256Bs wit256Tl).length := by
     rw [wit_fullChain_eq]; decide
-  exact ⟨hn, hq, ⟨wit_lockstepPackageGen⟩, hG, wit_sigOn_G, wit_validate_deployed_lock,
-    wit_strip_sigs, rfl, rfl, rfl, wit_attestsLock, hG256, witDeploy_hBlockId256,
+  exact ⟨hn, hq, ⟨wit_lockstepPackageGen⟩, hG, witLock_sigOn_G, witLock_validate_deployed_lock,
+    wit_strip_sigs, rfl, rfl, rfl, witLock_attestsLock, hG256, witDeploy_hBlockId256,
     wit_symLockSigsDecoded, wit_lock_h256InjOn, hDeep,
-    symbolic_rust_deployed_lock_agreement hn hq witDeployCryptoD () wit_lockstepPackageGen hG
-      wit_sigOn_G wit_validate_deployed_lock wit_validate_deployed_lock wit_strip_sigs wit_strip_sigs
-      rfl rfl rfl rfl rfl rfl wit_attestsLock wit_attestsLock 0 wit256H256 wit256SigOfHash hG256
+    symbolic_rust_deployed_lock_agreement hn hq witLockCryptoD ()
+      wit_lockstepPackageGen hG
+      witLock_sigOn_G witLock_validate_deployed_lock witLock_validate_deployed_lock wit_strip_sigs wit_strip_sigs
+      rfl rfl rfl rfl rfl rfl witLock_attestsLock witLock_attestsLock 0 wit256H256 wit256SigOfHash hG256
       witDeploy_hBlockId256 wit_symLockSigsDecoded wit_symLockSigsDecoded wit_lock_h256InjOn
       hDeep hDeep⟩
 
@@ -2926,19 +3482,21 @@ theorem thm_symbolic_rust_deployed_lock_timed_agreement_witness :
     let h := 1
     (1 ≤ n.val) ∧
     (molt_petit.quorum n = ok q) ∧
-    Nonempty (LockstepPackageTimed n.val rosterGen
-      (rustOps witDeployCryptoD.CryptoInst ()) (rustRegistry witDeployCryptoD.CryptoInst ())
+    Nonempty (LockstepPackageTimedOn
+      (fun B => (B ∈ fullChain G bs tl ∨ B ∈ fullChain G bs tl) ∧ RustFormed witLockCryptoD () n G B)
+      n.val rosterGen
+      (rustOps witLockCryptoD.CryptoInst ()) (rustRegistry witLockCryptoD.CryptoInst ())
       rented stolenAt honestSigned (min now.val now.val) Δ.val) ∧
     (cert_genesis_ok_be UB () (toBlockG G) = ok true) ∧
-    SigOn witDeployCryptoD.CryptoInst () n G sG ∧
-    (validate_deployed_lock witDeployCryptoD n now Δ lead () cert suffix = ok true) ∧
+    SigOn witLockCryptoD.CryptoInst () n G sG ∧
+    (validate_deployed_lock witLockCryptoD n now Δ lead () cert suffix = ok true) ∧
     (strip_sigs suffix = ok tl) ∧
-    (witDeployCryptoD.cert_tip_sig () cert = ok ts) ∧
-    (witDeployCryptoD.cert_state () cert = ok stO) ∧
-    (witDeployCryptoD.cert_gen () cert = ok gO) ∧
-    AttestsLock witDeployCryptoD () n q G sG bs stO gO ts ∧
+    (witLockCryptoD.cert_tip_sig () cert = ok ts) ∧
+    (witLockCryptoD.cert_state () cert = ok stO) ∧
+    (witLockCryptoD.cert_gen () cert = ok gO) ∧
+    AttestsLock witLockCryptoD () n q G sG bs stO gO ts ∧
     (G.prev = Option.none ∧ G.id = h256 (genesisPreimage gidSeed (toModelBlock G))) ∧
-    RustBlockId256 witDeployCryptoD () h256 sigOfHash ∧
+    RustBlockId256 witLockCryptoD () h256 sigOfHash ∧
     SymLockSigsDecoded sigOfHash sG bs suffix ∧
     Hash256InjOn h256 (LockOccPreimages256 sigOfHash gidSeed G sG bs ts suffix bs ts suffix) ∧
     (h + 2 * n.val < (fullChain G bs tl).length) ∧
@@ -2951,12 +3509,13 @@ theorem thm_symbolic_rust_deployed_lock_timed_agreement_witness :
     ⟨rfl, wit256H256_GPre.symm⟩
   have hDeep : 1 + 2 * (2#u64 : U64).val < (fullChain wit256G wit256Bs wit256Tl).length := by
     rw [wit_fullChain_eq]; decide
-  exact ⟨hn, hq, ⟨wit_lockstepPackageTimed⟩, hG, wit_sigOn_G, wit_validate_deployed_lock,
-    wit_strip_sigs, rfl, rfl, rfl, wit_attestsLock, hG256, witDeploy_hBlockId256,
+  exact ⟨hn, hq, ⟨wit_lockstepPackageTimed⟩, hG, witLock_sigOn_G, witLock_validate_deployed_lock,
+    wit_strip_sigs, rfl, rfl, rfl, witLock_attestsLock, hG256, witDeploy_hBlockId256,
     wit_symLockSigsDecoded, wit_lock_h256InjOn, hDeep,
-    symbolic_rust_deployed_lock_timed_agreement hn hq witDeployCryptoD () wit_lockstepPackageTimed hG
-      wit_sigOn_G wit_validate_deployed_lock wit_validate_deployed_lock wit_strip_sigs wit_strip_sigs
-      rfl rfl rfl rfl rfl rfl wit_attestsLock wit_attestsLock 0 wit256H256 wit256SigOfHash hG256
+    symbolic_rust_deployed_lock_timed_agreement hn hq witLockCryptoD ()
+      wit_lockstepPackageTimed hG
+      witLock_sigOn_G witLock_validate_deployed_lock witLock_validate_deployed_lock wit_strip_sigs wit_strip_sigs
+      rfl rfl rfl rfl rfl rfl witLock_attestsLock witLock_attestsLock 0 wit256H256 wit256SigOfHash hG256
       witDeploy_hBlockId256 wit_symLockSigsDecoded wit_symLockSigsDecoded wit_lock_h256InjOn
       hDeep hDeep⟩
 
@@ -2989,19 +3548,21 @@ theorem thm_symbolic_rust_deployed_lock_lifetime_agreement_witness :
     let h := 1
     (1 ≤ n.val) ∧
     (molt_petit.quorum n = ok q) ∧
-    Nonempty (LockstepPackage n.val rosterGen
-      (rustOps witDeployCryptoD.CryptoInst ()) (rustRegistry witDeployCryptoD.CryptoInst ())
+    Nonempty (LockstepPackageOn
+      (fun B => (B ∈ fullChain G bs tl ∨ B ∈ fullChain G bs tl) ∧ RustFormed witLockCryptoD () n G B)
+      n.val rosterGen
+      (rustOps witLockCryptoD.CryptoInst ()) (rustRegistry witLockCryptoD.CryptoInst ())
       rented Stolen honestSigned (min now.val now.val) Δ.val (toModelBlock G) R T) ∧
     (cert_genesis_ok_be UB () (toBlockG G) = ok true) ∧
-    SigOn witDeployCryptoD.CryptoInst () n G sG ∧
-    (validate_deployed_lock witDeployCryptoD n now Δ lead () cert suffix = ok true) ∧
+    SigOn witLockCryptoD.CryptoInst () n G sG ∧
+    (validate_deployed_lock witLockCryptoD n now Δ lead () cert suffix = ok true) ∧
     (strip_sigs suffix = ok tl) ∧
-    (witDeployCryptoD.cert_tip_sig () cert = ok ts) ∧
-    (witDeployCryptoD.cert_state () cert = ok stO) ∧
-    (witDeployCryptoD.cert_gen () cert = ok gO) ∧
-    AttestsLock witDeployCryptoD () n q G sG bs stO gO ts ∧
+    (witLockCryptoD.cert_tip_sig () cert = ok ts) ∧
+    (witLockCryptoD.cert_state () cert = ok stO) ∧
+    (witLockCryptoD.cert_gen () cert = ok gO) ∧
+    AttestsLock witLockCryptoD () n q G sG bs stO gO ts ∧
     (G.prev = Option.none ∧ G.id = h256 (genesisPreimage gidSeed (toModelBlock G))) ∧
-    RustBlockId256 witDeployCryptoD () h256 sigOfHash ∧
+    RustBlockId256 witLockCryptoD () h256 sigOfHash ∧
     SymLockSigsDecoded sigOfHash sG bs suffix ∧
     Hash256InjOn h256 (LockOccPreimages256 sigOfHash gidSeed G sG bs ts suffix bs ts suffix) ∧
     (h + n.val < (fullChain G bs tl).length) ∧
@@ -3014,12 +3575,13 @@ theorem thm_symbolic_rust_deployed_lock_lifetime_agreement_witness :
     ⟨rfl, wit256H256_GPre.symm⟩
   have hDeep : 1 + (2#u64 : U64).val < (fullChain wit256G wit256Bs wit256Tl).length := by
     rw [wit_fullChain_eq]; decide
-  exact ⟨hn, hq, ⟨wit_lockstepPackage⟩, hG, wit_sigOn_G, wit_validate_deployed_lock,
-    wit_strip_sigs, rfl, rfl, rfl, wit_attestsLock, hG256, witDeploy_hBlockId256,
+  exact ⟨hn, hq, ⟨wit_lockstepPackage⟩, hG, witLock_sigOn_G, witLock_validate_deployed_lock,
+    wit_strip_sigs, rfl, rfl, rfl, witLock_attestsLock, hG256, witDeploy_hBlockId256,
     wit_symLockSigsDecoded, wit_lock_h256InjOn, hDeep,
-    symbolic_rust_deployed_lock_lifetime_agreement hn hq witDeployCryptoD () wit_lockstepPackage hG
-      wit_sigOn_G wit_validate_deployed_lock wit_validate_deployed_lock wit_strip_sigs wit_strip_sigs
-      rfl rfl rfl rfl rfl rfl wit_attestsLock wit_attestsLock 0 wit256H256 wit256SigOfHash hG256
+    symbolic_rust_deployed_lock_lifetime_agreement hn hq witLockCryptoD ()
+      wit_lockstepPackage hG
+      witLock_sigOn_G witLock_validate_deployed_lock witLock_validate_deployed_lock wit_strip_sigs wit_strip_sigs
+      rfl rfl rfl rfl rfl rfl witLock_attestsLock witLock_attestsLock 0 wit256H256 wit256SigOfHash hG256
       witDeploy_hBlockId256 wit_symLockSigsDecoded wit_symLockSigsDecoded wit_lock_h256InjOn
       hDeep hDeep⟩
 

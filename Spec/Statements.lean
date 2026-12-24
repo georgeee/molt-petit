@@ -361,8 +361,9 @@ def thm_lockstepGen_recent_certified_suffix_agreement : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {Occurred : Block → Prop}
+    (hP : LockstepPackageGenOn (fun B => Occurred B ∧ Formed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     (hHash : SignedHashInjective (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G)
     {cl cl' : CertClaim} {g g' : Nat}
     (hcl : GroundedCertLock n (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl g)
@@ -399,7 +400,7 @@ def thm_lockstep_cert_gen_pinned : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
+    (hP : LockstepPackageOn Formed n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {cl : CertClaim} {g : Nat}
     (hcl : GroundedCertLock n (SignedFormed n ops registry Formed) G cl g)
     {s₁ : Block} {srest : Chain} {sTip : Block} (hTipS : (s₁ :: srest).getLast? = some sTip)
@@ -419,8 +420,9 @@ def thm_lockstep_declares_rosterGen : Prop :=
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {sc : SignedChain Sig}
+    (hP : LockstepPackageOn (fun B => B ∈ stripSigs sc)
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     (hVal : validSignedChainLock n ops registry sc = true)
     (hHead : blockAt? (stripSigs sc) 0 = some G)
     (hRecent : ∃ t, (stripSigs sc).getLast? = some t ∧ now ≤ t.slot + Δ),
@@ -562,8 +564,9 @@ def thm_lockstep_recent_certified_suffix_agreement : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {Occurred : Block → Prop}
+    (hP : LockstepPackageOn (fun B => Occurred B ∧ Formed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     (hHash : SignedHashInjective (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G)
     {cl cl' : CertClaim} {g g' : Nat}
     (hcl : GroundedCertLock n (fun B => Occurred B ∧ SignedFormed n ops registry Formed B) G cl g)
@@ -600,8 +603,9 @@ def thm_lockstep_recent_tip_ancestor_mem : Prop :=
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -1356,11 +1360,13 @@ def thm_lockstep_recent_certified_history_agreement : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
+    {c c' : Chain} {s₁ s₁' : Block} {srest srest' : Chain}
+    (hP : LockstepPackageOn (fun B => (B ∈ c ++ s₁ :: srest ∨ B ∈ c' ++ s₁' :: srest') ∧ Formed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {cl cl' : CertClaim} {g g' : Nat}
-    {c : Chain} (hc : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl g c)
-    {c' : Chain} (hc' : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl' g' c')
-    {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
+    (hc : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl g c)
+    (hc' : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl' g' c')
+    {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)
     (hTipS' : (s₁' :: srest').getLast? = some sTip')
     (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
@@ -1392,11 +1398,13 @@ def thm_lockstepGen_recent_certified_history_agreement : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
+    {c c' : Chain} {s₁ s₁' : Block} {srest srest' : Chain}
+    (hP : LockstepPackageGenOn (fun B => (B ∈ c ++ s₁ :: srest ∨ B ∈ c' ++ s₁' :: srest') ∧ Formed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     {cl cl' : CertClaim} {g g' : Nat}
-    {c : Chain} (hc : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl g c)
-    {c' : Chain} (hc' : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl' g' c')
-    {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
+    (hc : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl g c)
+    (hc' : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl' g' c')
+    {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)
     (hTipS' : (s₁' :: srest').getLast? = some sTip')
     (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
@@ -1471,13 +1479,13 @@ open MoltPetit.Model Classical
 
 /-- Not cited in the paper (the paper cites `toGen_of_low` and the timed `toGen`). -/
 def LockstepPackage.thm_toGen : Prop :=
-  ∀ {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
+  ∀ {InScope : Block → Prop} {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {R T : Nat} (hn : 0 < n)
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
+    (hP : LockstepPackageOn InScope n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     (hSurj : ∀ j, ∃ W, rosterGen W = j),
-    LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ
+    LockstepPackageGenOn InScope n rosterGen ops registry rented Stolen honestSigned now Δ
 
 /-- Paper: cited in sec:rotation. -/
 def thm_genBound_of_preRetirementBound : Prop :=
@@ -1493,8 +1501,9 @@ def thm_lockstepGen_recent_genesis_agreement : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageGenOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -1510,8 +1519,9 @@ def thm_lockstepGen_recent_tip_ancestor_mem : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageGenOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -1529,8 +1539,9 @@ def thm_lockstepGen_shared_prefix_sharp : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageGenOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -1549,8 +1560,9 @@ def thm_lockstepGen_shared_prefix_symmetric : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageGenOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -1568,8 +1580,10 @@ def thm_lockstep_window_declares_rosterGen : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
-    {sc : SignedChain Sig} (hVal : validSignedChainLock n ops registry sc = true)
+    {sc : SignedChain Sig}
+    (hP : LockstepPackageGenOn (fun B => B ∈ stripSigs sc)
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
+    (hVal : validSignedChainLock n ops registry sc = true)
     (hRecent : ∃ t, (stripSigs sc).getLast? = some t ∧ now ≤ t.slot + Δ)
     (W : Nat) (hW : now + 2 ≤ (W + 2) * n + Δ)
     (hMat : ∃ D ∈ stripSigs sc, W * n + n ≤ D.slot + 1)
@@ -1617,9 +1631,9 @@ def thm_lockstep_client_safety : Prop :=
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen
-    honestSigned now Δ G R T)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -1641,9 +1655,9 @@ def thm_lockstep_client_safety_gen : Prop :=
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : SigningLog} {now Δ : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen
-    honestSigned now Δ)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageGenOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -1663,9 +1677,9 @@ def thm_lockstep_client_safety_timed : Prop :=
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {stolenAt : Nat → Nat → Nat → Prop}
     {honestSigned : SigningLog} {now Δ : Nat}
-    (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt
-    honestSigned now Δ)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageTimedOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented stolenAt honestSigned now Δ)
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -2429,29 +2443,29 @@ def thm_lockstep_liveness_produce_signed_block_sync : Prop :=
 per-generation one, so every per-generation theorem (unequal heights,
 genesis agreement, certificate and history forms) applies to it. -/
 def LockstepPackageTimed.thm_toGen : Prop :=
-  ∀ {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
+  ∀ {InScope : Block → Prop} {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {stolenAt : Nat → Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat}
-    (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt
+    (hP : LockstepPackageTimedOn InScope n rosterGen ops registry rented stolenAt
       honestSigned now Δ),
-    LockstepPackageGen n rosterGen ops registry rented (stolenOf stolenAt)
+    LockstepPackageGenOn InScope n rosterGen ops registry rented (stolenOf stolenAt)
       honestSigned now Δ
 
 /-- Paper: cited in sec:rotation. The thin package gives the per-generation
 one with no surjectivity: window 0 already bounds every generation from the
 genesis counter on, so only generations below it need their own bound. -/
 def LockstepPackage.thm_toGen_of_low : Prop :=
-  ∀ {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
+  ∀ {InScope : Block → Prop} {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
     (hn : 0 < n)
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen
+    (hP : LockstepPackageOn InScope n rosterGen ops registry rented Stolen
       honestSigned now Δ G R T)
     (hLow : ∀ j, j < rosterGen 0 →
       ((Finset.range n).filter (fun i => Stolen i j)).card ≤ T),
-    LockstepPackageGen n rosterGen ops registry rented Stolen
+    LockstepPackageGenOn InScope n rosterGen ops registry rented Stolen
       honestSigned now Δ
 
 end
@@ -3145,16 +3159,18 @@ def thm_rust_deployed_lock_agreement : Prop :=
     {rosterGen : Nat → Nat} {rented : MoltPetit.Model.ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
     {G : Block} {now now' : U64}
-    (hP : MoltPetit.Model.LockstepPackageGen n.val rosterGen
-      (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
+    {tl tl' : Chain} {bs bs' : List (Block × Hash)}
+    (hP : MoltPetit.Model.LockstepPackageGenOn
+      (fun B => (B ∈ fullChain G bs tl ∨ B ∈ fullChain G bs' tl') ∧ RustFormed I crypto n G B)
+      n.val rosterGen (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
       rented Stolen honestSigned (min now.val now'.val) Δ.val)
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
     (hval  : validate_deployed_lock I n now  Δ lead crypto cert  suffix  = ok true)
     (hval' : validate_deployed_lock I n now' Δ lead crypto cert' suffix' = ok true)
-    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
-    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
     {stO stO' : CertStateG U64} {gO gO' : U64}
     (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
@@ -3168,7 +3184,7 @@ def thm_rust_deployed_lock_agreement : Prop :=
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
 /-- Paper: cited in sec:rotation, sec:impl. Mode 3 deployed client under timed erasure
-(`LockstepPackageTimed`): two clients that accept with `validate_deployed_lock`
+(`LockstepPackageTimedOn`): two clients that accept with `validate_deployed_lock`
 agree on every block `2n` deep in their full chains. -/
 def thm_rust_deployed_lock_timed_agreement : Prop :=
   ∀ {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
@@ -3176,16 +3192,18 @@ def thm_rust_deployed_lock_timed_agreement : Prop :=
     {rosterGen : Nat → Nat} {rented : MoltPetit.Model.ByzantineSlots}
     {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
     {G : Block} {now now' : U64}
-    (hP : MoltPetit.Model.LockstepPackageTimed n.val rosterGen
-      (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
+    {tl tl' : Chain} {bs bs' : List (Block × Hash)}
+    (hP : MoltPetit.Model.LockstepPackageTimedOn
+      (fun B => (B ∈ fullChain G bs tl ∨ B ∈ fullChain G bs' tl') ∧ RustFormed I crypto n G B)
+      n.val rosterGen (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
       rented stolenAt honestSigned (min now.val now'.val) Δ.val)
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
     (hval  : validate_deployed_lock I n now  Δ lead crypto cert  suffix  = ok true)
     (hval' : validate_deployed_lock I n now' Δ lead crypto cert' suffix' = ok true)
-    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
-    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
     {stO stO' : CertStateG U64} {gO gO' : U64}
     (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
@@ -3199,7 +3217,7 @@ def thm_rust_deployed_lock_timed_agreement : Prop :=
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
 /-- Paper: cited in sec:rotation, sec:impl. Mode 3 deployed client under the lifetime theft
-budget (`LockstepPackage`, Theorem thm:lock): two clients that accept with
+budget (`LockstepPackageOn`, Theorem thm:lock): two clients that accept with
 `validate_deployed_lock` agree on every block `n` deep in their full chains. -/
 def thm_rust_deployed_lock_lifetime_agreement : Prop :=
   ∀ {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
@@ -3207,16 +3225,18 @@ def thm_rust_deployed_lock_lifetime_agreement : Prop :=
     {rosterGen : Nat → Nat} {rented : MoltPetit.Model.ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
     {G : Block} {now now' : U64} {R T : Nat}
-    (hP : MoltPetit.Model.LockstepPackage n.val rosterGen
-      (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
+    {tl tl' : Chain} {bs bs' : List (Block × Hash)}
+    (hP : MoltPetit.Model.LockstepPackageOn
+      (fun B => (B ∈ fullChain G bs tl ∨ B ∈ fullChain G bs' tl') ∧ RustFormed I crypto n G B)
+      n.val rosterGen (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
       rented Stolen honestSigned (min now.val now'.val) Δ.val (toModelBlock G) R T)
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
     (hval  : validate_deployed_lock I n now  Δ lead crypto cert  suffix  = ok true)
     (hval' : validate_deployed_lock I n now' Δ lead crypto cert' suffix' = ok true)
-    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
-    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
     {stO stO' : CertStateG U64} {gO gO' : U64}
     (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
@@ -4403,11 +4423,13 @@ def thm_lockstepGen_recent_certified_history_agreement_two_readings : Prop :=
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now now' Δ : Nat} {G : Block} {Formed : Block → Prop}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned (min now now') Δ)
+    {c c' : Chain} {s₁ s₁' : Block} {srest srest' : Chain}
+    (hP : LockstepPackageGenOn (fun B => (B ∈ c ++ s₁ :: srest ∨ B ∈ c' ++ s₁' :: srest') ∧ Formed B)
+      n rosterGen ops registry rented Stolen honestSigned (min now now') Δ)
     {cl cl' : CertClaim} {g g' : Nat}
-    {c : Chain} (hc : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl g c)
-    {c' : Chain} (hc' : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl' g' c')
-    {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
+    (hc : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl g c)
+    (hc' : GroundedHistoryLock n (SignedFormed n ops registry Formed) G cl' g' c')
+    {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)
     (hTipS' : (s₁' :: srest').getLast? = some sTip')
     (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
@@ -4718,15 +4740,15 @@ def thm_symbolic_exposure_agreement_on : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {G : Block}
     (hexec : SymbolicExecution Adm exposed G)
-    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.events))
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {c c' : Chain} (hc : ValidChain n c) (hc' : ValidChain n c')
     (hHead : blockAt? c 0 = some G) (hHead' : blockAt? c' 0 = some G)
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B) (hAdm' : ∀ B ∈ c', B ≠ G → Adm B)
     {R : Nat}
-    (hSigned : ∀ B ∈ c, B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B)
-    (hSigned' : ∀ B ∈ c', B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B)
+    (hSigned : ∀ B ∈ c, B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B)
+    (hSigned' : ∀ B ∈ c', B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B)
     {tip tip' : Block}
     (hTip : c.getLast? = some tip) (hTip' : c'.getLast? = some tip')
     (hRecent : R ≤ tip.slot + φ) (hRecent' : R ≤ tip'.slot + φ)
@@ -4738,15 +4760,15 @@ def thm_symbolic_no_early_signing : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {G : Block}
     (hexec : SymbolicExecution Adm exposed G)
-    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.events))
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL : n ≤ ℓ + 1) (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {c : Chain} (hc : ValidChain n c) (hHead : blockAt? c 0 = some G)
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B)
     {R : Nat}
-    (hSigned : ∀ B ∈ c, B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B)
+    (hSigned : ∀ B ∈ c, B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B)
     {B : Block} (hB : B ∈ c) (hBG : B ≠ G)
-    {r : Nat} (hr : B ∈ traceLog hexec.events r),
+    {r : Nat} (hr : B ∈ traceLog hexec.keyOf hexec.events r),
     B.slot ≤ r + ℓ
 
 /-- Paper: symbolic-crypto corollary of `thm_exposure_certified_agreement_on` (`thm:lc`); derives `ChainOrderOn`, `id_inj`, and `hbridge` (`sym_hbridge_nonGen` on `SymSignedAtNonGen`), while projecting `honest_once` from `hCustody` + `hHonOnce` and assuming `HonestClockOn`, `ExposureBounded`, and `Adm` on the certified suffix/history. -/
@@ -4754,7 +4776,7 @@ def thm_symbolic_exposure_certified_agreement_on : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {G : Block}
     (hexec : SymbolicExecution Adm exposed G)
-    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.events))
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
@@ -4771,16 +4793,16 @@ def thm_symbolic_exposure_certified_agreement_on : Prop :=
     (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
       quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
     (hSigned : ∀ B ∈ s₁ :: srest,
-      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Adm B)
+      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B)
     (hSigned' : ∀ B ∈ s₁' :: srest',
-      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Adm B)
+      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B)
     (hRecent : R ≤ sTip.slot + φ)
     (hRecent' : R ≤ sTip'.slot + φ)
     {c c' : Chain}
     (hc : GroundedHistory n
-      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Adm B) G cl c)
+      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B) G cl c)
     (hc' : GroundedHistory n
-      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Adm B) G cl' c')
+      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B) G cl' c')
     {h : Nat}
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
@@ -4801,7 +4823,7 @@ def thm_symbolic_ts_timed_certified_agreement : Prop :=
     {Adm : Block → Prop} {exposed : Exposure} {G : Block} {R : Nat}
     (hexec : SymbolicExecution Adm exposed G)
     (hKey : hexec.keyOf = symKeyOf n)
-    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.events))
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {Formed : Block → Prop}
@@ -4809,17 +4831,17 @@ def thm_symbolic_ts_timed_certified_agreement : Prop :=
     {certOps certOps' : MoltPetit.CertOps}
     (hUnf : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
     ∃ cl : CertClaim, certOps.claim hc = toTSClaim cl ∧
-    GroundedCert n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed G R B ∧ Formed B) G cl)
+    GroundedCert n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B) G cl)
     (hUnf' : ∀ hc : MoltPetit.RawCertificate, certOps'.verify hc = true →
     ∃ cl : CertClaim, certOps'.claim hc = toTSClaim cl ∧
-    GroundedCert n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed G R B ∧ Formed B) G cl)
+    GroundedCert n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B) G cl)
     {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
     (hval : MoltPetit.validateCertifiedChain n (tsSymSigOps hexec.gidSeed) certOps
     (.cc h (toTSSigned sc)) = true)
     (hval' : MoltPetit.validateCertifiedChain n (tsSymSigOps hexec.gidSeed) certOps'
     (.cc h' (toTSSigned sc')) = true)
-    (hScSig : SymSignedTSChainAt n hexec.events hexec.gidSeed G R sc)
-    (hScSig' : SymSignedTSChainAt n hexec.events hexec.gidSeed G R sc')
+    (hScSig : SymSignedTSChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc)
+    (hScSig' : SymSignedTSChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc')
     {s₁ s₁' : Block} {srest srest' : Chain}
     (hsc : stripSigs sc = s₁ :: srest)
     (hsc' : stripSigs sc' = s₁' :: srest')
@@ -4834,8 +4856,8 @@ def thm_symbolic_ts_timed_certified_agreement : Prop :=
     (hcl : certOps.claim h = toTSClaim cl)
     (hcl' : certOps'.claim h' = toTSClaim cl')
     {c c' : Chain}
-    (hc : GroundedHistory n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed G R B ∧ Formed B) G cl c)
-    (hc' : GroundedHistory n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed G R B ∧ Formed B) G cl' c')
+    (hc : GroundedHistory n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B) G cl c)
+    (hc' : GroundedHistory n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B) G cl' c')
     {k : Nat}
     (hDeep : k + n < (c ++ s₁ :: srest).length)
     (hDeep' : k + n < (c' ++ s₁' :: srest').length),
@@ -4848,7 +4870,7 @@ def thm_symbolic_ts_deployed_agreement : Prop :=
     {Adm : Block → Prop} {exposed : Exposure} {G : Block} {R R' : Nat}
     (hexec : SymbolicExecution Adm exposed G)
     (hKey : hexec.keyOf = symKeyOf n)
-    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.events))
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     (hFormedAdm : ∀ ⦃B : Block⦄, TSFormed n (tsSymSigOps hexec.gidSeed) G B → Adm B)
@@ -4859,25 +4881,25 @@ def thm_symbolic_ts_deployed_agreement : Prop :=
     {certOps certOps' : MoltPetit.CertOps}
     (hUnf : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
     ∃ cl : CertClaim, certOps.claim hc = toTSClaim cl ∧
-    GroundedCert n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed G R B ∧ TSFormed n (tsSymSigOps hexec.gidSeed) G B) G cl ∧
+    GroundedCert n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R B ∧ TSFormed n (tsSymSigOps hexec.gidSeed) G B) G cl ∧
     TSTipSigned n (tsSymSigOps hexec.gidSeed) G cl (certOps.tipSig hc))
     (hUnf' : ∀ hc : MoltPetit.RawCertificate, certOps'.verify hc = true →
     ∃ cl : CertClaim, certOps'.claim hc = toTSClaim cl ∧
-    GroundedCert n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed G R' B ∧ TSFormed n (tsSymSigOps hexec.gidSeed) G B) G cl ∧
+    GroundedCert n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R' B ∧ TSFormed n (tsSymSigOps hexec.gidSeed) G B) G cl ∧
     TSTipSigned n (tsSymSigOps hexec.gidSeed) G cl (certOps'.tipSig hc))
     {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
     (hval : MoltPetit.validateDeployed n now Δ lead (tsSymSigOps hexec.gidSeed) certOps
     (.cc h (toTSSigned sc)) = true)
     (hval' : MoltPetit.validateDeployed n now' Δ lead (tsSymSigOps hexec.gidSeed) certOps'
     (.cc h' (toTSSigned sc')) = true)
-    (hScSig : SymSignedTSChainAt n hexec.events hexec.gidSeed G R sc)
-    (hScSig' : SymSignedTSChainAt n hexec.events hexec.gidSeed G R' sc')
+    (hScSig : SymSignedTSChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc)
+    (hScSig' : SymSignedTSChainAt n hexec.events hexec.gidSeed hexec.gRand G R' sc')
     {cl cl' : CertClaim}
     (hcl : certOps.claim h = toTSClaim cl)
     (hcl' : certOps'.claim h' = toTSClaim cl')
     {c c' : Chain}
-    (hc : GroundedHistory n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed G R B ∧ TSFormed n (tsSymSigOps hexec.gidSeed) G B) G cl c)
-    (hc' : GroundedHistory n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed G R' B ∧ TSFormed n (tsSymSigOps hexec.gidSeed) G B) G cl' c')
+    (hc : GroundedHistory n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R B ∧ TSFormed n (tsSymSigOps hexec.gidSeed) G B) G cl c)
+    (hc' : GroundedHistory n (fun B => SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R' B ∧ TSFormed n (tsSymSigOps hexec.gidSeed) G B) G cl' c')
     {k : Nat}
     (hDeep : k + n < (c ++ stripSigs sc).length)
     (hDeep' : k + n < (c' ++ stripSigs sc').length),
@@ -4889,7 +4911,7 @@ def thm_symbolic_keyrot_loss_agreement : Prop :=
     {Adm : Block → Prop} {exposed : Exposure} {G : Block}
     (hexec : SymbolicExecution Adm exposed G)
     (hKey : hexec.keyOf = symKeyOf n)
-    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.events))
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
@@ -4900,8 +4922,8 @@ def thm_symbolic_keyrot_loss_agreement : Prop :=
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     (hAdm : ∀ B ∈ stripSigs sc, B ≠ G → Adm B)
     (hAdm' : ∀ B ∈ stripSigs sc', B ≠ G → Adm B)
-    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed G R sc)
-    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed G R sc')
+    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc)
+    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc')
     {tip tip' : Block}
     (hTip : (stripSigs sc).getLast? = some tip)
     (hTip' : (stripSigs sc').getLast? = some tip')
@@ -4918,7 +4940,7 @@ def thm_symbolic_lockstep_loss_agreement : Prop :=
     {Adm : Block → Prop} {exposed : Exposure} {G : Block}
     (hexec : SymbolicExecution Adm exposed G)
     (hKey : hexec.keyOf = symKeyOf n)
-    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.events))
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
@@ -4929,8 +4951,8 @@ def thm_symbolic_lockstep_loss_agreement : Prop :=
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     (hAdm : ∀ B ∈ stripSigs sc, B ≠ G → Adm B)
     (hAdm' : ∀ B ∈ stripSigs sc', B ≠ G → Adm B)
-    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed G R sc)
-    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed G R sc')
+    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc)
+    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc')
     {tip tip' : Block}
     (hTip : (stripSigs sc).getLast? = some tip)
     (hTip' : (stripSigs sc').getLast? = some tip')
@@ -4947,7 +4969,7 @@ def thm_symbolic_sched_loss_agreement : Prop :=
     {Adm : Block → Prop} {exposed : Exposure} {G : Block}
     (hexec : SymbolicExecution Adm exposed G)
     (hKey : hexec.keyOf = symKeyOf n)
-    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.events))
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
@@ -4958,8 +4980,8 @@ def thm_symbolic_sched_loss_agreement : Prop :=
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     (hAdm : ∀ B ∈ stripSigs sc, B ≠ G → Adm B)
     (hAdm' : ∀ B ∈ stripSigs sc', B ≠ G → Adm B)
-    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed G R sc)
-    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed G R sc')
+    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc)
+    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc')
     {tip tip' : Block}
     (hTip : (stripSigs sc).getLast? = some tip)
     (hTip' : (stripSigs sc').getLast? = some tip')
@@ -4980,7 +5002,7 @@ def thm_symbolic_sched_exposure_agreement : Prop :=
       (schedExposed n schedule Controlled Stolen) G)
     (hKey : hexec.keyOf = symKeyOf n)
     (hClock : HonestClockOn (fun B => Adm B ∧ schedule B.slot ≤ B.keyIndex) σ
-      (schedExposed n schedule Controlled Stolen) (traceLog hexec.events))
+      (schedExposed n schedule Controlled Stolen) (traceLog hexec.keyOf hexec.events))
     (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
@@ -4991,8 +5013,8 @@ def thm_symbolic_sched_exposure_agreement : Prop :=
     (hHead' : blockAt? (stripSigs sc') 0 = some G)
     (hAdm : ∀ B ∈ stripSigs sc, B ≠ G → Adm B)
     (hAdm' : ∀ B ∈ stripSigs sc', B ≠ G → Adm B)
-    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed G R sc)
-    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed G R sc')
+    (hSigSc : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc)
+    (hSigSc' : SymSignedChainAt n hexec.events hexec.gidSeed hexec.gRand G R sc')
     {tip tip' : Block}
     (hTip : (stripSigs sc).getLast? = some tip)
     (hTip' : (stripSigs sc').getLast? = some tip')
@@ -5013,7 +5035,7 @@ def thm_symbolic_sched_exposure_certified_agreement : Prop :=
       (schedExposed n schedule Controlled Stolen) G)
     (hKey : hexec.keyOf = symKeyOf n)
     (hClock : HonestClockOn (fun B => Adm B ∧ schedule B.slot ≤ B.keyIndex) σ
-      (schedExposed n schedule Controlled Stolen) (traceLog hexec.events))
+      (schedExposed n schedule Controlled Stolen) (traceLog hexec.keyOf hexec.events))
     (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
@@ -5032,32 +5054,33 @@ def thm_symbolic_sched_exposure_certified_agreement : Prop :=
     (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
     quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
     (hSigned : ∀ B ∈ s₁ :: srest,
-      SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed G R B ∧
+      SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R B ∧
       Adm B ∧ schedule B.slot ≤ B.keyIndex)
     (hSigned' : ∀ B ∈ s₁' :: srest',
-      SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed G R B ∧
+      SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R B ∧
       Adm B ∧ schedule B.slot ≤ B.keyIndex)
     (hRecent : R ≤ sTip.slot + φ)
     (hRecent' : R ≤ sTip'.slot + φ)
     {c c' : Chain}
     (hc : GroundedHistorySched n schedule
-      (fun B => B = G ∨ (SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed G R B ∧ Adm B)) G cl c)
+      (fun B => B = G ∨ (SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B)) G cl c)
     (hc' : GroundedHistorySched n schedule
-      (fun B => B = G ∨ (SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed G R B ∧ Adm B)) G cl' c')
+      (fun B => B = G ∨ (SymSignedAtNonGen (symKeyOf n) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B)) G cl' c')
     {h : Nat}
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
 
-/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_recent_certified_suffix_agreement` (`sec:rotation`); derives `SignedHashInjective` from `SymGenesisHashed` and `SymHashed` while retaining `LockstepPackageGen`. -/
+/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_recent_certified_suffix_agreement` (`sec:rotation`); derives `SignedHashInjective` from `SymGenesisHashed` and `SymHashed` while retaining `LockstepPackageGenOn`. -/
 def thm_symbolic_lockstepGen_recent_certified_suffix_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} (gidSeed : Nat)
     (hG : SymGenesisHashed gidSeed G)
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
     {Occurred : Block → Prop}
+    (hP : LockstepPackageGenOn (fun B => Occurred B ∧ SymHashed gidSeed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     {cl cl' : CertClaim} {g g' : Nat}
     (hcl : GroundedCertLock n (fun B => Occurred B ∧ SignedFormed n ops registry (SymHashed gidSeed) B) G cl g)
     (hcl' : GroundedCertLock n (fun B => Occurred B ∧ SignedFormed n ops registry (SymHashed gidSeed) B) G cl' g')
@@ -5087,15 +5110,16 @@ def thm_symbolic_lockstepGen_recent_certified_suffix_agreement : Prop :=
     (hDeep' : i' + 2 * n < (s₁' :: srest').length),
     B = B'
 
-/-- Paper: symbolic-crypto corollary of `thm_lockstep_recent_certified_suffix_agreement` (`sec:rotation`); derives `SignedHashInjective` from `SymGenesisHashed` and `SymHashed` while retaining `LockstepPackage`. -/
+/-- Paper: symbolic-crypto corollary of `thm_lockstep_recent_certified_suffix_agreement` (`sec:rotation`); derives `SignedHashInjective` from `SymGenesisHashed` and `SymHashed` while retaining `LockstepPackageOn`. -/
 def thm_symbolic_lockstep_recent_certified_suffix_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {R T : Nat} (gidSeed : Nat)
     (hG : SymGenesisHashed gidSeed G)
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {Occurred : Block → Prop}
+    (hP : LockstepPackageOn (fun B => Occurred B ∧ SymHashed gidSeed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {cl cl' : CertClaim} {g g' : Nat}
     (hcl : GroundedCertLock n (fun B => Occurred B ∧ SignedFormed n ops registry (SymHashed gidSeed) B) G cl g)
     (hcl' : GroundedCertLock n (fun B => Occurred B ∧ SignedFormed n ops registry (SymHashed gidSeed) B) G cl' g')
@@ -5125,17 +5149,19 @@ def thm_symbolic_lockstep_recent_certified_suffix_agreement : Prop :=
     (hDeep' : i' + n < (s₁' :: srest').length),
     B = B'
 
-/-- Paper: symbolic-crypto corollary of `thm_lockstep_recent_certified_history_agreement` (`sec:rotation`); derives `ChainsIdInjective` from `SymHashed` while retaining `LockstepPackage`. -/
+/-- Paper: symbolic-crypto corollary of `thm_lockstep_recent_certified_history_agreement` (`sec:rotation`); derives `ChainsIdInjective` from `SymHashed` while retaining `LockstepPackageOn`. -/
 def thm_symbolic_lockstep_recent_certified_history_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} {R T : Nat} (gidSeed : Nat)
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
+    {c c' : Chain} {s₁ s₁' : Block} {srest srest' : Chain}
+    (hP : LockstepPackageOn (fun B => (B ∈ c ++ s₁ :: srest ∨ B ∈ c' ++ s₁' :: srest') ∧ SymHashed gidSeed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     {cl cl' : CertClaim} {g g' : Nat}
-    {c : Chain} (hc : GroundedHistoryLock n (SignedFormed n ops registry (SymHashed gidSeed)) G cl g c)
-    {c' : Chain} (hc' : GroundedHistoryLock n (SignedFormed n ops registry (SymHashed gidSeed)) G cl' g' c')
-    {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
+    (hc : GroundedHistoryLock n (SignedFormed n ops registry (SymHashed gidSeed)) G cl g c)
+    (hc' : GroundedHistoryLock n (SignedFormed n ops registry (SymHashed gidSeed)) G cl' g' c')
+    {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)
     (hTipS' : (s₁' :: srest').getLast? = some sTip')
     (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
@@ -5158,17 +5184,19 @@ def thm_symbolic_lockstep_recent_certified_history_agreement : Prop :=
     (hDeep' : k + n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k
 
-/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_recent_certified_history_agreement` (`sec:rotation`); derives `ChainsIdInjective` from `SymHashed` while retaining `LockstepPackageGen`. -/
+/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_recent_certified_history_agreement` (`sec:rotation`); derives `ChainsIdInjective` from `SymHashed` while retaining `LockstepPackageGenOn`. -/
 def thm_symbolic_lockstepGen_recent_certified_history_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat} {G : Block} (gidSeed : Nat)
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
+    {c c' : Chain} {s₁ s₁' : Block} {srest srest' : Chain}
+    (hP : LockstepPackageGenOn (fun B => (B ∈ c ++ s₁ :: srest ∨ B ∈ c' ++ s₁' :: srest') ∧ SymHashed gidSeed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     {cl cl' : CertClaim} {g g' : Nat}
-    {c : Chain} (hc : GroundedHistoryLock n (SignedFormed n ops registry (SymHashed gidSeed)) G cl g c)
-    {c' : Chain} (hc' : GroundedHistoryLock n (SignedFormed n ops registry (SymHashed gidSeed)) G cl' g' c')
-    {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
+    (hc : GroundedHistoryLock n (SignedFormed n ops registry (SymHashed gidSeed)) G cl g c)
+    (hc' : GroundedHistoryLock n (SignedFormed n ops registry (SymHashed gidSeed)) G cl' g' c')
+    {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)
     (hTipS' : (s₁' :: srest').getLast? = some sTip')
     (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
@@ -5191,17 +5219,19 @@ def thm_symbolic_lockstepGen_recent_certified_history_agreement : Prop :=
     (hDeep' : k + 2 * n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k
 
-/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_recent_certified_history_agreement_two_readings` (`sec:rotation`); derives `ChainsIdInjective` from `SymHashed` while retaining `LockstepPackageGen`. -/
+/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_recent_certified_history_agreement_two_readings` (`sec:rotation`); derives `ChainsIdInjective` from `SymHashed` while retaining `LockstepPackageGenOn`. -/
 def thm_symbolic_lockstepGen_recent_certified_history_agreement_two_readings : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now now' Δ : Nat} {G : Block} (gidSeed : Nat)
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned (min now now') Δ)
+    {c c' : Chain} {s₁ s₁' : Block} {srest srest' : Chain}
+    (hP : LockstepPackageGenOn (fun B => (B ∈ c ++ s₁ :: srest ∨ B ∈ c' ++ s₁' :: srest') ∧ SymHashed gidSeed B)
+      n rosterGen ops registry rented Stolen honestSigned (min now now') Δ)
     {cl cl' : CertClaim} {g g' : Nat}
-    {c : Chain} (hc : GroundedHistoryLock n (SignedFormed n ops registry (SymHashed gidSeed)) G cl g c)
-    {c' : Chain} (hc' : GroundedHistoryLock n (SignedFormed n ops registry (SymHashed gidSeed)) G cl' g' c')
-    {s₁ s₁' : Block} {srest srest' : Chain} {sTip sTip' : Block}
+    (hc : GroundedHistoryLock n (SignedFormed n ops registry (SymHashed gidSeed)) G cl g c)
+    (hc' : GroundedHistoryLock n (SignedFormed n ops registry (SymHashed gidSeed)) G cl' g' c')
+    {sTip sTip' : Block}
     (hTipS : (s₁ :: srest).getLast? = some sTip)
     (hTipS' : (s₁' :: srest').getLast? = some sTip')
     (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
@@ -5224,17 +5254,18 @@ def thm_symbolic_lockstepGen_recent_certified_history_agreement_two_readings : P
     (hDeep' : k + 2 * n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k
 
-/-- Paper: symbolic-crypto corollary of `thm_lockstep_recent_tip_ancestor_mem` (`thm:lock`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackage`. -/
+/-- Paper: symbolic-crypto corollary of `thm_lockstep_recent_tip_ancestor_mem` (`thm:lock`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageOn`. -/
 def thm_symbolic_lockstep_recent_tip_ancestor_mem : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
+    (gidSeed : Nat)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageOn (fun B => (B ∈ stripSigs sc ∨ B ∈ stripSigs sc') ∧ SymHashed gidSeed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (gidSeed : Nat)
     (hHashed  : SymChainHashed gidSeed (stripSigs sc))
     (hHashed' : SymChainHashed gidSeed (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
@@ -5250,17 +5281,18 @@ def thm_symbolic_lockstep_recent_tip_ancestor_mem : Prop :=
     (hB : blockAt? (stripSigs sc) ((stripSigs sc).length - 1 - n) = some B),
     ∃ i', i' + n < (stripSigs sc').length ∧ blockAt? (stripSigs sc') i' = some B
 
-/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_recent_genesis_agreement` (`thm:lock-gen`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageGen`. -/
+/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_recent_genesis_agreement` (`thm:lock-gen`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageGenOn`. -/
 def thm_symbolic_lockstepGen_recent_genesis_agreement : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
+    (gidSeed : Nat)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageGenOn (fun B => (B ∈ stripSigs sc ∨ B ∈ stripSigs sc') ∧ SymHashed gidSeed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (gidSeed : Nat)
     (hHashed  : SymChainHashed gidSeed (stripSigs sc))
     (hHashed' : SymChainHashed gidSeed (stripSigs sc'))
     {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
@@ -5269,17 +5301,18 @@ def thm_symbolic_lockstepGen_recent_genesis_agreement : Prop :=
     (hLong : 2 * n < (stripSigs sc).length) (hLong' : 2 * n < (stripSigs sc').length),
     ∃ P : Block, blockAt? (stripSigs sc) 0 = some P ∧ blockAt? (stripSigs sc') 0 = some P
 
-/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_recent_tip_ancestor_mem` (`thm:lock-gen`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageGen`. -/
+/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_recent_tip_ancestor_mem` (`thm:lock-gen`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageGenOn`. -/
 def thm_symbolic_lockstepGen_recent_tip_ancestor_mem : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
+    (gidSeed : Nat)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageGenOn (fun B => (B ∈ stripSigs sc ∨ B ∈ stripSigs sc') ∧ SymHashed gidSeed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (gidSeed : Nat)
     (hHashed  : SymChainHashed gidSeed (stripSigs sc))
     (hHashed' : SymChainHashed gidSeed (stripSigs sc'))
     {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
@@ -5290,17 +5323,18 @@ def thm_symbolic_lockstepGen_recent_tip_ancestor_mem : Prop :=
     {B : Block} (hB : blockAt? (stripSigs sc) ((stripSigs sc).length - 1 - 2 * n) = some B),
     ∃ i', i' + 2 * n < (stripSigs sc').length ∧ blockAt? (stripSigs sc') i' = some B
 
-/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_shared_prefix_sharp` (`sec:rotation`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageGen`. -/
+/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_shared_prefix_sharp` (`sec:rotation`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageGenOn`. -/
 def thm_symbolic_lockstepGen_shared_prefix_sharp : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
+    (gidSeed : Nat)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageGenOn (fun B => (B ∈ stripSigs sc ∨ B ∈ stripSigs sc') ∧ SymHashed gidSeed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (gidSeed : Nat)
     (hHashed  : SymChainHashed gidSeed (stripSigs sc))
     (hHashed' : SymChainHashed gidSeed (stripSigs sc'))
     {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
@@ -5311,17 +5345,18 @@ def thm_symbolic_lockstepGen_shared_prefix_sharp : Prop :=
     (hDeep : k + n + (sTip.slot + 1) % n < (stripSigs sc).length),
     ∃ P : Block, blockAt? (stripSigs sc) k = some P ∧ blockAt? (stripSigs sc') k = some P
 
-/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_shared_prefix_symmetric` (`thm:lock-gen`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageGen`. -/
+/-- Paper: symbolic-crypto corollary of `thm_lockstepGen_shared_prefix_symmetric` (`thm:lock-gen`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageGenOn`. -/
 def thm_symbolic_lockstepGen_shared_prefix_symmetric : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen honestSigned now Δ)
+    (gidSeed : Nat)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageGenOn (fun B => (B ∈ stripSigs sc ∨ B ∈ stripSigs sc') ∧ SymHashed gidSeed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (gidSeed : Nat)
     (hHashed  : SymChainHashed gidSeed (stripSigs sc))
     (hHashed' : SymChainHashed gidSeed (stripSigs sc'))
     {sTip sTip' : Block} (hTipS : (stripSigs sc).getLast? = some sTip)
@@ -5332,18 +5367,18 @@ def thm_symbolic_lockstepGen_shared_prefix_symmetric : Prop :=
     (hDeep' : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc').length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
-/-- Paper: symbolic-crypto corollary of `thm_lockstep_client_safety` (`thm:lock`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackage`. -/
+/-- Paper: symbolic-crypto corollary of `thm_lockstep_client_safety` (`thm:lock`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageOn`. -/
 def thm_symbolic_lockstep_client_safety : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen
-    honestSigned now Δ G R T)
+    (gidSeed : Nat)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageOn (fun B => (B ∈ stripSigs sc ∨ B ∈ stripSigs sc') ∧ SymHashed gidSeed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (gidSeed : Nat)
     (hHashed  : SymChainHashed gidSeed (stripSigs sc))
     (hHashed' : SymChainHashed gidSeed (stripSigs sc'))
     (hHead  : blockAt? (stripSigs sc ) 0 = some G)
@@ -5358,18 +5393,18 @@ def thm_symbolic_lockstep_client_safety : Prop :=
     (hDeep' : h + n < (stripSigs sc').length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
-/-- Paper: symbolic-crypto corollary of `thm_lockstep_client_safety_gen` (`thm:lock-gen`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageGen`. -/
+/-- Paper: symbolic-crypto corollary of `thm_lockstep_client_safety_gen` (`thm:lock-gen`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageGenOn`. -/
 def thm_symbolic_lockstep_client_safety_gen : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : SigningLog} {now Δ : Nat}
-    (hP : LockstepPackageGen n rosterGen ops registry rented Stolen
-    honestSigned now Δ)
+    (gidSeed : Nat)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageGenOn (fun B => (B ∈ stripSigs sc ∨ B ∈ stripSigs sc') ∧ SymHashed gidSeed B)
+      n rosterGen ops registry rented Stolen honestSigned now Δ)
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (gidSeed : Nat)
     (hHashed  : SymChainHashed gidSeed (stripSigs sc))
     (hHashed' : SymChainHashed gidSeed (stripSigs sc'))
     {sTip sTip' : Block}
@@ -5382,18 +5417,18 @@ def thm_symbolic_lockstep_client_safety_gen : Prop :=
     (hDeep' : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc').length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
-/-- Paper: symbolic-crypto corollary of `thm_lockstep_client_safety_timed` (`sec:rotation`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageTimed`. -/
+/-- Paper: symbolic-crypto corollary of `thm_lockstep_client_safety_timed` (`sec:rotation`); derives `ChainsIdInjective` from `SymChainHashed` while retaining `LockstepPackageTimedOn`. -/
 def thm_symbolic_lockstep_client_safety_timed : Prop :=
   ∀ {n : Nat} (hn : 1 ≤ n) {rosterGen : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {stolenAt : Nat → Nat → Nat → Prop}
     {honestSigned : SigningLog} {now Δ : Nat}
-    (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt
-    honestSigned now Δ)
+    (gidSeed : Nat)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageTimedOn (fun B => (B ∈ stripSigs sc ∨ B ∈ stripSigs sc') ∧ SymHashed gidSeed B)
+      n rosterGen ops registry rented stolenAt honestSigned now Δ)
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
-    (gidSeed : Nat)
     (hHashed  : SymChainHashed gidSeed (stripSigs sc))
     (hHashed' : SymChainHashed gidSeed (stripSigs sc'))
     {sTip sTip' : Block}
@@ -5540,8 +5575,8 @@ def thm_symbolic_exposure_agreement_ever_on : Prop :=
     (hHead : blockAt? c 0 = some G) (hHead' : blockAt? c' 0 = some G)
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B) (hAdm' : ∀ B ∈ c', B ≠ G → Adm B)
     {R : Nat}
-    (hSigned : ∀ B ∈ c, B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B)
-    (hSigned' : ∀ B ∈ c', B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B)
+    (hSigned : ∀ B ∈ c, B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B)
+    (hSigned' : ∀ B ∈ c', B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B)
     {tip tip' : Block}
     (hTip : c.getLast? = some tip) (hTip' : c'.getLast? = some tip')
     (hRecent : R ≤ tip.slot + φ) (hRecent' : R ≤ tip'.slot + φ)
@@ -5570,16 +5605,16 @@ def thm_symbolic_exposure_certified_agreement_ever_on : Prop :=
     (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
     quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
     (hSigned : ∀ B ∈ s₁ :: srest,
-      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Adm B)
+      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B)
     (hSigned' : ∀ B ∈ s₁' :: srest',
-      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Adm B)
+      SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B)
     (hRecent : R ≤ sTip.slot + φ)
     (hRecent' : R ≤ sTip'.slot + φ)
     {c c' : Chain}
     (hc : GroundedHistory n
-      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Adm B) G cl c)
+      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B) G cl c)
     (hc' : GroundedHistory n
-      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Adm B) G cl' c')
+      (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B ∧ Adm B) G cl' c')
     {h : Nat}
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
@@ -5590,14 +5625,14 @@ def thm_symbolic_exposure_no_early_signing_ever_on : Prop :=
   ∀ {n σ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {G : Block}
     (hexec : SymbolicExecution Adm exposed G)
-    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.events))
+    (hClock : HonestClockOn Adm σ exposed (traceLog hexec.keyOf hexec.events))
     (hBudget : ExposureBoundedEver n φ exposed)
     {c : Chain} (hc : ValidChain n c) (hHead : blockAt? c 0 = some G)
     (hAdm : ∀ B ∈ c, B ≠ G → Adm B)
     {R : Nat}
-    (hSigned : ∀ B ∈ c, B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B)
+    (hSigned : ∀ B ∈ c, B ≠ G → SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed hexec.gRand G R B)
     {B : Block} (hB : B ∈ c) (hBG : B ≠ G) (hSlot : n - 1 ≤ B.slot)
-    {r : Nat} (hr : B ∈ traceLog hexec.events r),
+    {r : Nat} (hr : B ∈ traceLog hexec.keyOf hexec.events r),
     B.slot ≤ r + (n + maxByzantine n + σ + 1 - quorum n)
 
 end
@@ -5616,7 +5651,10 @@ def thm_symbolic_rust_timed_certified_agreement : Prop :=
     {Adm Formed : MoltPetit.Model.Block → Prop}
     (hexec : MoltPetit.Model.SymbolicExecution256 Adm exposed G)
     (hKey : hexec.keyOf = MoltPetit.Model.symKeyOf n.val)
-    (hClock : MoltPetit.Model.HonestClockOn Adm σ exposed (MoltPetit.Model.traceLog hexec.events))
+    (hClock : MoltPetit.Model.HonestClockOn Adm σ exposed
+      (MoltPetit.Model.traceLog256 hexec.h256
+        (MoltPetit.Model.OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+        hexec.keyOf hexec.events))
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     (hFormedAdm : ∀ ⦃B : MoltPetit.Model.Block⦄, Formed B → Adm B)
@@ -5627,19 +5665,21 @@ def thm_symbolic_rust_timed_certified_agreement : Prop :=
       ∃ cl, I.cert_claim crypto cert = ok cl ∧
         MoltPetit.Model.GroundedCert n.val
           (fun B => MoltPetit.Model.SymSignedAtNonGen256 hexec.h256
-            (MoltPetit.Model.symKeyOf n.val) hexec.events hexec.gidSeed G R B ∧ Formed B)
+            (MoltPetit.Model.OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+            (MoltPetit.Model.symKeyOf n.val) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B)
           G (toModelClaim cl))
     (hUnf' : ∀ cert : molt_petit.Hash, I.cert_verify crypto' cert = ok true →
       ∃ cl, I.cert_claim crypto' cert = ok cl ∧
         MoltPetit.Model.GroundedCert n.val
           (fun B => MoltPetit.Model.SymSignedAtNonGen256 hexec.h256
-            (MoltPetit.Model.symKeyOf n.val) hexec.events hexec.gidSeed G R B ∧ Formed B)
+            (MoltPetit.Model.OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+            (MoltPetit.Model.symKeyOf n.val) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B)
           G (toModelClaim cl))
     {cert cert' : molt_petit.Hash} {suffix suffix' : molt_petit.SignedChain}
     (hval  : molt_petit.validate_certified_chain I n crypto (.CC cert suffix) = ok true)
     (hval' : molt_petit.validate_certified_chain I n crypto' (.CC cert' suffix') = ok true)
-    (hHeld  : SymHeldRustSuffixAt sigOfHash n.val hexec.events hexec.gidSeed G R suffix)
-    (hHeld' : SymHeldRustSuffixAt sigOfHash n.val hexec.events hexec.gidSeed G R suffix')
+    (hHeld  : SymHeldRustSuffixAt sigOfHash n.val hexec.events hexec.gidSeed hexec.gRand G R suffix)
+    (hHeld' : SymHeldRustSuffixAt sigOfHash n.val hexec.events hexec.gidSeed hexec.gRand G R suffix')
     {sr1 sr1' : molt_petit.Block} {srtl srtl' : molt_petit.Chain}
     (hstr  : molt_petit.strip_sigs suffix  = ok (.Cons sr1 srtl))
     (hstr' : molt_petit.strip_sigs suffix' = ok (.Cons sr1' srtl'))
@@ -5656,11 +5696,13 @@ def thm_symbolic_rust_timed_certified_agreement : Prop :=
     {c c' : MoltPetit.Model.Chain}
     (hc  : MoltPetit.Model.GroundedHistory n.val
       (fun B => MoltPetit.Model.SymSignedAtNonGen256 hexec.h256
-        (MoltPetit.Model.symKeyOf n.val) hexec.events hexec.gidSeed G R B ∧ Formed B)
+        (MoltPetit.Model.OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+        (MoltPetit.Model.symKeyOf n.val) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B)
       G (toModelClaim cl) c)
     (hc' : MoltPetit.Model.GroundedHistory n.val
       (fun B => MoltPetit.Model.SymSignedAtNonGen256 hexec.h256
-        (MoltPetit.Model.symKeyOf n.val) hexec.events hexec.gidSeed G R B ∧ Formed B)
+        (MoltPetit.Model.OccPreimages256 hexec.events hexec.gidSeed G hexec.extra)
+        (MoltPetit.Model.symKeyOf n.val) hexec.events hexec.gidSeed hexec.gRand G R B ∧ Formed B)
       G (toModelClaim cl') c')
     {h : Nat}
     (hDeep  : h + n.val < (c  ++ toModelBlock sr1  :: toModelChain srtl).length)
@@ -5676,7 +5718,10 @@ def thm_symbolic_rust_deployed_agreement : Prop :=
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     (cfg : RustDeploySym256 I crypto n G)
-    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed (MoltPetit.Model.traceLog cfg.events))
+    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events))
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ cfg.exposed)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     {now now' : U64}
@@ -5692,8 +5737,8 @@ def thm_symbolic_rust_deployed_agreement : Prop :=
     (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
     (hA  : AttestsCore I crypto n q G sG bs  stO  ts)
     (hA' : AttestsCore I crypto n q G sG bs' stO' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
+    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     {h : Nat}
@@ -5709,7 +5754,10 @@ def thm_symbolic_rust_deployed_k_agreement : Prop :=
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     (cfg : RustDeploySym256 I crypto n G)
-    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed (MoltPetit.Model.traceLog cfg.events))
+    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events))
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ cfg.exposed)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     {now now' : U64}
@@ -5727,8 +5775,8 @@ def thm_symbolic_rust_deployed_k_agreement : Prop :=
     (hfl' : I.cert_floors_state crypto cert' = ok out')
     (hA  : AttestsK I crypto n q G sG bs  stO  out ts)
     (hA' : AttestsK I crypto n q G sG bs' stO' out' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
+    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     {h : Nat}
@@ -5749,7 +5797,10 @@ def thm_symbolic_rust_deployed_sched_agreement : Prop :=
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     (cfg : RustDeploySym256 I crypto n G)
     (hExp : cfg.exposed = MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen)
-    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed (MoltPetit.Model.traceLog cfg.events))
+    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events))
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ cfg.exposed)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     {now now' : U64}
@@ -5765,8 +5816,8 @@ def thm_symbolic_rust_deployed_sched_agreement : Prop :=
     (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
     (hA  : AttestsSched I crypto n q era G sG bs  stO ts)
     (hA' : AttestsSched I crypto n q era G sG bs' stO' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
+    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     {h : Nat}
@@ -5784,7 +5835,10 @@ def thm_symbolic_rust_deployed_sched_loss_agreement : Prop :=
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     (cfg : RustDeploySym256 I crypto n G)
-    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed (MoltPetit.Model.traceLog cfg.events))
+    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events))
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ cfg.exposed)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     {now now' : U64}
@@ -5800,8 +5854,8 @@ def thm_symbolic_rust_deployed_sched_loss_agreement : Prop :=
     (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
     (hA  : AttestsSched I crypto n q era G sG bs  stO  ts)
     (hA' : AttestsSched I crypto n q era G sG bs' stO' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
+    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     {h : Nat}
@@ -5817,7 +5871,10 @@ def thm_symbolic_rust_deployed_lock_loss_agreement : Prop :=
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     (cfg : RustDeploySym256 I crypto n G)
-    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed (MoltPetit.Model.traceLog cfg.events))
+    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events))
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ cfg.exposed)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     {now now' : U64}
@@ -5834,8 +5891,8 @@ def thm_symbolic_rust_deployed_lock_loss_agreement : Prop :=
     (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto cert' = ok gO')
     (hA  : AttestsLock I crypto n q G sG bs  stO  gO  ts)
     (hA' : AttestsLock I crypto n q G sG bs' stO' gO' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
+    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     {h : Nat}
@@ -5851,7 +5908,10 @@ def thm_symbolic_rust_deployed_no_early_signing : Prop :=
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     (cfg : RustDeploySym256 I crypto n G)
-    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed (MoltPetit.Model.traceLog cfg.events))
+    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events))
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ cfg.exposed)
     (hL : n.val ≤ ℓ + 1)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
@@ -5863,10 +5923,12 @@ def thm_symbolic_rust_deployed_no_early_signing : Prop :=
     {stO : CertStateG U64}
     (hst : I.cert_state crypto cert = ok stO)
     (hA : AttestsCore I crypto n q G sG bs stO ts)
-    (hHeld : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R bs suffix)
+    (hHeld : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix)
     (hAdm : ∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B)
     {B : MoltPetit.Model.Block} (hB : B ∈ fullChain G bs tl) (hBG : B ≠ toModelBlock G)
-    {r : Nat} (hr : B ∈ MoltPetit.Model.traceLog cfg.events r),
+    {r : Nat} (hr : B ∈ MoltPetit.Model.traceLog256 cfg.h256
+      (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+      (MoltPetit.Model.symKeyOf n.val) cfg.events r),
     B.slot ≤ r + ℓ
 
 /-- Paper: symbolic-crypto corollary of `rust_select_chain_timed_safety_finality` (`sec:impl`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `SymbolicSafetyRun256`. -/
@@ -5897,7 +5959,10 @@ def thm_symbolic_ts_deployed_state_agreement : Prop :=
     (hG : molt_petit.cert_genesis_ok_be Rust.UB () (Rust.toBlockG G) = Aeneas.Std.Result.ok true)
     {sG : molt_petit.Hash} (hSigG : Rust.SigOn I.CryptoInst crypto n G sG)
     (cfg : RustDeploySym256 I crypto n G)
-    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed (MoltPetit.Model.traceLog cfg.events))
+    (hClock : MoltPetit.Model.HonestClockOn cfg.Adm σ cfg.exposed
+      (MoltPetit.Model.traceLog256 cfg.h256
+        (MoltPetit.Model.OccPreimages256 cfg.events cfg.gidSeed (Rust.toModelBlock G) cfg.extra)
+        (MoltPetit.Model.symKeyOf n.val) cfg.events))
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ cfg.exposed)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     {Δ now now' : Int}
@@ -5928,14 +5993,14 @@ def thm_symbolic_ts_deployed_state_agreement : Prop :=
       ∃ sT : MoltPetit.Model.SymTerm, cfg.sigOfHash p.2 = Option.some sT ∧
         MoltPetit.Model.Derivable
           (MoltPetit.Model.publishedBy cfg.events (MoltPetit.Model.symKeyOf n.val)
-            cfg.gidSeed (toModelBlock G) R) sT)
+            cfg.gidSeed cfg.gRand (toModelBlock G) R) sT)
     (hHeldBs' : ∀ p ∈ bs', toModelBlock p.1 ≠ toModelBlock G →
       ∃ sT : MoltPetit.Model.SymTerm, cfg.sigOfHash p.2 = Option.some sT ∧
         MoltPetit.Model.Derivable
           (MoltPetit.Model.publishedBy cfg.events (MoltPetit.Model.symKeyOf n.val)
-            cfg.gidSeed (toModelBlock G) R') sT)
-    (hHeldSc : SymHeldTSChainAt256 cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R sc)
-    (hHeldSc' : SymHeldTSChainAt256 cfg.sigOfHash n.val cfg.events cfg.gidSeed (toModelBlock G) R' sc')
+            cfg.gidSeed cfg.gRand (toModelBlock G) R') sT)
+    (hHeldSc : SymHeldTSChainAt256 cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R sc)
+    (hHeldSc' : SymHeldTSChainAt256 cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' sc')
     (hAdm : ∀ B ∈ (G :: bs.map Prod.fst).map Rust.toModelBlock ++ MoltPetit.Model.stripSigs sc,
       B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ (G :: bs'.map Prod.fst).map Rust.toModelBlock ++ MoltPetit.Model.stripSigs sc',
@@ -5953,16 +6018,18 @@ def thm_symbolic_rust_deployed_lock_agreement : Prop :=
     {rosterGen : Nat → Nat} {rented : MoltPetit.Model.ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
     {G : Block} {now now' : U64}
-    (hP : MoltPetit.Model.LockstepPackageGen n.val rosterGen
-      (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
+    {tl tl' : Chain} {bs bs' : List (Block × Hash)}
+    (hP : MoltPetit.Model.LockstepPackageGenOn
+      (fun B => (B ∈ fullChain G bs tl ∨ B ∈ fullChain G bs' tl') ∧ RustFormed I crypto n G B)
+      n.val rosterGen (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
       rented Stolen honestSigned (min now.val now'.val) Δ.val)
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
     (hval  : validate_deployed_lock I n now  Δ lead crypto cert  suffix  = ok true)
     (hval' : validate_deployed_lock I n now' Δ lead crypto cert' suffix' = ok true)
-    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
-    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
     {stO stO' : CertStateG U64} {gO gO' : U64}
     (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
@@ -5990,16 +6057,18 @@ def thm_symbolic_rust_deployed_lock_timed_agreement : Prop :=
     {rosterGen : Nat → Nat} {rented : MoltPetit.Model.ByzantineSlots}
     {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
     {G : Block} {now now' : U64}
-    (hP : MoltPetit.Model.LockstepPackageTimed n.val rosterGen
-      (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
+    {tl tl' : Chain} {bs bs' : List (Block × Hash)}
+    (hP : MoltPetit.Model.LockstepPackageTimedOn
+      (fun B => (B ∈ fullChain G bs tl ∨ B ∈ fullChain G bs' tl') ∧ RustFormed I crypto n G B)
+      n.val rosterGen (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
       rented stolenAt honestSigned (min now.val now'.val) Δ.val)
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
     (hval  : validate_deployed_lock I n now  Δ lead crypto cert  suffix  = ok true)
     (hval' : validate_deployed_lock I n now' Δ lead crypto cert' suffix' = ok true)
-    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
-    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
     {stO stO' : CertStateG U64} {gO gO' : U64}
     (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
@@ -6027,16 +6096,18 @@ def thm_symbolic_rust_deployed_lock_lifetime_agreement : Prop :=
     {rosterGen : Nat → Nat} {rented : MoltPetit.Model.ByzantineSlots}
     {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option MoltPetit.Model.Block}
     {G : Block} {now now' : U64} {R T : Nat}
-    (hP : MoltPetit.Model.LockstepPackage n.val rosterGen
-      (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
+    {tl tl' : Chain} {bs bs' : List (Block × Hash)}
+    (hP : MoltPetit.Model.LockstepPackageOn
+      (fun B => (B ∈ fullChain G bs tl ∨ B ∈ fullChain G bs' tl') ∧ RustFormed I crypto n G B)
+      n.val rosterGen (rustOps I.CryptoInst crypto) (rustRegistry I.CryptoInst crypto)
       rented Stolen honestSigned (min now.val now'.val) Δ.val (toModelBlock G) R T)
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
     (hval  : validate_deployed_lock I n now  Δ lead crypto cert  suffix  = ok true)
     (hval' : validate_deployed_lock I n now' Δ lead crypto cert' suffix' = ok true)
-    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
-    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {ts ts' : Hash}
     (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
     {stO stO' : CertStateG U64} {gO gO' : U64}
     (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')

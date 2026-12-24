@@ -38,41 +38,31 @@ private theorem mkGenesisBlock_formed (gidSeed : Nat) :
 /-- Derive `ChainOrderOn` from a `SymbolicExecution`. -/
 def SymbolicExecution.toChainOrder {Adm : Block → Prop} {exposed : Exposure} {G : Block}
     (hexec : SymbolicExecution Adm exposed G) :
-    ChainOrderOn Adm (traceLog hexec.events) G :=
-  sym_chainOrderOn hexec.hGFormed hexec.hAdm hexec.hValidEv
+    ChainOrderOn Adm (traceLog hexec.keyOf hexec.events) G :=
+  sym_chainOrderOn hexec.hGFormed hexec.hAdm hexec.hValidEv hexec.hPreKnow
 
 /-- Bridge a `SymbolicExecution` into `SigningExecutionOn`. -/
 def SymbolicExecution.toSigningExecutionOn {Adm : Block → Prop} {exposed : Exposure} {G : Block}
     (hexec : SymbolicExecution Adm exposed G) :
-    SigningExecutionOn Adm exposed (traceLog hexec.events) G where
+    SigningExecutionOn Adm exposed (traceLog hexec.keyOf hexec.events) G where
   honest_once := by
     intro r r' B B' hB hB' hAdmB hAdmB' hSlot hUnexp hUnexp'
-    have hMem : B ∈ (hexec.events r).map SymEvent.block := by
-      simpa [traceLog] using hB
-    have hMem' : B' ∈ (hexec.events r').map SymEvent.block := by
-      simpa [traceLog] using hB'
-    obtain ⟨ev, hev, rfl⟩ := List.mem_map.mp hMem
-    obtain ⟨ev', hev', rfl⟩ := List.mem_map.mp hMem'
-    obtain ⟨k, hk, hEvEq⟩ := List.mem_iff_getElem.mp hev
-    obtain ⟨k', hk', hEvEq'⟩ := List.mem_iff_getElem.mp hev'
-    have hCust := hexec.hCustody r ⟨k, hk⟩
-    have hCust' := hexec.hCustody r' ⟨k', hk'⟩
-    simp only [Fin.getElem_fin, hEvEq] at hCust
-    simp only [Fin.getElem_fin, hEvEq'] at hCust'
-    have hHon : ev.honest = true := by
-      rcases hCust hAdmB with ⟨h, _⟩ | ⟨_, hExp⟩
+    obtain ⟨k, hSigns⟩ := mem_traceLog_iff.mp hB
+    obtain ⟨k', hSigns'⟩ := mem_traceLog_iff.mp hB'
+    have hCust := hexec.hCustody r k B hSigns hAdmB
+    have hCust' := hexec.hCustody r' k' B' hSigns' hAdmB'
+    have hHon : (hexec.events r)[k].honest = true := by
+      rcases hCust with ⟨h, _⟩ | ⟨_, hExp⟩
       · exact h
       · exact False.elim (hUnexp hExp)
-    have hHon' : ev'.honest = true := by
-      rcases hCust' hAdmB' with ⟨h, _⟩ | ⟨_, hExp⟩
+    have hHon' : (hexec.events r')[k'].honest = true := by
+      rcases hCust' with ⟨h, _⟩ | ⟨_, hExp⟩
       · exact h
       · rw [hSlot] at hUnexp'
         exact False.elim (hUnexp' hExp)
-    have hOnce := hexec.hHonOnce r r' ⟨k, hk⟩ ⟨k', hk'⟩
-    simp only [Fin.getElem_fin, hEvEq, hEvEq'] at hOnce
-    exact hOnce hAdmB hAdmB' hHon hHon' hSlot
+    exact hexec.hHonOnce r r' k k' B B' hSigns hSigns' hAdmB hAdmB' hHon hHon' hSlot
   chain_order := hexec.toChainOrder
-  id_inj := sym_id_inj hexec.hGFormed hexec.hAdm (traceLog hexec.events)
+  id_inj := sym_id_inj hexec.hGFormed hexec.hAdm (traceLog hexec.keyOf hexec.events)
 
 /-- Proposition that `B` was produced honestly at some tick `τ ∈ [pre p s, pre p s + d_net]`
     in real slot `r_sig = τ / K`. -/
@@ -89,16 +79,10 @@ theorem SymbolicSafetyRun.unforge {n Δ : Nat} {spec : ModeSpec n}
       B ∈ r.log r_sig → r.Adm B → spec.blockFilter B → B ≠ r.G →
       ¬ r.exposed B.slot r_sig → r.HonestPart r_sig B := by
   intro r_sig B hLog hAdm hFilt hNeG hUnexp
-  have hMem : B ∈ (r.events r_sig).map SymEvent.block := by
-    simpa [SymbolicSafetyRun.log, traceLog] using hLog
-  obtain ⟨ev, hev, rfl⟩ := List.mem_map.mp hMem
-  obtain ⟨k, hk, hEvEq⟩ := List.mem_iff_getElem.mp hev
-  have hCust := r.hCustody r_sig ⟨k, hk⟩
-  simp only [Fin.getElem_fin, hEvEq] at hCust
-  rcases hCust hAdm hFilt hNeG with ⟨hHon, _⟩ | ⟨_, hExp⟩
-  · have hProd := r.hHonestProd r_sig ⟨k, hk⟩
-    simp only [Fin.getElem_fin, hEvEq] at hProd
-    exact hProd hAdm hFilt hNeG hHon
+  obtain ⟨k, hSigns⟩ := mem_traceLog_iff.mp (by simpa [SymbolicSafetyRun.log] using hLog)
+  have hCust := r.hCustody r_sig k B hSigns hAdm hFilt hNeG
+  rcases hCust with ⟨hHon, _⟩ | ⟨_, hExp⟩
+  · exact r.hHonestProd r_sig k B hSigns hAdm hFilt hNeG hHon
   · exact False.elim (hUnexp hExp)
 
 /-- Bridge a `SymbolicSafetyRun` into `TimedSafetyRun` (`postChain` matches definitionally). -/
@@ -126,16 +110,17 @@ noncomputable def SymbolicSafetyRun.toTimedSafetyRun {n Δ : Nat} {spec : ModeSp
   hPostZero := r.hPostZero
   hPostSucc := r.hPostSucc
   hIdInj := sym_id_inj (mkGenesisBlock_formed r.gidSeed) r.hAdmFormed r.log
-  hChainOrder := sym_chainOrderOn (mkGenesisBlock_formed r.gidSeed) r.hAdmFormed r.hValidEv
+  hChainOrder :=
+    sym_chainOrderOn (mkGenesisBlock_formed r.gidSeed) r.hAdmFormed r.hValidEv r.hPreKnow
   hT := r.hT
   hPreLo := r.hPreLo
   hPreHi := r.hPreHi
   hPostHi := r.hPostHi
   hRecvPreAvail := fun p s c hs hc B hB =>
-    sym_availableAt_of_signedAt (mkGenesisBlock_formed r.gidSeed).2 r.hValidEv
+    sym_availableAt_of_signedAt (mkGenesisBlock_formed r.gidSeed).2
       (if hBG : B = r.G then Or.inl hBG else Or.inr (r.hRecvPreSigned p s c hs hc B hB hBG))
   hRecvPostAvail := fun p s c hs hc B hB =>
-    sym_availableAt_of_signedAt (mkGenesisBlock_formed r.gidSeed).2 r.hValidEv
+    sym_availableAt_of_signedAt (mkGenesisBlock_formed r.gidSeed).2
       (if hBG : B = r.G then Or.inl hBG else Or.inr (r.hRecvPostSigned p s c hs hc B hB hBG))
   hUnforge := r.unforge
 
@@ -311,11 +296,11 @@ theorem symbolic_timed_safety_finality : MoltPaper.thm_symbolic_timed_safety_fin
 theorem symbolic_exposure_agreement_on : MoltPaper.thm_symbolic_exposure_agreement_on := by
   intro n σ ℓ φ hn Adm exposed G hexec hClock hBudget hL' c c' hc hc' hHead hHead'
     hAdm hAdm' R hSigned hSigned' tip tip' hTip hTip' hRecent hRecent' h hDeep hDeep'
-  have hAvail : ∀ B ∈ c, AvailableAt (traceLog hexec.events) G B R := fun B hB =>
-    sym_availableAt_of_signedAt hexec.hGFormed.2 hexec.hValidEv
+  have hAvail : ∀ B ∈ c, AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B hB =>
+    sym_availableAt_of_signedAt hexec.hGFormed.2
       (if hBG : B = G then Or.inl hBG else Or.inr (hSigned B hB hBG))
-  have hAvail' : ∀ B ∈ c', AvailableAt (traceLog hexec.events) G B R := fun B hB =>
-    sym_availableAt_of_signedAt hexec.hGFormed.2 hexec.hValidEv
+  have hAvail' : ∀ B ∈ c', AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B hB =>
+    sym_availableAt_of_signedAt hexec.hGFormed.2
       (if hBG : B = G then Or.inl hBG else Or.inr (hSigned' B hB hBG))
   exact exposure_agreement_on hn hexec.toSigningExecutionOn hClock hBudget hL'
     hc hc' hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
@@ -326,8 +311,8 @@ theorem symbolic_exposure_agreement_on : MoltPaper.thm_symbolic_exposure_agreeme
 theorem symbolic_no_early_signing : MoltPaper.thm_symbolic_no_early_signing := by
   intro n σ ℓ φ hn Adm exposed G hexec hClock hBudget hL hL' c hc hHead hAdm
     R hSigned B hB hBG r hr
-  have hAvail : ∀ B ∈ c, AvailableAt (traceLog hexec.events) G B R := fun B' hB' =>
-    sym_availableAt_of_signedAt hexec.hGFormed.2 hexec.hValidEv
+  have hAvail : ∀ B ∈ c, AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B' hB' =>
+    sym_availableAt_of_signedAt hexec.hGFormed.2
       (if hBG' : B' = G then Or.inl hBG' else Or.inr (hSigned B' hB' hBG'))
   exact exposure_no_early_signing_on hn hexec.toChainOrder hClock hBudget hL hL'
     hc hHead hAdm hAvail hB hBG hr
@@ -341,18 +326,18 @@ theorem symbolic_exposure_certified_agreement_on :
   intro n σ ℓ φ hn Adm exposed G hexec hClock hBudget hL' R cl cl'
     s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense
     hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent' c c' hc hc' h hDeep hDeep'
-  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B hB => by
     rcases List.mem_append.mp hB with hBc | hBs
     · rcases hc.signed B hBc with rfl | hSig
       · exact Or.inl rfl
-      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
-    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned B hBs).1)
-  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 (hSigned B hBs).1)
+  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B hB => by
     rcases List.mem_append.mp hB with hBc | hBs
     · rcases hc'.signed B hBc with rfl | hSig
       · exact Or.inl rfl
-      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
-    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned' B hBs).1)
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 (hSigned' B hBs).1)
   exact exposure_certified_agreement_on hn
     (hexec.toSigningExecutionOn.weaken (fun _ h => h.2))
     (hClock.weaken (fun _ h => h.2))

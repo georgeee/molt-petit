@@ -27,25 +27,62 @@ Definitions only (`tools/paper-check.sh`).
 
 namespace MoltPetit.Model
 
+/-- Concrete 256-bit digest represented by a symbolic signed message `m`. -/
+def msgDigest256 (h256 : SymTerm → molt_petit.Hash) : SymTerm → Option Nat
+  | .hash t => Option.some (Rust.hashToNat (h256 t))
+  | .nat v  => Option.some v
+  | _       => Option.none
+
 /-- Collision-resistance (`ass:hash`) of a 256-bit hash `h256` on a set `S`
 of occurring symbolic preimages. -/
 def Hash256InjOn (h256 : SymTerm → molt_petit.Hash) (S : Set SymTerm) : Prop :=
   ∀ ⦃t₁ t₂ : SymTerm⦄, t₁ ∈ S → t₂ ∈ S → h256 t₁ = h256 t₂ → t₁ = t₂
 
 /-- Occurring-input preimage set for 256-bit ROM injectivity:
-the genesis preimage, every formed event's `blockPreimage` across all `r : Nat`
-in `events`, and any `extra` preimages. The statements do not require `events` to
-stop at the check time (nor `extra` to be finite); `Hash256InjOn` applies to every
-preimage in this set, and callers may pass an `events` log empty after the check
-time (with `extra = ∅`) so the domain stays finite. -/
+the genesis preimage, every event's hashed message `.hash t` across all `r : Nat`
+in `events`, and any `extra` preimages. -/
 def OccPreimages256 (events : Nat → List SymEvent) (gidSeed : Nat) (G : Block)
     (extra : Set SymTerm) : Set SymTerm :=
   { t | t = genesisPreimage gidSeed G ∨
-        (∃ r : Nat, ∃ ev ∈ events r, ev.formed = true ∧ t = blockPreimage ev.block ev.parentSig) ∨
+        (∃ r : Nat, ∃ ev ∈ events r, ev.msg = .hash t) ∨
         t ∈ extra }
 
+/-- Standard hash assumption 2 (ROM Preimage Knowledge on `S`):
+whenever an event signs raw bytes `.nat v` matching `h256 t` for `t ∈ S`,
+`.hash t` is already derivable from the terms published before that event. -/
+def Hash256PreimageKnowledge (h256 : SymTerm → molt_petit.Hash) (S : Set SymTerm)
+    (events : Nat → List SymEvent) (keyOf : Block → Nat × Nat)
+    (gidSeed gRand : Nat) (G : Block) : Prop :=
+  ∀ (r : Nat) (k : Fin (events r).length) (v : Nat) (t : SymTerm),
+    (events r)[k].msg = .nat v →
+    t ∈ S →
+    v = Rust.hashToNat (h256 t) →
+    Derivable (publishedBefore events keyOf gidSeed gRand G r k.val) (.hash t)
+
+/-- Event `ev` signs block `B` under `B`'s producer key and `B`'s 256-bit hashed id in `S`. -/
+def EventSignsBlock256 (h256 : SymTerm → molt_petit.Hash) (S : Set SymTerm)
+    (keyOf : Block → Nat × Nat) (ev : SymEvent) (B : Block) : Prop :=
+  ev.key = keyOf B ∧
+  ∃ pSig : SymTerm,
+    blockPreimage B pSig ∈ S ∧
+    B.id = Rust.hashToNat (h256 (blockPreimage B pSig)) ∧
+    msgDigest256 h256 ev.msg = Option.some B.id
+
+open Classical in
+/-- Recover the unique domain-1 block in `S` signed by `ev`, if any. -/
+noncomputable def eventBlock256? (h256 : SymTerm → molt_petit.Hash) (S : Set SymTerm)
+    (keyOf : Block → Nat × Nat) (ev : SymEvent) : Option Block :=
+  if h : ∃ B, EventSignsBlock256 h256 S keyOf ev B
+  then Option.some (Classical.choose h) else Option.none
+
+open Classical in
+/-- Project the per-slot event trace into the model's `TimedLog` via `EventSignsBlock256`. -/
+noncomputable def traceLog256 (h256 : SymTerm → molt_petit.Hash) (S : Set SymTerm)
+    (keyOf : Block → Nat × Nat) (events : Nat → List SymEvent) : TimedLog :=
+  fun r => ((events r).filterMap (eventBlock256? h256 S keyOf)).toFinset
+
 /-- Inductive 256-bit symbolic formation of block `B` rooted at `G`, with every
-hashed preimage belonging to the ROM domain `S`. -/
+hashed preimage belonging to the ROM domain `S`, allowing randomized parent signatures. -/
 inductive SymFormedTerm256 (h256 : SymTerm → molt_petit.Hash) (S : Set SymTerm)
     (keyOf : Block → Nat × Nat) (gidSeed : Nat) (G : Block) :
     Block → SymTerm → Prop
@@ -54,54 +91,43 @@ inductive SymFormedTerm256 (h256 : SymTerm → molt_petit.Hash) (S : Set SymTerm
       G.prev = Option.none →
       G.id = Rust.hashToNat (h256 (genesisPreimage gidSeed G)) →
       SymFormedTerm256 h256 S keyOf gidSeed G G (SymTerm.hash (genesisPreimage gidSeed G))
-  | step {P B : Block} {pIdT : SymTerm} :
+  | step {P B : Block} {pIdT pMsg : SymTerm} {ρP : Nat} :
       SymFormedTerm256 h256 S keyOf gidSeed G P pIdT →
-      blockPreimage B (SymTerm.sig (keyOf P).1 (keyOf P).2 (blockMsg P pIdT)) ∈ S →
+      msgDigest256 h256 pMsg = Option.some P.id →
+      blockPreimage B (SymTerm.sig (keyOf P).1 (keyOf P).2 pMsg ρP) ∈ S →
       B.prev = Option.some P.id →
       B.id = Rust.hashToNat (h256 (blockPreimage B
-        (SymTerm.sig (keyOf P).1 (keyOf P).2 (blockMsg P pIdT)))) →
+        (SymTerm.sig (keyOf P).1 (keyOf P).2 pMsg ρP))) →
       SymFormedTerm256 h256 S keyOf gidSeed G B
         (SymTerm.hash (blockPreimage B
-          (SymTerm.sig (keyOf P).1 (keyOf P).2 (blockMsg P pIdT))))
+          (SymTerm.sig (keyOf P).1 (keyOf P).2 pMsg ρP)))
 
 /-- Existential wrapper: `B` has a 256-bit formed symbolic id chain rooted at `G` in `S`. -/
 def SymFormed256 (h256 : SymTerm → molt_petit.Hash) (S : Set SymTerm)
     (keyOf : Block → Nat × Nat) (gidSeed : Nat) (G B : Block) : Prop :=
   ∃ idT, SymFormedTerm256 h256 S keyOf gidSeed G B idT
 
-/-- Causal validity of event `k` in real slot `r` under 256-bit `h256` and ROM domain `S`.
-Formed events derive their symbolic id term from strictly earlier published terms and
-record `hashToNat (h256 (blockPreimage ...))` as `ev.block.id`; unformed events cannot
-guess the 256-bit `h256` output of any `t ∈ S` before `.hash t` is published. -/
-def SymEventValid256 (h256 : SymTerm → molt_petit.Hash) (S : Set SymTerm)
-    (events : Nat → List SymEvent) (keyOf : Block → Nat × Nat)
-    (gidSeed : Nat) (G : Block) (r : Nat) (k : Fin (events r).length) : Prop :=
-  let ev := (events r)[k]
-  let pub := publishedBefore events keyOf gidSeed G r k.val
-  if ev.formed then
-    blockPreimage ev.block ev.parentSig ∈ S ∧
-    ev.block.id = Rust.hashToNat (h256 (blockPreimage ev.block ev.parentSig)) ∧
-    Derivable pub ev.idTerm
-  else
-    ∀ t ∈ S, ev.block.id = Rust.hashToNat (h256 t) → .hash t ∈ pub
-
 /-- Verifier-at-`R` signature predicate in the 256-bit symbolic layer:
-verifier at real slot `R` holds a verifying signature term for `B` derivable
-from `publishedBy ... R` (for `B ≠ G`), where `B.id = Rust.hashToNat (h256 pre)`. -/
-def SymSignedAtNonGen256 (h256 : SymTerm → molt_petit.Hash)
+verifier at real slot `R` holds a verifying signature term on `msg` representing `B.id`
+derivable from `publishedBy ... R` (for `B ≠ G`), where `blockPreimage B pSig ∈ S`
+and `B.id = Rust.hashToNat (h256 (blockPreimage B pSig))`. -/
+def SymSignedAtNonGen256 (h256 : SymTerm → molt_petit.Hash) (S : Set SymTerm)
     (keyOf : Block → Nat × Nat) (events : Nat → List SymEvent)
-    (gidSeed : Nat) (G : Block) (R : Nat) (B : Block) : Prop :=
+    (gidSeed gRand : Nat) (G : Block) (R : Nat) (B : Block) : Prop :=
   B ≠ G ∧
-  ∃ pre s : SymTerm,
-    B.id = Rust.hashToNat (h256 pre) ∧
-    Derivable (publishedBy events keyOf gidSeed G R) s ∧
-    s = .sig (keyOf B).1 (keyOf B).2 (blockMsg B (.hash pre))
+  ∃ (pSig msg : SymTerm) (ρ : Nat),
+    blockPreimage B pSig ∈ S ∧
+    B.id = Rust.hashToNat (h256 (blockPreimage B pSig)) ∧
+    msgDigest256 h256 msg = Option.some B.id ∧
+    Derivable (publishedBy events keyOf gidSeed gRand G R)
+      (.sig (keyOf B).1 (keyOf B).2 msg ρ)
 
 /-- 256-bit symbolic execution replacing `SigningExecutionOn`.
 `(C1)` (`id_inj`) rests on `h256Inj : Hash256InjOn h256 (OccPreimages256 ...)` (`ass:hash`),
 while `(C2)` (`ChainOrderOn`) and `(C3)` (`hbridge`) are derived. -/
 structure SymbolicExecution256 (Adm : Block → Prop) (exposed : Exposure) (G : Block) where
   gidSeed  : Nat
+  gRand    : Nat
   h256     : SymTerm → molt_petit.Hash
   extra    : Set SymTerm
   keyOf    : Block → Nat × Nat
@@ -111,21 +137,26 @@ structure SymbolicExecution256 (Adm : Block → Prop) (exposed : Exposure) (G : 
   hAdm     : ∀ ⦃B : Block⦄, Adm B →
              SymFormed256 h256 (OccPreimages256 events gidSeed G extra) keyOf gidSeed G B
   hValidEv : ∀ (r : Nat) (k : Fin (events r).length),
-             SymEventValid256 h256 (OccPreimages256 events gidSeed G extra)
-               events keyOf gidSeed G r k
+             SymEventValid events keyOf gidSeed gRand G r k
   h256Inj  : Hash256InjOn h256 (OccPreimages256 events gidSeed G extra)
-  hCustody : ∀ (r : Nat) (k : Fin (events r).length),
+  h256Pre  : Hash256PreimageKnowledge h256 (OccPreimages256 events gidSeed G extra)
+               events keyOf gidSeed gRand G
+  hCustody : ∀ (r : Nat) (k : Fin (events r).length) (B : Block),
              let ev := (events r)[k]
-             Adm ev.block →
-             (ev.honest = true ∧ ¬ exposed ev.block.slot r) ∨
-             (ev.honest = false ∧ exposed ev.block.slot r)
-  hHonOnce : ∀ (r r' : Nat) (k : Fin (events r).length) (k' : Fin (events r').length),
+             EventSignsBlock256 h256 (OccPreimages256 events gidSeed G extra) keyOf ev B →
+             Adm B →
+             (ev.honest = true ∧ ¬ exposed B.slot r) ∨
+             (ev.honest = false ∧ exposed B.slot r)
+  hHonOnce : ∀ (r r' : Nat) (k : Fin (events r).length) (k' : Fin (events r').length)
+               (B B' : Block),
              let e₁ := (events r)[k]
              let e₂ := (events r')[k']
-             Adm e₁.block → Adm e₂.block →
+             EventSignsBlock256 h256 (OccPreimages256 events gidSeed G extra) keyOf e₁ B →
+             EventSignsBlock256 h256 (OccPreimages256 events gidSeed G extra) keyOf e₂ B' →
+             Adm B → Adm B' →
              e₁.honest = true → e₂.honest = true →
-             e₁.block.slot = e₂.block.slot →
-             e₁.block = e₂.block
+             B.slot = B'.slot →
+             B = B'
 
 /-- 256-bit symbolic genesis identifier for `genesisBlock 0`. -/
 def mkGenesisId256 (h256 : SymTerm → molt_petit.Hash) (gidSeed : Nat) : Nat :=
@@ -139,6 +170,7 @@ structure SymbolicSafetyRun256 (n : Nat) (spec : ModeSpec n) (Δ : Nat) where
   Owner           : Type
   ownerOf         : Nat → Option Owner
   gidSeed         : Nat
+  gRand           : Nat
   h256            : SymTerm → molt_petit.Hash
   extra           : Set SymTerm
   Adm             : Block → Prop
@@ -172,41 +204,57 @@ structure SymbolicSafetyRun256 (n : Nat) (spec : ModeSpec n) (Δ : Nat) where
                           (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
                         (symKeyOf n) gidSeed (genesisBlock (mkGenesisId256 h256 gidSeed)) B
   hValidEv        : ∀ (r : Nat) (k : Fin (events r).length),
-                      SymEventValid256 h256
-                        (OccPreimages256 events gidSeed
-                          (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
-                        events (symKeyOf n) gidSeed
+                      SymEventValid events (symKeyOf n) gidSeed gRand
                         (genesisBlock (mkGenesisId256 h256 gidSeed)) r k
   h256Inj         : Hash256InjOn h256
                       (OccPreimages256 events gidSeed
                         (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
+  h256Pre         : Hash256PreimageKnowledge h256
+                      (OccPreimages256 events gidSeed
+                        (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
+                      events (symKeyOf n) gidSeed gRand
+                      (genesisBlock (mkGenesisId256 h256 gidSeed))
   hT              : σ_t + δ_t + d_net + 1 ≤ K
   hPreLo          : ∀ (p : Owner) (s : Nat), 1 ≤ s → s * K ≤ pre p s + σ_t
   hPreHi          : ∀ (p : Owner) (s : Nat), 1 ≤ s → pre p s ≤ s * K + δ_t
   hPostHi         : ∀ (p : Owner) (s : Nat), 1 ≤ s → post p s + 1 ≤ (s + 1) * K + δ_t
   hRecvPreSigned  : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPre p s →
                       ∀ B ∈ c, B ≠ genesisBlock (mkGenesisId256 h256 gidSeed) →
-                        SymSignedAtNonGen256 h256 (symKeyOf n) events gidSeed
+                        SymSignedAtNonGen256 h256
+                          (OccPreimages256 events gidSeed
+                            (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
+                          (symKeyOf n) events gidSeed gRand
                           (genesisBlock (mkGenesisId256 h256 gidSeed)) (pre p s / K) B
   hRecvPostSigned : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → c ∈ recvPost p s →
                       ∀ B ∈ c, B ≠ genesisBlock (mkGenesisId256 h256 gidSeed) →
-                        SymSignedAtNonGen256 h256 (symKeyOf n) events gidSeed
+                        SymSignedAtNonGen256 h256
+                          (OccPreimages256 events gidSeed
+                            (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
+                          (symKeyOf n) events gidSeed gRand
                           (genesisBlock (mkGenesisId256 h256 gidSeed)) (post p s / K) B
-  hCustody        : ∀ (r : Nat) (k : Fin (events r).length),
+  hCustody        : ∀ (r : Nat) (k : Fin (events r).length) (B : Block),
                       let ev := (events r)[k]
-                      Adm ev.block → spec.blockFilter ev.block →
-                      ev.block ≠ genesisBlock (mkGenesisId256 h256 gidSeed) →
-                      (ev.honest = true ∧ ¬ exposed ev.block.slot r) ∨
-                      (ev.honest = false ∧ exposed ev.block.slot r)
-  hHonestProd     : ∀ (r : Nat) (k : Fin (events r).length),
+                      EventSignsBlock256 h256
+                        (OccPreimages256 events gidSeed
+                          (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
+                        (symKeyOf n) ev B →
+                      Adm B → spec.blockFilter B →
+                      B ≠ genesisBlock (mkGenesisId256 h256 gidSeed) →
+                      (ev.honest = true ∧ ¬ exposed B.slot r) ∨
+                      (ev.honest = false ∧ exposed B.slot r)
+  hHonestProd     : ∀ (r : Nat) (k : Fin (events r).length) (B : Block),
                       let ev := (events r)[k]
-                      Adm ev.block → spec.blockFilter ev.block →
-                      ev.block ≠ genesisBlock (mkGenesisId256 h256 gidSeed) →
+                      EventSignsBlock256 h256
+                        (OccPreimages256 events gidSeed
+                          (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
+                        (symKeyOf n) ev B →
+                      Adm B → spec.blockFilter B →
+                      B ≠ genesisBlock (mkGenesisId256 h256 gidSeed) →
                       ev.honest = true →
                       ∃ (p : Owner) (s τ : Nat),
                         safetyProduced n Δ spec
                           (genesisBlock (mkGenesisId256 h256 gidSeed)) Adm offline ownerOf
-                          newId ch kiOwn recvPre postChain p s = Option.some ev.block ∧
+                          newId ch kiOwn recvPre postChain p s = Option.some B ∧
                         pre p s ≤ τ ∧ τ ≤ pre p s + d_net ∧ τ / K = r
 
 /-- Genesis block of a `SymbolicSafetyRun256`. -/
@@ -217,7 +265,7 @@ def SymbolicSafetyRun256.G {n Δ : Nat} {spec : ModeSpec n}
 /-- Derived `TimedLog` of a `SymbolicSafetyRun256`. -/
 noncomputable def SymbolicSafetyRun256.log {n Δ : Nat} {spec : ModeSpec n}
     (r : SymbolicSafetyRun256 n spec Δ) : TimedLog :=
-  traceLog r.events
+  traceLog256 r.h256 (OccPreimages256 r.events r.gidSeed r.G r.extra) (symKeyOf n) r.events
 
 /-- Pre-slot chain of a `SymbolicSafetyRun256`. -/
 noncomputable def SymbolicSafetyRun256.preChain {n Δ : Nat} {spec : ModeSpec n}
@@ -268,15 +316,12 @@ def tsSymSigOps256 (h256 : SymTerm → molt_petit.Hash)
         Int.ofNat (Rust.hashToNat (h256 (blockPreimage b psT)))
       | Option.none => -1
     else -1
-  verify pk slot height prev id sig :=
-    if 0 ≤ pk ∧ 0 ≤ slot ∧ 0 ≤ height ∧ 0 ≤ id ∧ 0 ≤ sig ∧
-        sig.toNat < 2 ^ 256 ∧ prev.all (fun p => decide (0 ≤ p)) then
+  verify pk _slot _height _prev id sig :=
+    if 0 ≤ pk ∧ 0 ≤ id ∧ 0 ≤ sig ∧ sig.toNat < 2 ^ 256 then
       let k := pk.toNat.unpair
       match sigOfHash (natToHash256 sig.toNat) with
-      | Option.some (.sig i j (.pair (.nat s) (.pair (.nat ht) (.pair p (.pair (.hash pre) (.pair (.nat ch) (.nat ki))))))) =>
-        decide (i = k.1 ∧ j = k.2 ∧ j = ki ∧ s = slot.toNat ∧ ht = height.toNat ∧
-          p = optNatTerm (prev.map Int.toNat) ∧
-          id = Int.ofNat (Rust.hashToNat (h256 pre)))
+      | Option.some (.sig i j m _ρ) =>
+        decide (i = k.1 ∧ j = k.2 ∧ msgDigest256 h256 m = Option.some id.toNat)
       | _ => false
     else false
 
@@ -286,19 +331,22 @@ namespace Rust
 
 open Aeneas Std Result MoltPetit.Model
 
-/-- `I.verify` specification against `(h256, sigOfHash)`: every Rust-verifying
-signature `s` on `b` decodes via `sigOfHash` to a symbolic signature over
-`blockMsg (toModelBlock b) (.hash pre)` with `(toModelBlock b).id = hashToNat (h256 pre)`. -/
+/-- `I.verify` specification against `(h256, sigOfHash)` (Q9 + Q10):
+whenever `b`'s id is the 256-bit hash of its fields with a parent signature `pSig`,
+and `s` verifies on `b` under `(b.slot % n, b.key_index)`, `s` decodes via `sigOfHash`
+to a symbolic signature under `(b.slot % n, b.key_index)` on a message `msg` whose
+256-bit digest is `b.id`, with some randomness `ρ`. -/
 def RustVerify256 {C : Type} (I : molt_petit.Crypto C) (crypto : C) (n : Std.U64)
     (h256 : SymTerm → molt_petit.Hash) (sigOfHash : molt_petit.Hash → Option SymTerm) : Prop :=
-  ∀ (b : molt_petit.Block) (s : molt_petit.Hash),
+  ∀ (b : molt_petit.Block) (s : molt_petit.Hash) (pSig : SymTerm),
+    b.id = h256 (blockPreimage (toModelBlock b) pSig) →
     SigOn I crypto n b s →
-    ∃ (pre sT : SymTerm),
-      (toModelBlock b).id = hashToNat (h256 pre) ∧
-      sigOfHash s = Option.some sT ∧
-      sT = .sig (symKeyOf n.val (toModelBlock b)).1
-                (symKeyOf n.val (toModelBlock b)).2
-                (blockMsg (toModelBlock b) (.hash pre))
+    ∃ (msg : SymTerm) (ρ : Nat),
+      msgDigest256 h256 msg = Option.some (hashToNat b.id) ∧
+      sigOfHash s = Option.some
+        (.sig (symKeyOf n.val (toModelBlock b)).1
+              (symKeyOf n.val (toModelBlock b)).2
+              msg ρ)
 
 /-- `I.block_id` specification against `(h256, sigOfHash)`. -/
 def RustBlockId256 {C : Type} (I : molt_petit.CryptoD C) (crypto : C)
@@ -313,6 +361,7 @@ def RustBlockId256 {C : Type} (I : molt_petit.CryptoD C) (crypto : C)
 structure RustDeploySym256 {C : Type} (I : molt_petit.CryptoD C) (crypto : C)
     (n : Std.U64) (G : molt_petit.Block) where
   gidSeed     : Nat
+  gRand       : Nat
   h256        : SymTerm → molt_petit.Hash
   sigOfHash   : molt_petit.Hash → Option SymTerm
   extra       : Set SymTerm
@@ -327,55 +376,66 @@ structure RustDeploySym256 {C : Type} (I : molt_petit.CryptoD C) (crypto : C)
                   (OccPreimages256 events gidSeed (toModelBlock G) extra)
                   (symKeyOf n.val) gidSeed (toModelBlock G) B
   hValidEv    : ∀ (r : Nat) (k : Fin (events r).length),
-                SymEventValid256 h256
-                  (OccPreimages256 events gidSeed (toModelBlock G) extra)
-                  events (symKeyOf n.val) gidSeed (toModelBlock G) r k
-  hCustody    : ∀ (r : Nat) (k : Fin (events r).length),
+                SymEventValid events (symKeyOf n.val) gidSeed gRand (toModelBlock G) r k
+  hCustody    : ∀ (r : Nat) (k : Fin (events r).length) (B : MoltPetit.Model.Block),
                 let ev := (events r)[k]
-                Adm ev.block →
-                (ev.honest = true ∧ ¬ exposed ev.block.slot r) ∨
-                (ev.honest = false ∧ exposed ev.block.slot r)
-  hHonOnce    : ∀ (r r' : Nat) (k : Fin (events r).length) (k' : Fin (events r').length),
+                EventSignsBlock256 h256
+                  (OccPreimages256 events gidSeed (toModelBlock G) extra)
+                  (symKeyOf n.val) ev B →
+                Adm B →
+                (ev.honest = true ∧ ¬ exposed B.slot r) ∨
+                (ev.honest = false ∧ exposed B.slot r)
+  hHonOnce    : ∀ (r r' : Nat) (k : Fin (events r).length) (k' : Fin (events r').length)
+                  (B B' : MoltPetit.Model.Block),
                 let e₁ := (events r)[k]
                 let e₂ := (events r')[k']
-                Adm e₁.block → Adm e₂.block →
+                EventSignsBlock256 h256
+                  (OccPreimages256 events gidSeed (toModelBlock G) extra)
+                  (symKeyOf n.val) e₁ B →
+                EventSignsBlock256 h256
+                  (OccPreimages256 events gidSeed (toModelBlock G) extra)
+                  (symKeyOf n.val) e₂ B' →
+                Adm B → Adm B' →
                 e₁.honest = true → e₂.honest = true →
-                e₁.block.slot = e₂.block.slot →
-                e₁.block = e₂.block
+                B.slot = B'.slot →
+                B = B'
   h256InjOn   : Hash256InjOn h256 (OccPreimages256 events gidSeed (toModelBlock G) extra)
+  h256PreKnow : Hash256PreimageKnowledge h256
+                  (OccPreimages256 events gidSeed (toModelBlock G) extra)
+                  events (symKeyOf n.val) gidSeed gRand (toModelBlock G)
 
 /-- Check-time signature holding on a Rust `SignedChain` suffix. -/
 def SymHeldRustSuffixAt (sigOfHash : molt_petit.Hash → Option SymTerm)
-    (n : Nat) (events : Nat → List SymEvent) (gidSeed : Nat)
+    (n : Nat) (events : Nat → List SymEvent) (gidSeed gRand : Nat)
     (G : MoltPetit.Model.Block) (R : Nat) : molt_petit.SignedChain → Prop
   | .SNil => True
   | .SCons b s tl =>
       (toModelBlock b ≠ G →
         ∃ sT : SymTerm, sigOfHash s = Option.some sT ∧
-          Derivable (publishedBy events (symKeyOf n) gidSeed G R) sT) ∧
-      SymHeldRustSuffixAt sigOfHash n events gidSeed G R tl
+          Derivable (publishedBy events (symKeyOf n) gidSeed gRand G R) sT) ∧
+      SymHeldRustSuffixAt sigOfHash n events gidSeed gRand G R tl
 
 /-- Check-time signature holding on a Rust deployed history `bs` and suffix `suffix`. -/
 def SymHeldRustChainAt (sigOfHash : molt_petit.Hash → Option SymTerm)
-    (n : Nat) (events : Nat → List SymEvent) (gidSeed : Nat)
+    (n : Nat) (events : Nat → List SymEvent) (gidSeed gRand : Nat)
     (G : MoltPetit.Model.Block) (R : Nat) (bs : List (molt_petit.Block × molt_petit.Hash))
     (suffix : molt_petit.SignedChain) : Prop :=
   (∀ p ∈ bs, toModelBlock p.1 ≠ G →
     ∃ sT : SymTerm, sigOfHash p.2 = Option.some sT ∧
-      Derivable (publishedBy events (symKeyOf n) gidSeed G R) sT) ∧
-  SymHeldRustSuffixAt sigOfHash n events gidSeed G R suffix
+      Derivable (publishedBy events (symKeyOf n) gidSeed gRand G R) sT) ∧
+  SymHeldRustSuffixAt sigOfHash n events gidSeed gRand G R suffix
 
 /-- Check-time signature holding on a TS `SignedChain` with `< 2^256` integer
 signature handles decoded via `sigOfHash`. -/
 def SymHeldTSChainAt256 (sigOfHash : molt_petit.Hash → Option SymTerm)
-    (n : Nat) (events : Nat → List SymEvent) (gidSeed : Nat)
+    (n : Nat) (events : Nat → List SymEvent) (gidSeed gRand : Nat)
     (G : MoltPetit.Model.Block) (R : Nat)
     (sc : MoltPetit.Model.SignedChain MoltPetit.RawSignature) : Prop :=
   ∀ sb ∈ sc, sb.block ≠ G →
     ∃ sT : SymTerm,
       0 ≤ sb.sig ∧ sb.sig.toNat < 2 ^ 256 ∧
       sigOfHash (natToHash256 sb.sig.toNat) = Option.some sT ∧
-      Derivable (publishedBy events (symKeyOf n) gidSeed G R) sT
+      Derivable (publishedBy events (symKeyOf n) gidSeed gRand G R) sT
 
 /-- Preimages hashed along a deployed history `bs`. -/
 def histPreimages256 (sigOfHash : molt_petit.Hash → Option SymTerm) :

@@ -70,12 +70,8 @@ private lemma natToTermAux_sound :
       simp only [termToNat, ← h4, ← ih _ ha, hpu]
     · simp only [Option.map_eq_some_iff] at h
       obtain ⟨m, hm, rfl⟩ := h
-      have hr : Nat.pair v.unpair.2.unpair.2.unpair.1 v.unpair.2.unpair.2.unpair.2 =
-          v.unpair.2.unpair.2 := Nat.pair_unpair _
-      have hq : Nat.pair v.unpair.2.unpair.1 v.unpair.2.unpair.2 = v.unpair.2 :=
-        Nat.pair_unpair _
-      have hp : Nat.pair v.unpair.1 v.unpair.2 = v := Nat.pair_unpair v
-      simp only [termToNat, ← h5, ← ih _ hm, hr, hq, hp]
+      simp only [termToNat, ← h5, ← ih _ hm]
+      rw [Nat.pair_unpair, Nat.pair_unpair, Nat.pair_unpair, Nat.pair_unpair]
 
 /-- Soundness of `natToTerm?`: decoding `v` to `some t` implies `v = termToNat t`. -/
 theorem natToTerm?_sound {v : Nat} {t : SymTerm}
@@ -84,8 +80,8 @@ theorem natToTerm?_sound {v : Nat} {t : SymTerm}
 
 /-- Monotonicity of `publishedBy` in the real-slot bound `R`. -/
 theorem symExt_publishedBy_mono {events : Nat → List SymEvent} {keyOf : Block → Nat × Nat}
-    {gidSeed : Nat} {G : Block} {R R' : Nat} (hRR' : R ≤ R') :
-    publishedBy events keyOf gidSeed G R ⊆ publishedBy events keyOf gidSeed G R' := by
+    {gidSeed gRand : Nat} {G : Block} {R R' : Nat} (hRR' : R ≤ R') :
+    publishedBy events keyOf gidSeed gRand G R ⊆ publishedBy events keyOf gidSeed gRand G R' := by
   intro t ht
   rcases ht with hInit | ⟨r, hr, ev, hev, hpub⟩
   · exact Or.inl hInit
@@ -107,11 +103,12 @@ theorem symExt_derivable_mono {pub pub' : Set SymTerm} (hSub : pub ⊆ pub')
 
 /-- Monotonicity of `SymSignedAtNonGen` in `R`. -/
 theorem symSignedAtNonGen_mono {keyOf : Block → Nat × Nat} {events : Nat → List SymEvent}
-    {gidSeed : Nat} {G : Block} {R R' : Nat} (hRR' : R ≤ R')
-    {B : Block} (h : SymSignedAtNonGen keyOf events gidSeed G R B) :
-    SymSignedAtNonGen keyOf events gidSeed G R' B := by
-  rcases h with ⟨hBG, idT, s, hHash, hId, hDer, hs⟩
-  exact ⟨hBG, idT, s, hHash, hId, symExt_derivable_mono (symExt_publishedBy_mono hRR') hDer, hs⟩
+    {gidSeed gRand : Nat} {G : Block} {R R' : Nat} (hRR' : R ≤ R')
+    {B : Block} (h : SymSignedAtNonGen keyOf events gidSeed gRand G R B) :
+    SymSignedAtNonGen keyOf events gidSeed gRand G R' B := by
+  rcases h with ⟨hBG, pSig, msg, ρ, hId, hDig, hDer⟩
+  exact ⟨hBG, pSig, msg, ρ, hId, hDig,
+    symExt_derivable_mono (symExt_publishedBy_mono hRR') hDer⟩
 
 /-- Monotonicity of `GroundedCert` in the signing predicate. -/
 theorem sym_groundedCert_mono {n : Nat} {S₁ S₂ : Block → Prop} {G : Block}
@@ -135,14 +132,15 @@ theorem sym_groundedHistory_mono {n : Nat} {S₁ S₂ : Block → Prop} {G : Blo
 
 /-! ## I3 Bridge: `sigsOk` + `SymSignedChainAt` → `SymSignedAtNonGen` -/
 
-/-- Lift `sigsOk` over `symSigOps`/`symRegistry` and check-time signature holding
-    `SymSignedChainAt` to `SymSignedAtNonGen` on every non-genesis block of `sc`. -/
+/-- Lift `sigsOk` over `symSigOps`/`symRegistry`, `SymFormed` on non-genesis blocks,
+    and check-time signature holding `SymSignedChainAt` to `SymSignedAtNonGen`. -/
 theorem symSignedAtNonGen_of_sigsOk
-    {n : Nat} {events : Nat → List SymEvent} {gidSeed : Nat} {G : Block} {R : Nat}
+    {n : Nat} {events : Nat → List SymEvent} {gidSeed gRand : Nat} {G : Block} {R : Nat}
     {sc : SignedChain SymTerm}
     (hSigs : sigsOk n symSigOps symRegistry sc = true)
-    (hSc : SymSignedChainAt n events gidSeed G R sc) :
-    ∀ B ∈ stripSigs sc, B ≠ G → SymSignedAtNonGen (symKeyOf n) events gidSeed G R B := by
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → SymFormed (symKeyOf n) gidSeed G B)
+    (hSc : SymSignedChainAt n events gidSeed gRand G R sc) :
+    ∀ B ∈ stripSigs sc, B ≠ G → SymSignedAtNonGen (symKeyOf n) events gidSeed gRand G R B := by
   intro B hB hBG
   have hMem : ∃ sb ∈ sc, sb.block = B := by
     simpa [stripSigs] using hB
@@ -150,21 +148,28 @@ theorem symSignedAtNonGen_of_sigsOk
   have hSigOk : sigOk n symSigOps symRegistry sb = true :=
     (List.all_eq_true.mp hSigs) sb hsb
   dsimp only [sigOk, symSigOps, symRegistry] at hSigOk
-  cases hNat : natToTerm? sb.block.id with
-  | none => simp [hNat] at hSigOk
-  | some idT =>
-    cases idT with
-    | hash t =>
-      simp only [hNat, decide_eq_true_eq] at hSigOk
-      have hIdEq : sb.block.id = termToNat (.hash t) := natToTerm?_sound hNat
-      have hDer : Derivable (publishedBy events (symKeyOf n) gidSeed G R) sb.sig :=
-        hSc sb hsb hBG
-      exact ⟨hBG, .hash t, sb.sig, trivial, hIdEq, hDer, hSigOk⟩
-    | nat _ => simp [hNat] at hSigOk
-    | none => simp [hNat] at hSigOk
-    | some _ => simp [hNat] at hSigOk
-    | pair _ _ => simp [hNat] at hSigOk
-    | sig _ _ _ => simp [hNat] at hSigOk
+  cases hs : sb.sig with
+  | nat _ => simp [hs] at hSigOk
+  | none => simp [hs] at hSigOk
+  | some _ => simp [hs] at hSigOk
+  | pair _ _ => simp [hs] at hSigOk
+  | hash _ => simp [hs] at hSigOk
+  | sig i j m ρ =>
+    simp only [hs, decide_eq_true_eq] at hSigOk
+    obtain ⟨hi, hj, hDig⟩ := hSigOk
+    obtain ⟨idT, hFT⟩ := hFormed sb.block hB hBG
+    have hPre : ∃ pSig : SymTerm, sb.block.id = termToNat (.hash (blockPreimage sb.block pSig)) := by
+      cases hFT with
+      | genesis _ _ => exact absurd rfl hBG
+      | @step PP _ _ pMsg ρP _ _ _ hId =>
+        exact ⟨SymTerm.sig (symKeyOf n PP).1 (symKeyOf n PP).2 pMsg ρP, hId⟩
+    obtain ⟨pSig, hBId⟩ := hPre
+    have hDer : Derivable (publishedBy events (symKeyOf n) gidSeed gRand G R)
+        (.sig (symKeyOf n sb.block).1 (symKeyOf n sb.block).2 m ρ) := by
+      dsimp only [symKeyOf]
+      rw [← hi, ← hj, ← hs]
+      exact hSc sb hsb hBG
+    exact ⟨hBG, pSig, m, ρ, hBId, hDig, hDer⟩
 
 /-! ## I4/I5a Bridge: Unchained Hashing → `ChainsIdInjective` / `SignedHashInjective` -/
 
@@ -273,66 +278,42 @@ theorem idInjective_of_symHashed {gidSeed : Nat} {record : SlotRecord}
 
 /-! ## I2a Bridge: TypeScript `tsSymSigOps` → `SymFormed` and `SymSignedAtNonGen` -/
 
-private lemma tsSymSigOps_verify_of_symId {n gidSeed : Nat} {G B : Block} {idT : SymTerm}
+private lemma tsSymSigOps_verify_msg {n gidSeed : Nat} {B : Block}
     {ps : MoltPetit.RawSignature}
-    (hId : SymFormedTerm (symKeyOf n) gidSeed G B idT)
     (hSig : TSSigOn n (tsSymSigOps gidSeed) B ps) :
-    ps = Int.ofNat (termToNat (.sig (symKeyOf n B).1 (symKeyOf n B).2 (blockMsg B idT))) := by
+    ∃ msg ρ,
+      msgDigest msg = Option.some B.id ∧
+      ps = Int.ofNat (termToNat (.sig (symKeyOf n B).1 (symKeyOf n B).2 msg ρ)) := by
   dsimp only [TSSigOn, tsSymSigOps] at hSig
   simp only [Int.ofNat_eq_natCast, Int.natCast_nonneg, true_and, and_self, ↓reduceIte,
     Int.toNat_natCast] at hSig
-  change ps = Int.ofNat (termToNat (.sig (producerForSlot n B.slot) B.keyIndex (blockMsg B idT)))
   by_cases h0_ps : (0 : Int) ≤ ps
   · rw [if_pos h0_ps] at hSig
     have hUnpair : (Nat.pair (producerForSlot n B.slot) B.keyIndex).unpair =
         (producerForSlot n B.slot, B.keyIndex) := by
       simp [Nat.unpair_pair]
     rw [hUnpair] at hSig
-    cases hId with
-    | genesis hPrevG hIdG =>
-      have hNat : natToTerm? G.id =
-          Option.some (.hash (genesisPreimage gidSeed G)) := by
-        rw [hIdG]
-        exact natToTerm?_termToNat _
+    cases hNat : natToTerm? ps.toNat with
+    | none =>
       rw [hNat] at hSig
-      simp only [genesisPreimage, decide_eq_true_eq] at hSig
-      have hBEq : Block.mk G.slot G.height
-          Option.none G.id G.contentsHash G.keyIndex = G := by
-        cases G
-        simp only [Block.mk.injEq]
-        exact ⟨trivial, trivial, hPrevG.symm, trivial, trivial, trivial⟩
-      rw [hBEq] at hSig
-      rcases hSig with ⟨_, _, _, _, _, hEq⟩
-      exact hEq
-    | @step P _ pIdT _ hBPrev hBId =>
-      have hNat : natToTerm? B.id =
-          Option.some (.hash (blockPreimage B
-            (.sig (symKeyOf n P).1 (symKeyOf n P).2 (blockMsg P pIdT)))) := by
-        rw [hBId]
-        exact natToTerm?_termToNat _
+      cases hSig
+    | some t =>
       rw [hNat] at hSig
-      dsimp only [blockPreimage] at hSig
-      cases hPrevOpt : B.prev with
-      | none =>
-        rw [hPrevOpt] at hBPrev
-        cases hBPrev
-      | some pid =>
-        rw [hPrevOpt] at hSig
-        simp only [Option.map_some, Int.ofNat_eq_natCast, Int.natCast_nonneg, ↓reduceIte,
-          Int.toNat_natCast, decide_eq_true_eq] at hSig
-        have hBEq : Block.mk B.slot B.height (Option.some pid) B.id
-            B.contentsHash B.keyIndex = B := by
-          cases B
-          simp only [Block.mk.injEq]
-          exact ⟨trivial, trivial, hPrevOpt.symm, trivial, trivial, trivial⟩
-        have hPreEq : SymTerm.pair (.nat 1) (.pair (.nat B.slot) (.pair (.nat B.height)
-            (.pair (optNatTerm (some pid)) (.pair (.sig (symKeyOf n P).1 (symKeyOf n P).2
-              (blockMsg P pIdT)) (.pair (.nat B.contentsHash) (.nat B.keyIndex)))))) =
-            blockPreimage B (.sig (symKeyOf n P).1 (symKeyOf n P).2 (blockMsg P pIdT)) := by
-          simp [blockPreimage, hPrevOpt]
-        rw [hBEq, hPreEq] at hSig
-        rcases hSig with ⟨_, _, _, _, hEq⟩
-        exact hEq
+      cases t with
+      | sig i j msg ρ =>
+        simp only [decide_eq_true_eq] at hSig
+        rcases hSig with ⟨rfl, rfl, hDig⟩
+        have hPs : ps.toNat = termToNat (.sig (producerForSlot n B.slot) B.keyIndex msg ρ) :=
+          natToTerm?_sound hNat
+        have hPsInt : ps = Int.ofNat (termToNat (.sig (symKeyOf n B).1 (symKeyOf n B).2 msg ρ)) := by
+          dsimp only [symKeyOf]
+          rw [← hPs, Int.ofNat_eq_natCast, Int.toNat_of_nonneg h0_ps]
+        exact ⟨msg, ρ, hDig, hPsInt⟩
+      | nat _ => cases hSig
+      | none => cases hSig
+      | some _ => cases hSig
+      | pair _ _ => cases hSig
+      | hash _ => cases hSig
   · rw [if_neg h0_ps] at hSig
     cases hSig
 
@@ -348,9 +329,7 @@ theorem symFormedTerm_of_tsFormed {n gidSeed : Nat} {G : Block}
     exact ⟨_, SymFormedTerm.genesis hG.1 hG.2⟩
   | @step P B ps _ hSigP hPrev hBId ih =>
     obtain ⟨pIdT, hFP⟩ := ih
-    have hPs : ps = Int.ofNat (termToNat
-        (.sig (symKeyOf n P).1 (symKeyOf n P).2 (blockMsg P pIdT))) :=
-      tsSymSigOps_verify_of_symId hFP hSigP
+    obtain ⟨pMsg, ρP, hpMsgDig, hPs⟩ := tsSymSigOps_verify_msg hSigP
     dsimp only [tsSymSigOps] at hBId
     have h0_slot : (0 : Int) ≤ Int.ofNat B.slot := Int.natCast_nonneg _
     have h0_height : (0 : Int) ≤ Int.ofNat B.height := Int.natCast_nonneg _
@@ -362,7 +341,7 @@ theorem symFormedTerm_of_tsFormed {n gidSeed : Nat} {G : Block}
     simp only [Option.map_some, Int.ofNat_eq_natCast, Int.natCast_nonneg, ↓reduceIte,
       Int.toNat_natCast] at hBId
     have hNatPs : natToTerm? ps.toNat =
-        Option.some (.sig (symKeyOf n P).1 (symKeyOf n P).2 (blockMsg P pIdT)) := by
+        Option.some (.sig (symKeyOf n P).1 (symKeyOf n P).2 pMsg ρP) := by
       rw [hPs, int_ofNat_toNat]
       exact natToTerm?_termToNat _
     rw [hNatPs] at hBId
@@ -372,14 +351,14 @@ theorem symFormedTerm_of_tsFormed {n gidSeed : Nat} {G : Block}
       simp only [Block.mk.injEq] at hPrev ⊢
       exact ⟨trivial, trivial, hPrev.symm, trivial, trivial, trivial⟩
     have hPreEq : blockPreimage { B with id := 0 }
-        (.sig (symKeyOf n P).1 (symKeyOf n P).2 (blockMsg P pIdT)) =
-        blockPreimage B (.sig (symKeyOf n P).1 (symKeyOf n P).2 (blockMsg P pIdT)) := rfl
+        (.sig (symKeyOf n P).1 (symKeyOf n P).2 pMsg ρP) =
+        blockPreimage B (.sig (symKeyOf n P).1 (symKeyOf n P).2 pMsg ρP) := rfl
     dsimp only at hBId
     rw [hBlockEq, hPreEq] at hBId
     have hIdEq : B.id = termToNat (.hash (blockPreimage B
-        (.sig (symKeyOf n P).1 (symKeyOf n P).2 (blockMsg P pIdT)))) :=
+        (.sig (symKeyOf n P).1 (symKeyOf n P).2 pMsg ρP))) :=
       (Int.ofNat.inj hBId).symm
-    exact ⟨_, SymFormedTerm.step hFP hPrev hIdEq⟩
+    exact ⟨_, SymFormedTerm.step hFP hpMsgDig hPrev hIdEq⟩
 
 /-- Bridge `TSFormed n (tsSymSigOps gidSeed) G B` to `SymFormed (symKeyOf n) gidSeed G B`. -/
 theorem symFormed_of_tsFormed {n gidSeed : Nat} {G : Block}
@@ -408,12 +387,12 @@ theorem ts_sigsOk_mem {n : Nat} {sigOps : MoltPetit.SigOps} :
 
 /-- Lift TS `sigsOk` + `SymFormed` + `SymSignedTSChainAt` to `SymSignedAtNonGen`. -/
 theorem symSignedAtNonGen_of_tsSigsOk
-    {n : Nat} {events : Nat → List SymEvent} {gidSeed : Nat} {G : Block} {R : Nat}
+    {n : Nat} {events : Nat → List SymEvent} {gidSeed gRand : Nat} {G : Block} {R : Nat}
     {sc : SignedChain MoltPetit.RawSignature}
     (hSigs : MoltPetit.sigsOk n (tsSymSigOps gidSeed) (toTSSigned sc) = true)
     (hSym : ∀ B ∈ stripSigs sc, B ≠ G → SymFormed (symKeyOf n) gidSeed G B)
-    (hSc : SymSignedTSChainAt n events gidSeed G R sc) :
-    ∀ B ∈ stripSigs sc, B ≠ G → SymSignedAtNonGen (symKeyOf n) events gidSeed G R B := by
+    (hSc : SymSignedTSChainAt n events gidSeed gRand G R sc) :
+    ∀ B ∈ stripSigs sc, B ≠ G → SymSignedAtNonGen (symKeyOf n) events gidSeed gRand G R B := by
   intro B hB hBG
   have hMem : ∃ sb ∈ sc, sb.block = B := by
     simpa [stripSigs] using hB
@@ -421,36 +400,33 @@ theorem symSignedAtNonGen_of_tsSigsOk
   have hSigOn : TSSigOn n (tsSymSigOps gidSeed) sb.block sb.sig :=
     ts_sigsOk_mem hSigs sb hsb
   obtain ⟨idT, hFT⟩ := hSym sb.block hB hBG
-  have hIsHash : IsHashTerm idT := by
-    cases hFT <;> simp [IsHashTerm]
-  have hIdEq : sb.block.id = termToNat idT := by
-    cases hFT <;> assumption
-  have hSigTerm : sb.sig = Int.ofNat (termToNat
-      (.sig (symKeyOf n sb.block).1 (symKeyOf n sb.block).2 (blockMsg sb.block idT))) :=
-    tsSymSigOps_verify_of_symId hFT hSigOn
+  have hPre : ∃ pSig : SymTerm, sb.block.id = termToNat (.hash (blockPreimage sb.block pSig)) := by
+    cases hFT with
+    | genesis => exact absurd rfl hBG
+    | step _ _ _ hId => exact ⟨_, hId⟩
+  obtain ⟨pSig, hIdEq⟩ := hPre
+  obtain ⟨msg, ρ, hDig, hSigTerm⟩ := tsSymSigOps_verify_msg hSigOn
   obtain ⟨sT, hsTEq, hDer⟩ := hSc sb hsb hBG
-  have hsT : sT = .sig (symKeyOf n sb.block).1 (symKeyOf n sb.block).2
-      (blockMsg sb.block idT) :=
+  have hsT : sT = .sig (symKeyOf n sb.block).1 (symKeyOf n sb.block).2 msg ρ :=
     termToNat_injective (Int.ofNat.inj (hsTEq.symm.trans hSigTerm))
   rw [hsT] at hDer
-  exact ⟨hBG, idT, .sig (symKeyOf n sb.block).1 (symKeyOf n sb.block).2
-    (blockMsg sb.block idT), hIsHash, hIdEq, hDer, rfl⟩
+  exact ⟨hBG, pSig, msg, ρ, hIdEq, hDig, hDer⟩
 
 /-- Convenience wrapper for `symSignedAtNonGen_of_tsSigsOk` starting from `TSFormed`. -/
 theorem symSignedAtNonGen_of_tsSigsOk_tsFormed
-    {n : Nat} {events : Nat → List SymEvent} {gidSeed : Nat} {G : Block} {R : Nat}
+    {n : Nat} {events : Nat → List SymEvent} {gidSeed gRand : Nat} {G : Block} {R : Nat}
     (hG : G.prev = Option.none ∧ G.id = termToNat (.hash (genesisPreimage gidSeed G)))
     {sc : SignedChain MoltPetit.RawSignature}
     (hSigs : MoltPetit.sigsOk n (tsSymSigOps gidSeed) (toTSSigned sc) = true)
     (hTS : ∀ B ∈ stripSigs sc, TSFormed n (tsSymSigOps gidSeed) G B)
-    (hSc : SymSignedTSChainAt n events gidSeed G R sc) :
-    ∀ B ∈ stripSigs sc, B ≠ G → SymSignedAtNonGen (symKeyOf n) events gidSeed G R B :=
+    (hSc : SymSignedTSChainAt n events gidSeed gRand G R sc) :
+    ∀ B ∈ stripSigs sc, B ≠ G → SymSignedAtNonGen (symKeyOf n) events gidSeed gRand G R B :=
   symSignedAtNonGen_of_sigsOk_helper hSigs hTS hSc
 where
   symSignedAtNonGen_of_sigsOk_helper
       (hSigs : MoltPetit.sigsOk n (tsSymSigOps gidSeed) (toTSSigned sc) = true)
       (hTS : ∀ B ∈ stripSigs sc, TSFormed n (tsSymSigOps gidSeed) G B)
-      (hSc : SymSignedTSChainAt n events gidSeed G R sc) :=
+      (hSc : SymSignedTSChainAt n events gidSeed gRand G R sc) :=
     symSignedAtNonGen_of_tsSigsOk hSigs
       (fun B hB _ => symFormed_of_tsFormed hG (hTS B hB)) hSc
 
@@ -601,11 +577,11 @@ theorem symbolic_exposure_agreement_ever_on :
     MoltPaper.thm_symbolic_exposure_agreement_ever_on := by
   intro n φ hn Adm exposed G hexec hBudget c c' hc hc' hHead hHead'
     hAdm hAdm' R hSigned hSigned' tip tip' hTip hTip' hRecent hRecent' h hDeep hDeep'
-  have hAvail : ∀ B ∈ c, AvailableAt (traceLog hexec.events) G B R := fun B hB =>
-    sym_availableAt_of_signedAt hexec.hGFormed.2 hexec.hValidEv
+  have hAvail : ∀ B ∈ c, AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B hB =>
+    sym_availableAt_of_signedAt hexec.hGFormed.2
       (if hBG : B = G then Or.inl hBG else Or.inr (hSigned B hB hBG))
-  have hAvail' : ∀ B ∈ c', AvailableAt (traceLog hexec.events) G B R := fun B hB =>
-    sym_availableAt_of_signedAt hexec.hGFormed.2 hexec.hValidEv
+  have hAvail' : ∀ B ∈ c', AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B hB =>
+    sym_availableAt_of_signedAt hexec.hGFormed.2
       (if hBG : B = G then Or.inl hBG else Or.inr (hSigned' B hB hBG))
   exact exposure_agreement_ever_on hn hexec.toSigningExecutionOn.toCustodyId hBudget
     hc hc' hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
@@ -616,18 +592,18 @@ theorem symbolic_exposure_certified_agreement_ever_on :
   intro n φ hn Adm exposed G hexec hBudget R cl cl'
     s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense
     hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent' c c' hc hc' h hDeep hDeep'
-  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B hB => by
     rcases List.mem_append.mp hB with hBc | hBs
     · rcases hc.signed B hBc with rfl | hSig
       · exact Or.inl rfl
-      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
-    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned B hBs).1)
-  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 (hSigned B hBs).1)
+  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.keyOf hexec.events) G B R := fun B hB => by
     rcases List.mem_append.mp hB with hBc | hBs
     · rcases hc'.signed B hBc with rfl | hSig
       · exact Or.inl rfl
-      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
-    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned' B hBs).1)
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 (hSigned' B hBs).1)
   exact exposure_certified_agreement_ever_on hn
     (hexec.toSigningExecutionOn.toCustodyId.weaken (fun _ h => h.2))
     hBudget
@@ -639,8 +615,8 @@ theorem symbolic_exposure_no_early_signing_ever_on :
     MoltPaper.thm_symbolic_exposure_no_early_signing_ever_on := by
   intro n σ φ hn Adm exposed G hexec hClock hBudget c hc hHead hAdm
     R hSigned B hB hBG hSlot r hr
-  have hAvail : ∀ B' ∈ c, AvailableAt (traceLog hexec.events) G B' R := fun B' hB' =>
-    sym_availableAt_of_signedAt hexec.hGFormed.2 hexec.hValidEv
+  have hAvail : ∀ B' ∈ c, AvailableAt (traceLog hexec.keyOf hexec.events) G B' R := fun B' hB' =>
+    sym_availableAt_of_signedAt hexec.hGFormed.2
       (if hBG' : B' = G then Or.inl hBG' else Or.inr (hSigned B' hB' hBG'))
   exact exposure_no_early_signing_ever_on hn hexec.toChainOrder hClock hBudget
     hc hHead hAdm hAvail hB hBG hSlot hr

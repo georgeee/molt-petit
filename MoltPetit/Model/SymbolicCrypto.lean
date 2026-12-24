@@ -87,7 +87,7 @@ theorem termToNat_injective : Function.Injective termToNat := by
     · omega
     · exact congrArg SymTerm.hash (iha h.2)
     · omega
-  | sig i₁ j₁ m₁ ihm =>
+  | sig i₁ j₁ m₁ ρ₁ ihm =>
     intro t₂ h
     cases t₂ <;> simp only [termToNat, Nat.pair_eq_pair] at h ⊢
     · omega
@@ -95,8 +95,8 @@ theorem termToNat_injective : Function.Injective termToNat := by
     · omega
     · omega
     · omega
-    · rcases h with ⟨_, hi, hj, hm⟩
-      rw [hi, hj, ihm hm]
+    · rcases h with ⟨_, hi, hj, hm, hrho⟩
+      rw [hi, hj, ihm hm, hrho]
 
 private lemma natToTermAux_termToNat :
     ∀ (fuel : Nat) (t : SymTerm),
@@ -139,11 +139,14 @@ private lemma natToTermAux_termToNat :
         simp [termToNat] at ht
         omega
       simp [termToNat, natToTermAux, Nat.unpair_pair, ih a ha]
-    | sig i j m =>
-      have hm_le : termToNat m ≤ Nat.pair i (Nat.pair j (termToNat m)) :=
-        le_trans (right_le_pair j (termToNat m)) (right_le_pair i _)
-      have hlt : termToNat m < Nat.pair 5 (Nat.pair i (Nat.pair j (termToNat m))) :=
-        lt_of_le_of_lt hm_le (right_lt_pair_of_pos (by decide) _)
+    | sig i j m ρ =>
+      have hm_le : termToNat m ≤ Nat.pair (termToNat m) ρ := left_le_pair (termToNat m) ρ
+      have hj_le : termToNat m ≤ Nat.pair j (Nat.pair (termToNat m) ρ) :=
+        le_trans hm_le (right_le_pair j _)
+      have hi_le : termToNat m ≤ Nat.pair i (Nat.pair j (Nat.pair (termToNat m) ρ)) :=
+        le_trans hj_le (right_le_pair i _)
+      have hlt : termToNat m < Nat.pair 5 (Nat.pair i (Nat.pair j (Nat.pair (termToNat m) ρ))) :=
+        lt_of_le_of_lt hi_le (right_lt_pair_of_pos (by decide) _)
       have hm : termToNat m < fuel := by
         simp [termToNat] at ht
         omega
@@ -158,12 +161,12 @@ section Derivation
 
 /-- Structural invariant for derivable terms when `pub` has only `hash`/`sig` atoms. -/
 def DerivableInv (pub : Set SymTerm) : SymTerm → Prop
-  | .nat _     => True
-  | .none      => True
-  | .some t    => DerivableInv pub t
-  | .pair a b  => DerivableInv pub a ∧ DerivableInv pub b
-  | .hash t    => .hash t ∈ pub ∨ DerivableInv pub t
-  | .sig i j m => .sig i j m ∈ pub
+  | .nat _       => True
+  | .none        => True
+  | .some t      => DerivableInv pub t
+  | .pair a b    => DerivableInv pub a ∧ DerivableInv pub b
+  | .hash t      => .hash t ∈ pub ∨ DerivableInv pub t
+  | .sig i j m ρ => .sig i j m ρ ∈ pub
 
 theorem derivable_inv {pub : Set SymTerm} (hPub : ∀ t ∈ pub, IsHashOrSig t)
     {t : SymTerm} (h : Derivable pub t) : DerivableInv pub t := by
@@ -176,7 +179,7 @@ theorem derivable_inv {pub : Set SymTerm} (hPub : ∀ t ∈ pub, IsHashOrSig t)
     | some _ => simp [IsHashOrSig] at hAtom
     | pair _ _ => simp [IsHashOrSig] at hAtom
     | hash _ => exact Or.inl hx
-    | sig _ _ _ => exact hx
+    | sig _ _ _ _ => exact hx
   | nat _ => trivial
   | none => trivial
   | some _ ih => exact ih
@@ -197,7 +200,7 @@ theorem derivable_inv_sound {pub : Set SymTerm} {t : SymTerm}
     rcases h with hmem | hinv
     · exact Derivable.pub hmem
     · exact Derivable.hash (ih hinv)
-  | sig _ _ _ => exact Derivable.pub h
+  | sig _ _ _ _ => exact Derivable.pub h
 
 /-- ROM lemma: a hash output is derivable only if its preimage is derivable or in `pub`. -/
 theorem derivable_hash_cases {pub : Set SymTerm} (hPub : ∀ t ∈ pub, IsHashOrSig t)
@@ -209,8 +212,8 @@ theorem derivable_hash_cases {pub : Set SymTerm} (hPub : ∀ t ∈ pub, IsHashOr
 
 /-- EUF-CMA lemma: a signature term is derivable only if it is already in `pub`. -/
 theorem derivable_sig_mem {pub : Set SymTerm} (hPub : ∀ t ∈ pub, IsHashOrSig t)
-    {i j : Nat} {m : SymTerm} (h : Derivable pub (.sig i j m)) :
-    SymTerm.sig i j m ∈ pub :=
+    {i j : Nat} {m : SymTerm} {ρ : Nat} (h : Derivable pub (.sig i j m ρ)) :
+    SymTerm.sig i j m ρ ∈ pub :=
   derivable_inv hPub h
 
 /-- Pair-projection lemmas (for decomposing `blockPreimage`). -/
@@ -220,21 +223,20 @@ theorem derivable_pair_elim {pub : Set SymTerm} (hPub : ∀ t ∈ pub, IsHashOrS
   let hinv := derivable_inv hPub h
   ⟨derivable_inv_sound hinv.1, derivable_inv_sound hinv.2⟩
 
-theorem initialPub_atomic {keyOf : Block → Nat × Nat} {gidSeed : Nat} {G : Block} :
-    ∀ t ∈ initialPub keyOf gidSeed G, IsHashOrSig t := by
+theorem initialPub_atomic {keyOf : Block → Nat × Nat} {gidSeed gRand : Nat} {G : Block} :
+    ∀ t ∈ initialPub keyOf gidSeed gRand G, IsHashOrSig t := by
   intro t ht
   rcases ht with rfl | rfl <;> simp [IsHashOrSig]
 
 theorem eventPub_atomic {ev : SymEvent} :
     ∀ t ∈ eventPub ev, IsHashOrSig t := by
   intro t ht
-  rcases ht with ⟨hHash, rfl⟩ | rfl
-  · cases hId : ev.idTerm <;> simp_all [IsHashTerm, IsHashOrSig]
-  · simp [SymEvent.sigTerm, IsHashOrSig]
+  rcases ht with rfl
+  simp [SymEvent.sigTerm, IsHashOrSig]
 
 theorem publishedBefore_atomic {events : Nat → List SymEvent} {keyOf : Block → Nat × Nat}
-    {gidSeed : Nat} {G : Block} {r k : Nat} :
-    ∀ t ∈ publishedBefore events keyOf gidSeed G r k, IsHashOrSig t := by
+    {gidSeed gRand : Nat} {G : Block} {r k : Nat} :
+    ∀ t ∈ publishedBefore events keyOf gidSeed gRand G r k, IsHashOrSig t := by
   intro t ht
   rcases ht with hInit | ⟨r', _, ev, _, hev⟩ | ⟨ev, _, hev⟩
   · exact initialPub_atomic t hInit
@@ -242,8 +244,8 @@ theorem publishedBefore_atomic {events : Nat → List SymEvent} {keyOf : Block �
   · exact eventPub_atomic t hev
 
 theorem publishedBy_atomic {events : Nat → List SymEvent} {keyOf : Block → Nat × Nat}
-    {gidSeed : Nat} {G : Block} {R : Nat} :
-    ∀ t ∈ publishedBy events keyOf gidSeed G R, IsHashOrSig t := by
+    {gidSeed gRand : Nat} {G : Block} {R : Nat} :
+    ∀ t ∈ publishedBy events keyOf gidSeed gRand G R, IsHashOrSig t := by
   intro t ht
   rcases ht with hInit | ⟨r, _, ev, _, hev⟩
   · exact initialPub_atomic t hInit
@@ -284,7 +286,7 @@ private lemma symFormedTerm_id_eq {keyOf : Block → Nat × Nat} {gidSeed : Nat}
     B.id = termToNat idT := by
   cases hF with
   | genesis _ hId => exact hId
-  | step _ _ hId => exact hId
+  | step _ _ _ hId => exact hId
 
 /-- Injectivity of formed blocks over `id` (covering genesis vs non-genesis and both-formed). -/
 theorem symFormedTerm_id_inj {keyOf : Block → Nat × Nat} {gidSeed : Nat} {G : Block}
@@ -299,13 +301,13 @@ theorem symFormedTerm_id_inj {keyOf : Block → Nat × Nat} {gidSeed : Nat} {G :
   | genesis _ _ =>
     cases hF' with
     | genesis _ _ => exact ⟨rfl, hIdT⟩
-    | step _ _ _ =>
+    | step _ _ _ _ =>
       simp [genesisPreimage, blockPreimage] at hIdT
-  | step _ _ _ =>
+  | step _ _ _ _ =>
     cases hF' with
     | genesis _ _ =>
       simp [genesisPreimage, blockPreimage] at hIdT
-    | step _ _ _ =>
+    | step _ _ _ _ =>
       simp only [SymTerm.hash.injEq] at hIdT
       obtain ⟨hSlot, hHeight, hPrev, _, hCh, hKi⟩ := blockPreimage_eq_fields hIdT
       exact ⟨block_eq_of_fields hSlot hHeight hPrev hId hCh hKi, by rw [hIdT]⟩
@@ -329,53 +331,84 @@ theorem sym_id_inj {Adm : Block → Prop} {keyOf : Block → Nat × Nat} {gidSee
   obtain ⟨idT', hF'⟩ := hFB'
   exact (symFormedTerm_id_inj hF hF' hId).1
 
-private lemma mem_traceLog_iff {events : Nat → List SymEvent} {r : Nat} {B : Block} :
-    B ∈ traceLog events r ↔ ∃ k : Fin (events r).length, (events r)[k].block = B := by
+lemma eventSignsBlock_unique {keyOf : Block → Nat × Nat} {ev : SymEvent} {B₁ B₂ : Block}
+    (h₁ : EventSignsBlock keyOf ev B₁) (h₂ : EventSignsBlock keyOf ev B₂) : B₁ = B₂ := by
+  rcases h₁ with ⟨_, pSig₁, hId₁, hDig₁⟩
+  rcases h₂ with ⟨_, pSig₂, hId₂, hDig₂⟩
+  have hBId : B₁.id = B₂.id := Option.some.inj (hDig₁.symm.trans hDig₂)
+  have hT := termToNat_injective (hId₁.symm.trans (hBId.trans hId₂))
+  simp only [SymTerm.hash.injEq] at hT
+  obtain ⟨hSlot, hHeight, hPrev, _, hCh, hKi⟩ := blockPreimage_eq_fields hT
+  exact block_eq_of_fields hSlot hHeight hPrev hBId hCh hKi
+
+lemma eventBlock?_eq_some_iff {keyOf : Block → Nat × Nat} {ev : SymEvent} {B : Block} :
+    eventBlock? keyOf ev = Option.some B ↔ EventSignsBlock keyOf ev B := by
   classical
-  simp only [traceLog, List.mem_toFinset, List.mem_map]
+  dsimp only [eventBlock?]
+  split_ifs with hEx
+  · constructor
+    · intro hEq
+      injection hEq with hEq
+      rw [← hEq]
+      exact Classical.choose_spec hEx
+    · intro hB
+      exact congrArg Option.some (eventSignsBlock_unique (Classical.choose_spec hEx) hB)
+  · constructor
+    · intro h
+      cases h
+    · intro hB
+      exact absurd ⟨B, hB⟩ hEx
+
+lemma mem_traceLog_iff {keyOf : Block → Nat × Nat} {events : Nat → List SymEvent}
+    {r : Nat} {B : Block} :
+    B ∈ traceLog keyOf events r ↔
+      ∃ k : Fin (events r).length, EventSignsBlock keyOf (events r)[k] B := by
+  classical
+  simp only [traceLog, List.mem_toFinset, List.mem_filterMap, eventBlock?_eq_some_iff]
   constructor
-  · rintro ⟨ev, hev, rfl⟩
+  · rintro ⟨ev, hev, hSigns⟩
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hev
-    exact ⟨⟨k, hk⟩, rfl⟩
-  · rintro ⟨k, hk⟩
-    exact ⟨(events r)[k], List.getElem_mem k.isLt, hk⟩
+    exact ⟨⟨k, hk⟩, hSigns⟩
+  · rintro ⟨k, hSigns⟩
+    exact ⟨(events r)[k], List.getElem_mem k.isLt, hSigns⟩
 
-private lemma symFormedTerm_isHash {keyOf : Block → Nat × Nat} {gidSeed : Nat} {G B : Block}
-    {idT : SymTerm} (hF : SymFormedTerm keyOf gidSeed G B idT) :
-    IsHashTerm idT := by
-  cases hF <;> simp [IsHashTerm]
-
-private lemma symEventValid_formed {events : Nat → List SymEvent} {keyOf : Block → Nat × Nat}
-    {gidSeed : Nat} {G : Block} {r j : Nat} {hj : j < (events r).length}
-    (hVal : SymEventValid events keyOf gidSeed G r ⟨j, hj⟩)
-    (hFormed : (events r)[j].formed = true) :
-    (events r)[j].block.id = termToNat (events r)[j].idTerm ∧
-      Derivable (publishedBefore events keyOf gidSeed G r j) (events r)[j].idTerm := by
-  dsimp only [SymEventValid] at hVal
-  change (if (events r)[j].formed = true then _ else _) at hVal
-  rw [if_pos hFormed] at hVal
-  exact hVal
-
-private lemma symEventValid_unformed {events : Nat → List SymEvent} {keyOf : Block → Nat × Nat}
-    {gidSeed : Nat} {G : Block} {r j : Nat} {hj : j < (events r).length}
-    (hVal : SymEventValid events keyOf gidSeed G r ⟨j, hj⟩)
-    (hUnformed : (events r)[j].formed = false) :
-    ∀ t, (events r)[j].block.id = termToNat (.hash t) →
-      .hash t ∈ publishedBefore events keyOf gidSeed G r j := by
-  dsimp only [SymEventValid] at hVal
-  change (if (events r)[j].formed = true then _ else _) at hVal
-  rw [if_neg (by simp [hUnformed])] at hVal
-  exact hVal
+private lemma sym_signed_digest_derivable
+    {Adm : Block → Prop} {events : Nat → List SymEvent} {keyOf : Block → Nat × Nat}
+    {gidSeed gRand : Nat} {G : Block}
+    (hValidEv : ∀ (r : Nat) (k : Fin (events r).length),
+      SymEventValid events keyOf gidSeed gRand G r k)
+    (hPreKnow : HashPreimageKnowledge Adm events keyOf gidSeed gRand G)
+    {r : Nat} {k : Fin (events r).length} {B : Block} {t : SymTerm}
+    (hAdmB : Adm B) (hFB : SymFormedTerm keyOf gidSeed G B (.hash t))
+    (hDig : msgDigest (events r)[k].msg = Option.some (termToNat (.hash t))) :
+    Derivable (publishedBefore events keyOf gidSeed gRand G r k.val) (.hash t) := by
+  cases hm : (events r)[k].msg with
+  | nat v =>
+    simp only [msgDigest, hm, Option.some.injEq] at hDig
+    exact hPreKnow r k v t hm ⟨B, hAdmB, hFB⟩ hDig
+  | hash t' =>
+    simp only [msgDigest, hm, Option.some.injEq] at hDig
+    have htEq : t' = t := SymTerm.hash.inj (termToNat_injective hDig)
+    subst htEq
+    have hVal := hValidEv r k
+    dsimp only [SymEventValid] at hVal
+    rw [hm] at hVal
+    exact hVal
+  | none => rw [hm] at hDig; cases hDig
+  | some _ => rw [hm] at hDig; cases hDig
+  | pair _ _ => rw [hm] at hDig; cases hDig
+  | sig _ _ _ _ => rw [hm] at hDig; cases hDig
 
 open Classical in
-/-- (i) Derived `ChainOrderOn Adm (traceLog events) G`. -/
+/-- (i) Derived `ChainOrderOn Adm (traceLog keyOf events) G`. -/
 theorem sym_chainOrderOn {Adm : Block → Prop} {keyOf : Block → Nat × Nat}
-    {gidSeed : Nat} {G : Block} {events : Nat → List SymEvent}
+    {gidSeed gRand : Nat} {G : Block} {events : Nat → List SymEvent}
     (hG : G.prev = Option.none ∧ G.id = termToNat (.hash (genesisPreimage gidSeed G)))
     (hAdm : ∀ ⦃B : Block⦄, Adm B → SymFormed keyOf gidSeed G B)
     (hValidEv : ∀ (r : Nat) (k : Fin (events r).length),
-      SymEventValid events keyOf gidSeed G r k) :
-    ChainOrderOn Adm (traceLog events) G := by
+      SymEventValid events keyOf gidSeed gRand G r k)
+    (hPreKnow : HashPreimageKnowledge Adm events keyOf gidSeed gRand G) :
+    ChainOrderOn Adm (traceLog keyOf events) G := by
   intro r B C hrB hAdmB _hSC hC hPrev
   by_cases hCG : C = G
   · subst hCG; exact Or.inl rfl
@@ -386,86 +419,35 @@ theorem sym_chainOrderOn {Adm : Block → Prop} {keyOf : Block → Nat × Nat}
   | genesis hGPrev _ =>
     rw [hPrev] at hGPrev
     cases hGPrev
-  | @step P _ pIdT hFP hBPrev hBId =>
+  | @step P _ pIdT pMsg ρP hFP hpMsgDig hBPrev hBId =>
     have hPId : P.id = C.id := by
       rw [hPrev] at hBPrev
       exact Option.some.inj hBPrev.symm
     obtain ⟨rfl, rfl⟩ := symFormedTerm_id_inj hFP hFC hPId
-    set parentSig := SymTerm.sig (keyOf P).1 (keyOf P).2 (blockMsg P pIdT)
-    set idT_B := SymTerm.hash (blockPreimage B parentSig)
-    have hExR : ∃ r', ∃ k : Fin (events r').length, (events r')[k].block = B :=
-      ⟨r, mem_traceLog_iff.mp hrB⟩
-    let r₁ := Nat.find hExR
-    have hr₁_le : r₁ ≤ r := Nat.find_min' hExR (mem_traceLog_iff.mp hrB)
-    have hExK : ∃ k : Nat, ∃ hk : k < (events r₁).length, (events r₁)[k].block = B := by
-      obtain ⟨⟨k, hk⟩, heq⟩ := Nat.find_spec hExR
-      exact ⟨k, hk, heq⟩
-    let k₁ := Nat.find hExK
-    obtain ⟨hk₁, hk₁_block⟩ := Nat.find_spec hExK
-    let pub₁ := publishedBefore events keyOf gidSeed G r₁ k₁
+    set parentSig := SymTerm.sig (keyOf P).1 (keyOf P).2 pMsg ρP
+    set pre_B := blockPreimage B parentSig
+    set idT_B := SymTerm.hash pre_B
+    obtain ⟨k₁, hk₁_signs⟩ := mem_traceLog_iff.mp hrB
+    rcases hk₁_signs with ⟨_, pSig₁, hBId₁, hDig₁⟩
+    let pub₁ := publishedBefore events keyOf gidSeed gRand G r k₁.val
+    have hDigPre : msgDigest (events r)[k₁].msg = Option.some (termToNat (.hash pre_B)) := by
+      rw [hDig₁, hBId]
+    have hFB' : SymFormedTerm keyOf gidSeed G B (.hash pre_B) :=
+      SymFormedTerm.step hFP hpMsgDig hBPrev hBId
+    have hDerId : Derivable pub₁ idT_B :=
+      sym_signed_digest_derivable hValidEv hPreKnow hAdmB hFB' hDigPre
     have hidT_not_mem : idT_B ∉ pub₁ := by
       intro hMem
-      rcases hMem with hInit | ⟨r', hr'lt, ev', hev', hPub'⟩ | ⟨ev', hev', hPub'⟩
+      rcases hMem with hInit | ⟨r', _, ev', _, hPub'⟩ | ⟨ev', _, hPub'⟩
       · rcases hInit with h1 | h2
-        · simp [idT_B, genesisPreimage, blockPreimage] at h1
+        · simp [idT_B, pre_B, genesisPreimage, blockPreimage] at h1
         · simp [idT_B] at h2
-      · rcases hPub' with ⟨hHash', hEq'⟩ | hSig'
-        · have hFormed' : ev'.formed = true := by
-            cases hf : ev'.formed
-            · simp [SymEvent.idTerm, hf, IsHashTerm] at hHash'
-            · rfl
-          obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hev'
-          have hVal' := symEventValid_formed (hValidEv r' ⟨j, hj⟩) hFormed'
-          have hIdTermEq : blockPreimage B parentSig =
-              blockPreimage (events r')[j].block (events r')[j].parentSig := by
-            simpa [idT_B, SymEvent.idTerm, hFormed'] using hEq'
-          obtain ⟨hSlot, hHeight, hPrev', _, hCh, hKi⟩ := blockPreimage_eq_fields hIdTermEq
-          have hIdEq : B.id = (events r')[j].block.id := by
-            rw [hBId, hVal'.1, ← hEq']
-          have hBlkEq : (events r')[j].block = B :=
-            (block_eq_of_fields hSlot hHeight hPrev' hIdEq hCh hKi).symm
-          exact Nat.find_min hExR hr'lt ⟨⟨j, hj⟩, hBlkEq⟩
-        · simp [idT_B, SymEvent.sigTerm] at hSig'
-      · rcases hPub' with ⟨hHash', hEq'⟩ | hSig'
-        · have hFormed' : ev'.formed = true := by
-            cases hf : ev'.formed
-            · simp [SymEvent.idTerm, hf, IsHashTerm] at hHash'
-            · rfl
-          obtain ⟨j, hjTake, hjEq⟩ := List.mem_iff_getElem.mp hev'
-          rw [List.length_take] at hjTake
-          have hjLtK : j < k₁ := lt_of_lt_of_le hjTake (Nat.min_le_left _ _)
-          have hjLtLen : j < (events r₁).length := lt_trans hjLtK hk₁
-          have hEvEq : (events r₁)[j] = ev' := by
-            rw [← hjEq, List.getElem_take]
-          subst hEvEq
-          have hVal' := symEventValid_formed (hValidEv r₁ ⟨j, hjLtLen⟩) hFormed'
-          have hIdTermEq : blockPreimage B parentSig =
-              blockPreimage (events r₁)[j].block (events r₁)[j].parentSig := by
-            simpa [idT_B, SymEvent.idTerm, hFormed'] using hEq'
-          obtain ⟨hSlot, hHeight, hPrev', _, hCh, hKi⟩ := blockPreimage_eq_fields hIdTermEq
-          have hIdEq : B.id = (events r₁)[j].block.id := by
-            rw [hBId, hVal'.1, ← hEq']
-          have hBlkEq : (events r₁)[j].block = B :=
-            (block_eq_of_fields hSlot hHeight hPrev' hIdEq hCh hKi).symm
-          exact Nat.find_min hExK hjLtK ⟨hjLtLen, hBlkEq⟩
-        · simp [idT_B, SymEvent.sigTerm] at hSig'
-    have hFormed₁ : (events r₁)[k₁].formed = true := by
-      cases hf : (events r₁)[k₁].formed
-      · exfalso
-        have hVal₁ := symEventValid_unformed (hValidEv r₁ ⟨k₁, hk₁⟩) hf
-        have hBId' : (events r₁)[k₁].block.id = termToNat (.hash (blockPreimage B parentSig)) := by
-          rw [hk₁_block]; exact hBId
-        exact hidT_not_mem (hVal₁ (blockPreimage B parentSig) hBId')
-      · rfl
-    have hVal₁ := symEventValid_formed (hValidEv r₁ ⟨k₁, hk₁⟩) hFormed₁
-    have hDerId : Derivable pub₁ idT_B := by
-      have hIdEq : (events r₁)[k₁].idTerm = idT_B := by
-        apply termToNat_injective
-        rw [← hVal₁.1, hk₁_block, hBId]
-      rw [← hIdEq]
-      exact hVal₁.2
-    have hPubAtom := @publishedBefore_atomic events keyOf gidSeed G r₁ k₁
-    have hDerPre : Derivable pub₁ (blockPreimage B parentSig) :=
+      · change idT_B = ev'.sigTerm at hPub'
+        simp [idT_B, SymEvent.sigTerm] at hPub'
+      · change idT_B = ev'.sigTerm at hPub'
+        simp [idT_B, SymEvent.sigTerm] at hPub'
+    have hPubAtom := @publishedBefore_atomic events keyOf gidSeed gRand G r k₁.val
+    have hDerPre : Derivable pub₁ pre_B :=
       (derivable_hash_cases hPubAtom hDerId).resolve_left hidT_not_mem
     have hDerParentSig : Derivable pub₁ parentSig := by
       have h1 := (derivable_pair_elim hPubAtom hDerPre).2
@@ -475,16 +457,20 @@ theorem sym_chainOrderOn {Adm : Block → Prop} {keyOf : Block → Nat × Nat}
       exact (derivable_pair_elim hPubAtom h4).1
     have hParentSigMem : parentSig ∈ pub₁ :=
       derivable_sig_mem hPubAtom hDerParentSig
-    have hParentSigNotInit : parentSig ∉ initialPub keyOf gidSeed G := by
+    have hParentSigNotInit : parentSig ∉ initialPub keyOf gidSeed gRand G := by
       intro hInit
       rcases hInit with h1 | h2
       · simp [parentSig] at h1
       · simp only [parentSig, SymTerm.sig.injEq] at h2
-        obtain ⟨hSlot, hHeight, hPrev', hIdTEq, hCh, hKi⟩ := blockMsg_eq_fields h2.2.2
-        have hIdEq : P.id = G.id := by
-          rw [symFormedTerm_id_eq hFP, hIdTEq, ← hG.2]
-        exact hCG (block_eq_of_fields hSlot hHeight hPrev' hIdEq hCh hKi)
-    have hFindEv : ∃ r_P ≤ r₁, ∃ j_P : Nat, ∃ hj_P : j_P < (events r_P).length,
+        have hpMsgEq : pMsg = SymTerm.hash (genesisPreimage gidSeed G) := h2.2.2.1
+        have hPIdG : P.id = G.id := by
+          have h1' := hpMsgDig
+          rw [hpMsgEq, msgDigest, Option.some.injEq] at h1'
+          rw [← h1', hG.2]
+        have hFG : SymFormedTerm keyOf gidSeed G G (.hash (genesisPreimage gidSeed G)) :=
+          SymFormedTerm.genesis hG.1 hG.2
+        exact hCG (symFormedTerm_id_inj hFP hFG hPIdG).1
+    have hFindEv : ∃ r_P ≤ r, ∃ j_P : Nat, ∃ hj_P : j_P < (events r_P).length,
         parentSig ∈ eventPub (events r_P)[j_P] := by
       rcases hParentSigMem with hInit | ⟨r', hr'lt, ev', hev', hPub'⟩ | ⟨ev', hev', hPub'⟩
       · exact absurd hInit hParentSigNotInit
@@ -492,89 +478,69 @@ theorem sym_chainOrderOn {Adm : Block → Prop} {keyOf : Block → Nat × Nat}
         exact ⟨r', Nat.le_of_lt hr'lt, j, hj, hPub'⟩
       · obtain ⟨j, hjTake, hjEq⟩ := List.mem_iff_getElem.mp hev'
         rw [List.length_take] at hjTake
-        have hjLt : j < (events r₁).length := lt_of_lt_of_le hjTake (Nat.min_le_right _ _)
+        have hjLt : j < (events r).length := lt_of_lt_of_le hjTake (Nat.min_le_right _ _)
         rw [← hjEq, List.getElem_take] at hPub'
-        exact ⟨r₁, le_rfl, j, hjLt, hPub'⟩
+        exact ⟨r, le_rfl, j, hjLt, hPub'⟩
     obtain ⟨r_P, hr_P_le, j_P, hj_P, hPubP⟩ := hFindEv
-    rcases hPubP with ⟨_, hEqHash⟩ | hEqSig
-    · exfalso
-      cases hf : (events r_P)[j_P].formed
-      · simp only [parentSig, SymEvent.idTerm, hf, Bool.false_eq_true, ↓reduceIte] at hEqHash
-        cases hEqHash
-      · simp only [parentSig, SymEvent.idTerm, hf, ↓reduceIte] at hEqHash
-        cases hEqHash
-    · simp only [parentSig, SymEvent.sigTerm, SymTerm.sig.injEq] at hEqSig
-      obtain ⟨hSlot, hHeight, hPrev', hIdTEq, hCh, hKi⟩ := blockMsg_eq_fields hEqSig.2.2
-      have hpIdTHash : IsHashTerm pIdT := symFormedTerm_isHash hFP
-      have hFormedP : (events r_P)[j_P].formed = true := by
-        cases hf : (events r_P)[j_P].formed
-        · simp only [SymEvent.idTerm, hf, Bool.false_eq_true, ↓reduceIte] at hIdTEq
-          rw [hIdTEq] at hpIdTHash
-          simp [IsHashTerm] at hpIdTHash
-        · rfl
-      have hValP := symEventValid_formed (hValidEv r_P ⟨j_P, hj_P⟩) hFormedP
-      have hIdEq : (events r_P)[j_P].block.id = P.id := by
-        rw [hValP.1, ← hIdTEq, ← symFormedTerm_id_eq hFP]
-      have hBlkEq : (events r_P)[j_P].block = P :=
-        block_eq_of_fields hSlot.symm hHeight.symm hPrev'.symm hIdEq hCh.symm hKi.symm
-      exact Or.inr ⟨r_P, le_trans hr_P_le hr₁_le, mem_traceLog_iff.mpr ⟨⟨j_P, hj_P⟩, hBlkEq⟩⟩
+    change parentSig = (events r_P)[j_P].sigTerm at hPubP
+    simp only [parentSig, SymEvent.sigTerm, SymTerm.sig.injEq] at hPubP
+    obtain ⟨hKey1, hKey2, hpMsgEv, _⟩ := hPubP
+    have hKeyEv : (events r_P)[j_P].key = keyOf P :=
+      Prod.ext hKey1.symm hKey2.symm
+    have hPSigPre : ∃ pSigP : SymTerm, P.id = termToNat (.hash (blockPreimage P pSigP)) := by
+      cases hFP with
+      | genesis _ _ => exact absurd rfl hCG
+      | @step PP _ _ pMsgP ρPP _ _ _ hPPId =>
+        exact ⟨SymTerm.sig (keyOf PP).1 (keyOf PP).2 pMsgP ρPP, hPPId⟩
+    obtain ⟨pSigP, hpSigP⟩ := hPSigPre
+    have hSignsP : EventSignsBlock keyOf (events r_P)[j_P] P :=
+      ⟨hKeyEv, pSigP, hpSigP, by rw [← hpMsgEv]; exact hpMsgDig⟩
+    exact Or.inr ⟨r_P, hr_P_le, mem_traceLog_iff.mpr ⟨⟨j_P, hj_P⟩, hSignsP⟩⟩
 
 /-- (iii) Derived `hbridge` (non-genesis):
 a verifying signature derivable at `R` was logged by `R`. -/
 theorem sym_hbridge_nonGen {keyOf : Block → Nat × Nat} {events : Nat → List SymEvent}
-    {gidSeed : Nat} {G : Block} {R : Nat}
+    {gidSeed gRand : Nat} {G : Block} {R : Nat}
     (hG : G.id = termToNat (.hash (genesisPreimage gidSeed G)))
-    (hValidEv : ∀ (r : Nat) (k : Fin (events r).length),
-      SymEventValid events keyOf gidSeed G r k)
-    ⦃B : Block⦄ (hSym : SymSignedAtNonGen keyOf events gidSeed G R B) :
-    ∃ r ≤ R, B ∈ traceLog events r := by
-  rcases hSym with ⟨hBG, idT, s, hIsHash, hBId, hDer, hs⟩
-  subst hs
-  have hsMem : SymTerm.sig (keyOf B).1 (keyOf B).2 (blockMsg B idT) ∈
-      publishedBy events keyOf gidSeed G R :=
-    derivable_sig_mem (@publishedBy_atomic events keyOf gidSeed G R) hDer
-  have hsNotInit : SymTerm.sig (keyOf B).1 (keyOf B).2 (blockMsg B idT) ∉
-      initialPub keyOf gidSeed G := by
+    ⦃B : Block⦄ (hSym : SymSignedAtNonGen keyOf events gidSeed gRand G R B) :
+    ∃ r ≤ R, B ∈ traceLog keyOf events r := by
+  rcases hSym with ⟨_, pSig, msg, ρ, hBId, hDig, hDer⟩
+  have hsMem : SymTerm.sig (keyOf B).1 (keyOf B).2 msg ρ ∈
+      publishedBy events keyOf gidSeed gRand G R :=
+    derivable_sig_mem (@publishedBy_atomic events keyOf gidSeed gRand G R) hDer
+  have hsNotInit : SymTerm.sig (keyOf B).1 (keyOf B).2 msg ρ ∉
+      initialPub keyOf gidSeed gRand G := by
     intro hInit
     rcases hInit with h1 | h2
     · simp at h1
     · simp only [SymTerm.sig.injEq] at h2
-      obtain ⟨hSlot, hHeight, hPrev, hIdTEq, hCh, hKi⟩ := blockMsg_eq_fields h2.2.2
+      have hMsgEq : msg = SymTerm.hash (genesisPreimage gidSeed G) := h2.2.2.1
       have hIdEq : B.id = G.id := by
-        rw [hBId, hIdTEq, ← hG]
-      exact hBG (block_eq_of_fields hSlot hHeight hPrev hIdEq hCh hKi)
+        have h1' := hDig
+        rw [hMsgEq, msgDigest, Option.some.injEq] at h1'
+        rw [← h1', hG]
+      have hPreEq := termToNat_injective (hBId.symm.trans (hIdEq.trans hG))
+      simp [blockPreimage, genesisPreimage] at hPreEq
   rcases hsMem with hInit | ⟨r, hrR, ev, hev, hPub⟩
   · exact absurd hInit hsNotInit
-  · rcases hPub with ⟨_, hEqHash⟩ | hEqSig
-    · exfalso
-      cases hf : ev.formed <;> simp [SymEvent.idTerm, hf] at hEqHash
-    · simp only [SymEvent.sigTerm, SymTerm.sig.injEq] at hEqSig
-      obtain ⟨hSlot, hHeight, hPrev, hIdTEq, hCh, hKi⟩ := blockMsg_eq_fields hEqSig.2.2
-      have hFormed : ev.formed = true := by
-        cases hf : ev.formed
-        · simp only [SymEvent.idTerm, hf, Bool.false_eq_true, ↓reduceIte] at hIdTEq
-          rw [hIdTEq] at hIsHash
-          simp [IsHashTerm] at hIsHash
-        · rfl
-      obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hev
-      have hVal := symEventValid_formed (hValidEv r ⟨k, hk⟩) hFormed
-      have hIdEq : B.id = (events r)[k].block.id := by
-        rw [hBId, hIdTEq, ← hVal.1]
-      have hBlkEq : B = (events r)[k].block :=
-        block_eq_of_fields hSlot hHeight hPrev hIdEq hCh hKi
-      exact ⟨r, hrR, mem_traceLog_iff.mpr ⟨⟨k, hk⟩, hBlkEq.symm⟩⟩
+  · change SymTerm.sig (keyOf B).1 (keyOf B).2 msg ρ = ev.sigTerm at hPub
+    simp only [SymEvent.sigTerm, SymTerm.sig.injEq] at hPub
+    obtain ⟨hKey1, hKey2, hMsgEv, _⟩ := hPub
+    have hKeyEv : ev.key = keyOf B := Prod.ext hKey1.symm hKey2.symm
+    obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hev
+    have hSignsB : EventSignsBlock keyOf (events r)[k] B :=
+      ⟨hKeyEv, pSig, hBId, by rw [← hMsgEv]; exact hDig⟩
+    exact ⟨r, hrR, mem_traceLog_iff.mpr ⟨⟨k, hk⟩, hSignsB⟩⟩
 
 /-- Derived `AvailableAt` from `SymSignedAtNonGen` (or `B = G`). -/
 theorem sym_availableAt_of_signedAt {keyOf : Block → Nat × Nat} {events : Nat → List SymEvent}
-    {gidSeed : Nat} {G : Block} {R : Nat}
+    {gidSeed gRand : Nat} {G : Block} {R : Nat}
     (hG : G.id = termToNat (.hash (genesisPreimage gidSeed G)))
-    (hValidEv : ∀ (r : Nat) (k : Fin (events r).length),
-      SymEventValid events keyOf gidSeed G r k)
-    ⦃B : Block⦄ (h : B = G ∨ SymSignedAtNonGen keyOf events gidSeed G R B) :
-    AvailableAt (traceLog events) G B R := by
+    ⦃B : Block⦄ (h : B = G ∨ SymSignedAtNonGen keyOf events gidSeed gRand G R B) :
+    AvailableAt (traceLog keyOf events) G B R := by
   rcases h with rfl | hSym
   · exact Or.inl rfl
-  · exact Or.inr (sym_hbridge_nonGen hG hValidEv hSym)
+  · exact Or.inr (sym_hbridge_nonGen hG hSym)
 
 end DerivedCrypto
 

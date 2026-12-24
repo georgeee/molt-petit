@@ -17,11 +17,9 @@ Provides all five non-vacuity witness suites from the extended symbolic-crypto d
    `validSignedChainLock`, `SymSignedChainAt`, and `symRot_witness_nonvacuous`.
 3. **TypeScript `tsSymSigOps` + `SymSignedTSChainAt` (`I2a`):** witnesses `sigsOk`, `idsOk`,
    `TSFormed`, `SymSignedTSChainAt`, and `symTS_witness_nonvacuous`.
-4. **Mode-3 theft `SymChainHashed` + `LockstepPackageGen` (`I4/I5a`):** constructs a
-   concrete `LockstepPackageGen 4 (fun _ => 0) lockSymSigOps symRegistry ... 2 2` over
-   `symWBlk 0..3` together with a made-up-parent fork block (`parentSig := .nat 999`)
-   demonstrating `SymBlockHashed` without `SymFormed`, `SymChainHashed`, `ChainsIdInjective`,
-   and `symLockstep_witness_nonvacuous`.
+4. **Mode-3 fork block (`I4/I5a`):** defines `lockForkBlk` over `lockG` (`symWBlk 0`)
+   with a made-up-parent fork block (`parentSig := .nat 999`) demonstrating
+   `SymBlockHashed` without `SymFormed` and `SymChainHashed` (`lockForkChain_hashed`).
 5. **Certified schedule exposure (`symbolic_sched_exposure_certified_agreement`):**
    constructs `symTwoBlockSchedExec` and a 2-block `GroundedHistorySched` `[twoG, twoB1]`
    (with suffix `[twoB2]`) over the `B = G ∨ (SymSignedAtNonGen ... ∧ Adm B)` premise,
@@ -174,6 +172,7 @@ private noncomputable def liftSymWitnessPlain (spec : ModeSpec 4)
   Owner := symWitnessPlain.Owner
   ownerOf := symWitnessPlain.ownerOf
   gidSeed := symWitnessPlain.gidSeed
+  gRand := symWitnessPlain.gRand
   Adm := symWitnessPlain.Adm
   exposed := symWitnessPlain.exposed
   offline := symWitnessPlain.offline
@@ -214,15 +213,16 @@ private noncomputable def liftSymWitnessPlain (spec : ModeSpec 4)
     simpa [hPre] using hPlain.trans hFold.symm
   hAdmFormed := symWitnessPlain.hAdmFormed
   hValidEv := symWitnessPlain.hValidEv
+  hPreKnow := symWitnessPlain.hPreKnow
   hT := symWitnessPlain.hT
   hPreLo := symWitnessPlain.hPreLo
   hPreHi := symWitnessPlain.hPreHi
   hPostHi := symWitnessPlain.hPostHi
   hRecvPreSigned := symWitnessPlain.hRecvPreSigned
   hRecvPostSigned := symWitnessPlain.hRecvPostSigned
-  hCustody := fun r k hAdm _ hNeG => symWitnessPlain.hCustody r k hAdm trivial hNeG
-  hHonestProd := fun r k hAdm _ hNeG hHon => by
-    obtain ⟨p, s, τ, hProd, h1, h2, h3⟩ := symWitnessPlain.hHonestProd r k hAdm trivial hNeG hHon
+  hCustody := fun r k B hSigns hAdm _ hNeG => symWitnessPlain.hCustody r k B hSigns hAdm trivial hNeG
+  hHonestProd := fun r k B hSigns hAdm _ hNeG hHon => by
+    obtain ⟨p, s, τ, hProd, h1, h2, h3⟩ := symWitnessPlain.hHonestProd r k B hSigns hAdm trivial hNeG hHon
     refine ⟨p, s, τ, ?_, h1, h2, h3⟩
     rw [lift_safetyProduced_eq hKi]
     exact hProd
@@ -365,14 +365,13 @@ private lemma blockPreimage_eq_of_fields {A B : Block} {p : SymTerm}
     blockPreimage A p = blockPreimage B p := by
   simp only [blockPreimage, h1, h2, h3, h4, h5]
 
-private lemma symSigOk_of_eq {n : Nat} {B : Block} {idT s t : SymTerm}
-    (ht : idT = .hash t)
-    (hId : B.id = termToNat idT)
-    (hSig : s = .sig (producerForSlot n B.slot) B.keyIndex (blockMsg B (.hash t))) :
+private lemma symSigOk_of_eq {n : Nat} {B : Block} {s m : SymTerm} {ρ : Nat}
+    (hDig : msgDigest m = Option.some B.id)
+    (hSig : s = .sig (producerForSlot n B.slot) B.keyIndex m ρ) :
     sigOk n symSigOps symRegistry ⟨B, s⟩ = true := by
   dsimp only [sigOk, symSigOps, symRegistry]
-  rw [hId, ht, natToTerm?_termToNat, decide_eq_true_eq]
-  exact hSig
+  rw [hSig]
+  simp only [hDig, decide_eq_true_eq, and_self]
 
 private lemma sigsOk_three {σ sk pk : Type} {n : Nat} {ops : SigOps σ sk pk}
     {reg : KeyRegistry pk} {a b c : SignedBlock σ}
@@ -383,25 +382,13 @@ private lemma sigsOk_three {σ sk pk : Type} {n : Nat} {ops : SigOps σ sk pk}
   simp only [sigsOk, List.all_cons, List.all_nil, ha, hb, hc, Bool.and_self]
 
 private lemma twoSc_sigsOk : sigsOk 1 symSigOps symRegistry twoSc = true := by
-  have hGId : twoG.id = termToNat (.hash (genesisPreimage 0 twoG)) := by
-    change termToNat (.hash (genesisPreimage 0 (genesisBlock 0))) =
-      termToNat (.hash (genesisPreimage 0 twoG))
-    congr 2
+  have hDigG : msgDigest (.hash (genesisPreimage 0 twoG)) = Option.some twoG.id := rfl
   have hSigG : sigOk 1 symSigOps symRegistry ⟨twoG, twoSigG⟩ = true :=
-    symSigOk_of_eq (idT := .hash (genesisPreimage 0 twoG)) rfl hGId rfl
-  have hB1Id : twoB1.id = termToNat twoIdT1 := by dsimp only [twoB1]
+    symSigOk_of_eq hDigG rfl
   have hSig1 : sigOk 1 symSigOps symRegistry ⟨twoB1, twoSig1⟩ = true :=
-    symSigOk_of_eq (idT := twoIdT1) rfl hB1Id rfl
-  have hB2Id : twoB2.id = termToNat (.hash (blockPreimage twoB2 twoSig1)) := by
-    have hPre : blockPreimage (Block.mk 2 2 (Option.some twoB1.id) 0 0 0) twoSig1 =
-        blockPreimage twoB2 twoSig1 :=
-      blockPreimage_eq_of_fields twoB2_slot'.symm twoB2_height'.symm twoB2_prev'.symm
-        twoB2_ch'.symm twoB2_ki'.symm
-    have hIdRaw : twoB2.id = termToNat twoIdT2 := by dsimp only [twoB2]
-    rw [hIdRaw]
-    exact congrArg termToNat (congrArg SymTerm.hash hPre)
+    symSigOk_of_eq msgDigest_twoIdT1 rfl
   have hSig2 : sigOk 1 symSigOps symRegistry ⟨twoB2, twoSig2⟩ = true :=
-    symSigOk_of_eq (idT := .hash (blockPreimage twoB2 twoSig1)) rfl hB2Id rfl
+    symSigOk_of_eq msgDigest_twoIdT2 rfl
   exact sigsOk_three hSigG hSig1 hSig2
 
 private lemma keyMonoOk_of_zero {n : Nat} :
@@ -451,24 +438,24 @@ theorem twoSc_validLock : validSignedChainLock 1 symSigOps symRegistry twoSc = t
   rw [twoSc_validK, twoSc_strip, hLock]
   rfl
 
-theorem twoSc_signedAt : SymSignedChainAt 1 twoEvents 0 twoG 2 twoSc := by
+theorem twoSc_signedAt : SymSignedChainAt 1 twoEvents 0 0 twoG 2 twoSc := by
   intro sb hsb hne
   simp only [twoSc, List.mem_cons, List.not_mem_nil, or_false] at hsb
   rcases hsb with rfl | rfl | rfl
   · exact False.elim (hne rfl)
   · have hMem1 : twoEv1 ∈ twoEvents 1 := List.mem_singleton.mpr rfl
-    have hPre1 : blockPreimage (Block.mk 1 1 (Option.some twoG.id) 0 0 0) twoSigG =
-        blockPreimage twoB1 twoSigG :=
-      blockPreimage_eq_of_fields twoB1_slot'.symm twoB1_height'.symm twoB1_prev'.symm
-        twoB1_ch'.symm twoB1_ki'.symm
-    have hIdTerm1 : twoIdT1 = SymTerm.hash (blockPreimage twoB1 twoSigG) :=
-      congrArg SymTerm.hash hPre1
-    have hSig1Eq : twoSig1 = twoEv1.sigTerm :=
-      congrArg (SymTerm.sig (symKeyOf 1 twoB1).1 (symKeyOf 1 twoB1).2)
-        (congrArg (blockMsg twoB1) hIdTerm1)
-    exact Derivable.pub (Or.inr ⟨1, by omega, twoEv1, hMem1, Or.inr hSig1Eq⟩)
+    exact Derivable.pub (Or.inr ⟨1, by omega, twoEv1, hMem1, rfl⟩)
   · have hMem2 : twoEv2 ∈ twoEvents 2 := List.mem_singleton.mpr rfl
-    exact Derivable.pub (Or.inr ⟨2, by omega, twoEv2, hMem2, Or.inr rfl⟩)
+    exact Derivable.pub (Or.inr ⟨2, by omega, twoEv2, hMem2, rfl⟩)
+
+private lemma twoSc_formed :
+    ∀ B ∈ stripSigs twoSc, B ≠ twoG → SymFormed (symKeyOf 1) 0 twoG B := by
+  intro B hB hne
+  simp only [twoSc_strip, List.mem_cons, List.not_mem_nil, or_false] at hB
+  rcases hB with rfl | rfl | rfl
+  · exact absurd rfl hne
+  · exact symTwoBlockExec.hAdm (Or.inl rfl)
+  · exact symTwoBlockExec.hAdm (Or.inr rfl)
 
 /-- Non-vacuity witness for key-rotation validators (`validSignedChainK`, `validSignedChainSched`,
     `validSignedChainLock`) and check-time holding `SymSignedChainAt` over `symTwoBlockExec`. -/
@@ -478,8 +465,8 @@ theorem symRot_witness_nonvacuous :
     validSignedChainLock 1 symSigOps symRegistry twoSc = true ∧
     blockAt? (stripSigs twoSc) 0 = some twoG ∧
     (∀ B ∈ stripSigs twoSc, B ≠ twoG → twoAdm B) ∧
-    SymSignedChainAt 1 twoEvents 0 twoG 2 twoSc ∧
-    (∀ B ∈ stripSigs twoSc, B ≠ twoG → SymSignedAtNonGen (symKeyOf 1) twoEvents 0 twoG 2 B) := by
+    SymSignedChainAt 1 twoEvents 0 0 twoG 2 twoSc ∧
+    (∀ B ∈ stripSigs twoSc, B ≠ twoG → SymSignedAtNonGen (symKeyOf 1) twoEvents 0 0 twoG 2 B) := by
   refine ⟨twoSc_validK, twoSc_validSched, twoSc_validLock, rfl, ?_, twoSc_signedAt, ?_⟩
   · intro B hB hne
     simp only [twoSc_strip, List.mem_cons, List.not_mem_nil, or_false] at hB
@@ -487,7 +474,7 @@ theorem symRot_witness_nonvacuous :
     · exact False.elim (hne rfl)
     · exact Or.inl rfl
     · exact Or.inr rfl
-  · exact symSignedAtNonGen_of_sigsOk twoSc_sigsOk twoSc_signedAt
+  · exact symSignedAtNonGen_of_sigsOk twoSc_sigsOk twoSc_formed twoSc_signedAt
 
 end KeyRotationWitness
 
@@ -502,47 +489,16 @@ def twoTsSig2 : MoltPetit.RawSignature := Int.ofNat (termToNat twoSig2)
 def twoTsSc : SignedChain MoltPetit.RawSignature :=
   [⟨twoB1, twoTsSig1⟩, ⟨twoB2, twoTsSig2⟩]
 
-private lemma tsSymSigOn_genesis {n gidSeed : Nat} {G : Block}
-    (hPrev : G.prev = Option.none)
-    (hId : G.id = termToNat (.hash (genesisPreimage gidSeed G))) :
-    TSSigOn n (tsSymSigOps gidSeed) G
-      (Int.ofNat (termToNat (.sig (symKeyOf n G).1 (symKeyOf n G).2
-        (blockMsg G (.hash (genesisPreimage gidSeed G)))))) := by
-  dsimp only [TSSigOn, tsSymSigOps]
-  have hNat : natToTerm? G.id = Option.some (.hash (genesisPreimage gidSeed G)) := by
-    rw [hId]; exact natToTerm?_termToNat _
-  simp only [Int.ofNat_eq_natCast, Int.natCast_nonneg, and_self, ↓reduceIte,
-    Int.toNat_natCast, Nat.unpair_pair]
-  rw [hNat]
-  simp only [genesisPreimage, hPrev, Option.map_none, decide_eq_true_eq]
-  have hBEq : Block.mk G.slot G.height Option.none G.id G.contentsHash G.keyIndex = G := by
-    cases G; simp only [Block.mk.injEq] at *; exact ⟨trivial, trivial, hPrev.symm, trivial, trivial, trivial⟩
-  rw [hBEq]
-  exact ⟨trivial, trivial, trivial, trivial, trivial, rfl⟩
-
-private lemma tsSymSigOn_block {n gidSeed pid : Nat} {B : Block} {psT : SymTerm}
-    (hPrev : B.prev = Option.some pid)
-    (hId : B.id = termToNat (.hash (blockPreimage B psT))) :
+private lemma tsSymSigOn_msg {n gidSeed : Nat} {B : Block} {m : SymTerm} {ρ : Nat}
+    (hDig : msgDigest m = Option.some B.id) :
     TSSigOn n (tsSymSigOps gidSeed) B
-      (Int.ofNat (termToNat (.sig (symKeyOf n B).1 (symKeyOf n B).2
-        (blockMsg B (.hash (blockPreimage B psT)))))) := by
+      (Int.ofNat (termToNat (.sig (symKeyOf n B).1 (symKeyOf n B).2 m ρ))) := by
   dsimp only [TSSigOn, tsSymSigOps]
-  have hNat : natToTerm? B.id = Option.some (.hash (blockPreimage B psT)) := by
-    rw [hId]; exact natToTerm?_termToNat _
   simp only [Int.ofNat_eq_natCast, Int.natCast_nonneg, and_self, ↓reduceIte,
     Int.toNat_natCast, Nat.unpair_pair]
-  rw [hNat]
-  have hPreEq : blockPreimage B psT = SymTerm.pair (.nat 1) (.pair (.nat B.slot) (.pair (.nat B.height)
-      (.pair (optNatTerm (Option.some pid)) (.pair psT
-        (.pair (.nat B.contentsHash) (.nat B.keyIndex)))))) := by
-    simp only [blockPreimage, hPrev]
-  rw [hPreEq, hPrev]
-  simp only [Option.map_some, Int.ofNat_eq_natCast, Int.natCast_nonneg, ↓reduceIte,
-    Int.toNat_natCast, decide_eq_true_eq]
-  have hBEq : Block.mk B.slot B.height (Option.some pid) B.id B.contentsHash B.keyIndex = B := by
-    cases B; simp only [Block.mk.injEq] at *; exact ⟨trivial, trivial, hPrev.symm, trivial, trivial, trivial⟩
-  rw [hBEq, ← hPreEq]
-  exact ⟨trivial, trivial, rfl, trivial, rfl⟩
+  rw [natToTerm?_termToNat]
+  simp only [hDig, decide_eq_true_eq]
+  exact ⟨rfl, rfl, trivial⟩
 
 private lemma tsSymBlockId_some {gidSeed pid : Nat} {B : Block} {psT : SymTerm}
     (hPrev : B.prev = Option.some pid) :
@@ -565,17 +521,14 @@ private lemma tsSymBlockId_some {gidSeed pid : Nat} {B : Block} {psT : SymTerm}
     simp only [blockPreimage, hPrev]
   rw [hPreEq]
 
-private lemma twoG_id_eq' : twoG.id = termToNat (.hash (genesisPreimage 0 twoG)) := by
-  change termToNat (.hash (genesisPreimage 0 (genesisBlock 0))) =
-    termToNat (.hash (genesisPreimage 0 twoG))
-  congr 2
+private lemma twoG_id_eq' : twoG.id = termToNat (.hash (genesisPreimage 0 twoG)) := rfl
 
 private lemma twoB1_id_eq' : twoB1.id = termToNat (.hash (blockPreimage twoB1 twoSigG)) := by
   have hPre : blockPreimage (Block.mk 1 1 (Option.some twoG.id) 0 0 0) twoSigG =
       blockPreimage twoB1 twoSigG :=
     blockPreimage_eq_of_fields twoB1_slot'.symm twoB1_height'.symm twoB1_prev'.symm
       twoB1_ch'.symm twoB1_ki'.symm
-  have hIdRaw : twoB1.id = termToNat twoIdT1 := by dsimp only [twoB1]
+  have hIdRaw : twoB1.id = termToNat twoIdT1 := twoB1_id_val
   rw [hIdRaw]
   exact congrArg termToNat (congrArg SymTerm.hash hPre)
 
@@ -584,29 +537,18 @@ private lemma twoB2_id_eq' : twoB2.id = termToNat (.hash (blockPreimage twoB2 tw
       blockPreimage twoB2 twoSig1 :=
     blockPreimage_eq_of_fields twoB2_slot'.symm twoB2_height'.symm twoB2_prev'.symm
       twoB2_ch'.symm twoB2_ki'.symm
-  have hIdRaw : twoB2.id = termToNat twoIdT2 := by dsimp only [twoB2]
+  have hIdRaw : twoB2.id = termToNat twoIdT2 := twoB2_id_val
   rw [hIdRaw]
   exact congrArg termToNat (congrArg SymTerm.hash hPre)
 
 private lemma twoTsG_sigOn : TSSigOn 1 (tsSymSigOps 0) twoG twoTsSigG :=
-  tsSymSigOn_genesis twoG_prev' twoG_id_eq'
+  tsSymSigOn_msg (show msgDigest (.hash (genesisPreimage 0 twoG)) = Option.some twoG.id from rfl)
 
-private lemma twoTsB1_sigOn : TSSigOn 1 (tsSymSigOps 0) twoB1 twoTsSig1 := by
-  have hSig : twoTsSig1 = Int.ofNat (termToNat (.sig (symKeyOf 1 twoB1).1 (symKeyOf 1 twoB1).2
-      (blockMsg twoB1 (.hash (blockPreimage twoB1 twoSigG))))) := by
-    have hPre : blockPreimage (Block.mk 1 1 (Option.some twoG.id) 0 0 0) twoSigG =
-        blockPreimage twoB1 twoSigG :=
-      blockPreimage_eq_of_fields twoB1_slot'.symm twoB1_height'.symm twoB1_prev'.symm
-        twoB1_ch'.symm twoB1_ki'.symm
-    have hIdT : twoIdT1 = .hash (blockPreimage twoB1 twoSigG) := congrArg SymTerm.hash hPre
-    exact congrArg (fun x => Int.ofNat (termToNat x))
-      (congrArg (SymTerm.sig (symKeyOf 1 twoB1).1 (symKeyOf 1 twoB1).2)
-        (congrArg (blockMsg twoB1) hIdT))
-  rw [hSig]
-  exact tsSymSigOn_block twoB1_prev' twoB1_id_eq'
+private lemma twoTsB1_sigOn : TSSigOn 1 (tsSymSigOps 0) twoB1 twoTsSig1 :=
+  tsSymSigOn_msg msgDigest_twoIdT1
 
 private lemma twoTsB2_sigOn : TSSigOn 1 (tsSymSigOps 0) twoB2 twoTsSig2 :=
-  tsSymSigOn_block twoB2_prev' twoB2_id_eq'
+  tsSymSigOn_msg msgDigest_twoIdT2
 
 private lemma twoTsB1_blockId :
     (tsSymSigOps 0).blockId twoB1.slot twoB1.height (twoB1.prev.map Int.ofNat)
@@ -654,22 +596,14 @@ theorem twoTsB1_tsFormed : TSFormed 1 (tsSymSigOps 0) twoG twoB1 :=
 theorem twoTsB2_tsFormed : TSFormed 1 (tsSymSigOps 0) twoG twoB2 :=
   TSFormed.step twoTsB1_tsFormed twoTsB1_sigOn twoB2_prev' twoTsB2_blockId
 
-theorem twoTsSc_signedAt : SymSignedTSChainAt 1 twoEvents 0 twoG 2 twoTsSc := by
+theorem twoTsSc_signedAt : SymSignedTSChainAt 1 twoEvents 0 0 twoG 2 twoTsSc := by
   intro sb hsb _
   simp only [twoTsSc, List.mem_cons, List.not_mem_nil, or_false] at hsb
   rcases hsb with rfl | rfl
   · have hMem1 : twoEv1 ∈ twoEvents 1 := List.mem_singleton.mpr rfl
-    have hPre1 : blockPreimage (Block.mk 1 1 (Option.some twoG.id) 0 0 0) twoSigG =
-        blockPreimage twoB1 twoSigG :=
-      blockPreimage_eq_of_fields twoB1_slot'.symm twoB1_height'.symm twoB1_prev'.symm
-        twoB1_ch'.symm twoB1_ki'.symm
-    have hIdT : twoIdT1 = .hash (blockPreimage twoB1 twoSigG) := congrArg SymTerm.hash hPre1
-    have hSig1Eq : twoSig1 = twoEv1.sigTerm :=
-      congrArg (SymTerm.sig (symKeyOf 1 twoB1).1 (symKeyOf 1 twoB1).2)
-        (congrArg (blockMsg twoB1) hIdT)
-    exact ⟨twoSig1, rfl, Derivable.pub (Or.inr ⟨1, by omega, twoEv1, hMem1, Or.inr hSig1Eq⟩)⟩
+    exact ⟨twoSig1, rfl, Derivable.pub (Or.inr ⟨1, by omega, twoEv1, hMem1, rfl⟩)⟩
   · have hMem2 : twoEv2 ∈ twoEvents 2 := List.mem_singleton.mpr rfl
-    exact ⟨twoSig2, rfl, Derivable.pub (Or.inr ⟨2, by omega, twoEv2, hMem2, Or.inr rfl⟩)⟩
+    exact ⟨twoSig2, rfl, Derivable.pub (Or.inr ⟨2, by omega, twoEv2, hMem2, rfl⟩)⟩
 
 /-- Non-vacuity witness for TypeScript `tsSymSigOps`, `TSFormed`, `SymSignedTSChainAt`,
     and `symSignedAtNonGen_of_tsSigsOk_tsFormed`. -/
@@ -678,8 +612,8 @@ theorem symTS_witness_nonvacuous :
     MoltPetit.idsOk (tsSymSigOps 0) twoTsSigG (toTSSigned twoTsSc) = true ∧
     TSFormed 1 (tsSymSigOps 0) twoG twoB1 ∧
     TSFormed 1 (tsSymSigOps 0) twoG twoB2 ∧
-    SymSignedTSChainAt 1 twoEvents 0 twoG 2 twoTsSc ∧
-    (∀ B ∈ stripSigs twoTsSc, B ≠ twoG → SymSignedAtNonGen (symKeyOf 1) twoEvents 0 twoG 2 B) := by
+    SymSignedTSChainAt 1 twoEvents 0 0 twoG 2 twoTsSc ∧
+    (∀ B ∈ stripSigs twoTsSc, B ≠ twoG → SymSignedAtNonGen (symKeyOf 1) twoEvents 0 0 twoG 2 B) := by
   refine ⟨twoTsSc_sigsOk, twoTsSc_idsOk, twoTsB1_tsFormed, twoTsB2_tsFormed,
     twoTsSc_signedAt, ?_⟩
   refine symSignedAtNonGen_of_tsSigsOk_tsFormed symTwoBlockExec.hGFormed
@@ -693,218 +627,16 @@ theorem symTS_witness_nonvacuous :
 
 end TSWitness
 
-/-! ## Suite 4: Mode-3 Theft `SymChainHashed` + `LockstepPackageGen` (`I4/I5a`) -/
+/-! ## Suite 4: Mode-3 Fork Block `lockForkBlk` (`I4/I5a`) -/
 
 section LockstepTheftWitness
 
 def lockG : Block := symWBlk 0
-def lockB1 : Block := symWBlk 1
-def lockB2 : Block := symWBlk 2
-def lockB3 : Block := symWBlk 3
 
-private lemma lockG_slot : lockG.slot = 0 := rfl
-private lemma lockG_height : lockG.height = 0 := rfl
 private lemma lockG_prev : lockG.prev = Option.none := rfl
-private lemma lockG_ki : lockG.keyIndex = 0 := rfl
-
-private lemma lockB1_slot : lockB1.slot = 1 := rfl
-private lemma lockB1_height : lockB1.height = 1 := rfl
-private lemma lockB1_prev : lockB1.prev = Option.some lockG.id := rfl
-private lemma lockB1_ki : lockB1.keyIndex = 0 := rfl
-
-private lemma lockB2_slot : lockB2.slot = 2 := rfl
-private lemma lockB2_height : lockB2.height = 2 := rfl
-private lemma lockB2_prev : lockB2.prev = Option.some lockB1.id := rfl
-private lemma lockB2_ki : lockB2.keyIndex = 0 := rfl
-
-private lemma lockB3_slot : lockB3.slot = 3 := rfl
-private lemma lockB3_height : lockB3.height = 3 := rfl
-private lemma lockB3_prev : lockB3.prev = Option.some lockB2.id := rfl
-private lemma lockB3_ki : lockB3.keyIndex = 0 := rfl
-
-def lockHonestSigned : SigningLog := fun i s =>
-  if s = 0 ∧ i = 0 then some lockG
-  else if s = 1 ∧ i = 1 then some lockB1
-  else if s = 2 ∧ i = 2 then some lockB2
-  else if s = 3 ∧ i = 3 then some lockB3
-  else none
-
-/-- Unforgeable `SigOps` wrapper over `symSigOps` restricting verification to honestly signed
-    blocks of the concrete witness. -/
-def lockSymSigOps : SigOps SymTerm (Nat × Nat) (Nat × Nat) where
-  sign := symSigOps.sign
-  verify pk B s :=
-    symSigOps.verify pk B s &&
-    decide (B = lockG ∨ B = lockB1 ∨ B = lockB2 ∨ B = lockB3)
-
-def lockPackageGen :
-    LockstepPackageGen 4 (fun _ => 0) lockSymSigOps symRegistry
-      (fun _ => False) (fun _ _ => False) lockHonestSigned 2 2 where
-  unforgeable := {
-    unforgeable := by
-      intro sc sb j _ _ _ hVer _ _
-      simp only [lockSymSigOps, Bool.and_eq_true, decide_eq_true_eq] at hVer
-      rcases hVer.2 with hEq | hEq | hEq | hEq <;> rw [hEq]
-      · simp [lockHonestSigned, lockG_slot, producerForSlot]
-      · simp [lockHonestSigned, lockB1_slot, producerForSlot]
-      · simp [lockHonestSigned, lockB2_slot, producerForSlot]
-      · simp [lockHonestSigned, lockB3_slot, producerForSlot]
-  }
-  declared := by
-    intro i s B h
-    dsimp only [lockHonestSigned] at h
-    split_ifs at h with h0 h1 h2 h3
-    · cases h; exact lockG_ki
-    · cases h; exact lockB1_ki
-    · cases h; exact lockB2_ki
-    · cases h; exact lockB3_ki
-  windowBound := by
-    intro W _
-    have hEmpty :
-        badSlotsIn (badLockAt 4 (fun _ => 0) (fun _ => False) (fun _ _ => False))
-          (W * 4) 4 = ∅ := by
-      ext s
-      simp only [badSlotsIn, Finset.mem_filter, Finset.mem_Ico, badLockAt, or_self,
-        Finset.notMem_empty, iff_false, not_and, not_false_eq_true, implies_true]
-    rw [hEmpty, Finset.card_empty]
-    exact Nat.zero_le _
-  genBound := by
-    intro j
-    simp only [Finset.filter_false, Finset.card_empty, Nat.zero_le]
-
-def lockSc : SignedChain SymTerm :=
-  [ ⟨lockG, symWSig 0⟩,
-    ⟨lockB1, symWSig 1⟩,
-    ⟨lockB2, symWSig 2⟩,
-    ⟨lockB3, symWSig 3⟩ ]
-
-private lemma lockSc_strip : stripSigs lockSc = [lockG, lockB1, lockB2, lockB3] := rfl
-
-private lemma lockWBlk_id (s : Nat) : (symWBlk s).id = termToNat (symWIdT s) := by
-  cases s with
-  | zero => rfl
-  | succ k =>
-    have hp : (if (k + 1) % 4 = 0 then (symWPair k).2 else (symWPair k).1) =
-        (symWBlk (symParentSlot (k + 1)), symWSig (symParentSlot (k + 1))) := by
-      by_cases h4 : (k + 1) % 4 = 0
-      · obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
-        subst hm
-        have hps : symParentSlot (m + 1 + 1) = m := by simp [symParentSlot, h4]
-        rw [if_pos h4, hps]
-        rfl
-      · have hps : symParentSlot (k + 1) = k := by simp [symParentSlot, h4]
-        rw [if_neg h4, hps]
-        rfl
-    simp only [symWBlk, symWPair, symWIdT]
-    apply congrArg termToNat
-    apply congrArg SymTerm.hash
-    rw [hp]
-    simp only [blockPreimage]
-
-private lemma lockWSig_eq (s : Nat) :
-    symWSig s =
-      SymTerm.sig (symKeyOf 4 (symWBlk s)).1 (symKeyOf 4 (symWBlk s)).2
-        (blockMsg (symWBlk s) (symWIdT s)) := by
-  cases s with
-  | zero => rfl
-  | succ k =>
-    have hp : (if (k + 1) % 4 = 0 then (symWPair k).2 else (symWPair k).1) =
-        (symWBlk (symParentSlot (k + 1)), symWSig (symParentSlot (k + 1))) := by
-      by_cases h4 : (k + 1) % 4 = 0
-      · obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
-        subst hm
-        have hps : symParentSlot (m + 1 + 1) = m := by simp [symParentSlot, h4]
-        rw [if_pos h4, hps]
-        rfl
-      · have hps : symParentSlot (k + 1) = k := by simp [symParentSlot, h4]
-        rw [if_neg h4, hps]
-        rfl
-    simp only [symWSig, symWBlk, symWPair, symWIdT]
-    apply congrArg (SymTerm.sig _ _)
-    apply congrArg (blockMsg _)
-    apply congrArg SymTerm.hash
-    rw [hp]
-    simp only [blockPreimage]
-    rfl
-
-private lemma lockSigOk_step {s : Nat} {t : SymTerm} (ht : symWIdT s = .hash t)
-    (hMem : symWBlk s = lockG ∨ symWBlk s = lockB1 ∨ symWBlk s = lockB2 ∨ symWBlk s = lockB3) :
-    sigOk 4 lockSymSigOps symRegistry ⟨symWBlk s, symWSig s⟩ = true := by
-  have hNat : natToTerm? (symWBlk s).id = Option.some (.hash t) := by
-    rw [lockWBlk_id s, ht]
-    exact natToTerm?_termToNat _
-  dsimp only [sigOk, lockSymSigOps, symSigOps, symRegistry]
-  rw [hNat]
-  simp only [Bool.and_eq_true, decide_eq_true_eq]
-  refine ⟨?_, hMem⟩
-  rw [lockWSig_eq s, ht]
-  rfl
-
-theorem lockSc_valid : validSignedChainLock 4 lockSymSigOps symRegistry lockSc = true := by
-  have hSigs : sigsOk 4 lockSymSigOps symRegistry lockSc = true := by
-    have h0 : sigOk 4 lockSymSigOps symRegistry ⟨lockG, symWSig 0⟩ = true :=
-      lockSigOk_step (s := 0) rfl (Or.inl rfl)
-    have h1 : sigOk 4 lockSymSigOps symRegistry ⟨lockB1, symWSig 1⟩ = true :=
-      lockSigOk_step (s := 1) rfl (Or.inr (Or.inl rfl))
-    have h2 : sigOk 4 lockSymSigOps symRegistry ⟨lockB2, symWSig 2⟩ = true :=
-      lockSigOk_step (s := 2) rfl (Or.inr (Or.inr (Or.inl rfl)))
-    have h3 : sigOk 4 lockSymSigOps symRegistry ⟨lockB3, symWSig 3⟩ = true :=
-      lockSigOk_step (s := 3) rfl (Or.inr (Or.inr (Or.inr rfl)))
-    simp only [lockSc, sigsOk, List.all_cons, List.all_nil, h0, h1, h2, h3, Bool.and_self]
-  have hGen : genesisOk lockG = true := by
-    simp only [genesisOk, lockG_height, lockG_prev, decide_eq_true_eq]
-    exact ⟨trivial, trivial⟩
-  have hLinks : linksOk [lockG, lockB1, lockB2, lockB3] = true := by
-    simp only [linksOk, childOk, lockG_slot, lockG_height, lockB1_slot, lockB1_height,
-      lockB1_prev, lockB2_slot, lockB2_height, lockB2_prev, lockB3_slot, lockB3_height,
-      lockB3_prev, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨⟨trivial, by omega, trivial⟩, ⟨trivial, by omega, trivial⟩,
-      ⟨trivial, by omega, trivial⟩, trivial⟩
-  have hLast : ([lockG, lockB1, lockB2, lockB3] : Chain).getLast? = some lockB3 := rfl
-  have hDense : maturedWindowsDense 4 [lockG, lockB1, lockB2, lockB3] lockB3.slot = true := by
-    rw [lockB3_slot]
-    unfold maturedWindowsDense
-    rw [List.all_eq_true]
-    intro u hu
-    rw [List.mem_range] at hu
-    have hu0 : u = 0 := by omega
-    subst hu0
-    unfold windowDense windowCount blockInWindow
-    rw [decide_eq_true_eq, quorum]
-    simp only [lockG_slot, lockB1_slot, lockB2_slot, lockB3_slot, List.filter_cons, List.filter_nil]
-    decide
-  have hVal : validChain 4 [lockG, lockB1, lockB2, lockB3] = true := by
-    have hValEq : validChain 4 [lockG, lockB1, lockB2, lockB3] =
-        (genesisOk lockG && linksOk [lockG, lockB1, lockB2, lockB3] &&
-          maturedWindowsDense 4 [lockG, lockB1, lockB2, lockB3] lockB3.slot) := rfl
-    rw [hValEq, hGen, hLinks, hDense]
-    rfl
-  have hKi0 : ∀ B ∈ [lockG, lockB1, lockB2, lockB3], B.keyIndex = 0 := by
-    intro B hB
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hB
-    rcases hB with rfl | rfl | rfl | rfl
-    · exact lockG_ki
-    · exact lockB1_ki
-    · exact lockB2_ki
-    · exact lockB3_ki
-  have hKeyMono : keyMonoOk 4 [lockG, lockB1, lockB2, lockB3] = true :=
-    keyMonoOk_of_zero [lockG, lockB1, lockB2, lockB3] hKi0
-  have hLock : lockstepOk 4 [lockG, lockB1, lockB2, lockB3] = true :=
-    lockstepOk_of_zero [lockG, lockB1, lockB2, lockB3] hKi0
-  simp only [validSignedChainLock, validChainK, hSigs, lockSc_strip, hVal, hKeyMono, hLock,
-    Bool.and_self]
 
 private lemma lockG_hashed : SymGenesisHashed 0 lockG :=
   ⟨lockG_prev, congrArg termToNat (congrArg SymTerm.hash rfl)⟩
-
-theorem lockSc_hashed : SymChainHashed 0 (stripSigs lockSc) := by
-  intro B hB
-  simp only [lockSc_strip, List.mem_cons, List.not_mem_nil, or_false] at hB
-  rcases hB with rfl | rfl | rfl | rfl
-  · exact ⟨fun _ => lockG_hashed, fun h => absurd h (by decide)⟩
-  · exact ⟨fun h => absurd h (by decide), fun _ => ⟨symWSig 0, lockWBlk_id 1⟩⟩
-  · exact ⟨fun h => absurd h (by decide), fun _ => ⟨symWSig 1, lockWBlk_id 2⟩⟩
-  · exact ⟨fun h => absurd h (by decide), fun _ => ⟨symWSig 2, lockWBlk_id 3⟩⟩
 
 private def lockForkRaw : Block :=
   { slot := 1, height := 1, prev := Option.some lockG.id,
@@ -925,10 +657,10 @@ theorem lockForkBlk_hashed : SymBlockHashed lockForkBlk := by
 theorem lockForkBlk_not_symFormed : ¬ SymFormed (symKeyOf 4) 0 lockG lockForkBlk := by
   rintro ⟨idT, hFT⟩
   cases hFT with
-  | @step P _ pIdT _ _ hId =>
+  | @step P _ pIdT pMsg ρP _ _ _ hId =>
     have hEq : termToNat (.hash (blockPreimage lockForkRaw (.nat 999))) =
         termToNat (.hash (blockPreimage lockForkBlk
-          (.sig (symKeyOf 4 P).1 (symKeyOf 4 P).2 (blockMsg P pIdT)))) := hId
+          (.sig (symKeyOf 4 P).1 (symKeyOf 4 P).2 pMsg ρP))) := hId
     have hPre := termToNat_injective hEq
     simp only [SymTerm.hash.injEq, blockPreimage, SymTerm.pair.injEq] at hPre
     cases hPre.2.2.2.2.1
@@ -939,20 +671,6 @@ theorem lockForkChain_hashed : SymChainHashed 0 [lockG, lockForkBlk] := by
   rcases hB with rfl | rfl
   · exact ⟨fun _ => lockG_hashed, fun h => absurd h (by decide)⟩
   · exact ⟨fun h => absurd h (by decide), fun _ => lockForkBlk_hashed⟩
-
-/-- Non-vacuity witness for Mode-3 `LockstepPackageGen`, `validSignedChainLock`, `SymChainHashed`,
-    derived `ChainsIdInjective`, and a made-up-parent fork block satisfying `SymBlockHashed`
-    without `SymFormed`. -/
-theorem symLockstep_witness_nonvacuous :
-    validSignedChainLock 4 lockSymSigOps symRegistry lockSc = true ∧
-    SymChainHashed 0 (stripSigs lockSc) ∧
-    SymBlockHashed lockForkBlk ∧
-    ¬ SymFormed (symKeyOf 4) 0 lockG lockForkBlk ∧
-    ChainsIdInjective (stripSigs lockSc) [lockG, lockForkBlk] ∧
-    Nonempty (LockstepPackageGen 4 (fun _ => 0) lockSymSigOps symRegistry
-      (fun _ => False) (fun _ _ => False) lockHonestSigned 2 2) :=
-  ⟨lockSc_valid, lockSc_hashed, lockForkBlk_hashed, lockForkBlk_not_symFormed,
-    sym_chainsIdInjective_of_hashed lockSc_hashed lockForkChain_hashed, ⟨lockPackageGen⟩⟩
 
 end LockstepTheftWitness
 
@@ -970,45 +688,61 @@ def symTwoBlockSchedExec :
     SymbolicExecution (fun B => twoAdm B ∧ (fun _ => 0) B.slot ≤ B.keyIndex)
       schedCertExposed twoG where
   gidSeed := 0
+  gRand := 0
   keyOf := symKeyOf 1
   events := twoEvents
   hGFormed := symTwoBlockExec.hGFormed
   hAdm := fun _ hB => symTwoBlockExec.hAdm hB.1
   hValidEv := symTwoBlockExec.hValidEv
+  hPreKnow := fun r k v t hm hEx => symTwoBlockExec.hPreKnow r k v t hm (by
+    rcases hEx with ⟨B, hAB, hFB⟩
+    exact ⟨B, hAB.1, hFB⟩)
   hCustody := by
-    intro r k
+    intro r k B
     dsimp only
-    intro hAdm
-    rcases symTwoBlockExec.hCustody r k hAdm.1 with ⟨hHon, _⟩ | ⟨_, hFalse⟩
+    intro hSigns hAdm
+    rcases symTwoBlockExec.hCustody r k B hSigns hAdm.1 with ⟨hHon, _⟩ | ⟨_, hFalse⟩
     · exact Or.inl ⟨hHon, schedCertExposed_false _ _⟩
     · exact False.elim hFalse
   hHonOnce := by
-    intro r r' k k'
+    intro r r' k k' B B'
     dsimp only
-    intro hA1 hA2 hH1 hH2 hSlot
-    exact symTwoBlockExec.hHonOnce r r' k k' hA1.1 hA2.1 hH1 hH2 hSlot
+    intro hS1 hS2 hA1 hA2 hH1 hH2 hSlot
+    exact symTwoBlockExec.hHonOnce r r' k k' B B' hS1 hS2 hA1.1 hA2.1 hH1 hH2 hSlot
 
 private lemma symTwoBlockSched_honestClock :
     HonestClockOn (fun B => twoAdm B ∧ (fun _ => 0) B.slot ≤ B.keyIndex) 0
-      schedCertExposed (traceLog twoEvents) := by
+      schedCertExposed (traceLog (symKeyOf 1) twoEvents) := by
   intro r B hLog _ _
+  obtain ⟨k, hkSigns⟩ := mem_traceLog_iff.mp hLog
+  rcases hkSigns with ⟨_, pSig, hBId, hDig⟩
   match r with
-  | 0 => simp [traceLog, twoEvents] at hLog
+  | 0 => exact Fin.elim0 k
   | 1 =>
-    simp only [traceLog, twoEvents, List.map_cons, List.map_nil, List.toFinset_cons,
-      List.toFinset_nil, insert_empty_eq, Finset.mem_singleton] at hLog
-    rw [hLog]
-    change twoEv1.block.slot ≤ 1 + 0
-    have hs : twoEv1.block.slot = 1 := rfl
+    rcases k with ⟨k, hkLt⟩
+    have hk0 : k = 0 := Nat.lt_one_iff.mp hkLt
+    subst hk0
+    change msgDigest twoIdT1 = Option.some B.id at hDig
+    rw [msgDigest_twoIdT1, Option.some.injEq] at hDig
+    have hIdEq : B.id = twoB1.id := hDig.symm
+    have hPreEq := SymTerm.hash.inj
+      (termToNat_injective (hBId.symm.trans (hIdEq.trans twoB1_id_eq)))
+    simp only [blockPreimage, SymTerm.pair.injEq, SymTerm.nat.injEq] at hPreEq
+    have hSlot : B.slot = 1 := hPreEq.2.1
     omega
   | 2 =>
-    simp only [traceLog, twoEvents, List.map_cons, List.map_nil, List.toFinset_cons,
-      List.toFinset_nil, insert_empty_eq, Finset.mem_singleton] at hLog
-    rw [hLog]
-    change twoEv2.block.slot ≤ 2 + 0
-    have hs : twoEv2.block.slot = 2 := rfl
+    rcases k with ⟨k, hkLt⟩
+    have hk0 : k = 0 := Nat.lt_one_iff.mp hkLt
+    subst hk0
+    change msgDigest twoIdT2 = Option.some B.id at hDig
+    rw [msgDigest_twoIdT2, Option.some.injEq] at hDig
+    have hIdEq : B.id = twoB2.id := hDig.symm
+    have hPreEq := SymTerm.hash.inj
+      (termToNat_injective (hBId.symm.trans (hIdEq.trans twoB2_id_eq)))
+    simp only [blockPreimage, SymTerm.pair.injEq, SymTerm.nat.injEq] at hPreEq
+    have hSlot : B.slot = 2 := hPreEq.2.1
     omega
-  | _ + 3 => simp [traceLog, twoEvents] at hLog
+  | _ + 3 => exact Fin.elim0 k
 
 open Classical in
 private lemma symTwoBlockSched_exposureBounded :
@@ -1057,8 +791,8 @@ private lemma schedCertPrefix_valid : validChain 1 [twoG, twoB1] = true := by
   rfl
 
 private lemma twoB1_symSignedAt :
-    SymSignedAtNonGen (symKeyOf 1) twoEvents 0 twoG 2 twoB1 :=
-  symSignedAtNonGen_of_sigsOk twoSc_sigsOk twoSc_signedAt twoB1
+    SymSignedAtNonGen (symKeyOf 1) twoEvents 0 0 twoG 2 twoB1 :=
+  symSignedAtNonGen_of_sigsOk twoSc_sigsOk twoSc_formed twoSc_signedAt twoB1
     (by rw [twoSc_strip]; exact List.mem_cons_of_mem _ List.mem_cons_self) (by
       intro hEq
       have hS := congrArg Block.slot hEq
@@ -1066,8 +800,8 @@ private lemma twoB1_symSignedAt :
       omega)
 
 private lemma twoB2_symSignedAt :
-    SymSignedAtNonGen (symKeyOf 1) twoEvents 0 twoG 2 twoB2 :=
-  symSignedAtNonGen_of_sigsOk twoSc_sigsOk twoSc_signedAt twoB2
+    SymSignedAtNonGen (symKeyOf 1) twoEvents 0 0 twoG 2 twoB2 :=
+  symSignedAtNonGen_of_sigsOk twoSc_sigsOk twoSc_formed twoSc_signedAt twoB2
     (by rw [twoSc_strip]; exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))
     (by
       intro hEq
@@ -1093,7 +827,7 @@ private lemma getLast?_two (a b : Block) : ([a, b] : Chain).getLast? = some b :=
     `B = G ∨ (SymSignedAtNonGen ... ∧ Adm B)` predicate. -/
 theorem schedCert_groundedHistory :
     GroundedHistorySched 1 (fun _ => 0)
-      (fun B => B = twoG ∨ (SymSignedAtNonGen (symKeyOf 1) twoEvents 0 twoG 2 B ∧ twoAdm B))
+      (fun B => B = twoG ∨ (SymSignedAtNonGen (symKeyOf 1) twoEvents 0 0 twoG 2 B ∧ twoAdm B))
       twoG schedCertClaim [twoG, twoB1] where
   valid := schedCertPrefix_valid
   pinned := by
@@ -1123,7 +857,7 @@ theorem schedCert_groundedHistory :
 theorem symSchedExposureCert_witness_nonvacuous :
     [twoG, twoB1].length ≥ 2 ∧
     GroundedHistorySched 1 (fun _ => 0)
-      (fun B => B = twoG ∨ (SymSignedAtNonGen (symKeyOf 1) twoEvents 0 twoG 2 B ∧ twoAdm B))
+      (fun B => B = twoG ∨ (SymSignedAtNonGen (symKeyOf 1) twoEvents 0 0 twoG 2 B ∧ twoAdm B))
       twoG schedCertClaim [twoG, twoB1] ∧
     (∀ {h : Nat}, h + 1 < ([twoG, twoB1] ++ [twoB2]).length →
       blockAt? ([twoG, twoB1] ++ [twoB2]) h = blockAt? ([twoG, twoB1] ++ [twoB2]) h) := by

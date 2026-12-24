@@ -103,6 +103,9 @@ def validSignedChainLock {σ sk pk : Type} (n : Nat)
   sigsOk n ops registry sc && validChainK n (stripSigs sc)
     && noMixing n (stripSigs sc)
 
+/-- Mode 3's hypothesis package (scoped form). -/
+abbrev LockstepPackageOn := @MoltPetit.Model.LockstepPackageOn
+
 /-- Mode 3's hypothesis package: the roster counter (behavioural, declared
 by honest signatures and by the genesis), the unforgeability surface, and the
 budget. -/
@@ -521,9 +524,9 @@ theorem lockstep_client_safety
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : SigningLog} {now Δ : Nat} {G : Block} {R T : Nat}
-    (hP : LockstepPackage n rosterGen ops registry rented Stolen
-      honestSigned now Δ G R T)
     {sc sc' : SignedChain Sig}
+    (hP : LockstepPackageOn (fun B => B ∈ stripSigs sc ∨ B ∈ stripSigs sc')
+      n rosterGen ops registry rented Stolen honestSigned now Δ G R T)
     (hVal  : validSignedChainLock n ops registry sc  = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
     (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
@@ -539,6 +542,7 @@ theorem lockstep_client_safety
     (hDeep' : h + n < (stripSigs sc').length) :
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
   rw [validSignedChainLock_eq_core] at hVal hVal'
+  rw [stripSigs_eq_core] at hP
   exact MoltPetit.Model.lockstep_recent_prefix_agreement hn hP
     hVal hVal' hIds hHead hHead' hTipS hTipS' hRecent hRecent'
     hDeep hDeep'

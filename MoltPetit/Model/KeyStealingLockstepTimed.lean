@@ -112,15 +112,30 @@ theorem genBound_of_preRetirementBound {n : Nat} {rosterGen : Nat → Nat}
 -- (4) The timed package and end-to-end safety
 -- ===========================================================================
 
-/-- The timed package delivers the per-generation package: `notAfter` +
-`preRetirementTheftBound` derive `genBound` via `genBound_of_preRetirementBound`. -/
-theorem LockstepPackageTimed.toGen {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
+/-- Weaken an unscoped `LockstepPackageTimed` assumption to any chain-local `InScope` predicate. -/
+theorem lockstepPackageTimedOn_of_lockstepPackageTimed {InScope : Block → Prop}
+    {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
     {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
     {now Δ : Nat}
-    (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt honestSigned
+    (h : LockstepPackageTimed n rosterGen ops registry rented stolenAt honestSigned now Δ) :
+    LockstepPackageTimedOn InScope n rosterGen ops registry rented stolenAt honestSigned now Δ where
+  unforgeable := schedUnforgeableOn_of_schedUnforgeable h.unforgeable
+  declared := h.declared
+  notAfter := h.notAfter
+  windowBound := h.windowBound
+  preRetirementTheftBound := h.preRetirementTheftBound
+
+/-- The timed package delivers the per-generation package: `notAfter` +
+`preRetirementTheftBound` derive `genBound` via `genBound_of_preRetirementBound`. -/
+theorem LockstepPackageTimed.toGen {InScope : Block → Prop}
+    {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
+    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
+    {stolenAt : Nat → Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
+    {now Δ : Nat}
+    (hP : LockstepPackageTimedOn InScope n rosterGen ops registry rented stolenAt honestSigned
       now Δ) :
-    LockstepPackageGen n rosterGen ops registry rented (stolenOf stolenAt) honestSigned
+    LockstepPackageGenOn InScope n rosterGen ops registry rented (stolenOf stolenAt) honestSigned
       now Δ where
   unforgeable := hP.unforgeable
   declared := hP.declared
@@ -154,13 +169,14 @@ theorem LockstepPackageTimed.toGen {n : Nat} {rosterGen : Nat → Nat} {Sig sk p
 
 /-- Alias of `LockstepPackageTimed.toGen` kept for compatibility. -/
 theorem LockstepPackageTimed.toGen'
+    {InScope : Block → Prop}
     {n : Nat} {rosterGen : Nat → Nat} {Sig sk pk : Type}
     {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {stolenAt : Nat → Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat}
-    (hP : LockstepPackageTimed n rosterGen ops registry rented stolenAt honestSigned
+    (hP : LockstepPackageTimedOn InScope n rosterGen ops registry rented stolenAt honestSigned
       now Δ) :
-    LockstepPackageGen n rosterGen ops registry rented (stolenOf stolenAt) honestSigned
+    LockstepPackageGenOn InScope n rosterGen ops registry rented (stolenOf stolenAt) honestSigned
       now Δ :=
   LockstepPackageTimed.toGen hP
 
@@ -188,8 +204,8 @@ theorem lockstepTimed_recent_tip_ancestor_agreement
     (hB : blockAt? (stripSigs sc) ((stripSigs sc).length - 1 - 2 * n) = some B)
     (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - 2 * n) = some B') :
     B = B' :=
-  lockstepGen_recent_tip_ancestor_agreement hn hP.toGen hVal hVal' hFormed hFormed' hIds
-    hTipS hTipS' hRecent hRecent' hLong hLong' hTipHeight hB hB'
+  lockstepGen_recent_tip_ancestor_agreement hn (LockstepPackageTimed.toGen hP) hVal hVal'
+    hFormed hFormed' hIds hTipS hTipS' hRecent hRecent' hLong hLong' hTipHeight hB hB'
 
 /-- **Timed package ⊢ safety, end to end (membership form).** -/
 theorem lockstepTimed_recent_tip_ancestor_mem
@@ -210,7 +226,8 @@ theorem lockstepTimed_recent_tip_ancestor_mem
     (hLe : sTip.height ≤ sTip'.height)
     {B : Block} (hB : blockAt? (stripSigs sc) ((stripSigs sc).length - 1 - 2 * n) = some B) :
     ∃ i', i' + 2 * n < (stripSigs sc').length ∧ blockAt? (stripSigs sc') i' = some B :=
-  lockstepGen_recent_tip_ancestor_mem hn hP.toGen hVal hVal' hIds
+  lockstepGen_recent_tip_ancestor_mem_on hn (LockstepPackageTimed.toGen hP) hVal hVal'
+    (fun _ _ => trivial) (fun _ _ => trivial) hIds
     hTipS hTipS' hRecent hRecent' hLong hLe hB
 
 end MoltPetit.Model

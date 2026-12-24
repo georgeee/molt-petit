@@ -29,8 +29,18 @@ namespace MoltPetit.Model
 def OccPreimages256H (events : Nat → List SymEvent) (H : Nat) (gidSeed : Nat) (G : Block)
     (extra : Set SymTerm) : Set SymTerm :=
   { t | t = genesisPreimage gidSeed G ∨
-        (∃ r ≤ H + 1, ∃ ev ∈ events r, ev.formed = true ∧ t = blockPreimage ev.block ev.parentSig) ∨
+        (∃ r ≤ H + 1, ∃ ev ∈ events r, ev.msg = .hash t) ∨
         t ∈ extra }
+
+/-- Horizon-bounded ROM Preimage Knowledge (`H256` hits for `t ∈ S` up to slot `H + 1`). -/
+def Hash256PreimageKnowledgeH (h256 : SymTerm → molt_petit.Hash) (S : Set SymTerm)
+    (events : Nat → List SymEvent) (H : Nat) (keyOf : Block → Nat × Nat)
+    (gidSeed gRand : Nat) (G : Block) : Prop :=
+  ∀ r ≤ H + 1, ∀ (k : Fin (events r).length) (v : Nat) (t : SymTerm),
+    (events r)[k].msg = .nat v →
+    t ∈ S →
+    v = Rust.hashToNat (h256 t) →
+    Derivable (publishedBefore events keyOf gidSeed gRand G r k.val) (.hash t)
 
 /-- Fault slots truncated to horizon `H` (unconstrained beyond `H`). -/
 def badUpTo (bad : ByzantineSlots) (H : Nat) : ByzantineSlots :=
@@ -46,6 +56,7 @@ structure SymbolicSyncRun256H (n : Nat) (spec : ModeSpec n) (Δ H : Nat) where
   inNet           : Owner → Nat → Prop
   honestNonempty  : Nonempty Owner
   gidSeed         : Nat
+  gRand           : Nat
   h256            : SymTerm → molt_petit.Hash
   extra           : Set SymTerm
   Adm             : Block → Prop
@@ -88,14 +99,16 @@ structure SymbolicSyncRun256H (n : Nat) (spec : ModeSpec n) (Δ H : Nat) where
                           (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
                         (symKeyOf n) gidSeed (genesisBlock (mkGenesisId256 h256 gidSeed)) B
   hValidEv        : ∀ r ≤ H + 1, ∀ (k : Fin (events r).length),
-                      SymEventValid256 h256
-                        (OccPreimages256H events H gidSeed
-                          (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
-                        events (symKeyOf n) gidSeed
+                      SymEventValid events (symKeyOf n) gidSeed gRand
                         (genesisBlock (mkGenesisId256 h256 gidSeed)) r k
   h256Inj         : Hash256InjOn h256
                       (OccPreimages256H events H gidSeed
                         (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
+  h256Pre         : Hash256PreimageKnowledgeH h256
+                      (OccPreimages256H events H gidSeed
+                        (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
+                      events H (symKeyOf n) gidSeed gRand
+                      (genesisBlock (mkGenesisId256 h256 gidSeed))
   hT              : σ_t + δ_t + d_net + 1 ≤ K
   hPreLo          : ∀ (p : Owner) (s : Nat), 1 ≤ s → s ≤ H → s * K ≤ pre p s + σ_t
   hPreHi          : ∀ (p : Owner) (s : Nat), 1 ≤ s → s ≤ H → pre p s ≤ s * K + δ_t
@@ -103,33 +116,47 @@ structure SymbolicSyncRun256H (n : Nat) (spec : ModeSpec n) (Δ H : Nat) where
   hPostHi         : ∀ (p : Owner) (s : Nat), 1 ≤ s → s ≤ H → post p s + 1 ≤ (s + 1) * K + δ_t
   hRecvPreSigned  : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → s ≤ H → c ∈ recvPre p s →
                       ∀ B ∈ c, B ≠ genesisBlock (mkGenesisId256 h256 gidSeed) →
-                        SymSignedAtNonGen256 h256 (symKeyOf n) events gidSeed
+                        SymSignedAtNonGen256 h256
+                          (OccPreimages256H events H gidSeed
+                            (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
+                          (symKeyOf n) events gidSeed gRand
                           (genesisBlock (mkGenesisId256 h256 gidSeed)) (pre p s / K) B
   hRecvPostSigned : ∀ (p : Owner) (s : Nat) (c : Chain), 1 ≤ s → s ≤ H → c ∈ recvPost p s →
                       ∀ B ∈ c, B ≠ genesisBlock (mkGenesisId256 h256 gidSeed) →
-                        SymSignedAtNonGen256 h256 (symKeyOf n) events gidSeed
+                        SymSignedAtNonGen256 h256
+                          (OccPreimages256H events H gidSeed
+                            (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
+                          (symKeyOf n) events gidSeed gRand
                           (genesisBlock (mkGenesisId256 h256 gidSeed)) (post p s / K) B
   hHonAdm         : ∀ (p : Owner) (s : Nat) (b : Block), 1 ≤ s → s ≤ H →
                       safetyProduced n Δ spec
                         (genesisBlock (mkGenesisId256 h256 gidSeed)) Adm offline ownerOf
                         newId ch kiOwn recvPre postChain p s = Option.some b → Adm b
-  hCustody        : ∀ r ≤ H + 1, ∀ (k : Fin (events r).length),
+  hCustody        : ∀ r ≤ H + 1, ∀ (k : Fin (events r).length) (B : Block),
                       let ev := (events r)[k]
-                      ev.block.slot ≤ H →
-                      Adm ev.block → spec.blockFilter ev.block →
-                      ev.block ≠ genesisBlock (mkGenesisId256 h256 gidSeed) →
-                      (ev.honest = true ∧ ¬ exposed ev.block.slot r) ∨
-                      (ev.honest = false ∧ exposed ev.block.slot r)
-  hHonestProd     : ∀ r ≤ H + 1, ∀ (k : Fin (events r).length),
+                      EventSignsBlock256 h256
+                        (OccPreimages256H events H gidSeed
+                          (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
+                        (symKeyOf n) ev B →
+                      B.slot ≤ H →
+                      Adm B → spec.blockFilter B →
+                      B ≠ genesisBlock (mkGenesisId256 h256 gidSeed) →
+                      (ev.honest = true ∧ ¬ exposed B.slot r) ∨
+                      (ev.honest = false ∧ exposed B.slot r)
+  hHonestProd     : ∀ r ≤ H + 1, ∀ (k : Fin (events r).length) (B : Block),
                       let ev := (events r)[k]
-                      ev.block.slot ≤ H →
-                      Adm ev.block → spec.blockFilter ev.block →
-                      ev.block ≠ genesisBlock (mkGenesisId256 h256 gidSeed) →
+                      EventSignsBlock256 h256
+                        (OccPreimages256H events H gidSeed
+                          (genesisBlock (mkGenesisId256 h256 gidSeed)) extra)
+                        (symKeyOf n) ev B →
+                      B.slot ≤ H →
+                      Adm B → spec.blockFilter B →
+                      B ≠ genesisBlock (mkGenesisId256 h256 gidSeed) →
                       ev.honest = true →
                       ∃ (p : Owner) (s τ : Nat), 1 ≤ s ∧ s ≤ H ∧
                         safetyProduced n Δ spec
                           (genesisBlock (mkGenesisId256 h256 gidSeed)) Adm offline ownerOf
-                          newId ch kiOwn recvPre postChain p s = Option.some ev.block ∧
+                          newId ch kiOwn recvPre postChain p s = Option.some B ∧
                         pre p s ≤ τ ∧ τ ≤ pre p s + d_net ∧ τ / K = r
   hExpDecomp      : ∀ (r_sig : Nat) (B : Block), r_sig ≤ H + 1 → B.slot ≤ H →
                       Adm B → spec.blockFilter B →
@@ -160,7 +187,7 @@ def SymbolicSyncRun256H.bad {n Δ H : Nat} {spec : ModeSpec n}
 /-- Derived `TimedLog` of a `SymbolicSyncRun256H`. -/
 noncomputable def SymbolicSyncRun256H.log {n Δ H : Nat} {spec : ModeSpec n}
     (r : SymbolicSyncRun256H n spec Δ H) : TimedLog :=
-  traceLog r.events
+  traceLog256 r.h256 (OccPreimages256H r.events H r.gidSeed r.G r.extra) (symKeyOf n) r.events
 
 /-- Pre-slot chain of a `SymbolicSyncRun256H`. -/
 noncomputable def SymbolicSyncRun256H.preChain {n Δ H : Nat} {spec : ModeSpec n}

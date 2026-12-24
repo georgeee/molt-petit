@@ -183,16 +183,33 @@ scheduled main theorems beyond the structural ones:
 root) are the instantiation-level justifications of `exposedBound` — named
 here, formalized nowhere (the temporal theft seam, same as the default
 model's `H-IND`). -/
-structure PackageA (n : Nat) (schedule : Nat → Nat) {Sig sk pk : Type}
+structure PackageAOn (InScope : Block → Prop) (n : Nat) (schedule : Nat → Nat) {Sig sk pk : Type}
     (ops : SigOps Sig sk pk) (registry : KeyRegistry pk) (Formed : Block → Prop)
     (rented : ByzantineSlots) (Stolen : Nat → Nat → Prop)
     (honestSigned : Nat → Nat → Option Block) (now Δ : Nat) (G : Block) (R T : Nat) :
     Prop where
   unforgeable :
-    SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ
+    SchedUnforgeableOn InScope n schedule ops registry rented Stolen honestSigned now Δ
   rentBound : ∀ u, (badSlotsIn rented u n).card ≤ R
   exposedBound : ∀ u, (exposedProducersSched n schedule Stolen u).card ≤ T
   budget_le : R + T ≤ maxByzantine n
+
+abbrev PackageA (n : Nat) (schedule : Nat → Nat) {Sig sk pk : Type}
+    (ops : SigOps Sig sk pk) (registry : KeyRegistry pk) (Formed : Block → Prop)
+    (rented : ByzantineSlots) (Stolen : Nat → Nat → Prop)
+    (honestSigned : Nat → Nat → Option Block) (now Δ : Nat) (G : Block) (R T : Nat) :
+    Prop :=
+  PackageAOn (fun _ => True) n schedule ops registry Formed rented Stolen honestSigned now Δ G R T
+
+/-- Package A (scoped) delivers the chain-independent budget. -/
+theorem packageAOn_byzantine_bounded {InScope : Block → Prop} {n : Nat} {schedule : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
+    {Formed : Block → Prop} {R T : Nat}
+    (hA : PackageAOn InScope n schedule ops registry Formed rented Stolen honestSigned now Δ G R T) :
+    ByzantineBounded n (badSched n schedule rented Stolen) :=
+  induced_byzantine_bounded_sched hA.rentBound hA.exposedBound hA.budget_le
 
 /-- Package A delivers the chain-independent budget. -/
 theorem packageA_byzantine_bounded {n : Nat} {schedule : Nat → Nat}
@@ -202,7 +219,42 @@ theorem packageA_byzantine_bounded {n : Nat} {schedule : Nat → Nat}
     {Formed : Block → Prop} {R T : Nat}
     (hA : PackageA n schedule ops registry Formed rented Stolen honestSigned now Δ G R T) :
     ByzantineBounded n (badSched n schedule rented Stolen) :=
-  induced_byzantine_bounded_sched hA.rentBound hA.exposedBound hA.budget_le
+  packageAOn_byzantine_bounded hA
+
+/-- Scoped form of `packageA_recent_tip_ancestor_agreement`. -/
+theorem packageAOn_recent_tip_ancestor_agreement
+    {InScope : Block → Prop}
+    {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
+    {Formed : Block → Prop} {R T : Nat}
+    (hA : PackageAOn InScope n schedule ops registry Formed rented Stolen honestSigned now Δ G R T)
+    {sc sc' : SignedChain Sig}
+    (hVal  : validSignedChainSched n schedule ops registry sc  = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hScope : ∀ B ∈ stripSigs sc, InScope B)
+    (hScope' : ∀ B ∈ stripSigs sc', InScope B)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
+    (hHead  : blockAt? (stripSigs sc ) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    {sTip sTip' : Block}
+    (hTipS  : (stripSigs sc ).getLast? = some sTip)
+    (hTipS' : (stripSigs sc').getLast? = some sTip')
+    (hRecent  : now ≤ sTip.slot  + Δ)
+    (hRecent' : now ≤ sTip'.slot + Δ)
+    (hLong  : n < (stripSigs sc ).length)
+    (hLong' : n < (stripSigs sc').length)
+    (hTipHeight : sTip.height = sTip'.height)
+    {B B' : Block}
+    (hB  : blockAt? (stripSigs sc ) ((stripSigs sc ).length - 1 - n) = some B)
+    (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - n) = some B') :
+    B = B' :=
+  sched_recent_tip_ancestor_agreement_on hn hA.unforgeable
+    (packageAOn_byzantine_bounded hA) hVal hVal' hScope hScope' hFormed hFormed' hIds hHead hHead'
+    hTipS hTipS' hRecent hRecent' hLong hLong' hTipHeight hB hB'
 
 /-- **Package A ⊢ anchor-free light-client safety (tip-ancestor form).** Under
 Package A alone, two scheduled-validated chains sharing genesis with recent
@@ -321,10 +373,18 @@ instantiation justifications. -/
 structure PackageB (n : Nat) (schedule : Nat → Nat) {Sig sk pk : Type}
     (ops : SigOps Sig sk pk) (registry : KeyRegistry pk) (Formed : Block → Prop)
     (rented : ByzantineSlots) (Stolen : Nat → Nat → Prop)
-    (honestSigned : Nat → Nat → Option Block) (now Δ : Nat) (G : Block) (R T : Nat)
-    extends PackageA n schedule ops registry Formed rented Stolen honestSigned now Δ G R T :
-    Prop where
+    (honestSigned : Nat → Nat → Option Block) (now Δ : Nat) (G : Block) (R T : Nat) :
+    Prop extends PackageA n schedule ops registry Formed rented Stolen honestSigned now Δ G R T where
   erasure_freeze : ∀ j : Nat, ((Finset.range n).filter (fun i => Stolen i j)).card ≤ T
+
+/-- Backwards-compatible alias for `PackageB.toPackageAOn`. -/
+theorem PackageB.toPackageA {n : Nat} {schedule : Nat → Nat} {Sig sk pk : Type}
+    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {Formed : Block → Prop}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block} {R T : Nat}
+    (hPB : PackageB n schedule ops registry Formed rented Stolen honestSigned now Δ G R T) :
+    PackageA n schedule ops registry Formed rented Stolen honestSigned now Δ G R T :=
+  hPB.toPackageAOn
 
 /-- The flagship schedule `fun s => s / R` satisfies the full-window premise
 of `erasure_freeze_of_exposedBound` whenever `R ≥ n`: generation `j`'s era
@@ -390,7 +450,7 @@ theorem packageB_byzantine_bounded {n : Nat} {schedule : Nat → Nat}
     {Formed : Block → Prop} {R T : Nat}
     (hPB : PackageB n schedule ops registry Formed rented Stolen honestSigned now Δ G R T) :
     ByzantineBounded n (badSched n schedule rented Stolen) :=
-  packageA_byzantine_bounded hPB.toPackageA
+  packageA_byzantine_bounded hPB.toPackageAOn
 
 /-- **Package B ⊢ anchor-free light-client safety (tip-ancestor form)** —
 literally Package A's theorem through the `toPackageA` reduction. -/
@@ -421,7 +481,7 @@ theorem packageB_recent_tip_ancestor_agreement
     (hB  : blockAt? (stripSigs sc ) ((stripSigs sc ).length - 1 - n) = some B)
     (hB' : blockAt? (stripSigs sc') ((stripSigs sc').length - 1 - n) = some B') :
     B = B' :=
-  packageA_recent_tip_ancestor_agreement hn hPB.toPackageA hVal hVal' hFormed hFormed' hIds hHead hHead'
+  packageA_recent_tip_ancestor_agreement hn hPB.toPackageAOn hVal hVal' hFormed hFormed' hIds hHead hHead'
     hTipS hTipS' hRecent hRecent' hLong hLong' hTipHeight hB hB'
 
 /-- **Package B ⊢ anchor-free light-client safety (certificate form)** —
@@ -464,7 +524,7 @@ theorem packageB_recent_certified_suffix_agreement
     (hDeep  : i  + n < (s₁  :: srest ).length)
     (hDeep' : i' + n < (s₁' :: srest').length) :
     B = B' :=
-  packageA_recent_certified_suffix_agreement hn hPB.toPackageA hHash hcl hcl'
+  packageA_recent_certified_suffix_agreement hn hPB.toPackageAOn hHash hcl hcl'
     hTipS hTipS' hLink hLinks hDense hPinS hSigned hLink' hLinks' hDense'
     hPinS' hSigned' hRecent hRecent' hB hB' hHeight hDeep hDeep'
 

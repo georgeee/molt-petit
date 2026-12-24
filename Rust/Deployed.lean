@@ -4240,8 +4240,8 @@ lemma groundedHistoryLock_mono {n : Nat} {Signed Signed' : MoltPetit.Model.Block
 agree on every block `2n` deep in their full chains. -/
 theorem rust_deployed_lock_agreement : MoltPaper.thm_rust_deployed_lock_agreement := by
   intro n q Δ lead hn hq C I crypto rosterGen rented Stolen honestSigned G now now'
-        hP hG sG hSigG cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
-        bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' hIds h hDeep hDeep'
+        tl tl' bs bs' hP hG sG hSigG cert cert' suffix suffix' hval hval' hstr hstr'
+        ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' hIds h hDeep hDeep'
   obtain ⟨hval_dep, st1, g1, str1, hst1, hg1, hstr1, hlock1⟩ :=
     validate_deployed_lock_sound hval
   obtain ⟨hval'_dep, st1', g1', str1', hst1', hg1', hstr1', hlock1'⟩ :=
@@ -4342,8 +4342,24 @@ theorem rust_deployed_lock_agreement : MoltPaper.thm_rust_deployed_lock_agreemen
   have hRecent' : min now.val now'.val ≤ sTip'.slot + Δ.val := by
     have hrec' := recent_ok_sound hrecent'
     omega
-  have hagree := MoltPetit.Model.lockstepGen_recent_certified_history_agreement
-    hn hP hhist_sf hhist_sf' hTipS hTipS'
+  have hScope : ∀ B ∈ (G :: bs.map Prod.fst).map toModelBlock ++ (toModelBlock s1 :: toModelChain tl_sub),
+      (B ∈ fullChain G bs (.Cons s1 tl_sub) ∨ B ∈ fullChain G bs' (.Cons s1' tl_sub')) ∧
+      RustFormed I crypto n G B := by
+    intro B hB
+    refine ⟨Or.inl hB, ?_⟩
+    rcases List.mem_append.mp hB with hBc | hBs
+    · exact (hhist_sf.signed B hBc).2
+    · exact (hSigned B hBs).2
+  have hScope' : ∀ B ∈ (G :: bs'.map Prod.fst).map toModelBlock ++ (toModelBlock s1' :: toModelChain tl_sub'),
+      (B ∈ fullChain G bs (.Cons s1 tl_sub) ∨ B ∈ fullChain G bs' (.Cons s1' tl_sub')) ∧
+      RustFormed I crypto n G B := by
+    intro B hB
+    refine ⟨Or.inr hB, ?_⟩
+    rcases List.mem_append.mp hB with hBc | hBs
+    · exact (hhist_sf'.signed B hBc).2
+    · exact (hSigned' B hBs).2
+  have hagree := MoltPetit.Model.lockstepGen_recent_certified_history_agreement_on
+    hn hP hhist_sf hhist_sf' hScope hScope' hTipS hTipS'
     hLink hLinks hDense hLockS hSigned
     hLink' hLinks' hDense' hLockS' hSigned'
     hRecent hRecent' hIds hDeep hDeep'
@@ -4356,9 +4372,10 @@ accepted by `validate_deployed_lock` agree on every block `2n` deep in their
 full chains under `LockstepPackageTimed`. -/
 theorem rust_deployed_lock_timed_agreement : MoltPaper.thm_rust_deployed_lock_timed_agreement := by
   intro n q Δ lead hn hq C I crypto rosterGen rented stolenAt honestSigned G now now'
-        hP hG sG hSigG cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
-        bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' hIds h hDeep hDeep'
-  exact rust_deployed_lock_agreement hn hq I crypto (MoltPetit.Model.LockstepPackageTimed.toGen hP)
+        tl tl' bs bs' hP hG sG hSigG cert cert' suffix suffix' hval hval' hstr hstr'
+        ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' hIds h hDeep hDeep'
+  exact rust_deployed_lock_agreement hn hq I crypto
+    (MoltPetit.Model.LockstepPackageTimed.toGen hP)
     hG hSigG hval hval' hstr hstr' hts hts' hst hst' hgen hgen' hA hA' hIds hDeep hDeep'
 
 #print axioms Rust.rust_deployed_lock_timed_agreement
@@ -4368,8 +4385,8 @@ accepted by `validate_deployed_lock` agree on every block `n` deep in their
 full chains under `LockstepPackage`. -/
 theorem rust_deployed_lock_lifetime_agreement : MoltPaper.thm_rust_deployed_lock_lifetime_agreement := by
   intro n q Δ lead hn hq C I crypto rosterGen rented Stolen honestSigned G now now' R T
-        hP hG sG hSigG cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
-        bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' hIds h hDeep hDeep'
+        tl tl' bs bs' hP hG sG hSigG cert cert' suffix suffix' hval hval' hstr hstr'
+        ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' hIds h hDeep hDeep'
   obtain ⟨hval_dep, st1, g1, str1, hst1, hg1, hstr1, hlock1⟩ :=
     validate_deployed_lock_sound hval
   obtain ⟨hval'_dep, st1', g1', str1', hst1', hg1', hstr1', hlock1'⟩ :=
@@ -4470,8 +4487,24 @@ theorem rust_deployed_lock_lifetime_agreement : MoltPaper.thm_rust_deployed_lock
   have hRecent' : min now.val now'.val ≤ sTip'.slot + Δ.val := by
     have hrec' := recent_ok_sound hrecent'
     omega
-  have hagree := MoltPetit.Model.lockstep_recent_certified_history_agreement
-    hn hP hhist_sf hhist_sf' hTipS hTipS'
+  have hScope : ∀ B ∈ (G :: bs.map Prod.fst).map toModelBlock ++ (toModelBlock s1 :: toModelChain tl_sub),
+      (B ∈ fullChain G bs (.Cons s1 tl_sub) ∨ B ∈ fullChain G bs' (.Cons s1' tl_sub')) ∧
+      RustFormed I crypto n G B := by
+    intro B hB
+    refine ⟨Or.inl hB, ?_⟩
+    rcases List.mem_append.mp hB with hBc | hBs
+    · exact (hhist_sf.signed B hBc).2
+    · exact (hSigned B hBs).2
+  have hScope' : ∀ B ∈ (G :: bs'.map Prod.fst).map toModelBlock ++ (toModelBlock s1' :: toModelChain tl_sub'),
+      (B ∈ fullChain G bs (.Cons s1 tl_sub) ∨ B ∈ fullChain G bs' (.Cons s1' tl_sub')) ∧
+      RustFormed I crypto n G B := by
+    intro B hB
+    refine ⟨Or.inr hB, ?_⟩
+    rcases List.mem_append.mp hB with hBc | hBs
+    · exact (hhist_sf'.signed B hBc).2
+    · exact (hSigned' B hBs).2
+  have hagree := MoltPetit.Model.lockstep_recent_certified_history_agreement_on
+    hn hP hhist_sf hhist_sf' hScope hScope' hTipS hTipS'
     hLink hLinks hDense hLockS hSigned
     hLink' hLinks' hDense' hLockS' hSigned'
     hRecent hRecent' hIds hDeep hDeep'

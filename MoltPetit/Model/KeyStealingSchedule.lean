@@ -89,23 +89,31 @@ theorem signedDeclared_of_mem_sched {σ sk pk : Type} {n : Nat} {schedule : Nat 
 -- Honest-slot uniqueness — DIRECT (the contraction)
 -- ===========================================================================
 
-/-- **Honest-slot uniqueness under the scheduled adversary — proved directly.**
-Contrast `honestSlotsUnique_keyrot`, which needed a strong slot-induction and
-`confirmed_mem_iff_le` purely to reconcile the two chains' *chain-local* in-force
-indices. Here the schedule is chain-independent, so no reconciliation is needed:
-`¬ badSched s` gives `∀ j ≥ schedule s, ¬ Stolen i j`, and each chain's block at
-slot `s` declares an index `≥ schedule s` (the scheduled pin) and verifies under
-it — so registry EUF-CMA pins **both** to the one honest `honestSigned i s`. No
-`hAgree`, no induction, **no `Δconf ≥ 2n`**. -/
-theorem honestSlotsUnique_sched
+/-- Weaken an unscoped `SchedUnforgeable` assumption to any chain-local `InScope` predicate. -/
+theorem schedUnforgeableOn_of_schedUnforgeable {InScope : Block → Prop}
+    {n : Nat} {schedule : Nat → Nat} {Sig sk pk : Type}
+    {ops : SigOps Sig sk pk} {registry : KeyRegistry pk} {rented : ByzantineSlots}
+    {Stolen : Nat → Nat → Prop} {honestSigned : Nat → Nat → Option Block}
+    {now Δ : Nat}
+    (h : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ) :
+    SchedUnforgeableOn InScope n schedule ops registry rented Stolen honestSigned now Δ where
+  unforgeable hVal hmem _ hRec hVer hRent hStol :=
+    h.unforgeable hVal hmem trivial hRec hVer hRent hStol
+
+/-- Scoped form of `honestSlotsUnique_sched` taking `SchedUnforgeableOn InScope`
+with chain-membership coverage `hScope`/`hScope'`. -/
+theorem honestSlotsUnique_schedOn
+    {InScope : Block → Prop}
     {n : Nat} {schedule : Nat → Nat}
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
     {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
     {honestSigned : Nat → Nat → Option Block} {now Δ : Nat}
-    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
+    (hUnf : SchedUnforgeableOn InScope n schedule ops registry rented Stolen honestSigned now Δ)
     {sc sc' : SignedChain Sig}
     (hVal  : validSignedChainSched n schedule ops registry sc  = true)
     (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hScope : ∀ B ∈ stripSigs sc, InScope B)
+    (hScope' : ∀ B ∈ stripSigs sc', InScope B)
     (hRecent  : ∃ t,  (stripSigs sc ).getLast? = some t ∧ now ≤ t.slot + Δ)
     (hRecent' : ∃ t', (stripSigs sc').getLast? = some t' ∧ now ≤ t'.slot + Δ) :
     HonestSlotsUnique (badSched n schedule rented Stolen) (chainUnionRecord sc sc') := by
@@ -129,14 +137,14 @@ theorem honestSlotsUnique_sched
     have hsbxslot : sbx.block.slot = s := by rw [hsbxeq]; exact hXs
     have hsbyslot : sby.block.slot = s := by rw [hsbyeq]; exact hYs
     have h1 : honestSigned (producerForSlot n s) s = some X := by
-      have := hUnf.unforgeable hVal hsbxmem hRecent hDx.1
+      have := hUnf.unforgeable hVal hsbxmem (hScope _ (hsbxeq ▸ hXc)) hRecent hDx.1
         (by rw [hsbxslot]; exact hNotRent)
         (by
           rw [hsbxslot]
           exact hNotStolen sbx.block.keyIndex (by rw [← hsbxslot]; exact hDx.2))
       rwa [hsbxslot, hsbxeq] at this
     have h2 : honestSigned (producerForSlot n s) s = some Y := by
-      have := hUnf.unforgeable hVal' hsbymem hRecent' hDy.1
+      have := hUnf.unforgeable hVal' hsbymem (hScope' _ (hsbyeq ▸ hYc')) hRecent' hDy.1
         (by rw [hsbyslot]; exact hNotRent)
         (by
           rw [hsbyslot]
@@ -149,9 +157,64 @@ theorem honestSlotsUnique_sched
   · exact (cross B' B hB'c hBc' hB's hBs).symm
   · exact strictSlots_unique hVc'.2.1 hBc' hB'c' (hBs.trans hB's.symm)
 
+theorem honestSlotsUnique_sched
+    {n : Nat} {schedule : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat}
+    (hUnf : SchedUnforgeable n schedule ops registry rented Stolen honestSigned now Δ)
+    {sc sc' : SignedChain Sig}
+    (hVal  : validSignedChainSched n schedule ops registry sc  = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hRecent  : ∃ t,  (stripSigs sc ).getLast? = some t ∧ now ≤ t.slot + Δ)
+    (hRecent' : ∃ t', (stripSigs sc').getLast? = some t' ∧ now ≤ t'.slot + Δ) :
+    HonestSlotsUnique (badSched n schedule rented Stolen) (chainUnionRecord sc sc') :=
+  honestSlotsUnique_schedOn hUnf hVal hVal' (fun _ _ => trivial) (fun _ _ => trivial)
+    hRecent hRecent'
+
 -- ===========================================================================
 -- The genesis-shared deep-agreement headline — anchor discharged
 -- ===========================================================================
+
+/-- Scoped form of `sched_deep_block_agreement`. -/
+theorem sched_deep_block_agreement_on
+    {InScope : Block → Prop}
+    {n : Nat} (hn : 1 ≤ n) {schedule : Nat → Nat}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {rented : ByzantineSlots} {Stolen : Nat → Nat → Prop}
+    {honestSigned : Nat → Nat → Option Block} {now Δ : Nat} {G : Block}
+    {Formed : Block → Prop}
+    {sc sc' : SignedChain Sig}
+    (hUnf : SchedUnforgeableOn InScope n schedule ops registry rented Stolen honestSigned now Δ)
+    (hBudget : ByzantineBounded n (badSched n schedule rented Stolen))
+    (hVal  : validSignedChainSched n schedule ops registry sc  = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hScope : ∀ B ∈ stripSigs sc, InScope B)
+    (hScope' : ∀ B ∈ stripSigs sc', InScope B)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    (hIds : ChainsIdInjective (stripSigs sc) (stripSigs sc'))
+    (hHead  : blockAt? (stripSigs sc ) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hRecent  : ∃ t,  (stripSigs sc ).getLast? = some t ∧ now ≤ t.slot + Δ)
+    (hRecent' : ∃ t', (stripSigs sc').getLast? = some t' ∧ now ≤ t'.slot + Δ)
+    {k m m' : Nat} {B B' D D' : Block}
+    (hB  : blockAt? (stripSigs sc ) k  = some B)  (hB' : blockAt? (stripSigs sc') k  = some B')
+    (hD  : blockAt? (stripSigs sc ) m  = some D)  (hD' : blockAt? (stripSigs sc') m' = some D')
+    (hDeep  : k + n ≤ m) (hDeep' : k + n ≤ m') :
+    B = B' := by
+  have hVc  : ValidChain n (stripSigs sc)  := validChain_of_validSignedChainSched hVal
+  have hVc' : ValidChain n (stripSigs sc') := validChain_of_validSignedChainSched hVal'
+  have hId : IdInjective (chainUnionRecord sc sc') := idInjective_of_chainsIdInjective hIds
+  have hUniq : HonestSlotsUnique (badSched n schedule rented Stolen) (chainUnionRecord sc sc') :=
+    honestSlotsUnique_schedOn hUnf hVal hVal' hScope hScope' hRecent hRecent'
+  have hGenesis : CommonPrefixUpTo (stripSigs sc) (stripSigs sc') 0 := by
+    intro i hi
+    have hi0 : i = 0 := Nat.le_zero.mp hi
+    subst hi0
+    exact ⟨G, hHead, hHead'⟩
+  exact deep_block_agreement_of_height_depth hn hBudget hUniq hId hVc hVc'
+    chainInRecord_left chainInRecord_right hGenesis hB hB' hD hD' hDeep hDeep'
 
 /-- **Scheduled deep-block agreement (the anchor-discharged headline).** Two
 chains accepted by the scheduled signed validator, sharing genesis, with recent
@@ -184,18 +247,9 @@ theorem sched_deep_block_agreement
     (hB  : blockAt? (stripSigs sc ) k  = some B)  (hB' : blockAt? (stripSigs sc') k  = some B')
     (hD  : blockAt? (stripSigs sc ) m  = some D)  (hD' : blockAt? (stripSigs sc') m' = some D')
     (hDeep  : k + n ≤ m) (hDeep' : k + n ≤ m') :
-    B = B' := by
-  have hVc  : ValidChain n (stripSigs sc)  := validChain_of_validSignedChainSched hVal
-  have hVc' : ValidChain n (stripSigs sc') := validChain_of_validSignedChainSched hVal'
-  have hId : IdInjective (chainUnionRecord sc sc') := idInjective_of_chainsIdInjective hIds
-  have hUniq : HonestSlotsUnique (badSched n schedule rented Stolen) (chainUnionRecord sc sc') :=
-    honestSlotsUnique_sched hUnf hVal hVal' hRecent hRecent'
-  have hGenesis : CommonPrefixUpTo (stripSigs sc) (stripSigs sc') 0 := by
-    intro i hi
-    have hi0 : i = 0 := Nat.le_zero.mp hi
-    subst hi0
-    exact ⟨G, hHead, hHead'⟩
-  exact deep_block_agreement_of_height_depth hn hBudget hUniq hId hVc hVc'
-    chainInRecord_left chainInRecord_right hGenesis hB hB' hD hD' hDeep hDeep'
+    B = B' :=
+  sched_deep_block_agreement_on hn hUnf hBudget hVal hVal'
+    (fun _ _ => trivial) (fun _ _ => trivial)
+    hFormed hFormed' hIds hHead hHead' hRecent hRecent' hB hB' hD hD' hDeep hDeep'
 
 end MoltPetit.Model

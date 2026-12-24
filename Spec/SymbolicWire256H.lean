@@ -45,7 +45,7 @@ structure SymbolicRustWireSignedTimedExecution
   /-- Setup signature `sG` decodes under `sigOfHash` to `r.G`'s symbolic signature over `genesisPreimage r.gidSeed r.G`. -/
   hSigGT : sigOfHash sG = Option.some
     (.sig (symKeyOf n.val r.G).1 (symKeyOf n.val r.G).2
-      (blockMsg r.G (.hash (genesisPreimage r.gidSeed r.G))))
+      (.hash (genesisPreimage r.gidSeed r.G)) r.gRand)
   /-- Rust `I.block_id` matches `r.h256` on symbolic block preimages. -/
   hBlockId : RustBlockId256 I crypto r.h256 sigOfHash
   /-- Rust `I.CryptoInst.verify` decodes verifying signatures via `sigOfHash` and `r.h256`. -/
@@ -54,7 +54,8 @@ structure SymbolicRustWireSignedTimedExecution
   hAdmOfSym : ∀ B r_check, r_check ≤ H + 1 →
     SymFormed256 r.h256 (OccPreimages256H r.events H r.gidSeed r.G r.extra)
       (symKeyOf n.val) r.gidSeed r.G B →
-    SymSignedAtNonGen256 r.h256 (symKeyOf n.val) r.events r.gidSeed r.G r_check B →
+    SymSignedAtNonGen256 r.h256 (OccPreimages256H r.events H r.gidSeed r.G r.extra)
+      (symKeyOf n.val) r.events r.gidSeed r.gRand r.G r_check B →
     r.Adm B
   /-- Wire-format chains (without `id` or `prev`) delivered to owner `p` before slot `s` production. -/
   recvPreWire : r.Owner → Nat → List molt_petit.WireSignedChain
@@ -82,12 +83,12 @@ structure SymbolicRustWireSignedTimedExecution
   hPreHeld : ∀ p s, 1 ≤ s → s ≤ H → ∀ wc ∈ recvPreWire p s, ∀ sc,
     molt_petit.build_full_signed_chain I crypto g sG wc = ok sc →
     MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain256 sc) = true →
-    SymHeldRustChainAt sigOfHash n.val r.events r.gidSeed r.G (r.pre p s / r.K) [] sc
+    SymHeldRustChainAt sigOfHash n.val r.events r.gidSeed r.gRand r.G (r.pre p s / r.K) [] sc
   /-- Check-time symbolic signature holding at `r.post p s / r.K` for `sigsOk`-passing chains built from `recvPostWire p s`. -/
   hPostHeld : ∀ p s, 1 ≤ s → s ≤ H → ∀ wc ∈ recvPostWire p s, ∀ sc,
     molt_petit.build_full_signed_chain I crypto g sG wc = ok sc →
     MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain256 sc) = true →
-    SymHeldRustChainAt sigOfHash n.val r.events r.gidSeed r.G (r.post p s / r.K) [] sc
+    SymHeldRustChainAt sigOfHash n.val r.events r.gidSeed r.gRand r.G (r.post p s / r.K) [] sc
   /-- Receiver-recomputed `suffixPreimages256` on `sigsOk`-passing `recvPreWire p s` chains lie in `r`'s collision-resistance domain. -/
   hPreSub : ∀ p s, 1 ≤ s → s ≤ H → ∀ wc ∈ recvPreWire p s, ∀ sc_tail,
     molt_petit.build_full_signed_chain I crypto g sG wc = ok (.SCons g sG sc_tail) →

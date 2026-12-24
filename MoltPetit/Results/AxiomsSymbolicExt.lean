@@ -183,15 +183,6 @@ extended symbolic corollaries (or their witnesses) depends on anything beyond
 /-- info: 'MoltPetit.Model.symTS_witness_nonvacuous' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.symTS_witness_nonvacuous
-/-- info: 'MoltPetit.Model.lockPackageGen' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms MoltPetit.Model.lockPackageGen
-/-- info: 'MoltPetit.Model.lockSc_valid' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms MoltPetit.Model.lockSc_valid
-/-- info: 'MoltPetit.Model.lockSc_hashed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms MoltPetit.Model.lockSc_hashed
 /-- info: 'MoltPetit.Model.lockForkBlk_hashed' depends on axioms: [propext] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.lockForkBlk_hashed
@@ -201,10 +192,7 @@ extended symbolic corollaries (or their witnesses) depends on anything beyond
 /-- info: 'MoltPetit.Model.lockForkChain_hashed' depends on axioms: [propext] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.lockForkChain_hashed
-/-- info: 'MoltPetit.Model.symLockstep_witness_nonvacuous' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms MoltPetit.Model.symLockstep_witness_nonvacuous
-/-- info: 'MoltPetit.Model.symTwoBlockSchedExec' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'MoltPetit.Model.symTwoBlockSchedExec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.symTwoBlockSchedExec
 /-- info: 'MoltPetit.Model.schedCert_groundedHistory' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -343,3 +331,15 @@ extended symbolic corollaries (or their witnesses) depends on anything beyond
 /-- info: 'MoltPetit.Model.symbolic_timed_safety_finality_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.symbolic_timed_safety_finality_witness
+/-- info: 'MoltPetit.Model.lockstep_cert_gen_pinned_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.lockstep_cert_gen_pinned_witness
+/-- info: 'MoltPetit.Model.lockstep_declares_rosterGen_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.lockstep_declares_rosterGen_witness
+/-- info: 'MoltPetit.Model.lockstep_window_declares_rosterGen_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.lockstep_window_declares_rosterGen_witness
+/-- info: 'MoltPetit.Model.symbolic_exposure_agreement_theft_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.symbolic_exposure_agreement_theft_witness
