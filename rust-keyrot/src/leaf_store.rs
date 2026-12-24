@@ -659,6 +659,7 @@ mod tests {
         let err = res.err().unwrap();
         assert!(err.to_string().contains("another process"), "{err}");
         assert_eq!(store.reserve_leaf(0, 8, pk).unwrap(), 1);
+        drop(store);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

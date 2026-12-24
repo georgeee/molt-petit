@@ -238,7 +238,7 @@ theorem selectChain_eq :
   rfl
 
 theorem exposure_certified_agreement_ever_on : MoltPaper.thm_exposure_certified_agreement_ever_on := by
-  intro n φ hn Signed exposed log G hexec hBudget R hbridge cl cl'     s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'     hSigned hSigned' hRecent hRecent' c c' hc hc' h hDeep hDeep'
+  intro n φ hn Signed exposed log G hexec hBudget R cl cl'     s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'     hSigned hSigned' hRecent hRecent' c c' hc hc' hAvail hAvail' h hDeep hDeep'
   classical
   set full : Chain := c ++ s₁ :: srest with hfull
   set full' : Chain := c' ++ s₁' :: srest' with hfull'
@@ -280,24 +280,6 @@ theorem exposure_certified_agreement_ever_on : MoltPaper.thm_exposure_certified_
       · contradiction
       · exact hSig
     · exact hSigned' B hBs'
-  have hAvail : ∀ B ∈ full, AvailableAt log G B R := by
-    intro B hB
-    rcases List.mem_append.mp (by exact hB) with hBc | hBs
-    · rcases hc.signed B hBc with rfl | hSig
-      · exact Or.inl rfl
-      · obtain ⟨r, hrR, hrLog⟩ := hbridge hSig
-        exact Or.inr ⟨r, hrR, hrLog⟩
-    · obtain ⟨r, hrR, hrLog⟩ := hbridge (hSigned B hBs)
-      exact Or.inr ⟨r, hrR, hrLog⟩
-  have hAvail' : ∀ B ∈ full', AvailableAt log G B R := by
-    intro B hB
-    rcases List.mem_append.mp (by exact hB) with hBc' | hBs'
-    · rcases hc'.signed B hBc' with rfl | hSig
-      · exact Or.inl rfl
-      · obtain ⟨r, hrR, hrLog⟩ := hbridge hSig
-        exact Or.inr ⟨r, hrR, hrLog⟩
-    · obtain ⟨r, hrR, hrLog⟩ := hbridge (hSigned' B hBs')
-      exact Or.inr ⟨r, hrR, hrLog⟩
   exact exposure_agreement_ever_on hn hexec hBudget hVS hVS'     hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
 
 

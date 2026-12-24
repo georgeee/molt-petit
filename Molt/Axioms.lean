@@ -23,6 +23,11 @@ this file with every new headline theorem.
 #guard_msgs in
 #print axioms Molt.timed_light_client_safety
 
+-- Cross-time light-client finality by tip height (`thm:lc`).
+/-- info: 'Molt.timed_light_client_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Molt.timed_light_client_finality
+
 -- Forged chains cannot run ahead of real time (`lem:forge`).
 /-- info: 'Molt.no_early_signing' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

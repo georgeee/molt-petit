@@ -1144,12 +1144,6 @@ theorem exposure_agreement {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     hc hc' hHead hHead' (fun _ _ _ => trivial) (fun _ _ _ => trivial)
     hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
 
-/-- Honest signing lag bound, for admissible non-genesis blocks only:
-    any unexposed block logged at `r` satisfies `r ≤ B.slot + δ_s`. -/
-def HonestLagOn (Adm : Block → Prop) (δ_s : Nat) (exposed : Exposure)
-    (log : TimedLog) (G : Block) : Prop :=
-  ∀ ⦃r : Nat⦄ ⦃B : Block⦄, B ∈ log r → Adm B → B ≠ G → ¬ exposed B.slot r → r ≤ B.slot + δ_s
-
 section CrossTime
 
 open Classical
@@ -1186,7 +1180,7 @@ private theorem slot_le_tip_of_mem {c : Chain} (hS : StrictSlots c)
   have hgap := slot_ge_of_height_gap hS hm hTipAt hm_le
   omega
 
-private theorem exposure_agreement_cross_time_on_le {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+theorem exposure_agreement_cross_time_on_le {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
     (hexec : SigningExecutionOn Adm exposed log G)
     (hClock : HonestClockOn Adm σ exposed log)
@@ -1417,6 +1411,48 @@ theorem exposure_agreement_cross_time_on {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
   · exact (exposure_agreement_cross_time_on_le hn hexec hClock hLag hLagLt hBudget hL'
       hc₂ hc₁ hHead₂ hHead₁ hAdm₂ hAdm₁ hAvail₂ hAvail₁ hTip₂ hTip₁ hRecent₂ hRecent₁
       hle hDeep₂).symm
+
+/-- Cross-time finality by tip height under `ExposureBounded`: if chain `c₁` has tip height
+    at most `c₂`'s (`tip₁.height ≤ tip₂.height`), then any block at height `k` with
+    `k + n ≤ tip₁.height` on `c₁` agrees with `c₂` at height `k` across arbitrary time gaps
+    `R₁, R₂`, provided unexposed honest blocks satisfy `HonestLagOn` with `δ_s < φ`. -/
+theorem exposure_agreement_cross_time_height_on {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
+    (hexec : SigningExecutionOn Adm exposed log G)
+    (hClock : HonestClockOn Adm σ exposed log)
+    (hLag : HonestLagOn Adm δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {c₁ c₂ : Chain} (hc₁ : ValidChain n c₁) (hc₂ : ValidChain n c₂)
+    (hHead₁ : blockAt? c₁ 0 = some G) (hHead₂ : blockAt? c₂ 0 = some G)
+    (hAdm₁ : ∀ B ∈ c₁, B ≠ G → Adm B) (hAdm₂ : ∀ B ∈ c₂, B ≠ G → Adm B)
+    {R₁ R₂ : Nat}
+    (hAvail₁ : ∀ B ∈ c₁, AvailableAt log G B R₁)
+    (hAvail₂ : ∀ B ∈ c₂, AvailableAt log G B R₂)
+    {tip₁ tip₂ : Block}
+    (hTip₁ : c₁.getLast? = some tip₁) (hTip₂ : c₂.getLast? = some tip₂)
+    (hRecent₁ : R₁ ≤ tip₁.slot + φ) (hRecent₂ : R₂ ≤ tip₂.slot + φ)
+    (hHeightLe : tip₁.height ≤ tip₂.height)
+    {k : Nat} (hDeep : k + n ≤ tip₁.height) :
+    blockAt? c₁ k = blockAt? c₂ k := by
+  have hH₁ : tip₁.height = c₁.length - 1 := hc₁.1 (blockAt_getLast hTip₁)
+  have hH₂ : tip₂.height = c₂.length - 1 := hc₂.1 (blockAt_getLast hTip₂)
+  have hNe₁ : c₁ ≠ [] := fun h => by simp [h] at hTip₁
+  have hNe₂ : c₂ ≠ [] := fun h => by simp [h] at hTip₂
+  have hLen₁ : 0 < c₁.length := List.length_pos_of_ne_nil hNe₁
+  have hLen₂ : 0 < c₂.length := List.length_pos_of_ne_nil hNe₂
+  exact exposure_agreement_cross_time_on hn hexec hClock hLag hLagLt hBudget hL'
+    hc₁ hc₂ hHead₁ hHead₂ hAdm₁ hAdm₂ hAvail₁ hAvail₂ hTip₁ hTip₂ hRecent₁ hRecent₂
+    (by omega) (by omega)
+
+theorem tipHeightD_eq_length_sub_one {n : Nat} {c : Chain} (hc : ValidChain n c)
+    (hNe : c ≠ []) : tipHeightD c = c.length - 1 := by
+  cases h : c.getLast? with
+  | none => exact absurd (List.getLast?_eq_none_iff.mp h) hNe
+  | some tip =>
+    have hH : tip.height = c.length - 1 := hc.1 (blockAt_getLast h)
+    simp [tipHeightD, h, hH]
 
 end CrossTime
 

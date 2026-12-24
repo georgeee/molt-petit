@@ -29,6 +29,7 @@ import MoltPetit.TS.StateBridge
 import MoltPetit.TS.AttestsBridge
 import MoltPetit.Model.ExposureCert
 import MoltPetit.Model.ExposureSafety
+import MoltPetit.Model.CrossTimeWitness
 import MoltPetit.Model.KeyIndex
 import MoltPetit.Model.KeyRotation
 import MoltPetit.Model.KeyStealing

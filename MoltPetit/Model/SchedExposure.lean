@@ -71,6 +71,16 @@ theorem groundedHistory_of_sched {n : Nat} {schedule : Nat → Nat}
       exact hB'
     exact Or.inr ⟨⟨hsig.1, hpin⟩, hsig.2⟩
 
+private lemma sched_exposure_extract {n : Nat} {schedule : Nat → Nat} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop} {sc : SignedChain Sig}
+    (hVal : validSignedChainSched n schedule ops registry sc = true)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B) :
+    ValidChain n (stripSigs sc) ∧
+    (∀ B ∈ stripSigs sc, B ≠ G → SchedAdmissible n schedule ops registry B ∧ Formed B) :=
+  ⟨validChain_of_validSignedChainSched hVal,
+   fun B hB hne => ⟨schedAdmissible_of_mem_sched hVal hB, hFormed B hB hne⟩⟩
+
 /-- **Mode 2 against theft: timed agreement for the mode-2 validator.** -/
 theorem sched_exposure_agreement {n σ ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
@@ -83,8 +93,6 @@ theorem sched_exposure_agreement {n σ ℓ φ : Nat} {schedule : Nat → Nat} (h
     (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, SchedAdmissible n schedule ops registry B → Formed B →
-      ∃ r ≤ R, B ∈ log r)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainSched n schedule ops registry sc = true)
     (hVal' : validSignedChainSched n schedule ops registry sc' = true)
@@ -97,30 +105,130 @@ theorem sched_exposure_agreement {n σ ℓ φ : Nat} {schedule : Nat → Nat} (h
     (hTip' : (stripSigs sc').getLast? = some tip')
     (hRecent : R ≤ tip.slot + φ)
     (hRecent' : R ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R)
     {h : Nat}
     (hDeep : h + n < (stripSigs sc).length)
     (hDeep' : h + n < (stripSigs sc').length) :
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
-  have hVS : ValidChain n (stripSigs sc) := validChain_of_validSignedChainSched hVal
-  have hVS' : ValidChain n (stripSigs sc') := validChain_of_validSignedChainSched hVal'
-  have hAdm : ∀ B ∈ stripSigs sc, B ≠ G → SchedAdmissible n schedule ops registry B ∧ Formed B :=
-    fun B hB hne => ⟨schedAdmissible_of_mem_sched hVal hB, hFormed B hB hne⟩
-  have hAdm' : ∀ B ∈ stripSigs sc', B ≠ G → SchedAdmissible n schedule ops registry B ∧ Formed B :=
-    fun B hB hne => ⟨schedAdmissible_of_mem_sched hVal' hB, hFormed' B hB hne⟩
-  have hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R := by
-    intro B hB
-    by_cases hBG : B = G
-    · exact Or.inl hBG
-    · obtain ⟨r, hrR, hrLog⟩ := hbridge (schedAdmissible_of_mem_sched hVal hB) (hFormed B hB hBG)
-      exact Or.inr ⟨r, hrR, hrLog⟩
-  have hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R := by
-    intro B hB
-    by_cases hBG : B = G
-    · exact Or.inl hBG
-    · obtain ⟨r, hrR, hrLog⟩ := hbridge (schedAdmissible_of_mem_sched hVal' hB) (hFormed' B hB hBG)
-      exact Or.inr ⟨r, hrR, hrLog⟩
+  obtain ⟨hVS, hAdm⟩ := sched_exposure_extract hVal hFormed
+  obtain ⟨hVS', hAdm'⟩ := sched_exposure_extract hVal' hFormed'
   exact exposure_agreement_on hn hexec hClock hBudget hL' hVS hVS'
     hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
+
+/-- **Mode 2 against theft: cross-time finality (by tip height).** -/
+theorem sched_exposure_finality {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : TimedLog} {G : Block} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B)
+      (schedExposed n schedule Controlled Stolen) log G)
+    (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
+      (schedExposed n schedule Controlled Stolen) log)
+    (hLag : HonestLagOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) δ_s
+      (schedExposed n schedule Controlled Stolen) log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainSched n schedule ops registry sc = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    (hHeightLe : tip.height ≤ tip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ tip.height) :
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
+  obtain ⟨hVS, hAdm⟩ := sched_exposure_extract hVal hFormed
+  obtain ⟨hVS', hAdm'⟩ := sched_exposure_extract hVal' hFormed'
+  exact exposure_agreement_cross_time_height_on hn hexec hClock hLag hLagLt hBudget hL'
+    hVS hVS' hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hHeightLe hDeep
+
+/-- **Mode 2 against theft: symmetric cross-time agreement.** -/
+theorem sched_exposure_cross_agreement {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : TimedLog} {G : Block} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B)
+      (schedExposed n schedule Controlled Stolen) log G)
+    (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
+      (schedExposed n schedule Controlled Stolen) log)
+    (hLag : HonestLagOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) δ_s
+      (schedExposed n schedule Controlled Stolen) log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainSched n schedule ops registry sc = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    {h : Nat}
+    (hDeep : h + n < (stripSigs sc).length)
+    (hDeep' : h + n < (stripSigs sc').length) :
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
+  obtain ⟨hVS, hAdm⟩ := sched_exposure_extract hVal hFormed
+  obtain ⟨hVS', hAdm'⟩ := sched_exposure_extract hVal' hFormed'
+  exact exposure_agreement_cross_time_on hn hexec hClock hLag hLagLt hBudget hL'
+    hVS hVS' hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
+
+/-- **Mode 2 against theft: slot-order cross-time finality companion.** -/
+theorem sched_exposure_finality_slot {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : TimedLog} {G : Block} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B)
+      (schedExposed n schedule Controlled Stolen) log G)
+    (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
+      (schedExposed n schedule Controlled Stolen) log)
+    (hLag : HonestLagOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) δ_s
+      (schedExposed n schedule Controlled Stolen) log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainSched n schedule ops registry sc = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    (hTipLe : tip.slot ≤ tip'.slot)
+    {h : Nat}
+    (hDeep : h + n < (stripSigs sc).length) :
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
+  obtain ⟨hVS, hAdm⟩ := sched_exposure_extract hVal hFormed
+  obtain ⟨hVS', hAdm'⟩ := sched_exposure_extract hVal' hFormed'
+  exact exposure_agreement_cross_time_on_le hn hexec hClock hLag hLagLt hBudget hL'
+    hVS hVS' hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hTipLe hDeep
 
 /-- **Mode 2 against theft: timed certified agreement.** The light client holds
 a scheduled certificate claim whose claim is grounded in a valid history
@@ -137,8 +245,6 @@ theorem sched_exposure_certified_agreement {n σ ℓ φ : Nat} {schedule : Nat �
     (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, SchedAdmissible n schedule ops registry B → Formed B →
-      ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
@@ -162,18 +268,161 @@ theorem sched_exposure_certified_agreement {n σ ℓ φ : Nat} {schedule : Nat �
       (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl c)
     (hc' : GroundedHistorySched n schedule
       (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R)
     {h : Nat}
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length) :
-    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h := by
-  have hc_adm := groundedHistory_of_sched hc
-  have hc'_adm := groundedHistory_of_sched hc'
-  have hbridge_adm : ∀ ⦃B : Block⦄,
-      (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) B → ∃ r ≤ R, B ∈ log r :=
-    fun B ⟨hAdm, hF⟩ => hbridge hAdm hF
-  exact exposure_certified_agreement_on hn hexec hClock hBudget hL'
-    hbridge_adm hTipS hTipS' hLink hLinks hDense
-    hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent'
-    hc_adm hc'_adm hDeep hDeep'
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h :=
+  exposure_certified_agreement_on hn hexec hClock hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent'
+    (groundedHistory_of_sched hc) (groundedHistory_of_sched hc') hAvail hAvail' hDeep hDeep'
+
+/-- **Mode 2 against theft: cross-time certified finality (by tip height).** -/
+theorem sched_exposure_certified_finality {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat}
+    (hn : 1 ≤ n)
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : TimedLog} {G : Block} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B)
+      (schedExposed n schedule Controlled Stolen) log G)
+    (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
+      (schedExposed n schedule Controlled Stolen) log)
+    (hLag : HonestLagOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) δ_s
+      (schedExposed n schedule Controlled Stolen) log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+        quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
+        s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+        quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned : ∀ B ∈ s₁ :: srest, SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc : GroundedHistorySched n schedule
+      (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl c)
+    (hc' : GroundedHistorySched n schedule
+      (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    (hHeightLe : sTip.height ≤ sTip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ sTip.height) :
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h :=
+  exposure_certified_finality_on hn hexec hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent'
+    (groundedHistory_of_sched hc) (groundedHistory_of_sched hc') hAvail hAvail' hHeightLe hDeep
+
+/-- **Mode 2 against theft: symmetric cross-time certified agreement.** -/
+theorem sched_exposure_certified_cross_agreement {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat}
+    (hn : 1 ≤ n)
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : TimedLog} {G : Block} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B)
+      (schedExposed n schedule Controlled Stolen) log G)
+    (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
+      (schedExposed n schedule Controlled Stolen) log)
+    (hLag : HonestLagOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) δ_s
+      (schedExposed n schedule Controlled Stolen) log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+        quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
+        s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+        quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned : ∀ B ∈ s₁ :: srest, SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc : GroundedHistorySched n schedule
+      (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl c)
+    (hc' : GroundedHistorySched n schedule
+      (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    {h : Nat}
+    (hDeep : h + n < (c ++ s₁ :: srest).length)
+    (hDeep' : h + n < (c' ++ s₁' :: srest').length) :
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h :=
+  exposure_certified_cross_agreement_on hn hexec hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent'
+    (groundedHistory_of_sched hc) (groundedHistory_of_sched hc') hAvail hAvail' hDeep hDeep'
+
+/-- **Mode 2 against theft: slot-order cross-time certified finality companion.** -/
+theorem sched_exposure_certified_finality_slot {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat}
+    (hn : 1 ≤ n)
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : TimedLog} {G : Block} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B)
+      (schedExposed n schedule Controlled Stolen) log G)
+    (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
+      (schedExposed n schedule Controlled Stolen) log)
+    (hLag : HonestLagOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) δ_s
+      (schedExposed n schedule Controlled Stolen) log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+        quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
+        s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+        quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned : ∀ B ∈ s₁ :: srest, SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc : GroundedHistorySched n schedule
+      (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl c)
+    (hc' : GroundedHistorySched n schedule
+      (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    (hTipLe : sTip.slot ≤ sTip'.slot)
+    {h : Nat}
+    (hDeep : h + n < (c ++ s₁ :: srest).length) :
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h :=
+  exposure_certified_finality_slot_on hn hexec hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent'
+    (groundedHistory_of_sched hc) (groundedHistory_of_sched hc') hAvail hAvail' hTipLe hDeep
 
 end MoltPetit.Model

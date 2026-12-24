@@ -17,15 +17,14 @@ example {σ ℓ φ : Nat}
     (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ Formed B) σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
-    (hbridge : ∀ ⦃B : Block⦄, TSSigned n sigOps B → Formed B → ∃ r ≤ R, B ∈ log r)
     {certOps certOps' : MoltPetit.CertOps}
-    (hUnf : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
-      ∃ cl : CertClaim, certOps.claim hc = toTSClaim cl ∧
-        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
-    (hUnf' : ∀ hc : MoltPetit.RawCertificate, certOps'.verify hc = true →
-      ∃ cl : CertClaim, certOps'.claim hc = toTSClaim cl ∧
-        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
     {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+      ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hUnf' : certOps'.verify h' = true →
+      ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
     (hval : MoltPetit.validateCertifiedChain n sigOps certOps
               (.cc h (toTSSigned sc)) = true)
     (hval' : MoltPetit.validateCertifiedChain n sigOps certOps'
@@ -46,12 +45,22 @@ example {σ ℓ φ : Nat}
     {c c' : Chain}
     (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl c)
     (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R)
     {k : Nat}
     (hDeep : k + n < (c ++ s₁ :: srest).length)
     (hDeep' : k + n < (c' ++ s₁' :: srest').length) :
     blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k :=
-  ts_timed_certified_agreement hn hexec hClock hBudget hL' hbridge hUnf hUnf' hval hval' hsc hsc' hTipS hTipS' hFormedS hFormedS' hRecent hRecent' hcl hcl' hc hc' hDeep hDeep'
+  ts_timed_certified_agreement hn hexec hClock hBudget hL' hUnf hUnf' hval hval' hsc hsc' hTipS hTipS' hFormedS hFormedS' hRecent hRecent' hcl hcl' hc hc' hAvail hAvail' hDeep hDeep'
 
 /-- info: 'MoltPetit.Model.ts_timed_certified_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.ts_timed_certified_agreement
+
+/-- info: 'MoltPetit.Model.ts_timed_certified_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.ts_timed_certified_finality
+
+/-- info: 'MoltPetit.Model.ts_deployed_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.ts_deployed_finality

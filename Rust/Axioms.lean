@@ -2,6 +2,8 @@ import Rust.Results_rust
 import Rust.Equiv
 import Rust.BridgeK
 import Rust.FoldStep
+import Rust.Deployed
+import MoltPetit.TS.AttestsBridge
 
 /-!
 # Axiom audit — Rust results
@@ -77,3 +79,28 @@ Charon + Aeneas extraction is certified to introduce no axioms of its own.
 /-- info: 'Rust.key_mono_from_corr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Rust.key_mono_from_corr
+
+-- Cross-time finality theorems by tip height (deployed Rust and TS-state).
+/-- info: 'Rust.rust_deployed_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.rust_deployed_finality
+
+/-- info: 'Rust.rust_deployed_k_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.rust_deployed_k_finality
+
+/-- info: 'Rust.rust_deployed_sched_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.rust_deployed_sched_finality
+
+/-- info: 'Rust.rust_deployed_sched_loss_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.rust_deployed_sched_loss_finality
+
+/-- info: 'Rust.rust_deployed_lock_loss_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.rust_deployed_lock_loss_finality
+
+/-- info: 'MoltPetit.Model.ts_deployed_attests_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.ts_deployed_attests_finality

@@ -631,6 +631,13 @@ def SigningExecutionOn.toCustodyId {Adm : Block → Prop} {exposed : Exposure} {
 def HonestClockOn (Adm : Block → Prop) (σ : Nat) (exposed : Exposure) (log : TimedLog) : Prop :=
   ∀ ⦃r : Nat⦄ ⦃B : Block⦄, B ∈ log r → Adm B → ¬ exposed B.slot r → B.slot ≤ r + σ
 
+/-- Honest signing lag bound, for admissible non-genesis blocks: every admissible non-genesis
+block signed at real slot `r` while its slot is unexposed is signed at most `δ_s` real slots
+after its block slot (`δ_s = 0` means honest signers never sign later than their own slot). -/
+def HonestLagOn (Adm : Block → Prop) (δ_s : Nat) (exposed : Exposure)
+    (log : TimedLog) (G : Block) : Prop :=
+  ∀ ⦃r : Nat⦄ ⦃B : Block⦄, B ∈ log r → Adm B → B ≠ G → ¬ exposed B.slot r → r ≤ B.slot + δ_s
+
 open Classical in
 /-- The exposure budget with lookback `ℓ` and freshness `φ`: of any `n`
 consecutive stamps `[v, v + n)`, at most `maxByzantine n` have a key exposed
@@ -696,6 +703,9 @@ end ProverTiming
 
 def tipSlotD (c : Chain) : Nat :=
   c.getLast?.map Block.slot |>.getD 0
+
+def tipHeightD (c : Chain) : Nat :=
+  c.getLast?.map Block.height |>.getD 0
 
 /-- The genesis block for a fresh deployment: slot 0, height 0, no parent,
 key index 0 (producer 0's initial delegate key). -/

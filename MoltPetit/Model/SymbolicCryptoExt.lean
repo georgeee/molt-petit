@@ -616,12 +616,23 @@ theorem symbolic_exposure_certified_agreement_ever_on :
   intro n φ hn Adm exposed G hexec hBudget R cl cl'
     s₁ s₁' srest srest' sTip sTip' hTipS hTipS' hLink hLinks hDense
     hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent' c c' hc hc' h hDeep hDeep'
+  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hc.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned B hBs).1)
+  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hc'.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned' B hBs).1)
   exact exposure_certified_agreement_ever_on hn
     (hexec.toSigningExecutionOn.toCustodyId.weaken (fun _ h => h.2))
     hBudget
-    (fun _ h => sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv h.1)
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
-    hSigned hSigned' hRecent hRecent' hc hc' hDeep hDeep'
+    hSigned hSigned' hRecent hRecent' hc hc' hAvail hAvail' hDeep hDeep'
 
 /-- Symbolic-crypto corollary of `exposure_no_early_signing_ever_on`. -/
 theorem symbolic_exposure_no_early_signing_ever_on :

@@ -76,7 +76,8 @@ def thm_exposure_agreement_on : Prop :=
     {h : Nat} (hDeep : h + n < c.length) (hDeep' : h + n < c'.length),
     blockAt? c h = blockAt? c' h
 
-/-- Paper: not cited by name; same statement as `thm_timed_light_client_safety` (`thm:lc`), in `sec:lc`. -/
+/-- Paper: not cited by name; same statement as `thm_timed_light_client_safety` (`thm:lc`), in `sec:lc`.
+Availability is scoped to blocks on the two compared certified chains (`hAvail`, `hAvail'`). -/
 def thm_exposure_certified_agreement_on : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Signed : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -85,7 +86,6 @@ def thm_exposure_certified_agreement_on : Prop :=
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
@@ -107,6 +107,8 @@ def thm_exposure_certified_agreement_on : Prop :=
     {c c' : Chain}
     (hc : GroundedHistory n Signed G cl c)
     (hc' : GroundedHistory n Signed G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R)
     {h : Nat}
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
@@ -180,7 +182,7 @@ def thm_groundedCertLock_gen_unique : Prop :=
     {t : Block} (ht : t ∈ cl.tail) (hslot : t.slot = cl.tipSlot),
     t.keyIndex = g
 
-/-- Paper: thm:keyloss. -/
+/-- Paper: thm:keyloss (same-time companion). Availability is scoped to blocks on the two compared chains. -/
 def thm_keyrot_loss_agreement : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -192,7 +194,6 @@ def thm_keyrot_loss_agreement : Prop :=
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, SignedDeclared n ops registry B → Formed B → ∃ r ≤ R, B ∈ log r)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainK n ops registry sc = true)
     (hVal' : validSignedChainK n ops registry sc' = true)
@@ -205,9 +206,113 @@ def thm_keyrot_loss_agreement : Prop :=
     (hTip' : (stripSigs sc').getLast? = some tip')
     (hRecent : R ≤ tip.slot + φ)
     (hRecent' : R ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R)
     {h : Nat}
     (hDeep : h + n < (stripSigs sc).length)
     (hDeep' : h + n < (stripSigs sc').length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Paper: thm:keyloss (cross-time finality by tip height).
+Any height `h` with `h + n ≤ tip.height` on a recent mode-1 chain at real time `R`
+agrees with any recent mode-1 chain at arbitrary real time `R'` having `tip.height ≤ tip'.height`,
+provided honest unexposed signing satisfies `HonestLagOn` with `δ_s < φ`. -/
+def thm_keyrot_loss_finality : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SignedDeclared n ops registry B ∧ Formed B)
+    exposed log G)
+    (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => SignedDeclared n ops registry B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainK n ops registry sc = true)
+    (hVal' : validSignedChainK n ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    (hHeightLe : tip.height ≤ tip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ tip.height),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Mode 1 against key loss: symmetric cross-time agreement (arbitrary tip order, depth `n` on both chains). -/
+def thm_keyrot_loss_cross_agreement : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SignedDeclared n ops registry B ∧ Formed B)
+    exposed log G)
+    (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => SignedDeclared n ops registry B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainK n ops registry sc = true)
+    (hVal' : validSignedChainK n ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    {h : Nat}
+    (hDeep : h + n < (stripSigs sc).length)
+    (hDeep' : h + n < (stripSigs sc').length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Mode 1 against key loss: slot-order cross-time finality companion (`tip.slot ≤ tip'.slot`). -/
+def thm_keyrot_loss_finality_slot : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SignedDeclared n ops registry B ∧ Formed B)
+    exposed log G)
+    (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => SignedDeclared n ops registry B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainK n ops registry sc = true)
+    (hVal' : validSignedChainK n ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    (hTipLe : tip.slot ≤ tip'.slot)
+    {h : Nat}
+    (hDeep : h + n < (stripSigs sc).length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
 /-- Paper: not cited by name; related results in sec:opmodel, sec:rotation, sec:liveness. -/
@@ -323,7 +428,7 @@ def thm_lockstep_declares_rosterGen : Prop :=
     (∃ D ∈ stripSigs sc, W * n + n ≤ D.slot + 1) →
     B.keyIndex = rosterGen W
 
-/-- Paper: cited in sec:rotation. -/
+/-- Paper: cited in sec:rotation (same-time companion). Availability is scoped to the two compared chains. -/
 def thm_lockstep_loss_agreement : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -334,7 +439,6 @@ def thm_lockstep_loss_agreement : Prop :=
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, SignedDeclared n ops registry B → Formed B → ∃ r ≤ R, B ∈ log r)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainLock n ops registry sc = true)
     (hVal' : validSignedChainLock n ops registry sc' = true)
@@ -347,9 +451,109 @@ def thm_lockstep_loss_agreement : Prop :=
     (hTip' : (stripSigs sc').getLast? = some tip')
     (hRecent : R ≤ tip.slot + φ)
     (hRecent' : R ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R)
     {h : Nat}
     (hDeep : h + n < (stripSigs sc).length)
     (hDeep' : h + n < (stripSigs sc').length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Mode 3 against key loss: cross-time finality (by tip height).
+Requires `HonestLagOn` with `δ_s < φ` and `tip.height ≤ tip'.height`; concludes agreement
+at every height `h` with `h + n ≤ tip.height` across arbitrary check times `R, R'`. -/
+def thm_lockstep_loss_finality : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SignedDeclared n ops registry B ∧ Formed B) exposed log G)
+    (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => SignedDeclared n ops registry B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainLock n ops registry sc = true)
+    (hVal' : validSignedChainLock n ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    (hHeightLe : tip.height ≤ tip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ tip.height),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Mode 3 against key loss: symmetric cross-time agreement. -/
+def thm_lockstep_loss_cross_agreement : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SignedDeclared n ops registry B ∧ Formed B) exposed log G)
+    (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => SignedDeclared n ops registry B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainLock n ops registry sc = true)
+    (hVal' : validSignedChainLock n ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    {h : Nat}
+    (hDeep : h + n < (stripSigs sc).length)
+    (hDeep' : h + n < (stripSigs sc').length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Mode 3 against key loss: slot-order cross-time finality companion (`tip.slot ≤ tip'.slot`). -/
+def thm_lockstep_loss_finality_slot : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SignedDeclared n ops registry B ∧ Formed B) exposed log G)
+    (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => SignedDeclared n ops registry B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainLock n ops registry sc = true)
+    (hVal' : validSignedChainLock n ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    (hTipLe : tip.slot ≤ tip'.slot)
+    {h : Nat}
+    (hDeep : h + n < (stripSigs sc).length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
 /-- Paper: cited in sec:rotation. -/
@@ -479,7 +683,7 @@ def thm_same_block_same_prefix : Prop :=
     ∀ {k : Nat}, k ≤ m →
     ∃ P : Block, blockAt? c k = some P ∧ blockAt? c' k = some P
 
-/-- Paper: thm:sched. -/
+/-- Paper: thm:sched (same-time companion). Availability is scoped to the two compared chains. -/
 def thm_sched_exposure_agreement : Prop :=
   ∀ {n σ ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
     {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
@@ -492,8 +696,6 @@ def thm_sched_exposure_agreement : Prop :=
     (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, SchedAdmissible n schedule ops registry B → Formed B →
-    ∃ r ≤ R, B ∈ log r)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainSched n schedule ops registry sc = true)
     (hVal' : validSignedChainSched n schedule ops registry sc' = true)
@@ -506,12 +708,121 @@ def thm_sched_exposure_agreement : Prop :=
     (hTip' : (stripSigs sc').getLast? = some tip')
     (hRecent : R ≤ tip.slot + φ)
     (hRecent' : R ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R)
     {h : Nat}
     (hDeep : h + n < (stripSigs sc).length)
     (hDeep' : h + n < (stripSigs sc').length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
-/-- Paper: thm:sched. -/
+/-- Paper: thm:sched (cross-time finality by tip height).
+Across arbitrary check times `R, R'`, if `tip.height ≤ tip'.height` and `h + n ≤ tip.height`,
+both mode-2 chains agree at height `h`, provided `HonestLagOn` holds with `δ_s < φ`. -/
+def thm_sched_exposure_finality : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : TimedLog} {G : Block} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (schedExposed n schedule Controlled Stolen) log G)
+    (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
+    (schedExposed n schedule Controlled Stolen) log)
+    (hLag : HonestLagOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) δ_s
+    (schedExposed n schedule Controlled Stolen) log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainSched n schedule ops registry sc = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    (hHeightLe : tip.height ≤ tip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ tip.height),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Mode 2 against theft: symmetric cross-time agreement. -/
+def thm_sched_exposure_cross_agreement : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : TimedLog} {G : Block} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (schedExposed n schedule Controlled Stolen) log G)
+    (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
+    (schedExposed n schedule Controlled Stolen) log)
+    (hLag : HonestLagOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) δ_s
+    (schedExposed n schedule Controlled Stolen) log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainSched n schedule ops registry sc = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    {h : Nat}
+    (hDeep : h + n < (stripSigs sc).length)
+    (hDeep' : h + n < (stripSigs sc').length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Mode 2 against theft: slot-order cross-time finality companion (`tip.slot ≤ tip'.slot`). -/
+def thm_sched_exposure_finality_slot : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : TimedLog} {G : Block} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (schedExposed n schedule Controlled Stolen) log G)
+    (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
+    (schedExposed n schedule Controlled Stolen) log)
+    (hLag : HonestLagOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) δ_s
+    (schedExposed n schedule Controlled Stolen) log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainSched n schedule ops registry sc = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    (hTipLe : tip.slot ≤ tip'.slot)
+    {h : Nat}
+    (hDeep : h + n < (stripSigs sc).length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Paper: thm:sched (certified same-time companion). Availability is scoped to the two compared certified chains. -/
 def thm_sched_exposure_certified_agreement : Prop :=
   ∀ {n σ ℓ φ : Nat} {schedule : Nat → Nat}
     (hn : 1 ≤ n)
@@ -525,8 +836,6 @@ def thm_sched_exposure_certified_agreement : Prop :=
     (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, SchedAdmissible n schedule ops registry B → Formed B →
-    ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
@@ -550,12 +859,157 @@ def thm_sched_exposure_certified_agreement : Prop :=
     (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl c)
     (hc' : GroundedHistorySched n schedule
     (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R)
     {h : Nat}
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
 
-/-- Paper: cited in sec:rotation. -/
+/-- Paper: thm:sched (certified cross-time finality by tip height).
+Across arbitrary check times `R, R'`, if `sTip.height ≤ sTip'.height` and `h + n ≤ sTip.height`,
+both certified mode-2 chains agree at height `h`, provided `HonestLagOn` holds with `δ_s < φ`. -/
+def thm_sched_exposure_certified_finality : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat}
+    (hn : 1 ≤ n)
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : TimedLog} {G : Block} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (schedExposed n schedule Controlled Stolen) log G)
+    (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
+    (schedExposed n schedule Controlled Stolen) log)
+    (hLag : HonestLagOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) δ_s
+    (schedExposed n schedule Controlled Stolen) log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+    quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
+    s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+    quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned : ∀ B ∈ s₁ :: srest, SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc : GroundedHistorySched n schedule
+    (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl c)
+    (hc' : GroundedHistorySched n schedule
+    (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    (hHeightLe : sTip.height ≤ sTip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ sTip.height),
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
+
+/-- Mode 2 against theft: symmetric cross-time certified agreement. -/
+def thm_sched_exposure_certified_cross_agreement : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat}
+    (hn : 1 ≤ n)
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : TimedLog} {G : Block} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (schedExposed n schedule Controlled Stolen) log G)
+    (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
+    (schedExposed n schedule Controlled Stolen) log)
+    (hLag : HonestLagOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) δ_s
+    (schedExposed n schedule Controlled Stolen) log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+    quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
+    s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+    quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned : ∀ B ∈ s₁ :: srest, SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc : GroundedHistorySched n schedule
+    (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl c)
+    (hc' : GroundedHistorySched n schedule
+    (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    {h : Nat}
+    (hDeep : h + n < (c ++ s₁ :: srest).length)
+    (hDeep' : h + n < (c' ++ s₁' :: srest').length),
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
+
+/-- Mode 2 against theft: slot-order cross-time certified finality companion (`sTip.slot ≤ sTip'.slot`). -/
+def thm_sched_exposure_certified_finality_slot : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat}
+    (hn : 1 ≤ n)
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : TimedLog} {G : Block} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (schedExposed n schedule Controlled Stolen) log G)
+    (hClock : HonestClockOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) σ
+    (schedExposed n schedule Controlled Stolen) log)
+    (hLag : HonestLagOn (fun B => SchedAdmissible n schedule ops registry B ∧ Formed B) δ_s
+    (schedExposed n schedule Controlled Stolen) log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ (schedExposed n schedule Controlled Stolen))
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+    quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
+    s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+    quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned : ∀ B ∈ s₁ :: srest, SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', SchedAdmissible n schedule ops registry B ∧ Formed B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc : GroundedHistorySched n schedule
+    (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl c)
+    (hc' : GroundedHistorySched n schedule
+    (fun B => SignedDeclared n ops registry B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    (hTipLe : sTip.slot ≤ sTip'.slot)
+    {h : Nat}
+    (hDeep : h + n < (c ++ s₁ :: srest).length),
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
+
+/-- Paper: cited in sec:rotation (same-time companion). Availability is scoped to the two compared chains. -/
 def thm_sched_loss_agreement : Prop :=
   ∀ {n σ ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
     {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -566,7 +1020,6 @@ def thm_sched_loss_agreement : Prop :=
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, SignedDeclared n ops registry B → Formed B → ∃ r ≤ R, B ∈ log r)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainSched n schedule ops registry sc = true)
     (hVal' : validSignedChainSched n schedule ops registry sc' = true)
@@ -579,9 +1032,107 @@ def thm_sched_loss_agreement : Prop :=
     (hTip' : (stripSigs sc').getLast? = some tip')
     (hRecent : R ≤ tip.slot + φ)
     (hRecent' : R ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R)
     {h : Nat}
     (hDeep : h + n < (stripSigs sc).length)
     (hDeep' : h + n < (stripSigs sc').length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Mode 2 against key loss: cross-time finality (by tip height). -/
+def thm_sched_loss_finality : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SignedDeclared n ops registry B ∧ Formed B) exposed log G)
+    (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => SignedDeclared n ops registry B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainSched n schedule ops registry sc = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    (hHeightLe : tip.height ≤ tip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ tip.height),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Mode 2 against key loss: symmetric cross-time agreement. -/
+def thm_sched_loss_cross_agreement : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SignedDeclared n ops registry B ∧ Formed B) exposed log G)
+    (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => SignedDeclared n ops registry B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainSched n schedule ops registry sc = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    {h : Nat}
+    (hDeep : h + n < (stripSigs sc).length)
+    (hDeep' : h + n < (stripSigs sc').length),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Mode 2 against key loss: slot-order cross-time finality companion (`tip.slot ≤ tip'.slot`). -/
+def thm_sched_loss_finality_slot : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} {schedule : Nat → Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SignedDeclared n ops registry B ∧ Formed B) exposed log G)
+    (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => SignedDeclared n ops registry B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainSched n schedule ops registry sc = true)
+    (hVal' : validSignedChainSched n schedule ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    (hTipLe : tip.slot ≤ tip'.slot)
+    {h : Nat}
+    (hDeep : h + n < (stripSigs sc).length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
 /-- Paper: not cited by name; related results in sec:rotation. -/
@@ -595,7 +1146,8 @@ def thm_sched_oldkey_fork_stale : Prop :=
     (hJt : t.keyIndex ≤ J),
     ¬ now ≤ t.slot + Δ
 
-/-- Paper: cited in sec:impl. -/
+/-- Paper: cited in sec:impl (same-time companion). Certificate soundness is scoped to the held
+certificates `h`, `h'`, and availability is scoped to the two compared certified chains. -/
 def thm_ts_timed_certified_agreement : Prop :=
   ∀ {σ ℓ φ : Nat}
     {n : Nat} (hn : 1 ≤ n)
@@ -605,15 +1157,14 @@ def thm_ts_timed_certified_agreement : Prop :=
     (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ Formed B) σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
-    (hbridge : ∀ ⦃B : Block⦄, TSSigned n sigOps B → Formed B → ∃ r ≤ R, B ∈ log r)
     {certOps certOps' : MoltPetit.CertOps}
-    (hUnf : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
-    ∃ cl : CertClaim, certOps.claim hc = toTSClaim cl ∧
-    GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
-    (hUnf' : ∀ hc : MoltPetit.RawCertificate, certOps'.verify hc = true →
-    ∃ cl : CertClaim, certOps'.claim hc = toTSClaim cl ∧
-    GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
     {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+    ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hUnf' : certOps'.verify h' = true →
+    ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
     (hval : MoltPetit.validateCertifiedChain n sigOps certOps
     (.cc h (toTSSigned sc)) = true)
     (hval' : MoltPetit.validateCertifiedChain n sigOps certOps'
@@ -634,9 +1185,152 @@ def thm_ts_timed_certified_agreement : Prop :=
     {c c' : Chain}
     (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl c)
     (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R)
     {k : Nat}
     (hDeep : k + n < (c ++ s₁ :: srest).length)
     (hDeep' : k + n < (c' ++ s₁' :: srest').length),
+    blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k
+
+/-- Paper: cited in sec:impl (cross-time finality by tip height, TypeScript certified validator). -/
+def thm_ts_timed_certified_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat}
+    {n : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block} {R R' : Nat}
+    {sigOps : MoltPetit.SigOps} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => TSSigned n sigOps B ∧ Formed B) exposed log G)
+    (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => TSSigned n sigOps B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {certOps certOps' : MoltPetit.CertOps}
+    {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+    ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hUnf' : certOps'.verify h' = true →
+    ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hval : MoltPetit.validateCertifiedChain n sigOps certOps
+    (.cc h (toTSSigned sc)) = true)
+    (hval' : MoltPetit.validateCertifiedChain n sigOps certOps'
+    (.cc h' (toTSSigned sc')) = true)
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    (hsc : stripSigs sc = s₁ :: srest)
+    (hsc' : stripSigs sc' = s₁' :: srest')
+    {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hFormedS : ∀ B ∈ s₁ :: srest, Formed B)
+    (hFormedS' : ∀ B ∈ s₁' :: srest', Formed B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {cl cl' : CertClaim}
+    (hcl : certOps.claim h = toTSClaim cl)
+    (hcl' : certOps'.claim h' = toTSClaim cl')
+    {c c' : Chain}
+    (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl c)
+    (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    (hHeightLe : sTip.height ≤ sTip'.height)
+    {k : Nat}
+    (hDeep : k + n ≤ sTip.height),
+    blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k
+
+/-- TypeScript timed certified validator: symmetric cross-time agreement. -/
+def thm_ts_timed_certified_cross_agreement : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat}
+    {n : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block} {R R' : Nat}
+    {sigOps : MoltPetit.SigOps} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => TSSigned n sigOps B ∧ Formed B) exposed log G)
+    (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => TSSigned n sigOps B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {certOps certOps' : MoltPetit.CertOps}
+    {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+    ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hUnf' : certOps'.verify h' = true →
+    ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hval : MoltPetit.validateCertifiedChain n sigOps certOps
+    (.cc h (toTSSigned sc)) = true)
+    (hval' : MoltPetit.validateCertifiedChain n sigOps certOps'
+    (.cc h' (toTSSigned sc')) = true)
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    (hsc : stripSigs sc = s₁ :: srest)
+    (hsc' : stripSigs sc' = s₁' :: srest')
+    {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hFormedS : ∀ B ∈ s₁ :: srest, Formed B)
+    (hFormedS' : ∀ B ∈ s₁' :: srest', Formed B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {cl cl' : CertClaim}
+    (hcl : certOps.claim h = toTSClaim cl)
+    (hcl' : certOps'.claim h' = toTSClaim cl')
+    {c c' : Chain}
+    (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl c)
+    (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    {k : Nat}
+    (hDeep : k + n < (c ++ s₁ :: srest).length)
+    (hDeep' : k + n < (c' ++ s₁' :: srest').length),
+    blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k
+
+/-- TypeScript timed certified validator: slot-order cross-time finality companion (`sTip.slot ≤ sTip'.slot`). -/
+def thm_ts_timed_certified_finality_slot : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat}
+    {n : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block} {R R' : Nat}
+    {sigOps : MoltPetit.SigOps} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => TSSigned n sigOps B ∧ Formed B) exposed log G)
+    (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => TSSigned n sigOps B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {certOps certOps' : MoltPetit.CertOps}
+    {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+    ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hUnf' : certOps'.verify h' = true →
+    ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hval : MoltPetit.validateCertifiedChain n sigOps certOps
+    (.cc h (toTSSigned sc)) = true)
+    (hval' : MoltPetit.validateCertifiedChain n sigOps certOps'
+    (.cc h' (toTSSigned sc')) = true)
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    (hsc : stripSigs sc = s₁ :: srest)
+    (hsc' : stripSigs sc' = s₁' :: srest')
+    {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hFormedS : ∀ B ∈ s₁ :: srest, Formed B)
+    (hFormedS' : ∀ B ∈ s₁' :: srest', Formed B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {cl cl' : CertClaim}
+    (hcl : certOps.claim h = toTSClaim cl)
+    (hcl' : certOps'.claim h' = toTSClaim cl')
+    {c c' : Chain}
+    (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl c)
+    (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    (hTipLe : sTip.slot ≤ sTip'.slot)
+    {k : Nat}
+    (hDeep : k + n < (c ++ s₁ :: srest).length),
     blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k
 
 /-- Paper: cited in sec:rotation. -/
@@ -985,7 +1679,7 @@ def thm_lockstep_client_safety_timed : Prop :=
     (hDeep' : h + n + (min sTip.slot sTip'.slot + 1) % n < (stripSigs sc').length),
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
 
-/-- Paper: thm:lc. -/
+/-- Paper: thm:lc (same-time companion). Availability is scoped to the two compared certified chains. -/
 def thm_timed_light_client_safety : Prop :=
   ∀ {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Signed : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -994,7 +1688,6 @@ def thm_timed_light_client_safety : Prop :=
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
@@ -1016,9 +1709,133 @@ def thm_timed_light_client_safety : Prop :=
     {c c' : Chain}
     (hc  : GroundedHistory n Signed G cl c)
     (hc' : GroundedHistory n Signed G cl' c')
+    (hAvail  : ∀ B ∈ c  ++ s₁  :: srest,  AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R)
     {h : Nat}
     (hDeep  : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
+
+/-- Paper: new main thm:lc (cross-time finality by tip height).
+If a light client accepts a certified chain at real time `R` with tip height `H = sTip.height`
+and `h + n ≤ H` (in particular `h = H - n` when `n ≤ H`), then the block at height `h`
+agrees with ANY recent certified chain accepted at ANY real time `R'` whose tip height is
+at least `H` (`sTip.height ≤ sTip'.height`), under `ExposureBounded n ℓ φ` with `φ` NOT
+growing with `|R' - R|`, provided unexposed honest blocks satisfy `HonestLagOn` with `δ_s < φ`. -/
+def thm_timed_light_client_finality : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {Signed : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
+    (hexec : SigningExecutionOn Signed exposed log G)
+    (hClock : HonestClockOn Signed σ exposed log)
+    (hLag : HonestLagOn Signed δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS  : (s₁  :: srest).getLast?  = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink  : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+    quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
+    s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+    quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned  : ∀ B ∈ s₁ :: srest,  Signed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', Signed B)
+    (hRecent  : R  ≤ sTip.slot  + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc  : GroundedHistory n Signed G cl c)
+    (hc' : GroundedHistory n Signed G cl' c')
+    (hAvail  : ∀ B ∈ c  ++ s₁  :: srest,  AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    (hHeightLe : sTip.height ≤ sTip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ sTip.height),
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
+
+/-- Symmetric cross-time certified light-client agreement (arbitrary tip order, depth `n` on both chains). -/
+def thm_timed_light_client_cross_agreement : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {Signed : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
+    (hexec : SigningExecutionOn Signed exposed log G)
+    (hClock : HonestClockOn Signed σ exposed log)
+    (hLag : HonestLagOn Signed δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS  : (s₁  :: srest).getLast?  = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink  : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+    quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
+    s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+    quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned  : ∀ B ∈ s₁ :: srest,  Signed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', Signed B)
+    (hRecent  : R  ≤ sTip.slot  + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc  : GroundedHistory n Signed G cl c)
+    (hc' : GroundedHistory n Signed G cl' c')
+    (hAvail  : ∀ B ∈ c  ++ s₁  :: srest,  AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    {h : Nat}
+    (hDeep  : h + n < (c ++ s₁ :: srest).length)
+    (hDeep' : h + n < (c' ++ s₁' :: srest').length),
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
+
+/-- Slot-order cross-time certified light-client finality companion (`sTip.slot ≤ sTip'.slot`). -/
+def thm_timed_light_client_finality_slot : Prop :=
+  ∀ {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {Signed : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
+    (hexec : SigningExecutionOn Signed exposed log G)
+    (hClock : HonestClockOn Signed σ exposed log)
+    (hLag : HonestLagOn Signed δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS  : (s₁  :: srest).getLast?  = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink  : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+    quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
+    s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+    quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned  : ∀ B ∈ s₁ :: srest,  Signed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', Signed B)
+    (hRecent  : R  ≤ sTip.slot  + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc  : GroundedHistory n Signed G cl c)
+    (hc' : GroundedHistory n Signed G cl' c')
+    (hAvail  : ∀ B ∈ c  ++ s₁  :: srest,  AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    (hTipLe : sTip.slot ≤ sTip'.slot)
+    {h : Nat}
+    (hDeep : h + n < (c ++ s₁ :: srest).length),
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
 
 end
@@ -1028,7 +1845,9 @@ end
 section
 open Aeneas Std Result Rust
 
-/-- Paper: cited in sec:impl; related results in sec:opmodel, sec:results. -/
+/-- Paper: cited in sec:impl; related results in sec:opmodel, sec:results (same-time companion).
+Certificate soundness is scoped to the held certificates `cert`, `cert'`, and availability
+is scoped to the two compared certified chains. -/
 def thm_rust_timed_certified_agreement : Prop :=
   ∀ {σ ℓ φ : Nat}
     {n : Std.U64} (hn : 1 ≤ n.val)
@@ -1036,20 +1855,20 @@ def thm_rust_timed_certified_agreement : Prop :=
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
     {G : MoltPetit.Model.Block} {R : Nat}
     {Formed : MoltPetit.Model.Block → Prop}
-    (hexec : MoltPetit.Model.SigningExecutionOn (fun B => RustSigned I crypto n B ∧ Formed B) exposed log G)
-    (hClock : MoltPetit.Model.HonestClockOn (fun B => RustSigned I crypto n B ∧ Formed B) σ exposed log)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+    (fun B => (RustSigned I crypto n B ∨ RustSigned I crypto' n B) ∧ Formed B) exposed log G)
+    (hClock : MoltPetit.Model.HonestClockOn
+    (fun B => (RustSigned I crypto n B ∨ RustSigned I crypto' n B) ∧ Formed B) σ exposed log)
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
-    (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, RustSigned I crypto n B → Formed B → ∃ r ≤ R, B ∈ log r)
-    (hCryptoSig : ∀ b, RustSigned I crypto' n b → RustSigned I crypto n b)
-    (hUnf : ∀ cert : molt_petit.Hash, I.cert_verify crypto cert = ok true →
+    {cert cert' : molt_petit.Hash} {suffix suffix' : molt_petit.SignedChain}
+    (hUnf : I.cert_verify crypto cert = ok true →
     ∃ cl, I.cert_claim crypto cert = ok cl ∧
     MoltPetit.Model.GroundedCert n.val (fun B => RustSigned I crypto n B ∧ Formed B) G (toModelClaim cl))
-    (hUnf' : ∀ cert : molt_petit.Hash, I.cert_verify crypto' cert = ok true →
-    ∃ cl, I.cert_claim crypto' cert = ok cl ∧
+    (hUnf' : I.cert_verify crypto' cert' = ok true →
+    ∃ cl, I.cert_claim crypto' cert' = ok cl ∧
     MoltPetit.Model.GroundedCert n.val
     (fun B => RustSigned I crypto' n B ∧ Formed B) G (toModelClaim cl))
-    {cert cert' : molt_petit.Hash} {suffix suffix' : molt_petit.SignedChain}
     (hval  : molt_petit.validate_certified_chain I n crypto (.CC cert suffix) = ok true)
     (hval' : molt_petit.validate_certified_chain I n crypto' (.CC cert' suffix') = ok true)
     {sr1 sr1' : molt_petit.Block} {srtl srtl' : molt_petit.Chain}
@@ -1070,9 +1889,170 @@ def thm_rust_timed_certified_agreement : Prop :=
     (hc' : MoltPetit.Model.GroundedHistory n.val
     (fun B => RustSigned I crypto' n B ∧ Formed B) G
     (toModelClaim cl') c')
+    (hAvail  : ∀ B ∈ c  ++ toModelBlock sr1  :: toModelChain srtl,  MoltPetit.Model.AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ toModelBlock sr1' :: toModelChain srtl', MoltPetit.Model.AvailableAt log G B R)
     {h : Nat}
     (hDeep  : h + n.val < (c  ++ toModelBlock sr1  :: toModelChain srtl).length)
     (hDeep' : h + n.val < (c' ++ toModelBlock sr1' :: toModelChain srtl').length),
+    MoltPetit.Model.blockAt? (c ++ toModelBlock sr1 :: toModelChain srtl) h =
+    MoltPetit.Model.blockAt? (c' ++ toModelBlock sr1' :: toModelChain srtl') h
+
+/-- Cross-time certified finality (by tip height), Rust validator. -/
+def thm_rust_timed_certified_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat}
+    {n : Std.U64} (hn : 1 ≤ n.val)
+    {C} (I : molt_petit.Crypto C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : MoltPetit.Model.Block} {R R' : Nat}
+    {Formed : MoltPetit.Model.Block → Prop}
+    (hexec : MoltPetit.Model.SigningExecutionOn
+    (fun B => (RustSigned I crypto n B ∨ RustSigned I crypto' n B) ∧ Formed B) exposed log G)
+    (hClock : MoltPetit.Model.HonestClockOn
+    (fun B => (RustSigned I crypto n B ∨ RustSigned I crypto' n B) ∧ Formed B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+    (fun B => (RustSigned I crypto n B ∨ RustSigned I crypto' n B) ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {cert cert' : molt_petit.Hash} {suffix suffix' : molt_petit.SignedChain}
+    (hUnf : I.cert_verify crypto cert = ok true →
+    ∃ cl, I.cert_claim crypto cert = ok cl ∧
+    MoltPetit.Model.GroundedCert n.val (fun B => RustSigned I crypto n B ∧ Formed B) G (toModelClaim cl))
+    (hUnf' : I.cert_verify crypto' cert' = ok true →
+    ∃ cl, I.cert_claim crypto' cert' = ok cl ∧
+    MoltPetit.Model.GroundedCert n.val
+    (fun B => RustSigned I crypto' n B ∧ Formed B) G (toModelClaim cl))
+    (hval  : molt_petit.validate_certified_chain I n crypto (.CC cert suffix) = ok true)
+    (hval' : molt_petit.validate_certified_chain I n crypto' (.CC cert' suffix') = ok true)
+    {sr1 sr1' : molt_petit.Block} {srtl srtl' : molt_petit.Chain}
+    (hstr  : molt_petit.strip_sigs suffix  = ok (.Cons sr1 srtl))
+    (hstr' : molt_petit.strip_sigs suffix' = ok (.Cons sr1' srtl'))
+    {sTip sTip' : MoltPetit.Model.Block}
+    (hTipS  : (toModelBlock sr1  :: toModelChain srtl).getLast?  = some sTip)
+    (hTipS' : (toModelBlock sr1' :: toModelChain srtl').getLast? = some sTip')
+    (hFormedS  : ∀ B ∈ toModelBlock sr1  :: toModelChain srtl,  Formed B)
+    (hFormedS' : ∀ B ∈ toModelBlock sr1' :: toModelChain srtl', Formed B)
+    (hRecent  : R  ≤ sTip.slot  + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {cl cl' : molt_petit.CertClaim}
+    (hcl  : I.cert_claim crypto  cert  = ok cl)
+    (hcl' : I.cert_claim crypto' cert' = ok cl')
+    {c c' : MoltPetit.Model.Chain}
+    (hc  : MoltPetit.Model.GroundedHistory n.val (fun B => RustSigned I crypto n B ∧ Formed B) G (toModelClaim cl) c)
+    (hc' : MoltPetit.Model.GroundedHistory n.val
+    (fun B => RustSigned I crypto' n B ∧ Formed B) G
+    (toModelClaim cl') c')
+    (hAvail  : ∀ B ∈ c  ++ toModelBlock sr1  :: toModelChain srtl,  MoltPetit.Model.AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ toModelBlock sr1' :: toModelChain srtl', MoltPetit.Model.AvailableAt log G B R')
+    (hHeightLe : sTip.height ≤ sTip'.height)
+    {h : Nat}
+    (hDeep : h + n.val ≤ sTip.height),
+    MoltPetit.Model.blockAt? (c ++ toModelBlock sr1 :: toModelChain srtl) h =
+    MoltPetit.Model.blockAt? (c' ++ toModelBlock sr1' :: toModelChain srtl') h
+
+/-- Symmetric cross-time certified agreement, Rust validator. -/
+def thm_rust_timed_certified_cross_agreement : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat}
+    {n : Std.U64} (hn : 1 ≤ n.val)
+    {C} (I : molt_petit.Crypto C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : MoltPetit.Model.Block} {R R' : Nat}
+    {Formed : MoltPetit.Model.Block → Prop}
+    (hexec : MoltPetit.Model.SigningExecutionOn
+    (fun B => (RustSigned I crypto n B ∨ RustSigned I crypto' n B) ∧ Formed B) exposed log G)
+    (hClock : MoltPetit.Model.HonestClockOn
+    (fun B => (RustSigned I crypto n B ∨ RustSigned I crypto' n B) ∧ Formed B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+    (fun B => (RustSigned I crypto n B ∨ RustSigned I crypto' n B) ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {cert cert' : molt_petit.Hash} {suffix suffix' : molt_petit.SignedChain}
+    (hUnf : I.cert_verify crypto cert = ok true →
+    ∃ cl, I.cert_claim crypto cert = ok cl ∧
+    MoltPetit.Model.GroundedCert n.val (fun B => RustSigned I crypto n B ∧ Formed B) G (toModelClaim cl))
+    (hUnf' : I.cert_verify crypto' cert' = ok true →
+    ∃ cl, I.cert_claim crypto' cert' = ok cl ∧
+    MoltPetit.Model.GroundedCert n.val
+    (fun B => RustSigned I crypto' n B ∧ Formed B) G (toModelClaim cl))
+    (hval  : molt_petit.validate_certified_chain I n crypto (.CC cert suffix) = ok true)
+    (hval' : molt_petit.validate_certified_chain I n crypto' (.CC cert' suffix') = ok true)
+    {sr1 sr1' : molt_petit.Block} {srtl srtl' : molt_petit.Chain}
+    (hstr  : molt_petit.strip_sigs suffix  = ok (.Cons sr1 srtl))
+    (hstr' : molt_petit.strip_sigs suffix' = ok (.Cons sr1' srtl'))
+    {sTip sTip' : MoltPetit.Model.Block}
+    (hTipS  : (toModelBlock sr1  :: toModelChain srtl).getLast?  = some sTip)
+    (hTipS' : (toModelBlock sr1' :: toModelChain srtl').getLast? = some sTip')
+    (hFormedS  : ∀ B ∈ toModelBlock sr1  :: toModelChain srtl,  Formed B)
+    (hFormedS' : ∀ B ∈ toModelBlock sr1' :: toModelChain srtl', Formed B)
+    (hRecent  : R  ≤ sTip.slot  + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {cl cl' : molt_petit.CertClaim}
+    (hcl  : I.cert_claim crypto  cert  = ok cl)
+    (hcl' : I.cert_claim crypto' cert' = ok cl')
+    {c c' : MoltPetit.Model.Chain}
+    (hc  : MoltPetit.Model.GroundedHistory n.val (fun B => RustSigned I crypto n B ∧ Formed B) G (toModelClaim cl) c)
+    (hc' : MoltPetit.Model.GroundedHistory n.val
+    (fun B => RustSigned I crypto' n B ∧ Formed B) G
+    (toModelClaim cl') c')
+    (hAvail  : ∀ B ∈ c  ++ toModelBlock sr1  :: toModelChain srtl,  MoltPetit.Model.AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ toModelBlock sr1' :: toModelChain srtl', MoltPetit.Model.AvailableAt log G B R')
+    {h : Nat}
+    (hDeep  : h + n.val < (c  ++ toModelBlock sr1  :: toModelChain srtl).length)
+    (hDeep' : h + n.val < (c' ++ toModelBlock sr1' :: toModelChain srtl').length),
+    MoltPetit.Model.blockAt? (c ++ toModelBlock sr1 :: toModelChain srtl) h =
+    MoltPetit.Model.blockAt? (c' ++ toModelBlock sr1' :: toModelChain srtl') h
+
+/-- Slot-order cross-time certified finality companion (`sTip.slot ≤ sTip'.slot`), Rust validator. -/
+def thm_rust_timed_certified_finality_slot : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat}
+    {n : Std.U64} (hn : 1 ≤ n.val)
+    {C} (I : molt_petit.Crypto C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : MoltPetit.Model.Block} {R R' : Nat}
+    {Formed : MoltPetit.Model.Block → Prop}
+    (hexec : MoltPetit.Model.SigningExecutionOn
+    (fun B => (RustSigned I crypto n B ∨ RustSigned I crypto' n B) ∧ Formed B) exposed log G)
+    (hClock : MoltPetit.Model.HonestClockOn
+    (fun B => (RustSigned I crypto n B ∨ RustSigned I crypto' n B) ∧ Formed B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+    (fun B => (RustSigned I crypto n B ∨ RustSigned I crypto' n B) ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {cert cert' : molt_petit.Hash} {suffix suffix' : molt_petit.SignedChain}
+    (hUnf : I.cert_verify crypto cert = ok true →
+    ∃ cl, I.cert_claim crypto cert = ok cl ∧
+    MoltPetit.Model.GroundedCert n.val (fun B => RustSigned I crypto n B ∧ Formed B) G (toModelClaim cl))
+    (hUnf' : I.cert_verify crypto' cert' = ok true →
+    ∃ cl, I.cert_claim crypto' cert' = ok cl ∧
+    MoltPetit.Model.GroundedCert n.val
+    (fun B => RustSigned I crypto' n B ∧ Formed B) G (toModelClaim cl))
+    (hval  : molt_petit.validate_certified_chain I n crypto (.CC cert suffix) = ok true)
+    (hval' : molt_petit.validate_certified_chain I n crypto' (.CC cert' suffix') = ok true)
+    {sr1 sr1' : molt_petit.Block} {srtl srtl' : molt_petit.Chain}
+    (hstr  : molt_petit.strip_sigs suffix  = ok (.Cons sr1 srtl))
+    (hstr' : molt_petit.strip_sigs suffix' = ok (.Cons sr1' srtl'))
+    {sTip sTip' : MoltPetit.Model.Block}
+    (hTipS  : (toModelBlock sr1  :: toModelChain srtl).getLast?  = some sTip)
+    (hTipS' : (toModelBlock sr1' :: toModelChain srtl').getLast? = some sTip')
+    (hFormedS  : ∀ B ∈ toModelBlock sr1  :: toModelChain srtl,  Formed B)
+    (hFormedS' : ∀ B ∈ toModelBlock sr1' :: toModelChain srtl', Formed B)
+    (hRecent  : R  ≤ sTip.slot  + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {cl cl' : molt_petit.CertClaim}
+    (hcl  : I.cert_claim crypto  cert  = ok cl)
+    (hcl' : I.cert_claim crypto' cert' = ok cl')
+    {c c' : MoltPetit.Model.Chain}
+    (hc  : MoltPetit.Model.GroundedHistory n.val (fun B => RustSigned I crypto n B ∧ Formed B) G (toModelClaim cl) c)
+    (hc' : MoltPetit.Model.GroundedHistory n.val
+    (fun B => RustSigned I crypto' n B ∧ Formed B) G
+    (toModelClaim cl') c')
+    (hAvail  : ∀ B ∈ c  ++ toModelBlock sr1  :: toModelChain srtl,  MoltPetit.Model.AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ toModelBlock sr1' :: toModelChain srtl', MoltPetit.Model.AvailableAt log G B R')
+    (hTipLe : sTip.slot ≤ sTip'.slot)
+    {h : Nat}
+    (hDeep : h + n.val < (c ++ toModelBlock sr1 :: toModelChain srtl).length),
     MoltPetit.Model.blockAt? (c ++ toModelBlock sr1 :: toModelChain srtl) h =
     MoltPetit.Model.blockAt? (c' ++ toModelBlock sr1' :: toModelChain srtl') h
 
@@ -1628,71 +2608,208 @@ mode's key-version rule; none of these is a hypothesis. -/
 section
 open Aeneas Std Result Rust molt_petit
 
-/-- Paper: Theorem thm:lc, end to end. Two clients that accept with
-`validate_deployed` at clock readings `now`, `now'` (with each client's clock
-reading plus `Δ` within `φ` of the latest real time `max R R'` either reads at)
-agree on every block `n` deep in the full chains: the attested history, then the
-tail. -/
+/-- Paper: Theorem thm:lc, end to end (same-time companion). Two clients with independent
+verifiers `crypto, crypto'` that accept with `validate_deployed` at clock readings `now`,
+`now'` agree on every block `n` deep in their full chains; availability is scoped to the
+two compared chains. -/
 def thm_rust_deployed_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
-    {C} (I : CryptoD C) (crypto : C)
+    {C} (I : CryptoD C) (crypto crypto' : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
     {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
-    {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
-    (hexec : MoltPetit.Model.SigningExecutionOn (DSigned I crypto n G) exposed log (toModelBlock G))
-    (hClock : MoltPetit.Model.HonestClockOn (DSigned I crypto n G) σ exposed log)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
-    (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ max R R', B ∈ log r)
     {now now' : U64}
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed I n now  Δ lead crypto cert  suffix  = ok true)
-    (hval' : validate_deployed I n now' Δ lead crypto cert' suffix' = ok true)
+    (hval  : validate_deployed I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed I n now' Δ lead crypto' cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
-    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
     {stO stO' : CertStateG U64}
-    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
-    (hA  : AttestsCore I crypto n q G sG bs  stO  ts)
-    (hA' : AttestsCore I crypto n q G sG bs' stO' ts')
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsCore I crypto  n q G sG bs  stO  ts)
+    (hA' : AttestsCore I crypto' n q G sG bs' stO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
     {h : Nat}
     (hDeep  : h + n.val < (fullChain G bs  tl ).length)
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: mode 1 end to end. As `rust_deployed_agreement`, with the mode-1
-validator, whose floors come from the certificate; in addition each full
-chain satisfies the monotone key rule. -/
-def thm_rust_deployed_k_agreement : Prop :=
-  ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
-    {C} (I : CryptoD C) (crypto : C)
+/-- Paper: new main Theorem thm:lc, end to end (cross-time finality by tip height).
+Two clients with independent verifiers `crypto, crypto'` accepting at arbitrary real times
+`R, R'` with `tipHeightD (fullChain G bs tl) ≤ tipHeightD (fullChain G bs' tl')` agree at any
+height `h` with `h + n.val ≤ tipHeightD (fullChain G bs tl)`, under `ExposureBounded n.val ℓ φ`
+with `φ` independent of `|R' - R|`, provided `HonestLagOn` holds with `δ_s < φ`. -/
+def thm_rust_deployed_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
     {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
-    {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
-    (hexec : MoltPetit.Model.SigningExecutionOn (DSigned I crypto n G) exposed log (toModelBlock G))
-    (hClock : MoltPetit.Model.HonestClockOn (DSigned I crypto n G) σ exposed log)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) δ_s exposed log (toModelBlock G))
+    (hLagLt : δ_s < φ)
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
-    (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ max R R', B ∈ log r)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed I n now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsCore I crypto  n q G sG bs  stO  ts)
+    (hA' : AttestsCore I crypto' n q G sG bs' stO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipHeightD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+/-- Symmetric cross-time agreement for `validate_deployed`. -/
+def thm_rust_deployed_cross_agreement : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) δ_s exposed log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed I n now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsCore I crypto  n q G sG bs  stO  ts)
+    (hA' : AttestsCore I crypto' n q G sG bs' stO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    {h : Nat}
+    (hDeep  : h + n.val < (fullChain G bs  tl ).length)
+    (hDeep' : h + n.val < (fullChain G bs' tl').length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+/-- Slot-order cross-time finality companion (`tipSlotD ... ≤ tipSlotD ...`) for `validate_deployed`. -/
+def thm_rust_deployed_finality_slot : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) δ_s exposed log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed I n now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsCore I crypto  n q G sG bs  stO  ts)
+    (hA' : AttestsCore I crypto' n q G sG bs' stO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    (hTipLe : MoltPetit.Model.tipSlotD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipSlotD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val < (fullChain G bs tl).length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+/-- Paper: mode 1 end to end (same-time companion). As `rust_deployed_agreement`, with the
+mode-1 validator, whose floors come from the certificate; in addition each full chain satisfies
+the monotone key rule. -/
+def thm_rust_deployed_k_agreement : Prop :=
+  ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
     {now now' : U64}
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_k I n now  Δ lead crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_k I n now' Δ lead crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_k I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_k I n now' Δ lead crypto' cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
-    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
     {stO stO' : CertStateG U64} {out out' : FloorsG U64}
-    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
-    (hfl  : I.cert_floors_state crypto cert  = ok out)
-    (hfl' : I.cert_floors_state crypto cert' = ok out')
-    (hA  : AttestsK I crypto n q G sG bs  stO  out ts)
-    (hA' : AttestsK I crypto n q G sG bs' stO' out' ts')
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hfl  : I.cert_floors_state crypto  cert  = ok out)
+    (hfl' : I.cert_floors_state crypto' cert' = ok out')
+    (hA  : AttestsK I crypto  n q G sG bs  stO  out  ts)
+    (hA' : AttestsK I crypto' n q G sG bs' stO' out' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
     {h : Nat}
     (hDeep  : h + n.val < (fullChain G bs  tl ).length)
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
@@ -1700,44 +2817,320 @@ def thm_rust_deployed_k_agreement : Prop :=
     MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs tl) ∧
     MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs' tl')
 
-/-- Paper: mode 2 end to end (Theorem thm:sched on the shipped validator).
-Exposure is read at the schedule `slot / era`; the per-block test is `DSigned`
-plus the pin. Each full chain is pinned. -/
+/-- Mode 1 deployed cross-time finality (by tip height). -/
+def thm_rust_deployed_k_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) δ_s exposed log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_k I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_k I n now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64} {out out' : FloorsG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hfl  : I.cert_floors_state crypto  cert  = ok out)
+    (hfl' : I.cert_floors_state crypto' cert' = ok out')
+    (hA  : AttestsK I crypto  n q G sG bs  stO  out  ts)
+    (hA' : AttestsK I crypto' n q G sG bs' stO' out' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipHeightD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h ∧
+    MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs tl) ∧
+    MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs' tl')
+
+/-- Mode 1 deployed symmetric cross-time agreement. -/
+def thm_rust_deployed_k_cross_agreement : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) δ_s exposed log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_k I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_k I n now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64} {out out' : FloorsG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hfl  : I.cert_floors_state crypto  cert  = ok out)
+    (hfl' : I.cert_floors_state crypto' cert' = ok out')
+    (hA  : AttestsK I crypto  n q G sG bs  stO  out  ts)
+    (hA' : AttestsK I crypto' n q G sG bs' stO' out' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    {h : Nat}
+    (hDeep  : h + n.val < (fullChain G bs  tl ).length)
+    (hDeep' : h + n.val < (fullChain G bs' tl').length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h ∧
+    MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs tl) ∧
+    MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs' tl')
+
+/-- Mode 1 deployed slot-order cross-time finality companion. -/
+def thm_rust_deployed_k_finality_slot : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) δ_s exposed log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_k I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_k I n now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64} {out out' : FloorsG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hfl  : I.cert_floors_state crypto  cert  = ok out)
+    (hfl' : I.cert_floors_state crypto' cert' = ok out')
+    (hA  : AttestsK I crypto  n q G sG bs  stO  out  ts)
+    (hA' : AttestsK I crypto' n q G sG bs' stO' out' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    (hTipLe : MoltPetit.Model.tipSlotD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipSlotD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val < (fullChain G bs tl).length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h ∧
+    MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs tl) ∧
+    MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs' tl')
+
+/-- Paper: mode 2 end to end (Theorem thm:sched on the shipped validator, same-time companion).
+Exposure is read at the schedule `slot / era`; two clients use independent verifiers
+`crypto, crypto'`, and availability is scoped to the two compared chains. Each full chain is pinned. -/
 def thm_rust_deployed_sched_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     (hera : 0 < era.val)
-    {C} (I : CryptoD C) (crypto : C)
+    {C} (I : CryptoD C) (crypto crypto' : C)
     {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
     {log : MoltPetit.Model.TimedLog} {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
-    {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
     (hexec : MoltPetit.Model.SigningExecutionOn
-      (fun B => DSigned I crypto n G B ∧ B.slot / era.val ≤ B.keyIndex)
+      (fun B => (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex)
       (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen) log (toModelBlock G))
     (hClock : MoltPetit.Model.HonestClockOn
-      (fun B => DSigned I crypto n G B ∧ B.slot / era.val ≤ B.keyIndex) σ
+      (fun B => (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex) σ
       (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen) log)
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ
       (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen))
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
-    (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → B.slot / era.val ≤ B.keyIndex →
-      ∃ r ≤ max R R', B ∈ log r)
     {now now' : U64}
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_sched I n era now  Δ lead crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_sched I n era now' Δ lead crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto' cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
-    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
     {stO stO' : CertStateG U64}
-    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
-    (hA  : AttestsSched I crypto n q era G sG bs  stO ts)
-    (hA' : AttestsSched I crypto n q era G sG bs' stO' ts')
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
+    (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
     {h : Nat}
     (hDeep  : h + n.val < (fullChain G bs  tl ).length)
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h ∧
+    (∀ B ∈ fullChain G bs tl, B.slot / era.val ≤ B.keyIndex) ∧
+    (∀ B ∈ fullChain G bs' tl', B.slot / era.val ≤ B.keyIndex)
+
+/-- Mode 2 deployed cross-time finality (by tip height). -/
+def thm_rust_deployed_sched_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    (hera : 0 < era.val)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : MoltPetit.Model.TimedLog} {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex)
+      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen) log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex) σ
+      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen) log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex) δ_s
+      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen) log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ
+      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen))
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
+    (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipHeightD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h ∧
+    (∀ B ∈ fullChain G bs tl, B.slot / era.val ≤ B.keyIndex) ∧
+    (∀ B ∈ fullChain G bs' tl', B.slot / era.val ≤ B.keyIndex)
+
+/-- Mode 2 deployed symmetric cross-time agreement. -/
+def thm_rust_deployed_sched_cross_agreement : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    (hera : 0 < era.val)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : MoltPetit.Model.TimedLog} {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex)
+      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen) log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex) σ
+      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen) log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex) δ_s
+      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen) log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ
+      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen))
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
+    (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    {h : Nat}
+    (hDeep  : h + n.val < (fullChain G bs  tl ).length)
+    (hDeep' : h + n.val < (fullChain G bs' tl').length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h ∧
+    (∀ B ∈ fullChain G bs tl, B.slot / era.val ≤ B.keyIndex) ∧
+    (∀ B ∈ fullChain G bs' tl', B.slot / era.val ≤ B.keyIndex)
+
+/-- Mode 2 deployed slot-order cross-time finality companion. -/
+def thm_rust_deployed_sched_finality_slot : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    (hera : 0 < era.val)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
+    {log : MoltPetit.Model.TimedLog} {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex)
+      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen) log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex) σ
+      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen) log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex) δ_s
+      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen) log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ
+      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen))
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
+    (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    (hTipLe : MoltPetit.Model.tipSlotD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipSlotD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val < (fullChain G bs tl).length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h ∧
     (∀ B ∈ fullChain G bs tl, B.slot / era.val ≤ B.keyIndex) ∧
     (∀ B ∈ fullChain G bs' tl', B.slot / era.val ≤ B.keyIndex)
@@ -1836,75 +3229,336 @@ def thm_rust_deployed_lock_lifetime_agreement : Prop :=
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: cited in sec:rotation, sec:impl. Mode 2 deployed client under key loss only
-(no theft): two clients that accept with `validate_deployed_sched` agree on
-every block `n` deep in their full chains. -/
+/-- Paper: cited in sec:rotation, sec:impl (same-time companion). Mode 2 deployed client under
+key loss only (no theft): two clients with independent verifiers `crypto, crypto'` that
+accept with `validate_deployed_sched` agree on every block `n` deep in their full chains;
+availability is scoped to the two compared chains. -/
 def thm_rust_deployed_sched_loss_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
-    {C} (I : CryptoD C) (crypto : C)
+    {C} (I : CryptoD C) (crypto crypto' : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
     {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
-    {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
-    (hexec : MoltPetit.Model.SigningExecutionOn (DSigned I crypto n G) exposed log (toModelBlock G))
-    (hClock : MoltPetit.Model.HonestClockOn (DSigned I crypto n G) σ exposed log)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
-    (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ max R R', B ∈ log r)
     {now now' : U64}
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_sched I n era now  Δ lead crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_sched I n era now' Δ lead crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto' cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
-    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
     {stO stO' : CertStateG U64}
-    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
-    (hA  : AttestsSched I crypto n q era G sG bs  stO  ts)
-    (hA' : AttestsSched I crypto n q era G sG bs' stO' ts')
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
+    (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
     {h : Nat}
     (hDeep  : h + n.val < (fullChain G bs  tl ).length)
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: cited in sec:rotation, sec:impl. Mode 3 deployed client under key loss only
-(no theft): two clients that accept with `validate_deployed_lock` agree on
-every block `n` deep in their full chains. -/
+/-- Mode 2 deployed client under key loss only: cross-time finality (by tip height). -/
+def thm_rust_deployed_sched_loss_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) δ_s exposed log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
+    (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipHeightD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+/-- Mode 2 deployed client under key loss only: symmetric cross-time agreement. -/
+def thm_rust_deployed_sched_loss_cross_agreement : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) δ_s exposed log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
+    (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    {h : Nat}
+    (hDeep  : h + n.val < (fullChain G bs  tl ).length)
+    (hDeep' : h + n.val < (fullChain G bs' tl').length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+/-- Mode 2 deployed client under key loss only: slot-order cross-time finality companion. -/
+def thm_rust_deployed_sched_loss_finality_slot : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) δ_s exposed log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_sched I n era now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_sched I n era now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
+    (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    (hTipLe : MoltPetit.Model.tipSlotD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipSlotD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val < (fullChain G bs tl).length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+/-- Paper: cited in sec:rotation, sec:impl (same-time companion). Mode 3 deployed client under
+key loss only (no theft): two clients with independent verifiers `crypto, crypto'` that
+accept with `validate_deployed_lock` agree on every block `n` deep in their full chains;
+availability is scoped to the two compared chains. -/
 def thm_rust_deployed_lock_loss_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
-    {C} (I : CryptoD C) (crypto : C)
+    {C} (I : CryptoD C) (crypto crypto' : C)
     {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
     {G : Block} {R R' : Nat}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
-    {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
-    (hexec : MoltPetit.Model.SigningExecutionOn (DSigned I crypto n G) exposed log (toModelBlock G))
-    (hClock : MoltPetit.Model.HonestClockOn (DSigned I crypto n G) σ exposed log)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
-    (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ max R R', B ∈ log r)
     {now now' : U64}
     (hClk : max R R' + Δ.val ≤ now.val + φ)
     (hClk' : max R R' + Δ.val ≤ now'.val + φ)
     {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_lock I n now  Δ lead crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_lock I n now' Δ lead crypto cert' suffix' = ok true)
+    (hval  : validate_deployed_lock I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ lead crypto' cert' suffix' = ok true)
     {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
     {bs bs' : List (Block × Hash)} {ts ts' : Hash}
-    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
     {stO stO' : CertStateG U64} {gO gO' : U64}
-    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
-    (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto cert' = ok gO')
-    (hA  : AttestsLock I crypto n q G sG bs  stO  gO  ts)
-    (hA' : AttestsLock I crypto n q G sG bs' stO' gO' ts')
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto' cert' = ok gO')
+    (hA  : AttestsLock I crypto  n q G sG bs  stO  gO  ts)
+    (hA' : AttestsLock I crypto' n q G sG bs' stO' gO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
     {h : Nat}
     (hDeep  : h + n.val < (fullChain G bs  tl ).length)
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: cited in lem:forge (sec:timed). No admissible block on a chain
-accepted by `validate_deployed` is signed more than `ℓ` slots ahead of real time. -/
+/-- Mode 3 deployed client under key loss only: cross-time finality (by tip height). -/
+def thm_rust_deployed_lock_loss_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) δ_s exposed log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_lock I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64} {gO gO' : U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto' cert' = ok gO')
+    (hA  : AttestsLock I crypto  n q G sG bs  stO  gO  ts)
+    (hA' : AttestsLock I crypto' n q G sG bs' stO' gO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipHeightD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+/-- Mode 3 deployed client under key loss only: symmetric cross-time agreement. -/
+def thm_rust_deployed_lock_loss_cross_agreement : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) δ_s exposed log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_lock I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64} {gO gO' : U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto' cert' = ok gO')
+    (hA  : AttestsLock I crypto  n q G sG bs  stO  gO  ts)
+    (hA' : AttestsLock I crypto' n q G sG bs' stO' gO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    {h : Nat}
+    (hDeep  : h + n.val < (fullChain G bs  tl ).length)
+    (hDeep' : h + n.val < (fullChain G bs' tl').length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+/-- Mode 3 deployed client under key loss only: slot-order cross-time finality companion. -/
+def thm_rust_deployed_lock_loss_finality_slot : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.SigningExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      exposed log (toModelBlock G))
+    (hClock : MoltPetit.Model.HonestClockOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) σ exposed log)
+    (hLag : MoltPetit.Model.HonestLagOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B) δ_s exposed log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_lock I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64} {gO gO' : U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto' cert' = ok gO')
+    (hA  : AttestsLock I crypto  n q G sG bs  stO  gO  ts)
+    (hA' : AttestsLock I crypto' n q G sG bs' stO' gO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    (hTipLe : MoltPetit.Model.tipSlotD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipSlotD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + n.val < (fullChain G bs tl).length),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+/-- Paper: cited in lem:forge (sec:timed). No block on a chain accepted by `validate_deployed`
+is signed more than `ℓ` slots ahead of real time; availability is scoped to `fullChain G bs tl`. -/
 def thm_rust_deployed_no_early_signing : Prop :=
   ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
@@ -1917,7 +3571,6 @@ def thm_rust_deployed_no_early_signing : Prop :=
     (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
     (hL : n.val ≤ ℓ + 1)
     (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
-    (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ R, B ∈ log r)
     {now : U64} {cert : Hash} {suffix : SignedChain}
     (hval : validate_deployed I n now Δ lead crypto cert suffix = ok true)
     {tl : Chain} (hstr : strip_sigs suffix = ok tl)
@@ -1926,6 +3579,7 @@ def thm_rust_deployed_no_early_signing : Prop :=
     {stO : CertStateG U64}
     (hst : I.cert_state crypto cert = ok stO)
     (hA : AttestsCore I crypto n q G sG bs stO ts)
+    (hAvail : ∀ B ∈ fullChain G bs tl, MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
     {B : MoltPetit.Model.Block} (hB : B ∈ fullChain G bs tl) (hBG : B ≠ toModelBlock G)
     {r : Nat} (hr : B ∈ log r),
     B.slot ≤ r + ℓ
@@ -2282,12 +3936,9 @@ end
 section
 open MoltPetit.Model
 
-/-- Paper: Theorem thm:lc for the TypeScript deployed client. As
-`ts_timed_certified_agreement`, with `validateDeployed`, which recomputes the
-tail's ids (threading parent signatures from the certificate's tip signature)
-and checks recency at the client's reading `now`; each client's clock reading
-plus `Δ` is within `φ` of the latest real time `max R R'` either reads at.
-Neither the tail's id formation nor its recency is a hypothesis. -/
+/-- Paper: Theorem thm:lc for the TypeScript deployed client (same-time companion).
+Certificate soundness is scoped to the held certificates `h`, `h'`, and availability
+is scoped to the two compared chains. -/
 def thm_ts_deployed_agreement : Prop :=
   ∀ {σ ℓ φ : Nat}
     {n : Nat} (hn : 1 ≤ n)
@@ -2297,22 +3948,20 @@ def thm_ts_deployed_agreement : Prop :=
     (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
-    (hbridge : ∀ ⦃B : Block⦄, TSSigned n sigOps B → TSFormed n sigOps G B →
-      ∃ r ≤ max R R', B ∈ log r)
     {Δ now now' : Int}
     {lead : Int}
     (hClk : (max R R' : Int) + Δ ≤ now + φ)
     (hClk' : (max R R' : Int) + Δ ≤ now' + φ)
     {certOps certOps' : MoltPetit.CertOps}
-    (hUnf : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
-    ∃ cl : CertClaim, certOps.claim hc = toTSClaim cl ∧
-    GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
-    TSTipSigned n sigOps G cl (certOps.tipSig hc))
-    (hUnf' : ∀ hc : MoltPetit.RawCertificate, certOps'.verify hc = true →
-    ∃ cl : CertClaim, certOps'.claim hc = toTSClaim cl ∧
-    GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
-    TSTipSigned n sigOps G cl (certOps'.tipSig hc))
     {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+    ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
+    TSTipSigned n sigOps G cl (certOps.tipSig h))
+    (hUnf' : certOps'.verify h' = true →
+    ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
+    TSTipSigned n sigOps G cl (certOps'.tipSig h'))
     (hval : MoltPetit.validateDeployed n now Δ lead sigOps certOps
     (.cc h (toTSSigned sc)) = true)
     (hval' : MoltPetit.validateDeployed n now' Δ lead sigOps certOps'
@@ -2323,26 +3972,157 @@ def thm_ts_deployed_agreement : Prop :=
     {c c' : Chain}
     (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl c)
     (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ stripSigs sc', AvailableAt log G B R')
     {k : Nat}
     (hDeep : k + n < (c ++ stripSigs sc).length)
     (hDeep' : k + n < (c' ++ stripSigs sc').length),
     blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k
 
-/-- Paper: cited in sec:impl (Theorem thm:lc for TS `validateDeployedState`).
-TS light-client safety rooted in Rust's `AttestsCore`: per-certificate Rust
-fold-circuit attestations (`hA`, `hA'`) replace `hUnf`/`hUnf'` via
-`hAttest`/`hAttest'` (supplying certificate-state and tip-signature links
-analogous to `hst`/`hts` in `thm_rust_deployed_agreement`) and `hSameVerifier`,
-matching `thm_rust_deployed_agreement` without any universal certificate premise. -/
+/-- Cross-time deployed finality (by tip height) for the TypeScript `validateDeployed` client. -/
+def thm_ts_deployed_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat}
+    {n : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block} {R R' : Nat}
+    {sigOps : MoltPetit.SigOps}
+    (hexec : SigningExecutionOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) exposed log G)
+    (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) σ exposed log)
+    (hLag : HonestLagOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {Δ now now' : Int}
+    {lead : Int}
+    (hClk : (R : Int) + Δ ≤ now + φ)
+    (hClk' : (R' : Int) + Δ ≤ now' + φ)
+    {certOps certOps' : MoltPetit.CertOps}
+    {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+    ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
+    TSTipSigned n sigOps G cl (certOps.tipSig h))
+    (hUnf' : certOps'.verify h' = true →
+    ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
+    TSTipSigned n sigOps G cl (certOps'.tipSig h'))
+    (hval : MoltPetit.validateDeployed n now Δ lead sigOps certOps
+    (.cc h (toTSSigned sc)) = true)
+    (hval' : MoltPetit.validateDeployed n now' Δ lead sigOps certOps'
+    (.cc h' (toTSSigned sc')) = true)
+    {cl cl' : CertClaim}
+    (hcl : certOps.claim h = toTSClaim cl)
+    (hcl' : certOps'.claim h' = toTSClaim cl')
+    {c c' : Chain}
+    (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl c)
+    (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ stripSigs sc', AvailableAt log G B R')
+    (hHeightLe : tipHeightD (c ++ stripSigs sc) ≤ tipHeightD (c' ++ stripSigs sc'))
+    {k : Nat}
+    (hDeep : k + n ≤ tipHeightD (c ++ stripSigs sc)),
+    blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k
+
+/-- Symmetric cross-time agreement for the TypeScript `validateDeployed` client. -/
+def thm_ts_deployed_cross_agreement : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat}
+    {n : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block} {R R' : Nat}
+    {sigOps : MoltPetit.SigOps}
+    (hexec : SigningExecutionOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) exposed log G)
+    (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) σ exposed log)
+    (hLag : HonestLagOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {Δ now now' : Int}
+    {lead : Int}
+    (hClk : (R : Int) + Δ ≤ now + φ)
+    (hClk' : (R' : Int) + Δ ≤ now' + φ)
+    {certOps certOps' : MoltPetit.CertOps}
+    {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+    ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
+    TSTipSigned n sigOps G cl (certOps.tipSig h))
+    (hUnf' : certOps'.verify h' = true →
+    ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
+    TSTipSigned n sigOps G cl (certOps'.tipSig h'))
+    (hval : MoltPetit.validateDeployed n now Δ lead sigOps certOps
+    (.cc h (toTSSigned sc)) = true)
+    (hval' : MoltPetit.validateDeployed n now' Δ lead sigOps certOps'
+    (.cc h' (toTSSigned sc')) = true)
+    {cl cl' : CertClaim}
+    (hcl : certOps.claim h = toTSClaim cl)
+    (hcl' : certOps'.claim h' = toTSClaim cl')
+    {c c' : Chain}
+    (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl c)
+    (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ stripSigs sc', AvailableAt log G B R')
+    {k : Nat}
+    (hDeep : k + n < (c ++ stripSigs sc).length)
+    (hDeep' : k + n < (c' ++ stripSigs sc').length),
+    blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k
+
+/-- Slot-order cross-time finality companion for the TypeScript `validateDeployed` client. -/
+def thm_ts_deployed_finality_slot : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat}
+    {n : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block} {R R' : Nat}
+    {sigOps : MoltPetit.SigOps}
+    (hexec : SigningExecutionOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) exposed log G)
+    (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) σ exposed log)
+    (hLag : HonestLagOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {Δ now now' : Int}
+    {lead : Int}
+    (hClk : (R : Int) + Δ ≤ now + φ)
+    (hClk' : (R' : Int) + Δ ≤ now' + φ)
+    {certOps certOps' : MoltPetit.CertOps}
+    {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+    ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
+    TSTipSigned n sigOps G cl (certOps.tipSig h))
+    (hUnf' : certOps'.verify h' = true →
+    ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+    GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
+    TSTipSigned n sigOps G cl (certOps'.tipSig h'))
+    (hval : MoltPetit.validateDeployed n now Δ lead sigOps certOps
+    (.cc h (toTSSigned sc)) = true)
+    (hval' : MoltPetit.validateDeployed n now' Δ lead sigOps certOps'
+    (.cc h' (toTSSigned sc')) = true)
+    {cl cl' : CertClaim}
+    (hcl : certOps.claim h = toTSClaim cl)
+    (hcl' : certOps'.claim h' = toTSClaim cl')
+    {c c' : Chain}
+    (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl c)
+    (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ stripSigs sc', AvailableAt log G B R')
+    (hTipLe : tipSlotD (c ++ stripSigs sc) ≤ tipSlotD (c' ++ stripSigs sc'))
+    {k : Nat}
+    (hDeep : k + n < (c ++ stripSigs sc).length),
+    blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k
+
+/-- Paper: cited in sec:impl (Theorem thm:lc for TS `validateDeployedState`, same-time companion).
+Two clients use independent Rust verifiers `crypto, crypto'`, per-certificate Rust fold-circuit
+attestations (`hA`, `hA'`) via `hAttest`/`hAttest'` and `hSameVerifier`/`hSameVerifier'`, and
+availability scoped to the two compared chains. -/
 def thm_ts_deployed_state_agreement : Prop :=
   ∀ {σ ℓ φ : Nat}
     {n q : Aeneas.Std.U64} (hn : 1 ≤ n.val)
     (hq : molt_petit.quorum n = Aeneas.Std.Result.ok q)
-    {C : Type} (I : molt_petit.CryptoD C) (crypto : C)
+    {C : Type} (I : molt_petit.CryptoD C) (crypto crypto' : C)
     {exposed : Exposure} {log : TimedLog}
     {G : molt_petit.Block} {R R' : Nat}
     (hG : molt_petit.cert_genesis_ok_be Rust.UB () (Rust.toBlockG G) = Aeneas.Std.Result.ok true)
-    {sG : molt_petit.Hash} (hSigG : Rust.SigOn I.CryptoInst crypto n G sG)
+    {sG : molt_petit.Hash}
+    (hSigG : Rust.SigOn I.CryptoInst crypto n G sG)
+    (hSigG' : Rust.SigOn I.CryptoInst crypto' n G sG)
     {sigOps : MoltPetit.SigOps}
     (hexec : SigningExecutionOn
       (fun B => TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
@@ -2352,8 +4132,6 @@ def thm_ts_deployed_state_agreement : Prop :=
       σ exposed log)
     (hBudget : ExposureBounded n.val ℓ φ exposed)
     (hL' : n.val + maxByzantine n.val + σ + 1 ≤ quorum n.val + ℓ)
-    (hbridge : ∀ ⦃B : Block⦄, TSSigned n.val sigOps B →
-      TSFormed n.val sigOps (Rust.toModelBlock G) B → ∃ r ≤ max R R', B ∈ log r)
     {Δ now now' : Int}
     {lead : Int}
     (hClk : (max R R' : Int) + Δ ≤ now + φ)
@@ -2369,7 +4147,7 @@ def thm_ts_deployed_state_agreement : Prop :=
     {bs bs' : List (molt_petit.Block × molt_petit.Hash)}
     {stO stO' : molt_petit.CertStateG Aeneas.Std.U64} {ts ts' : molt_petit.Hash}
     (hA : Rust.AttestsCore I crypto n q G sG bs stO ts)
-    (hA' : Rust.AttestsCore I crypto n q G sG bs' stO' ts')
+    (hA' : Rust.AttestsCore I crypto' n q G sG bs' stO' ts')
     (hAttest :
       0 ≤ (stateOf h).tipId ∧ 0 ≤ (stateOf h).tipSlot ∧ 0 ≤ (stateOf h).tipHeight ∧
       tsStateView n.val (stateOf h) = Rust.stateView n.val stO ∧
@@ -2379,14 +4157,223 @@ def thm_ts_deployed_state_agreement : Prop :=
     (hAttest' :
       0 ≤ (stateOf' h').tipId ∧ 0 ≤ (stateOf' h').tipSlot ∧ 0 ≤ (stateOf' h').tipHeight ∧
       tsStateView n.val (stateOf' h') = Rust.stateView n.val stO' ∧
-      (∀ ⦃T : molt_petit.Block⦄, Rust.FormedFrom I crypto n G T →
-        Rust.SigOn I.CryptoInst crypto n T ts' →
+      (∀ ⦃T : molt_petit.Block⦄, Rust.FormedFrom I crypto' n G T →
+        Rust.SigOn I.CryptoInst crypto' n T ts' →
         TSSigOn n.val sigOps (Rust.toModelBlock T) (certOps'.tipSig h')))
     (hSameVerifier : ∀ ⦃B : Block⦄, Rust.DSigned I crypto n G B →
       TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+    (hSameVerifier' : ∀ ⦃B : Block⦄, Rust.DSigned I crypto' n G B →
+      TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+    (hAvail : ∀ B ∈ (G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc,
+      AvailableAt log (Rust.toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ (G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc',
+      AvailableAt log (Rust.toModelBlock G) B R')
     {k : Nat}
     (hDeep : k + n.val < ((G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc).length)
     (hDeep' : k + n.val < ((G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc').length),
+    blockAt? ((G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc) k =
+    blockAt? ((G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc') k
+
+/-- Cross-time finality (by tip height) for TS `validateDeployedState` rooted in Rust `AttestsCore`. -/
+def thm_ts_deployed_state_finality : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat}
+    {n q : Aeneas.Std.U64} (hn : 1 ≤ n.val)
+    (hq : molt_petit.quorum n = Aeneas.Std.Result.ok q)
+    {C : Type} (I : molt_petit.CryptoD C) (crypto crypto' : C)
+    {exposed : Exposure} {log : TimedLog}
+    {G : molt_petit.Block} {R R' : Nat}
+    (hG : molt_petit.cert_genesis_ok_be Rust.UB () (Rust.toBlockG G) = Aeneas.Std.Result.ok true)
+    {sG : molt_petit.Hash}
+    (hSigG : Rust.SigOn I.CryptoInst crypto n G sG)
+    (hSigG' : Rust.SigOn I.CryptoInst crypto' n G sG)
+    {sigOps : MoltPetit.SigOps}
+    (hexec : SigningExecutionOn
+      (fun B => TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+      exposed log (Rust.toModelBlock G))
+    (hClock : HonestClockOn
+      (fun B => TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+      σ exposed log)
+    (hLag : HonestLagOn
+      (fun B => TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+      δ_s exposed log (Rust.toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + maxByzantine n.val + σ + 1 ≤ quorum n.val + ℓ)
+    {Δ now now' : Int}
+    {lead : Int}
+    (hClk : (R : Int) + Δ ≤ now + φ)
+    (hClk' : (R' : Int) + Δ ≤ now' + φ)
+    {certOps certOps' : MoltPetit.CertOps}
+    {stateOf stateOf' : MoltPetit.RawCertificate → MoltPetit.CertState}
+    {h h' : MoltPetit.RawCertificate}
+    {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hval : MoltPetit.validateDeployedState (n.val : Int) now Δ lead sigOps certOps stateOf
+      (.cc h (toTSSigned sc)) = true)
+    (hval' : MoltPetit.validateDeployedState (n.val : Int) now' Δ lead sigOps certOps' stateOf'
+      (.cc h' (toTSSigned sc')) = true)
+    {bs bs' : List (molt_petit.Block × molt_petit.Hash)}
+    {stO stO' : molt_petit.CertStateG Aeneas.Std.U64} {ts ts' : molt_petit.Hash}
+    (hA : Rust.AttestsCore I crypto n q G sG bs stO ts)
+    (hA' : Rust.AttestsCore I crypto' n q G sG bs' stO' ts')
+    (hAttest :
+      0 ≤ (stateOf h).tipId ∧ 0 ≤ (stateOf h).tipSlot ∧ 0 ≤ (stateOf h).tipHeight ∧
+      tsStateView n.val (stateOf h) = Rust.stateView n.val stO ∧
+      (∀ ⦃T : molt_petit.Block⦄, Rust.FormedFrom I crypto n G T →
+        Rust.SigOn I.CryptoInst crypto n T ts →
+        TSSigOn n.val sigOps (Rust.toModelBlock T) (certOps.tipSig h)))
+    (hAttest' :
+      0 ≤ (stateOf' h').tipId ∧ 0 ≤ (stateOf' h').tipSlot ∧ 0 ≤ (stateOf' h').tipHeight ∧
+      tsStateView n.val (stateOf' h') = Rust.stateView n.val stO' ∧
+      (∀ ⦃T : molt_petit.Block⦄, Rust.FormedFrom I crypto' n G T →
+        Rust.SigOn I.CryptoInst crypto' n T ts' →
+        TSSigOn n.val sigOps (Rust.toModelBlock T) (certOps'.tipSig h')))
+    (hSameVerifier : ∀ ⦃B : Block⦄, Rust.DSigned I crypto n G B →
+      TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+    (hSameVerifier' : ∀ ⦃B : Block⦄, Rust.DSigned I crypto' n G B →
+      TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+    (hAvail : ∀ B ∈ (G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc,
+      AvailableAt log (Rust.toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ (G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc',
+      AvailableAt log (Rust.toModelBlock G) B R')
+    (hHeightLe : tipHeightD ((G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc) ≤
+      tipHeightD ((G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc'))
+    {k : Nat}
+    (hDeep : k + n.val ≤ tipHeightD ((G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc)),
+    blockAt? ((G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc) k =
+    blockAt? ((G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc') k
+
+/-- Symmetric cross-time agreement for TS `validateDeployedState` rooted in Rust `AttestsCore`. -/
+def thm_ts_deployed_state_cross_agreement : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat}
+    {n q : Aeneas.Std.U64} (hn : 1 ≤ n.val)
+    (hq : molt_petit.quorum n = Aeneas.Std.Result.ok q)
+    {C : Type} (I : molt_petit.CryptoD C) (crypto crypto' : C)
+    {exposed : Exposure} {log : TimedLog}
+    {G : molt_petit.Block} {R R' : Nat}
+    (hG : molt_petit.cert_genesis_ok_be Rust.UB () (Rust.toBlockG G) = Aeneas.Std.Result.ok true)
+    {sG : molt_petit.Hash}
+    (hSigG : Rust.SigOn I.CryptoInst crypto n G sG)
+    (hSigG' : Rust.SigOn I.CryptoInst crypto' n G sG)
+    {sigOps : MoltPetit.SigOps}
+    (hexec : SigningExecutionOn
+      (fun B => TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+      exposed log (Rust.toModelBlock G))
+    (hClock : HonestClockOn
+      (fun B => TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+      σ exposed log)
+    (hLag : HonestLagOn
+      (fun B => TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+      δ_s exposed log (Rust.toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + maxByzantine n.val + σ + 1 ≤ quorum n.val + ℓ)
+    {Δ now now' : Int}
+    {lead : Int}
+    (hClk : (R : Int) + Δ ≤ now + φ)
+    (hClk' : (R' : Int) + Δ ≤ now' + φ)
+    {certOps certOps' : MoltPetit.CertOps}
+    {stateOf stateOf' : MoltPetit.RawCertificate → MoltPetit.CertState}
+    {h h' : MoltPetit.RawCertificate}
+    {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hval : MoltPetit.validateDeployedState (n.val : Int) now Δ lead sigOps certOps stateOf
+      (.cc h (toTSSigned sc)) = true)
+    (hval' : MoltPetit.validateDeployedState (n.val : Int) now' Δ lead sigOps certOps' stateOf'
+      (.cc h' (toTSSigned sc')) = true)
+    {bs bs' : List (molt_petit.Block × molt_petit.Hash)}
+    {stO stO' : molt_petit.CertStateG Aeneas.Std.U64} {ts ts' : molt_petit.Hash}
+    (hA : Rust.AttestsCore I crypto n q G sG bs stO ts)
+    (hA' : Rust.AttestsCore I crypto' n q G sG bs' stO' ts')
+    (hAttest :
+      0 ≤ (stateOf h).tipId ∧ 0 ≤ (stateOf h).tipSlot ∧ 0 ≤ (stateOf h).tipHeight ∧
+      tsStateView n.val (stateOf h) = Rust.stateView n.val stO ∧
+      (∀ ⦃T : molt_petit.Block⦄, Rust.FormedFrom I crypto n G T →
+        Rust.SigOn I.CryptoInst crypto n T ts →
+        TSSigOn n.val sigOps (Rust.toModelBlock T) (certOps.tipSig h)))
+    (hAttest' :
+      0 ≤ (stateOf' h').tipId ∧ 0 ≤ (stateOf' h').tipSlot ∧ 0 ≤ (stateOf' h').tipHeight ∧
+      tsStateView n.val (stateOf' h') = Rust.stateView n.val stO' ∧
+      (∀ ⦃T : molt_petit.Block⦄, Rust.FormedFrom I crypto' n G T →
+        Rust.SigOn I.CryptoInst crypto' n T ts' →
+        TSSigOn n.val sigOps (Rust.toModelBlock T) (certOps'.tipSig h')))
+    (hSameVerifier : ∀ ⦃B : Block⦄, Rust.DSigned I crypto n G B →
+      TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+    (hSameVerifier' : ∀ ⦃B : Block⦄, Rust.DSigned I crypto' n G B →
+      TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+    (hAvail : ∀ B ∈ (G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc,
+      AvailableAt log (Rust.toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ (G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc',
+      AvailableAt log (Rust.toModelBlock G) B R')
+    {k : Nat}
+    (hDeep : k + n.val < ((G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc).length)
+    (hDeep' : k + n.val < ((G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc').length),
+    blockAt? ((G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc) k =
+    blockAt? ((G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc') k
+
+/-- Slot-order cross-time finality companion for TS `validateDeployedState` rooted in Rust `AttestsCore`. -/
+def thm_ts_deployed_state_finality_slot : Prop :=
+  ∀ {σ δ_s ℓ φ : Nat}
+    {n q : Aeneas.Std.U64} (hn : 1 ≤ n.val)
+    (hq : molt_petit.quorum n = Aeneas.Std.Result.ok q)
+    {C : Type} (I : molt_petit.CryptoD C) (crypto crypto' : C)
+    {exposed : Exposure} {log : TimedLog}
+    {G : molt_petit.Block} {R R' : Nat}
+    (hG : molt_petit.cert_genesis_ok_be Rust.UB () (Rust.toBlockG G) = Aeneas.Std.Result.ok true)
+    {sG : molt_petit.Hash}
+    (hSigG : Rust.SigOn I.CryptoInst crypto n G sG)
+    (hSigG' : Rust.SigOn I.CryptoInst crypto' n G sG)
+    {sigOps : MoltPetit.SigOps}
+    (hexec : SigningExecutionOn
+      (fun B => TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+      exposed log (Rust.toModelBlock G))
+    (hClock : HonestClockOn
+      (fun B => TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+      σ exposed log)
+    (hLag : HonestLagOn
+      (fun B => TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+      δ_s exposed log (Rust.toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n.val ℓ φ exposed)
+    (hL' : n.val + maxByzantine n.val + σ + 1 ≤ quorum n.val + ℓ)
+    {Δ now now' : Int}
+    {lead : Int}
+    (hClk : (R : Int) + Δ ≤ now + φ)
+    (hClk' : (R' : Int) + Δ ≤ now' + φ)
+    {certOps certOps' : MoltPetit.CertOps}
+    {stateOf stateOf' : MoltPetit.RawCertificate → MoltPetit.CertState}
+    {h h' : MoltPetit.RawCertificate}
+    {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hval : MoltPetit.validateDeployedState (n.val : Int) now Δ lead sigOps certOps stateOf
+      (.cc h (toTSSigned sc)) = true)
+    (hval' : MoltPetit.validateDeployedState (n.val : Int) now' Δ lead sigOps certOps' stateOf'
+      (.cc h' (toTSSigned sc')) = true)
+    {bs bs' : List (molt_petit.Block × molt_petit.Hash)}
+    {stO stO' : molt_petit.CertStateG Aeneas.Std.U64} {ts ts' : molt_petit.Hash}
+    (hA : Rust.AttestsCore I crypto n q G sG bs stO ts)
+    (hA' : Rust.AttestsCore I crypto' n q G sG bs' stO' ts')
+    (hAttest :
+      0 ≤ (stateOf h).tipId ∧ 0 ≤ (stateOf h).tipSlot ∧ 0 ≤ (stateOf h).tipHeight ∧
+      tsStateView n.val (stateOf h) = Rust.stateView n.val stO ∧
+      (∀ ⦃T : molt_petit.Block⦄, Rust.FormedFrom I crypto n G T →
+        Rust.SigOn I.CryptoInst crypto n T ts →
+        TSSigOn n.val sigOps (Rust.toModelBlock T) (certOps.tipSig h)))
+    (hAttest' :
+      0 ≤ (stateOf' h').tipId ∧ 0 ≤ (stateOf' h').tipSlot ∧ 0 ≤ (stateOf' h').tipHeight ∧
+      tsStateView n.val (stateOf' h') = Rust.stateView n.val stO' ∧
+      (∀ ⦃T : molt_petit.Block⦄, Rust.FormedFrom I crypto' n G T →
+        Rust.SigOn I.CryptoInst crypto' n T ts' →
+        TSSigOn n.val sigOps (Rust.toModelBlock T) (certOps'.tipSig h')))
+    (hSameVerifier : ∀ ⦃B : Block⦄, Rust.DSigned I crypto n G B →
+      TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+    (hSameVerifier' : ∀ ⦃B : Block⦄, Rust.DSigned I crypto' n G B →
+      TSSigned n.val sigOps B ∧ TSFormed n.val sigOps (Rust.toModelBlock G) B)
+    (hAvail : ∀ B ∈ (G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc,
+      AvailableAt log (Rust.toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ (G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc',
+      AvailableAt log (Rust.toModelBlock G) B R')
+    (hTipLe : tipSlotD ((G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc) ≤
+      tipSlotD ((G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc'))
+    {k : Nat}
+    (hDeep : k + n.val < ((G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc).length),
     blockAt? ((G :: bs.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc) k =
     blockAt? ((G :: bs'.map Prod.fst).map Rust.toModelBlock ++ stripSigs sc') k
 
@@ -2445,14 +4432,14 @@ def thm_lockstepGen_recent_certified_history_agreement_two_readings : Prop :=
     blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k
 
 /-- Paper: sec:lc. The certificate form of `exposure_agreement_ever_on`:
-under the lifetime budget, no clock assumption. -/
+under the lifetime budget, no clock assumption. Availability is scoped to the two
+compared certified chains (`hAvail`, `hAvail'`). -/
 def thm_exposure_certified_agreement_ever_on : Prop :=
   ∀ {n φ : Nat} (hn : 1 ≤ n)
     {Signed : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
     (hexec : SigningCustodyIdOn Signed exposed log G)
     (hBudget : ExposureBoundedEver n φ exposed)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
@@ -2474,6 +4461,8 @@ def thm_exposure_certified_agreement_ever_on : Prop :=
     {c c' : Chain}
     (hc : GroundedHistory n Signed G cl c)
     (hc' : GroundedHistory n Signed G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R)
     {h : Nat}
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length),

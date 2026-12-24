@@ -18,7 +18,6 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + faultBudget n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
@@ -40,13 +39,15 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {c c' : Chain}
     (hc  : GroundedHistory n Signed G cl c)
     (hc' : GroundedHistory n Signed G cl' c')
+    (hAvail  : ∀ B ∈ c  ++ s₁  :: srest,  AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R)
     {h : Nat}
     (hDeep  : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length) :
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h :=
-  timed_light_client_safety hn hexec hClock hBudget hL' hbridge hTipS hTipS'
+  timed_light_client_safety hn hexec hClock hBudget hL' hTipS hTipS'
     hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned' hRecent hRecent' hc hc'
-    hDeep hDeep'
+    hAvail hAvail' hDeep hDeep'
 
 example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {Adm : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -100,6 +101,10 @@ example {n σ φ : Nat} (hn : 1 ≤ n)
 /-- info: 'Molt.timed_light_client_safety' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Molt.timed_light_client_safety
+
+/-- info: 'Molt.timed_light_client_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Molt.timed_light_client_finality
 
 /-- info: 'MoltPetit.Model.exposure_agreement_ever_on' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

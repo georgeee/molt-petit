@@ -378,9 +378,27 @@ alias sched_recent_certified_suffix_agreement_horizon :=
 alias keyrot_loss_agreement :=
   MoltPetit.Model.keyrot_loss_agreement
 
+alias keyrot_loss_finality :=
+  MoltPetit.Model.keyrot_loss_finality
+
+alias keyrot_loss_cross_agreement :=
+  MoltPetit.Model.keyrot_loss_cross_agreement
+
+alias keyrot_loss_finality_slot :=
+  MoltPetit.Model.keyrot_loss_finality_slot
+
 /-- Mode 2 against key loss: Theorem 1 for the scheduled validator. -/
 alias sched_loss_agreement :=
   MoltPetit.Model.sched_loss_agreement
+
+alias sched_loss_finality :=
+  MoltPetit.Model.sched_loss_finality
+
+alias sched_loss_cross_agreement :=
+  MoltPetit.Model.sched_loss_cross_agreement
+
+alias sched_loss_finality_slot :=
+  MoltPetit.Model.sched_loss_finality_slot
 
 /-- Mode 2 against key theft (paper Theorem `thm:sched`): Theorem 1 for the
 scheduled validator, with custody assumed only for admissible blocks and
@@ -388,13 +406,40 @@ exposure read at the schedule. -/
 alias sched_exposure_agreement :=
   MoltPetit.Model.sched_exposure_agreement
 
+alias sched_exposure_finality :=
+  MoltPetit.Model.sched_exposure_finality
+
+alias sched_exposure_cross_agreement :=
+  MoltPetit.Model.sched_exposure_cross_agreement
+
+alias sched_exposure_finality_slot :=
+  MoltPetit.Model.sched_exposure_finality_slot
+
 /-- Mode 2 against key theft at the certificate presentation. -/
 alias sched_exposure_certified_agreement :=
   MoltPetit.Model.sched_exposure_certified_agreement
 
+alias sched_exposure_certified_finality :=
+  MoltPetit.Model.sched_exposure_certified_finality
+
+alias sched_exposure_certified_cross_agreement :=
+  MoltPetit.Model.sched_exposure_certified_cross_agreement
+
+alias sched_exposure_certified_finality_slot :=
+  MoltPetit.Model.sched_exposure_certified_finality_slot
+
 /-- Mode 3 against key loss: Theorem 1 for the lockstep validator. -/
 alias lockstep_loss_agreement :=
   MoltPetit.Model.lockstep_loss_agreement
+
+alias lockstep_loss_finality :=
+  MoltPetit.Model.lockstep_loss_finality
+
+alias lockstep_loss_cross_agreement :=
+  MoltPetit.Model.lockstep_loss_cross_agreement
+
+alias lockstep_loss_finality_slot :=
+  MoltPetit.Model.lockstep_loss_finality_slot
 
 /-- Mode 2's membership form (unequal tip heights), under the global
 budget. -/

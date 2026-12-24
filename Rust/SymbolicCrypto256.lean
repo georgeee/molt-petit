@@ -522,14 +522,25 @@ theorem sym256_exposure_certified_agreement_on
     {h : Nat}
     (hDeep : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length) :
-    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h :=
-  exposure_certified_agreement_on hn
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h := by
+  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hc.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · exact Or.inr (sym256_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
+    · exact Or.inr (sym256_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned B hBs).1)
+  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hc'.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · exact Or.inr (sym256_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
+    · exact Or.inr (sym256_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned' B hBs).1)
+  exact exposure_certified_agreement_on hn
     (hexec.toSigningExecutionOn.weaken256 (fun _ h => h.2))
     (hClock.weaken256 (fun _ h => h.2))
     hBudget hL'
-    (fun _ h => sym256_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv h.1)
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
-    hSigned hSigned' hRecent hRecent' hc hc' hDeep hDeep'
+    hSigned hSigned' hRecent hRecent' hc hc' hAvail hAvail' hDeep hDeep'
 
 /-- 256-bit symbolic no-early-signing helper. -/
 theorem sym256_exposure_no_early_signing_on

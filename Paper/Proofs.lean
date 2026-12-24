@@ -59,6 +59,12 @@ theorem groundedCert_history : thm_groundedCert_history :=
   @MoltPetit.Model.groundedCert_history
 theorem keyrot_loss_agreement : thm_keyrot_loss_agreement :=
   @MoltPetit.Model.keyrot_loss_agreement
+theorem keyrot_loss_finality : thm_keyrot_loss_finality :=
+  @MoltPetit.Model.keyrot_loss_finality
+theorem keyrot_loss_cross_agreement : thm_keyrot_loss_cross_agreement :=
+  @MoltPetit.Model.keyrot_loss_cross_agreement
+theorem keyrot_loss_finality_slot : thm_keyrot_loss_finality_slot :=
+  @MoltPetit.Model.keyrot_loss_finality_slot
 theorem liveness_produce_blockK : thm_liveness_produce_blockK :=
   @MoltPetit.Model.liveness_produce_blockK
 theorem liveness_produce_blockK_sync : thm_liveness_produce_blockK_sync :=
@@ -78,6 +84,12 @@ theorem lockstep_liveness_produce_block_sync : thm_lockstep_liveness_produce_blo
   @MoltPetit.Model.lockstep_liveness_produce_block_sync
 theorem lockstep_loss_agreement : thm_lockstep_loss_agreement :=
   @MoltPetit.Model.lockstep_loss_agreement
+theorem lockstep_loss_finality : thm_lockstep_loss_finality :=
+  @MoltPetit.Model.lockstep_loss_finality
+theorem lockstep_loss_cross_agreement : thm_lockstep_loss_cross_agreement :=
+  @MoltPetit.Model.lockstep_loss_cross_agreement
+theorem lockstep_loss_finality_slot : thm_lockstep_loss_finality_slot :=
+  @MoltPetit.Model.lockstep_loss_finality_slot
 theorem lockstep_recent_certified_history_agreement :
     thm_lockstep_recent_certified_history_agreement :=
   @MoltPetit.Model.lockstep_recent_certified_history_agreement
@@ -95,18 +107,42 @@ theorem same_block_same_prefix : thm_same_block_same_prefix :=
   @MoltPetit.Model.same_block_same_prefix
 theorem sched_exposure_agreement : thm_sched_exposure_agreement :=
   @MoltPetit.Model.sched_exposure_agreement
+theorem sched_exposure_finality : thm_sched_exposure_finality :=
+  @MoltPetit.Model.sched_exposure_finality
+theorem sched_exposure_cross_agreement : thm_sched_exposure_cross_agreement :=
+  @MoltPetit.Model.sched_exposure_cross_agreement
+theorem sched_exposure_finality_slot : thm_sched_exposure_finality_slot :=
+  @MoltPetit.Model.sched_exposure_finality_slot
 theorem sched_exposure_certified_agreement : thm_sched_exposure_certified_agreement :=
   @MoltPetit.Model.sched_exposure_certified_agreement
+theorem sched_exposure_certified_finality : thm_sched_exposure_certified_finality :=
+  @MoltPetit.Model.sched_exposure_certified_finality
+theorem sched_exposure_certified_cross_agreement : thm_sched_exposure_certified_cross_agreement :=
+  @MoltPetit.Model.sched_exposure_certified_cross_agreement
+theorem sched_exposure_certified_finality_slot : thm_sched_exposure_certified_finality_slot :=
+  @MoltPetit.Model.sched_exposure_certified_finality_slot
 theorem sched_liveness_produce_block : thm_sched_liveness_produce_block :=
   @MoltPetit.Model.sched_liveness_produce_block
 theorem sched_liveness_produce_block_sync : thm_sched_liveness_produce_block_sync :=
   @MoltPetit.Model.sched_liveness_produce_block_sync
 theorem sched_loss_agreement : thm_sched_loss_agreement :=
   @MoltPetit.Model.sched_loss_agreement
+theorem sched_loss_finality : thm_sched_loss_finality :=
+  @MoltPetit.Model.sched_loss_finality
+theorem sched_loss_cross_agreement : thm_sched_loss_cross_agreement :=
+  @MoltPetit.Model.sched_loss_cross_agreement
+theorem sched_loss_finality_slot : thm_sched_loss_finality_slot :=
+  @MoltPetit.Model.sched_loss_finality_slot
 theorem sched_oldkey_fork_stale : thm_sched_oldkey_fork_stale :=
   @MoltPetit.Model.sched_oldkey_fork_stale
 theorem ts_timed_certified_agreement : thm_ts_timed_certified_agreement :=
   @MoltPetit.Model.ts_timed_certified_agreement
+theorem ts_timed_certified_finality : thm_ts_timed_certified_finality :=
+  @MoltPetit.Model.ts_timed_certified_finality
+theorem ts_timed_certified_cross_agreement : thm_ts_timed_certified_cross_agreement :=
+  @MoltPetit.Model.ts_timed_certified_cross_agreement
+theorem ts_timed_certified_finality_slot : thm_ts_timed_certified_finality_slot :=
+  @MoltPetit.Model.ts_timed_certified_finality_slot
 theorem ts_validateSuffixK_sound : thm_ts_validateSuffixK_sound :=
   @MoltPetit.Model.ts_validateSuffixK_sound
 theorem window_shared_prefix : thm_window_shared_prefix :=
@@ -143,8 +179,20 @@ theorem lockstep_client_safety_timed : thm_lockstep_client_safety_timed := by
   simpa only [Molt.validSignedChainLock_eq_core, Molt.stripSigs_eq_core, Molt.blockAt?_eq_core] using @Molt.lockstep_client_safety_timed
 theorem timed_light_client_safety : thm_timed_light_client_safety :=
   @MoltPetit.Model.exposure_certified_agreement_on
+theorem timed_light_client_finality : thm_timed_light_client_finality :=
+  @MoltPetit.Model.exposure_certified_finality_on
+theorem timed_light_client_cross_agreement : thm_timed_light_client_cross_agreement :=
+  @MoltPetit.Model.exposure_certified_cross_agreement_on
+theorem timed_light_client_finality_slot : thm_timed_light_client_finality_slot :=
+  @MoltPetit.Model.exposure_certified_finality_slot_on
 theorem rust_timed_certified_agreement : thm_rust_timed_certified_agreement :=
   @Rust.rust_timed_certified_agreement
+theorem rust_timed_certified_finality : thm_rust_timed_certified_finality :=
+  @Rust.rust_timed_certified_finality
+theorem rust_timed_certified_cross_agreement : thm_rust_timed_certified_cross_agreement :=
+  @Rust.rust_timed_certified_cross_agreement
+theorem rust_timed_certified_finality_slot : thm_rust_timed_certified_finality_slot :=
+  @Rust.rust_timed_certified_finality_slot
 theorem rust_valid_chain_k_sound : thm_rust_valid_chain_k_sound :=
   @Rust.rust_valid_chain_k_sound
 theorem rust_valid_chain_sound : thm_rust_valid_chain_sound :=
@@ -187,10 +235,28 @@ theorem cert_fold_lock_complete : thm_cert_fold_lock_complete :=
   @Rust.cert_fold_lock_complete
 theorem rust_deployed_agreement : thm_rust_deployed_agreement :=
   @Rust.rust_deployed_agreement
+theorem rust_deployed_finality : thm_rust_deployed_finality :=
+  @Rust.rust_deployed_finality
+theorem rust_deployed_cross_agreement : thm_rust_deployed_cross_agreement :=
+  @Rust.rust_deployed_cross_agreement
+theorem rust_deployed_finality_slot : thm_rust_deployed_finality_slot :=
+  @Rust.rust_deployed_finality_slot
 theorem rust_deployed_k_agreement : thm_rust_deployed_k_agreement :=
   @Rust.rust_deployed_k_agreement
+theorem rust_deployed_k_finality : thm_rust_deployed_k_finality :=
+  @Rust.rust_deployed_k_finality
+theorem rust_deployed_k_cross_agreement : thm_rust_deployed_k_cross_agreement :=
+  @Rust.rust_deployed_k_cross_agreement
+theorem rust_deployed_k_finality_slot : thm_rust_deployed_k_finality_slot :=
+  @Rust.rust_deployed_k_finality_slot
 theorem rust_deployed_sched_agreement : thm_rust_deployed_sched_agreement :=
   @Rust.rust_deployed_sched_agreement
+theorem rust_deployed_sched_finality : thm_rust_deployed_sched_finality :=
+  @Rust.rust_deployed_sched_finality
+theorem rust_deployed_sched_cross_agreement : thm_rust_deployed_sched_cross_agreement :=
+  @Rust.rust_deployed_sched_cross_agreement
+theorem rust_deployed_sched_finality_slot : thm_rust_deployed_sched_finality_slot :=
+  @Rust.rust_deployed_sched_finality_slot
 theorem rust_deployed_lock_agreement : thm_rust_deployed_lock_agreement :=
   @Rust.rust_deployed_lock_agreement
 theorem rust_deployed_lock_timed_agreement : thm_rust_deployed_lock_timed_agreement :=
@@ -199,8 +265,20 @@ theorem rust_deployed_lock_lifetime_agreement : thm_rust_deployed_lock_lifetime_
   @Rust.rust_deployed_lock_lifetime_agreement
 theorem rust_deployed_sched_loss_agreement : thm_rust_deployed_sched_loss_agreement :=
   @Rust.rust_deployed_sched_loss_agreement
+theorem rust_deployed_sched_loss_finality : thm_rust_deployed_sched_loss_finality :=
+  @Rust.rust_deployed_sched_loss_finality
+theorem rust_deployed_sched_loss_cross_agreement : thm_rust_deployed_sched_loss_cross_agreement :=
+  @Rust.rust_deployed_sched_loss_cross_agreement
+theorem rust_deployed_sched_loss_finality_slot : thm_rust_deployed_sched_loss_finality_slot :=
+  @Rust.rust_deployed_sched_loss_finality_slot
 theorem rust_deployed_lock_loss_agreement : thm_rust_deployed_lock_loss_agreement :=
   @Rust.rust_deployed_lock_loss_agreement
+theorem rust_deployed_lock_loss_finality : thm_rust_deployed_lock_loss_finality :=
+  @Rust.rust_deployed_lock_loss_finality
+theorem rust_deployed_lock_loss_cross_agreement : thm_rust_deployed_lock_loss_cross_agreement :=
+  @Rust.rust_deployed_lock_loss_cross_agreement
+theorem rust_deployed_lock_loss_finality_slot : thm_rust_deployed_lock_loss_finality_slot :=
+  @Rust.rust_deployed_lock_loss_finality_slot
 theorem rust_deployed_no_early_signing : thm_rust_deployed_no_early_signing :=
   @Rust.rust_deployed_no_early_signing
 theorem attestsK_core : thm_attestsK_core :=
@@ -221,8 +299,20 @@ theorem rust_produce_block_deployed_live : thm_rust_produce_block_deployed_live 
   @Rust.rust_produce_block_deployed_live
 theorem ts_deployed_agreement : thm_ts_deployed_agreement :=
   @MoltPetit.Model.ts_deployed_agreement
+theorem ts_deployed_finality : thm_ts_deployed_finality :=
+  @MoltPetit.Model.ts_deployed_finality
+theorem ts_deployed_cross_agreement : thm_ts_deployed_cross_agreement :=
+  @MoltPetit.Model.ts_deployed_cross_agreement
+theorem ts_deployed_finality_slot : thm_ts_deployed_finality_slot :=
+  @MoltPetit.Model.ts_deployed_finality_slot
 theorem ts_deployed_state_agreement : thm_ts_deployed_state_agreement :=
   @MoltPetit.Model.ts_deployed_attests_agreement
+theorem ts_deployed_state_finality : thm_ts_deployed_state_finality :=
+  @MoltPetit.Model.ts_deployed_attests_finality
+theorem ts_deployed_state_cross_agreement : thm_ts_deployed_state_cross_agreement :=
+  @MoltPetit.Model.ts_deployed_attests_cross_agreement
+theorem ts_deployed_state_finality_slot : thm_ts_deployed_state_finality_slot :=
+  @MoltPetit.Model.ts_deployed_attests_finality_slot
 
 theorem liveness_produce_signed_block : thm_liveness_produce_signed_block :=
   @MoltPetit.Model.liveness_produce_signed_block

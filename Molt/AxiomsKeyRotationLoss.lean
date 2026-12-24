@@ -14,7 +14,6 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, SignedDeclared n ops registry B → Formed B → ∃ r ≤ R, B ∈ log r)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainK n ops registry sc = true)
     (hVal' : validSignedChainK n ops registry sc' = true)
@@ -27,12 +26,18 @@ example {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hTip' : (stripSigs sc').getLast? = some tip')
     (hRecent : R ≤ tip.slot + φ)
     (hRecent' : R ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R)
     {h : Nat}
     (hDeep : h + n < (stripSigs sc).length)
     (hDeep' : h + n < (stripSigs sc').length) :
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h :=
-  keyrot_loss_agreement hn hexec hClock hBudget hL' hbridge hVal hVal' hHead hHead' hFormed hFormed' hTip hTip' hRecent hRecent' hDeep hDeep'
+  keyrot_loss_agreement hn hexec hClock hBudget hL' hVal hVal' hHead hHead' hFormed hFormed' hTip hTip' hRecent hRecent' hAvail hAvail' hDeep hDeep'
 
 /-- info: 'MoltPetit.Model.keyrot_loss_agreement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MoltPetit.Model.keyrot_loss_agreement
+
+/-- info: 'MoltPetit.Model.keyrot_loss_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPetit.Model.keyrot_loss_finality

@@ -126,13 +126,24 @@ theorem symbolic_ts_timed_certified_agreement :
       (fun B => SymSignedAtNonGen hexec.keyOf hexec.events hexec.gidSeed G R B ∧ Formed B)
       G cl' c' := by
     simpa [hKey] using hc'
+  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hc'0.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned B hBs).1)
+  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hc'1.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned' B hBs).1)
   exact exposure_certified_agreement_on hn
     (hexec.toSigningExecutionOn.weakenTS (fun _ hB => hFormedAdm hB.2))
     (hClock.weakenTS (fun _ hB => hFormedAdm hB.2))
     hBudget hL'
-    (fun _ hB => sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hB.1)
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
-    hSigned hSigned' hRecent hRecent' hc'0 hc'1 hDeep hDeep'
+    hSigned hSigned' hRecent hRecent' hc'0 hc'1 hAvail hAvail' hDeep hDeep'
 
 /-- Symbolic-crypto corollary of `ts_deployed_agreement`. -/
 theorem symbolic_ts_deployed_agreement :
@@ -266,12 +277,23 @@ theorem symbolic_ts_deployed_agreement :
       simpa [hKey] using hc'
     exact sym_groundedHistory_mono
       (fun B hB => ⟨symSignedAtNonGen_mono (Nat.le_max_right R R') hB.1, hB.2⟩) hc1'
+  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.events) G B (max R R') := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hcMax.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned B hBs).1)
+  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.events) G B (max R R') := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hcMax'.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSigned' B hBs).1)
   exact exposure_certified_agreement_on hn
     (hexec.toSigningExecutionOn.weakenTS (fun _ hB => hFormedAdm hB.2))
     (hClock.weakenTS (fun _ hB => hFormedAdm hB.2))
     hBudget hL'
-    (fun _ hB => sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hB.1)
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
-    hSigned hSigned' hRecent hRecent' hcMax hcMax' hDeep hDeep'
+    hSigned hSigned' hRecent hRecent' hcMax hcMax' hAvail hAvail' hDeep hDeep'
 
 end MoltPetit.Model

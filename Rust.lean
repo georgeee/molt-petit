@@ -15,6 +15,7 @@ import Rust.Deployed
 import Rust.SelectBase
 import Rust.Select
 import Rust.SelectTimed
+import Rust.DeployedCrossTimeWitness
 import Rust.AxiomsSelect
 import Rust.SymbolicCrypto256
 import Rust.SymbolicDeployed

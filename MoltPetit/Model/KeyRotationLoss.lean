@@ -34,6 +34,22 @@ theorem signedDeclared_of_mem {σ sk pk : Type} {n Δconf : Nat}
   obtain ⟨hverify, _⟩ := rotated_key_dead n Δconf ops registry h hsbmem
   exact ⟨sb.sig, by rw [hsbeq] at hverify; exact hverify⟩
 
+private lemma keyrot_chain_extract {n : Nat} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop} {sc : SignedChain Sig}
+    (hVal : validSignedChainK n ops registry sc = true)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B) :
+    ValidChain n (stripSigs sc) ∧
+    (∀ B ∈ stripSigs sc, B ≠ G → SignedDeclared n ops registry B ∧ Formed B) := by
+  have hVal0 : validSignedChainK' n 0 ops registry sc = true := by
+    rw [validSignedChainK, Bool.and_eq_true] at hVal
+    rw [validSignedChainK', Bool.and_eq_true]
+    exact ⟨hVal.1, validChainK'_of_validChainK hVal.2⟩
+  have hVS : ValidChain n (stripSigs sc) := by
+    rw [validSignedChainK', Bool.and_eq_true] at hVal0
+    exact (validChainK'_sound hVal0.2).1
+  exact ⟨hVS, fun B hB hne => ⟨signedDeclared_of_mem hVal0 hB, hFormed B hB hne⟩⟩
+
 /-- **Mode 1 against key loss: timed agreement for the mode-1 validator.** -/
 theorem keyrot_loss_agreement {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {exposed : Exposure} {log : TimedLog} {G : Block}
@@ -45,7 +61,6 @@ theorem keyrot_loss_agreement {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, SignedDeclared n ops registry B → Formed B → ∃ r ≤ R, B ∈ log r)
     {sc sc' : SignedChain Sig}
     (hVal : validSignedChainK n ops registry sc = true)
     (hVal' : validSignedChainK n ops registry sc' = true)
@@ -58,41 +73,123 @@ theorem keyrot_loss_agreement {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hTip' : (stripSigs sc').getLast? = some tip')
     (hRecent : R ≤ tip.slot + φ)
     (hRecent' : R ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R)
     {h : Nat}
     (hDeep : h + n < (stripSigs sc).length)
     (hDeep' : h + n < (stripSigs sc').length) :
     blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
-  have hVal0 : validSignedChainK' n 0 ops registry sc = true := by
-    rw [validSignedChainK, Bool.and_eq_true] at hVal
-    rw [validSignedChainK', Bool.and_eq_true]
-    exact ⟨hVal.1, validChainK'_of_validChainK hVal.2⟩
-  have hVal'0 : validSignedChainK' n 0 ops registry sc' = true := by
-    rw [validSignedChainK, Bool.and_eq_true] at hVal'
-    rw [validSignedChainK', Bool.and_eq_true]
-    exact ⟨hVal'.1, validChainK'_of_validChainK hVal'.2⟩
-  have hVS : ValidChain n (stripSigs sc) := by
-    rw [validSignedChainK', Bool.and_eq_true] at hVal0
-    exact (validChainK'_sound hVal0.2).1
-  have hVS' : ValidChain n (stripSigs sc') := by
-    rw [validSignedChainK', Bool.and_eq_true] at hVal'0
-    exact (validChainK'_sound hVal'0.2).1
-  have hAdm : ∀ B ∈ stripSigs sc, B ≠ G → SignedDeclared n ops registry B ∧ Formed B :=
-    fun B hB hne => ⟨signedDeclared_of_mem hVal0 hB, hFormed B hB hne⟩
-  have hAdm' : ∀ B ∈ stripSigs sc', B ≠ G → SignedDeclared n ops registry B ∧ Formed B :=
-    fun B hB hne => ⟨signedDeclared_of_mem hVal'0 hB, hFormed' B hB hne⟩
-  have hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R := by
-    intro B hB
-    by_cases hBG : B = G
-    · exact Or.inl hBG
-    · obtain ⟨r, hrR, hrLog⟩ := hbridge (signedDeclared_of_mem hVal0 hB) (hFormed B hB hBG)
-      exact Or.inr ⟨r, hrR, hrLog⟩
-  have hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R := by
-    intro B hB
-    by_cases hBG : B = G
-    · exact Or.inl hBG
-    · obtain ⟨r, hrR, hrLog⟩ := hbridge (signedDeclared_of_mem hVal'0 hB) (hFormed' B hB hBG)
-      exact Or.inr ⟨r, hrR, hrLog⟩
+  obtain ⟨hVS, hAdm⟩ := keyrot_chain_extract hVal hFormed
+  obtain ⟨hVS', hAdm'⟩ := keyrot_chain_extract hVal' hFormed'
   exact exposure_agreement_on hn hexec hClock hBudget hL' hVS hVS'
     hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
+
+/-- **Mode 1 against key loss: cross-time finality (by tip height).** -/
+theorem keyrot_loss_finality {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SignedDeclared n ops registry B ∧ Formed B)
+      exposed log G)
+    (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => SignedDeclared n ops registry B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainK n ops registry sc = true)
+    (hVal' : validSignedChainK n ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    (hHeightLe : tip.height ≤ tip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ tip.height) :
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
+  obtain ⟨hVS, hAdm⟩ := keyrot_chain_extract hVal hFormed
+  obtain ⟨hVS', hAdm'⟩ := keyrot_chain_extract hVal' hFormed'
+  exact exposure_agreement_cross_time_height_on hn hexec hClock hLag hLagLt hBudget hL'
+    hVS hVS' hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hHeightLe hDeep
+
+/-- **Mode 1 against key loss: symmetric cross-time agreement.** -/
+theorem keyrot_loss_cross_agreement {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SignedDeclared n ops registry B ∧ Formed B)
+      exposed log G)
+    (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => SignedDeclared n ops registry B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainK n ops registry sc = true)
+    (hVal' : validSignedChainK n ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    {h : Nat}
+    (hDeep : h + n < (stripSigs sc).length)
+    (hDeep' : h + n < (stripSigs sc').length) :
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
+  obtain ⟨hVS, hAdm⟩ := keyrot_chain_extract hVal hFormed
+  obtain ⟨hVS', hAdm'⟩ := keyrot_chain_extract hVal' hFormed'
+  exact exposure_agreement_cross_time_on hn hexec hClock hLag hLagLt hBudget hL'
+    hVS hVS' hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
+
+/-- **Mode 1 against key loss: slot-order cross-time finality companion.** -/
+theorem keyrot_loss_finality_slot {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block}
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => SignedDeclared n ops registry B ∧ Formed B)
+      exposed log G)
+    (hClock : HonestClockOn (fun B => SignedDeclared n ops registry B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => SignedDeclared n ops registry B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainK n ops registry sc = true)
+    (hVal' : validSignedChainK n ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    (hTipLe : tip.slot ≤ tip'.slot)
+    {h : Nat}
+    (hDeep : h + n < (stripSigs sc).length) :
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h := by
+  obtain ⟨hVS, hAdm⟩ := keyrot_chain_extract hVal hFormed
+  obtain ⟨hVS', hAdm'⟩ := keyrot_chain_extract hVal' hFormed'
+  exact exposure_agreement_cross_time_on_le hn hexec hClock hLag hLagLt hBudget hL'
+    hVS hVS' hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hTipLe hDeep
 
 end MoltPetit.Model

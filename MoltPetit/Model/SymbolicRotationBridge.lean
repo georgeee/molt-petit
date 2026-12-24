@@ -213,13 +213,24 @@ theorem symbolic_sched_exposure_certified_agreement :
           rw [schedPinned, List.all_eq_true] at hp
           have hPin := of_decide_eq_true (hp B hB)
           exact Or.inr ⟨by simpa [hKey] using hs1, ⟨hs2, hPin⟩⟩ }
+  have hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hcG.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSfx B hBs).1)
+  have hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt (traceLog hexec.events) G B R := fun B hB => by
+    rcases List.mem_append.mp hB with hBc | hBs
+    · rcases hcG'.signed B hBc with rfl | hSig
+      · exact Or.inl rfl
+      · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hSig.1)
+    · exact Or.inr (sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv (hSfx' B hBs).1)
   exact exposure_certified_agreement_on hn
     (hexec.toSigningExecutionOn.weaken' (fun _ hB => hB.2))
     (hClock.weaken' (fun _ hB => hB.2))
     hBudget hL'
-    (fun _ hB => sym_hbridge_nonGen hexec.hGFormed.2 hexec.hValidEv hB.1)
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
-    hSfx hSfx' hRecent hRecent' hcG hcG' hDeep hDeep'
+    hSfx hSfx' hRecent hRecent' hcG hcG' hAvail hAvail' hDeep hDeep'
 
 /-! ## I4/I5a: Symbolic Mode-3 Key-Theft Corollaries (13 Theorems) -/
 

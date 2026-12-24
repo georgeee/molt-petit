@@ -3681,128 +3681,176 @@ lemma attestsLock_history {C} {I : CryptoD C} {crypto : C} {n q : U64} {G : Bloc
   have hview := stateView_of_foldLockOut hn hq hG hFoldOut
   exact ⟨hcertLock, hhistLock, hhist, hview⟩
 
-private theorem rust_deployed_agreement_one_time :
-  ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+private lemma rust_deployed_extract_core
+    {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
-    {exposed : MoltPetit.Model.Exposure} {log : MoltPetit.Model.TimedLog}
-    {G : Block} {R : Nat}
+    {G : Block}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
-    (hexec : MoltPetit.Model.SigningExecutionOn (DSigned I crypto n G) exposed log (toModelBlock G))
-    (hClock : MoltPetit.Model.HonestClockOn (DSigned I crypto n G) σ exposed log)
-    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ exposed)
-    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
-    (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → ∃ r ≤ R, B ∈ log r)
-    {now now' : U64}
-    (hClk : R + Δ.val ≤ now.val + φ) (hClk' : R + Δ.val ≤ now'.val + φ)
-    {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed I n now  Δ lead crypto cert  suffix  = ok true)
-    (hval' : validate_deployed I n now' Δ lead crypto cert' suffix' = ok true)
-    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
-    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
-    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
-    {stO stO' : CertStateG U64}
-    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
-    (hA  : AttestsCore I crypto n q G sG bs  stO  ts)
-    (hA' : AttestsCore I crypto n q G sG bs' stO' ts')
-    {h : Nat}
-    (hDeep  : h + n.val < (fullChain G bs  tl ).length)
-    (hDeep' : h + n.val < (fullChain G bs' tl').length),
-    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h := by
-  intro σ ℓ φ n q Δ lead hn hq C I crypto exposed log G R hG sG hSigG hexec hClock hBudget hL'
-        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
-        bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
+    {now : U64} {cert : Hash} {suffix : SignedChain}
+    (hval : validate_deployed I n now Δ lead crypto cert suffix = ok true)
+    {tl : Chain} (hstr : strip_sigs suffix = ok tl)
+    {bs : List (Block × Hash)} {ts : Hash}
+    (hts : I.cert_tip_sig crypto cert = ok ts)
+    {stO : CertStateG U64}
+    (hst : I.cert_state crypto cert = ok stO)
+    (hA : AttestsCore I crypto n q G sG bs stO ts) :
+    MoltPetit.Model.ValidChain n.val (fullChain G bs tl) ∧
+    MoltPetit.Model.blockAt? (fullChain G bs tl) 0 = some (toModelBlock G) ∧
+    (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → DSigned I crypto n G B) ∧
+    (∃ sTip : MoltPetit.Model.Block,
+      (fullChain G bs tl).getLast? = some sTip ∧ now.val ≤ sTip.slot + Δ.val) := by
   obtain ⟨st, cl, stripped, tip, s1, tl_sub, ts0,
           hst_val, hcl, hstrip, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent, _⟩ :=
     validate_deployed_sound hval
-  obtain ⟨st', cl', stripped', tip', s1', tl_sub', ts0',
-          hst_val', hcl', hstrip', hcons', htip', hverify', hsig', hts_sig', hids', hsuf', hrecent', _⟩ :=
-    validate_deployed_sound hval'
-  rw [hstr] at hstrip
-  injection hstrip with hstrip
-  subst hstrip
-  subst hcons
-  rw [hstr'] at hstrip'
-  injection hstrip' with hstrip'
-  subst hstrip'
-  subst hcons'
-  rw [hst] at hst_val
-  injection hst_val with hst_val
-  subst hst_val
-  rw [hst'] at hst_val'
-  injection hst_val' with hst_val'
-  subst hst_val'
-  rw [hts] at hts_sig
-  injection hts_sig with hts_sig
-  subst hts_sig
-  rw [hts'] at hts_sig'
-  injection hts_sig' with hts_sig'
-  subst hts_sig'
+  rw [hstr] at hstrip; injection hstrip with hstrip; subst hstrip; subst hcons
+  rw [hst] at hst_val; injection hst_val with hst_val; subst hst_val
+  rw [hts] at hts_sig; injection hts_sig with hts_sig; subst hts_sig
   have htip_rw : molt_petit.tip_slot_from cl.tip_slot (molt_petit.Chain.Cons s1 tl_sub) =
                  molt_petit.tip_slot_from s1.slot tl_sub := by
     rw [molt_petit.tip_slot_from]
   rw [htip_rw] at htip
   obtain ⟨sTip, hTipS, hts_slot⟩ :=
     tip_slot_from_eq_getLast tl_sub s1.slot (toModelBlock s1) rfl htip
-  have htip_rw' : molt_petit.tip_slot_from cl'.tip_slot (molt_petit.Chain.Cons s1' tl_sub') =
-                  molt_petit.tip_slot_from s1'.slot tl_sub' := by
-    rw [molt_petit.tip_slot_from]
-  rw [htip_rw'] at htip'
-  obtain ⟨sTip', hTipS', hts_slot'⟩ :=
-    tip_slot_from_eq_getLast tl_sub' s1'.slot (toModelBlock s1') rfl htip'
   obtain ⟨_, hhist, hview⟩ := attestsCore_history hn hq hG hSigG hA
-  obtain ⟨_, hhist', hview'⟩ := attestsCore_history hn hq hG hSigG hA'
   have hcv : MoltPetit.Model.claimView (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)) =
              MoltPetit.Model.claimView (toModelClaim cl) := by
     rw [← hview, claim_of_state_sound hcl]
-  have hcv' : MoltPetit.Model.claimView (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock)) =
-              MoltPetit.Model.claimView (toModelClaim cl') := by
-    rw [← hview', claim_of_state_sound hcl']
   obtain ⟨hLink, hLinks, hDense⟩ := validate_suffix_sound_view hTipS hsuf hcv
-  obtain ⟨hLink', hLinks', hDense'⟩ := validate_suffix_sound_view hTipS' hsuf' hcv'
   have ⟨_hh, _hs, hp⟩ := hLink
-  have ⟨_hh', _hs', hp'⟩ := hLink'
   have ⟨_, T, hT, hSigT, hstO_id, _, _⟩ := foldCoreOut_history_formed hSigG hA.1 (foldCoreOut_to_loose hA.2)
-  have ⟨_, T', hT', hSigT', hstO'_id, _, _⟩ := foldCoreOut_history_formed hSigG hA'.1 (foldCoreOut_to_loose hA'.2)
   have h_tipId : (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)).tipId = hashToNat T.id := by
-    have h1 : (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)).tipId = hashGToNat stO.tip_id := congrArg (fun v => v.1) hview.symm
+    have h1 : (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)).tipId = hashGToNat stO.tip_id :=
+      congrArg (fun v => v.1) hview.symm
     rw [h1, hstO_id, hashGToNat_toHashG]
-  have hprev_T : (toModelBlock s1).prev = some (hashToNat T.id) := by
-    rw [hp, h_tipId]
+  have hprev_T : (toModelBlock s1).prev = some (hashToNat T.id) := by rw [hp, h_tipId]
   have hlinks : ChainLinks T.id (.Cons s1 tl_sub) :=
     chainLinks_of_toModel_linksOk tl_sub hprev_T hLinks
   have hSigned := dsigned_of_sigs_ok_ids_ok hT hSigT hsig hstr hids hlinks
-  have h_tipId' : (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock)).tipId = hashToNat T'.id := by
-    have h1 : (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock)).tipId = hashGToNat stO'.tip_id := congrArg (fun v => v.1) hview'.symm
-    rw [h1, hstO'_id, hashGToNat_toHashG]
-  have hprev_T' : (toModelBlock s1').prev = some (hashToNat T'.id) := by
-    rw [hp', h_tipId']
-  have hlinks' : ChainLinks T'.id (.Cons s1' tl_sub') :=
-    chainLinks_of_toModel_linksOk tl_sub' hprev_T' hLinks'
-  have hSigned' := dsigned_of_sigs_ok_ids_ok hT' hSigT' hsig' hstr' hids' hlinks'
-  have hRecent : R ≤ sTip.slot + φ := by
-    have hrec := recent_ok_sound hrecent
-    omega
-  have hRecent' : R ≤ sTip'.slot + φ := by
-    have hrec' := recent_ok_sound hrecent'
-    omega
-  have hagree := MoltPetit.Model.exposure_certified_agreement_on
-    hn hexec hClock hBudget hL' hbridge
-    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
-    hSigned hSigned' hRecent hRecent' hhist hhist' hDeep hDeep'
-  exact hagree
+  have hVS : MoltPetit.Model.ValidChain n.val (fullChain G bs (.Cons s1 tl_sub)) :=
+    MoltPetit.Model.validChain_sound
+      (MoltPetit.Model.grounded_suffix_history_of hhist hTipS hLink hLinks hDense)
+  have hHead : MoltPetit.Model.blockAt? (fullChain G bs (.Cons s1 tl_sub)) 0 = some (toModelBlock G) := by
+    unfold fullChain MoltPetit.Model.blockAt?
+    rw [List.getElem?_append_left (by simp)]
+    exact hhist.head
+  have hAdm : ∀ X ∈ fullChain G bs (.Cons s1 tl_sub), X ≠ toModelBlock G → DSigned I crypto n G X := by
+    intro X hX hXG
+    unfold fullChain at hX
+    rcases List.mem_append.mp hX with hXc | hXtl
+    · rcases hhist.signed X hXc with rfl | hds
+      · exact absurd rfl hXG
+      · exact hds
+    · exact hSigned X hXtl
+  have hTipFull : (fullChain G bs (.Cons s1 tl_sub)).getLast? = some sTip := by
+    unfold fullChain
+    rw [toModelChain_cons, List.getLast?_append, hTipS]
+    rfl
+  have hrec := recent_ok_sound hrecent
+  exact ⟨hVS, hHead, hAdm, sTip, hTipFull, by rw [hts_slot]; exact hrec⟩
 
-/-- **Theorem 1 (deployed agreement)**: two clients that accept with `validate_deployed`
-at clock readings `now`, `now'` agree on every block `n` deep in their full chains. -/
+/-- **Theorem 1 (deployed agreement)**: two clients with independent verifiers `crypto, crypto'`
+that accept with `validate_deployed` at clock readings `now`, `now'` agree on every block `n`
+deep in their full chains. -/
 theorem rust_deployed_agreement : MoltPaper.thm_rust_deployed_agreement := by
-  intro σ ℓ φ n q Δ lead hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL'
-        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
-        bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
-  exact @rust_deployed_agreement_one_time σ ℓ φ n q Δ lead hn hq C I crypto exposed log G (max R R')
-    hG sG hSigG hexec hClock hBudget hL'
-    hbridge now now' hClk hClk'
-    cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
-    bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
+  intro σ ℓ φ n q Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' hst hst' hA hA'
+        hAvail hAvail' h hDeep hDeep'
+  obtain ⟨hVS, hHead, hAdm0, sTip, hTip, hRec0⟩ :=
+    rust_deployed_extract_core hn hq I crypto hG hSigG hval hstr hts hst hA
+  obtain ⟨hVS', hHead', hAdm0', sTip', hTip', hRec0'⟩ :=
+    rust_deployed_extract_core hn hq I crypto' hG hSigG' hval' hstr' hts' hst' hA'
+  have hAdm : ∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G →
+      DSigned I crypto n G B ∨ DSigned I crypto' n G B :=
+    fun B hB hne => Or.inl (hAdm0 B hB hne)
+  have hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G →
+      DSigned I crypto n G B ∨ DSigned I crypto' n G B :=
+    fun B hB hne => Or.inr (hAdm0' B hB hne)
+  have hAvail_max : ∀ B ∈ fullChain G bs tl,
+      MoltPetit.Model.AvailableAt log (toModelBlock G) B (max R R') :=
+    fun B hB => MoltPetit.Model.availableAt_mono (le_max_left R R') (hAvail B hB)
+  have hAvail'_max : ∀ B ∈ fullChain G bs' tl',
+      MoltPetit.Model.AvailableAt log (toModelBlock G) B (max R R') :=
+    fun B hB => MoltPetit.Model.availableAt_mono (le_max_right R R') (hAvail' B hB)
+  have hRecent : max R R' ≤ sTip.slot + φ := by omega
+  have hRecent' : max R R' ≤ sTip'.slot + φ := by omega
+  exact MoltPetit.Model.exposure_agreement_on hn hexec hClock hBudget hL' hVS hVS'
+    hHead hHead' hAdm hAdm' hAvail_max hAvail'_max hTip hTip' hRecent hRecent' hDeep hDeep'
+
+/-- **Cross-time deployed light-client finality (by tip height, new main `thm:lc`).** -/
+theorem rust_deployed_finality : MoltPaper.thm_rust_deployed_finality := by
+  intro σ δ_s ℓ φ n q Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' hst hst' hA hA'
+        hAvail hAvail' hHeightLe h hDeep
+  obtain ⟨hVS, hHead, hAdm0, sTip, hTip, hRec0⟩ :=
+    rust_deployed_extract_core hn hq I crypto hG hSigG hval hstr hts hst hA
+  obtain ⟨hVS', hHead', hAdm0', sTip', hTip', hRec0'⟩ :=
+    rust_deployed_extract_core hn hq I crypto' hG hSigG' hval' hstr' hts' hst' hA'
+  have hAdm : ∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G →
+      DSigned I crypto n G B ∨ DSigned I crypto' n G B :=
+    fun B hB hne => Or.inl (hAdm0 B hB hne)
+  have hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G →
+      DSigned I crypto n G B ∨ DSigned I crypto' n G B :=
+    fun B hB hne => Or.inr (hAdm0' B hB hne)
+  have hRecent : R ≤ sTip.slot + φ := by omega
+  have hRecent' : R' ≤ sTip'.slot + φ := by omega
+  have hTH : MoltPetit.Model.tipHeightD (fullChain G bs tl) = sTip.height := by
+    simp [MoltPetit.Model.tipHeightD, hTip]
+  have hTH' : MoltPetit.Model.tipHeightD (fullChain G bs' tl') = sTip'.height := by
+    simp [MoltPetit.Model.tipHeightD, hTip']
+  rw [hTH, hTH'] at hHeightLe
+  rw [hTH] at hDeep
+  exact MoltPetit.Model.exposure_agreement_cross_time_height_on hn hexec hClock hLag hLagLt hBudget hL'
+    hVS hVS' hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hHeightLe hDeep
+
+/-- **Symmetric cross-time deployed agreement.** -/
+theorem rust_deployed_cross_agreement : MoltPaper.thm_rust_deployed_cross_agreement := by
+  intro σ δ_s ℓ φ n q Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' hst hst' hA hA'
+        hAvail hAvail' h hDeep hDeep'
+  obtain ⟨hVS, hHead, hAdm0, sTip, hTip, hRec0⟩ :=
+    rust_deployed_extract_core hn hq I crypto hG hSigG hval hstr hts hst hA
+  obtain ⟨hVS', hHead', hAdm0', sTip', hTip', hRec0'⟩ :=
+    rust_deployed_extract_core hn hq I crypto' hG hSigG' hval' hstr' hts' hst' hA'
+  have hAdm : ∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G →
+      DSigned I crypto n G B ∨ DSigned I crypto' n G B :=
+    fun B hB hne => Or.inl (hAdm0 B hB hne)
+  have hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G →
+      DSigned I crypto n G B ∨ DSigned I crypto' n G B :=
+    fun B hB hne => Or.inr (hAdm0' B hB hne)
+  have hRecent : R ≤ sTip.slot + φ := by omega
+  have hRecent' : R' ≤ sTip'.slot + φ := by omega
+  exact MoltPetit.Model.exposure_agreement_cross_time_on hn hexec hClock hLag hLagLt hBudget hL'
+    hVS hVS' hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
+
+/-- **Slot-order cross-time deployed finality companion.** -/
+theorem rust_deployed_finality_slot : MoltPaper.thm_rust_deployed_finality_slot := by
+  intro σ δ_s ℓ φ n q Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' hst hst' hA hA'
+        hAvail hAvail' hTipLe h hDeep
+  obtain ⟨hVS, hHead, hAdm0, sTip, hTip, hRec0⟩ :=
+    rust_deployed_extract_core hn hq I crypto hG hSigG hval hstr hts hst hA
+  obtain ⟨hVS', hHead', hAdm0', sTip', hTip', hRec0'⟩ :=
+    rust_deployed_extract_core hn hq I crypto' hG hSigG' hval' hstr' hts' hst' hA'
+  have hAdm : ∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G →
+      DSigned I crypto n G B ∨ DSigned I crypto' n G B :=
+    fun B hB hne => Or.inl (hAdm0 B hB hne)
+  have hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G →
+      DSigned I crypto n G B ∨ DSigned I crypto' n G B :=
+    fun B hB hne => Or.inr (hAdm0' B hB hne)
+  have hRecent : R ≤ sTip.slot + φ := by omega
+  have hRecent' : R' ≤ sTip'.slot + φ := by omega
+  have hTS : MoltPetit.Model.tipSlotD (fullChain G bs tl) = sTip.slot := by
+    simp [MoltPetit.Model.tipSlotD, hTip]
+  have hTS' : MoltPetit.Model.tipSlotD (fullChain G bs' tl') = sTip'.slot := by
+    simp [MoltPetit.Model.tipSlotD, hTip']
+  rw [hTS, hTS'] at hTipLe
+  exact MoltPetit.Model.exposure_agreement_cross_time_on_le hn hexec hClock hLag hLagLt hBudget hL'
+    hVS hVS' hHead hHead' hAdm hAdm' hAvail hAvail' hTip hTip' hRecent hRecent' hTipLe hDeep
 
 /-- Pointwise agreement between `floorLookup` on `toTSFloors fl` (where `fl` is decoded by
 `floors_of_state k fg`) and `floorsFun fg`. -/
@@ -3906,192 +3954,217 @@ lemma rust_deployed_k_mono {C} (I : CryptoD C) (crypto : C) {n q Δ lead : U64}
 
 /-- **Theorem (deployed K agreement)**: mode 1 deployed agreement with monotone key indices. -/
 theorem rust_deployed_k_agreement : MoltPaper.thm_rust_deployed_k_agreement := by
-  intro σ ℓ φ n q Δ lead hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL'
-        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
-        bs bs' ts ts' hts hts' stO stO' out out' hst hst' hfl hfl' hA hA' h hDeep hDeep'
+  intro σ ℓ φ n q Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' out out'
+        hst hst' hfl hfl' hA hA' hAvail hAvail' h hDeep hDeep'
   obtain ⟨hval_dep, _⟩ := validate_deployed_k_sound hval
   obtain ⟨hval'_dep, _⟩ := validate_deployed_k_sound hval'
-  have hagree := rust_deployed_agreement hn hq I crypto
-    hG hSigG hexec hClock hBudget hL' hbridge
+  have hagree := rust_deployed_agreement hn hq I crypto crypto'
+    hG hSigG hSigG' hexec hClock hBudget hL'
     hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
     ⟨hA.1, foldKOut_to_coreOut hA.2⟩ ⟨hA'.1, foldKOut_to_coreOut hA'.2⟩
-    hDeep hDeep'
+    hAvail hAvail' hDeep hDeep'
   have hmono := rust_deployed_k_mono I crypto hn hq hG hSigG hval hstr hfl hA
-  have hmono' := rust_deployed_k_mono I crypto hn hq hG hSigG hval' hstr' hfl' hA'
+  have hmono' := rust_deployed_k_mono I crypto' hn hq hG hSigG' hval' hstr' hfl' hA'
   exact ⟨hagree, hmono, hmono'⟩
 
+/-- **Cross-time mode 1 deployed finality (by tip height).** -/
+theorem rust_deployed_k_finality : MoltPaper.thm_rust_deployed_k_finality := by
+  intro σ δ_s ℓ φ n q Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' out out'
+        hst hst' hfl hfl' hA hA' hAvail hAvail' hHeightLe h hDeep
+  obtain ⟨hval_dep, _⟩ := validate_deployed_k_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_k_sound hval'
+  have hagree := rust_deployed_finality hn hq I crypto crypto'
+    hG hSigG hSigG' hexec hClock hLag hLagLt hBudget hL'
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldKOut_to_coreOut hA.2⟩ ⟨hA'.1, foldKOut_to_coreOut hA'.2⟩
+    hAvail hAvail' hHeightLe hDeep
+  have hmono := rust_deployed_k_mono I crypto hn hq hG hSigG hval hstr hfl hA
+  have hmono' := rust_deployed_k_mono I crypto' hn hq hG hSigG' hval' hstr' hfl' hA'
+  exact ⟨hagree, hmono, hmono'⟩
 
-private theorem rust_deployed_sched_agreement_one_time :
-  ∀ {σ ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
-    (hera : 0 < era.val)
+/-- **Symmetric cross-time mode 1 deployed agreement.** -/
+theorem rust_deployed_k_cross_agreement : MoltPaper.thm_rust_deployed_k_cross_agreement := by
+  intro σ δ_s ℓ φ n q Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' out out'
+        hst hst' hfl hfl' hA hA' hAvail hAvail' h hDeep hDeep'
+  obtain ⟨hval_dep, _⟩ := validate_deployed_k_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_k_sound hval'
+  have hagree := rust_deployed_cross_agreement hn hq I crypto crypto'
+    hG hSigG hSigG' hexec hClock hLag hLagLt hBudget hL'
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldKOut_to_coreOut hA.2⟩ ⟨hA'.1, foldKOut_to_coreOut hA'.2⟩
+    hAvail hAvail' hDeep hDeep'
+  have hmono := rust_deployed_k_mono I crypto hn hq hG hSigG hval hstr hfl hA
+  have hmono' := rust_deployed_k_mono I crypto' hn hq hG hSigG' hval' hstr' hfl' hA'
+  exact ⟨hagree, hmono, hmono'⟩
+
+/-- **Slot-order cross-time mode 1 deployed finality companion.** -/
+theorem rust_deployed_k_finality_slot : MoltPaper.thm_rust_deployed_k_finality_slot := by
+  intro σ δ_s ℓ φ n q Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' out out'
+        hst hst' hfl hfl' hA hA' hAvail hAvail' hTipLe h hDeep
+  obtain ⟨hval_dep, _⟩ := validate_deployed_k_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_k_sound hval'
+  have hagree := rust_deployed_finality_slot hn hq I crypto crypto'
+    hG hSigG hSigG' hexec hClock hLag hLagLt hBudget hL'
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldKOut_to_coreOut hA.2⟩ ⟨hA'.1, foldKOut_to_coreOut hA'.2⟩
+    hAvail hAvail' hTipLe hDeep
+  have hmono := rust_deployed_k_mono I crypto hn hq hG hSigG hval hstr hfl hA
+  have hmono' := rust_deployed_k_mono I crypto' hn hq hG hSigG' hval' hstr' hfl' hA'
+  exact ⟨hagree, hmono, hmono'⟩
+
+private lemma rust_deployed_sched_extract
+    {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q) (hera : 0 < era.val)
     {C} (I : CryptoD C) (crypto : C)
-    {Controlled : Nat → Nat → Prop} {Stolen : Nat → Nat → Nat → Prop}
-    {log : MoltPetit.Model.TimedLog} {G : Block} {R : Nat}
+    {G : Block}
     (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     {sG : Hash} (hSigG : SigOn I.CryptoInst crypto n G sG)
-    (hexec : MoltPetit.Model.SigningExecutionOn
-      (fun B => DSigned I crypto n G B ∧ B.slot / era.val ≤ B.keyIndex)
-      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen) log (toModelBlock G))
-    (hClock : MoltPetit.Model.HonestClockOn
-      (fun B => DSigned I crypto n G B ∧ B.slot / era.val ≤ B.keyIndex) σ
-      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen) log)
-    (hBudget : MoltPetit.Model.ExposureBounded n.val ℓ φ
-      (MoltPetit.Model.schedExposed n.val (fun s => s / era.val) Controlled Stolen))
-    (hL' : n.val + MoltPetit.Model.maxByzantine n.val + σ + 1 ≤ MoltPetit.Model.quorum n.val + ℓ)
-    (hbridge : ∀ ⦃B : MoltPetit.Model.Block⦄, DSigned I crypto n G B → B.slot / era.val ≤ B.keyIndex →
-      ∃ r ≤ R, B ∈ log r)
-    {now now' : U64}
-    (hClk : R + Δ.val ≤ now.val + φ) (hClk' : R + Δ.val ≤ now'.val + φ)
-    {cert cert' : Hash} {suffix suffix' : SignedChain}
-    (hval  : validate_deployed_sched I n era now  Δ lead crypto cert  suffix  = ok true)
-    (hval' : validate_deployed_sched I n era now' Δ lead crypto cert' suffix' = ok true)
-    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
-    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
-    (hts : I.cert_tip_sig crypto cert = ok ts) (hts' : I.cert_tip_sig crypto cert' = ok ts')
-    {stO stO' : CertStateG U64}
-    (hst  : I.cert_state crypto cert  = ok stO) (hst' : I.cert_state crypto cert' = ok stO')
-    (hA  : AttestsSched I crypto n q era G sG bs  stO ts)
-    (hA' : AttestsSched I crypto n q era G sG bs' stO' ts')
-    {h : Nat}
-    (hDeep  : h + n.val < (fullChain G bs  tl ).length)
-    (hDeep' : h + n.val < (fullChain G bs' tl').length),
-    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h ∧
+    {now : U64} {cert : Hash} {suffix : SignedChain}
+    (hval : validate_deployed_sched I n era now Δ lead crypto cert suffix = ok true)
+    {tl : Chain} (hstr : strip_sigs suffix = ok tl)
+    {bs : List (Block × Hash)} {ts : Hash}
+    (hts : I.cert_tip_sig crypto cert = ok ts)
+    {stO : CertStateG U64}
+    (hst : I.cert_state crypto cert = ok stO)
+    (hA : AttestsSched I crypto n q era G sG bs stO ts) :
+    MoltPetit.Model.ValidChain n.val (fullChain G bs tl) ∧
+    MoltPetit.Model.blockAt? (fullChain G bs tl) 0 = some (toModelBlock G) ∧
+    (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G →
+      DSigned I crypto n G B ∧ B.slot / era.val ≤ B.keyIndex) ∧
     (∀ B ∈ fullChain G bs tl, B.slot / era.val ≤ B.keyIndex) ∧
-    (∀ B ∈ fullChain G bs' tl', B.slot / era.val ≤ B.keyIndex) := by
-  intro σ ℓ φ n q era Δ lead hn hq hera C I crypto Controlled Stolen log G R hG sG hSigG hexec hClock hBudget hL'
-        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
-        bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
+    (∃ sTip : MoltPetit.Model.Block,
+      (fullChain G bs tl).getLast? = some sTip ∧ now.val ≤ sTip.slot + Δ.val) := by
   obtain ⟨hval_dep, stripped, hstrip_sched, hpin⟩ := validate_deployed_sched_sound hval
-  obtain ⟨hval'_dep, stripped', hstrip_sched', hpin'⟩ := validate_deployed_sched_sound hval'
-  rw [hstr] at hstrip_sched
-  injection hstrip_sched with hstrip_sched
-  subst hstrip_sched
-  rw [hstr'] at hstrip_sched'
-  injection hstrip_sched' with hstrip_sched'
-  subst hstrip_sched'
-  obtain ⟨st, cl, stripped_dep, tip, s1, tl_sub, ts0,
-          hst_val, hcl, hstrip_dep, hcons, htip, hverify, hsig, hts_sig, hids, hsuf, hrecent, _⟩ :=
-    validate_deployed_sound hval_dep
-  obtain ⟨st', cl', stripped_dep', tip', s1', tl_sub', ts0',
-          hst_val', hcl', hstrip_dep', hcons', htip', hverify', hsig', hts_sig', hids', hsuf', hrecent', _⟩ :=
-    validate_deployed_sound hval'_dep
-  rw [hstr] at hstrip_dep
-  injection hstrip_dep with hstrip_dep
-  subst hstrip_dep
-  subst hcons
-  rw [hstr'] at hstrip_dep'
-  injection hstrip_dep' with hstrip_dep'
-  subst hstrip_dep'
-  subst hcons'
-  rw [hst] at hst_val
-  injection hst_val with hst_val
-  subst hst_val
-  rw [hst'] at hst_val'
-  injection hst_val' with hst_val'
-  subst hst_val'
-  rw [hts] at hts_sig
-  injection hts_sig with hts_sig
-  subst hts_sig
-  rw [hts'] at hts_sig'
-  injection hts_sig' with hts_sig'
-  subst hts_sig'
-  have htip_rw : molt_petit.tip_slot_from cl.tip_slot (molt_petit.Chain.Cons s1 tl_sub) =
-                 molt_petit.tip_slot_from s1.slot tl_sub := by
-    rw [molt_petit.tip_slot_from]
-  rw [htip_rw] at htip
-  obtain ⟨sTip, hTipS, hts_slot⟩ :=
-    tip_slot_from_eq_getLast tl_sub s1.slot (toModelBlock s1) rfl htip
-  have htip_rw' : molt_petit.tip_slot_from cl'.tip_slot (molt_petit.Chain.Cons s1' tl_sub') =
-                  molt_petit.tip_slot_from s1'.slot tl_sub' := by
-    rw [molt_petit.tip_slot_from]
-  rw [htip_rw'] at htip'
-  obtain ⟨sTip', hTipS', hts_slot'⟩ :=
-    tip_slot_from_eq_getLast tl_sub' s1'.slot (toModelBlock s1') rfl htip'
-  obtain ⟨_, hhist, hview, hPin_hist⟩ := attestsSched_history hn hq hera hG hSigG hA
-  obtain ⟨_, hhist', hview', hPin_hist'⟩ := attestsSched_history hn hq hera hG hSigG hA'
-  have hcv : MoltPetit.Model.claimView (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)) =
-             MoltPetit.Model.claimView (toModelClaim cl) := by
-    rw [← hview, claim_of_state_sound hcl]
-  have hcv' : MoltPetit.Model.claimView (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock)) =
-              MoltPetit.Model.claimView (toModelClaim cl') := by
-    rw [← hview', claim_of_state_sound hcl']
-  obtain ⟨hLink, hLinks, hDense⟩ := validate_suffix_sound_view hTipS hsuf hcv
-  obtain ⟨hLink', hLinks', hDense'⟩ := validate_suffix_sound_view hTipS' hsuf' hcv'
-  have ⟨_hh, _hs, hp⟩ := hLink
-  have ⟨_hh', _hs', hp'⟩ := hLink'
-  have ⟨_, T, hT, hSigT, hstO_id, _, _⟩ := foldSchedOut_history_formed hSigG hA.1 hA.2
-  have ⟨_, T', hT', hSigT', hstO'_id, _, _⟩ := foldSchedOut_history_formed hSigG hA'.1 hA'.2
-  have h_tipId : (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)).tipId = hashToNat T.id := by
-    have h1 : (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)).tipId = hashGToNat stO.tip_id := congrArg (fun v => v.1) hview.symm
-    rw [h1, hstO_id, hashGToNat_toHashG]
-  have hprev_T : (toModelBlock s1).prev = some (hashToNat T.id) := by
-    rw [hp, h_tipId]
-  have hlinks : ChainLinks T.id (.Cons s1 tl_sub) :=
-    chainLinks_of_toModel_linksOk tl_sub hprev_T hLinks
-  have hSigned := dsigned_of_sigs_ok_ids_ok hT hSigT hsig hstr hids hlinks
-  have h_tipId' : (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock)).tipId = hashToNat T'.id := by
-    have h1 : (modelClaimOf n.val (toModelBlock G) ((bs'.map Prod.fst).map toModelBlock)).tipId = hashGToNat stO'.tip_id := congrArg (fun v => v.1) hview'.symm
-    rw [h1, hstO'_id, hashGToNat_toHashG]
-  have hprev_T' : (toModelBlock s1').prev = some (hashToNat T'.id) := by
-    rw [hp', h_tipId']
-  have hlinks' : ChainLinks T'.id (.Cons s1' tl_sub') :=
-    chainLinks_of_toModel_linksOk tl_sub' hprev_T' hLinks'
-  have hSigned' := dsigned_of_sigs_ok_ids_ok hT' hSigT' hsig' hstr' hids' hlinks'
-  have hPinS := sched_pin_ok_sound (.Cons s1 tl_sub) hpin
-  have hPinS' := sched_pin_ok_sound (.Cons s1' tl_sub') hpin'
-  have hPin_tl : ∀ B ∈ toModelChain (.Cons s1 tl_sub), B.slot / era.val ≤ B.keyIndex := by
+  rw [hstr] at hstrip_sched; injection hstrip_sched with hstrip_sched; subst hstrip_sched
+  obtain ⟨hVS, hHead, hAdm0, sTip, hTip, hRec0⟩ :=
+    rust_deployed_extract_core hn hq I crypto hG hSigG hval_dep hstr hts hst
+      ⟨hA.1, foldSchedOut_to_coreOut hA.2⟩
+  obtain ⟨_, _, _, hPin_hist⟩ := attestsSched_history hn hq hera hG hSigG hA
+  have hPinS := sched_pin_ok_sound tl hpin
+  have hPin_tl : ∀ B ∈ toModelChain tl, B.slot / era.val ≤ B.keyIndex := by
     intro B hB
     rw [MoltPetit.Model.schedPinned, List.all_eq_true] at hPinS
-    have hp := hPinS B hB
-    exact decide_eq_true_iff.mp hp
-  have hPin_tl' : ∀ B ∈ toModelChain (.Cons s1' tl_sub'), B.slot / era.val ≤ B.keyIndex := by
-    intro B hB
-    rw [MoltPetit.Model.schedPinned, List.all_eq_true] at hPinS'
-    have hp := hPinS' B hB
-    exact decide_eq_true_iff.mp hp
-  have hPin_full : ∀ B ∈ fullChain G bs (.Cons s1 tl_sub), B.slot / era.val ≤ B.keyIndex := by
+    exact decide_eq_true_iff.mp (hPinS B hB)
+  have hPin_full : ∀ B ∈ fullChain G bs tl, B.slot / era.val ≤ B.keyIndex := by
     intro B hB
     rw [fullChain, List.mem_append] at hB
-    cases hB with
-    | inl hhist_mem => exact hPin_hist B hhist_mem
-    | inr htl_mem => exact hPin_tl B htl_mem
-  have hPin_full' : ∀ B ∈ fullChain G bs' (.Cons s1' tl_sub'), B.slot / era.val ≤ B.keyIndex := by
-    intro B hB
-    rw [fullChain, List.mem_append] at hB
-    cases hB with
-    | inl hhist_mem => exact hPin_hist' B hhist_mem
-    | inr htl_mem => exact hPin_tl' B htl_mem
-  have hSigned_sched : ∀ B ∈ toModelChain (.Cons s1 tl_sub),
-      DSigned I crypto n G B ∧ B.slot / era.val ≤ B.keyIndex :=
-    fun B hB => ⟨hSigned B hB, hPin_tl B hB⟩
-  have hSigned_sched' : ∀ B ∈ toModelChain (.Cons s1' tl_sub'),
-      DSigned I crypto n G B ∧ B.slot / era.val ≤ B.keyIndex :=
-    fun B hB => ⟨hSigned' B hB, hPin_tl' B hB⟩
-  have hRecent : R ≤ sTip.slot + φ := by
-    have hrec := recent_ok_sound hrecent
-    omega
-  have hRecent' : R ≤ sTip'.slot + φ := by
-    have hrec' := recent_ok_sound hrecent'
-    omega
-  have hbridge_sched : ∀ ⦃B : MoltPetit.Model.Block⦄,
-      (DSigned I crypto n G B ∧ B.slot / era.val ≤ B.keyIndex) → ∃ r ≤ R, B ∈ log r :=
-    fun B ⟨h1, h2⟩ => hbridge h1 h2
-  have hagree := MoltPetit.Model.exposure_certified_agreement_on
-    hn hexec hClock hBudget hL' hbridge_sched
-    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
-    hSigned_sched hSigned_sched' hRecent hRecent' hhist hhist' hDeep hDeep'
-  exact ⟨hagree, hPin_full, hPin_full'⟩
+    exact hB.elim (hPin_hist B) (hPin_tl B)
+  exact ⟨hVS, hHead, fun B hB hne => ⟨hAdm0 B hB hne, hPin_full B hB⟩, hPin_full, sTip, hTip, hRec0⟩
 
 /-- **Theorem (deployed schedule agreement)**: mode 2 deployed agreement with schedule pin. -/
 theorem rust_deployed_sched_agreement : MoltPaper.thm_rust_deployed_sched_agreement := by
-  intro σ ℓ φ n q era Δ lead hn hq hera C I crypto Controlled Stolen log G R R' hG sG hSigG hexec hClock hBudget hL'
-        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
-        bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
-  exact @rust_deployed_sched_agreement_one_time σ ℓ φ n q era Δ lead hn hq hera C I crypto
-    Controlled Stolen log G (max R R') hG sG hSigG hexec hClock hBudget hL'
-    hbridge now now' hClk hClk'
-    cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
-    bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
+  intro σ ℓ φ n q era Δ lead hn hq hera C I crypto crypto' Controlled Stolen log G R R'
+        hG sG hSigG hSigG' hexec hClock hBudget hL' now now' hClk hClk'
+        cert cert' suffix suffix' hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts'
+        stO stO' hst hst' hA hA' hAvail hAvail' h hDeep hDeep'
+  obtain ⟨hVS, hHead, hAdm0, hPin, sTip, hTip, hRec0⟩ :=
+    rust_deployed_sched_extract hn hq hera I crypto hG hSigG hval hstr hts hst hA
+  obtain ⟨hVS', hHead', hAdm0', hPin', sTip', hTip', hRec0'⟩ :=
+    rust_deployed_sched_extract hn hq hera I crypto' hG hSigG' hval' hstr' hts' hst' hA'
+  have hAdm : ∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G →
+      (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex :=
+    fun B hB hne => ⟨Or.inl (hAdm0 B hB hne).1, (hAdm0 B hB hne).2⟩
+  have hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G →
+      (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex :=
+    fun B hB hne => ⟨Or.inr (hAdm0' B hB hne).1, (hAdm0' B hB hne).2⟩
+  have hAvail_max : ∀ B ∈ fullChain G bs tl,
+      MoltPetit.Model.AvailableAt log (toModelBlock G) B (max R R') :=
+    fun B hB => MoltPetit.Model.availableAt_mono (le_max_left R R') (hAvail B hB)
+  have hAvail'_max : ∀ B ∈ fullChain G bs' tl',
+      MoltPetit.Model.AvailableAt log (toModelBlock G) B (max R R') :=
+    fun B hB => MoltPetit.Model.availableAt_mono (le_max_right R R') (hAvail' B hB)
+  have hRecent : max R R' ≤ sTip.slot + φ := by omega
+  have hRecent' : max R R' ≤ sTip'.slot + φ := by omega
+  have hagree := MoltPetit.Model.exposure_agreement_on hn hexec hClock hBudget hL' hVS hVS'
+    hHead hHead' hAdm hAdm' hAvail_max hAvail'_max hTip hTip' hRecent hRecent' hDeep hDeep'
+  exact ⟨hagree, hPin, hPin'⟩
+
+/-- **Cross-time mode 2 deployed finality (by tip height).** -/
+theorem rust_deployed_sched_finality : MoltPaper.thm_rust_deployed_sched_finality := by
+  intro σ δ_s ℓ φ n q era Δ lead hn hq hera C I crypto crypto' Controlled Stolen log G R R'
+        hG sG hSigG hSigG' hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk'
+        cert cert' suffix suffix' hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts'
+        stO stO' hst hst' hA hA' hAvail hAvail' hHeightLe h hDeep
+  obtain ⟨hVS, hHead, hAdm0, hPin, sTip, hTip, hRec0⟩ :=
+    rust_deployed_sched_extract hn hq hera I crypto hG hSigG hval hstr hts hst hA
+  obtain ⟨hVS', hHead', hAdm0', hPin', sTip', hTip', hRec0'⟩ :=
+    rust_deployed_sched_extract hn hq hera I crypto' hG hSigG' hval' hstr' hts' hst' hA'
+  have hAdm : ∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G →
+      (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex :=
+    fun B hB hne => ⟨Or.inl (hAdm0 B hB hne).1, (hAdm0 B hB hne).2⟩
+  have hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G →
+      (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex :=
+    fun B hB hne => ⟨Or.inr (hAdm0' B hB hne).1, (hAdm0' B hB hne).2⟩
+  have hRecent : R ≤ sTip.slot + φ := by omega
+  have hRecent' : R' ≤ sTip'.slot + φ := by omega
+  have hTH : MoltPetit.Model.tipHeightD (fullChain G bs tl) = sTip.height := by
+    simp [MoltPetit.Model.tipHeightD, hTip]
+  have hTH' : MoltPetit.Model.tipHeightD (fullChain G bs' tl') = sTip'.height := by
+    simp [MoltPetit.Model.tipHeightD, hTip']
+  rw [hTH, hTH'] at hHeightLe
+  rw [hTH] at hDeep
+  have hagree := MoltPetit.Model.exposure_agreement_cross_time_height_on
+    hn hexec hClock hLag hLagLt hBudget hL' hVS hVS' hHead hHead' hAdm hAdm'
+    hAvail hAvail' hTip hTip' hRecent hRecent' hHeightLe hDeep
+  exact ⟨hagree, hPin, hPin'⟩
+
+/-- **Symmetric cross-time mode 2 deployed agreement.** -/
+theorem rust_deployed_sched_cross_agreement : MoltPaper.thm_rust_deployed_sched_cross_agreement := by
+  intro σ δ_s ℓ φ n q era Δ lead hn hq hera C I crypto crypto' Controlled Stolen log G R R'
+        hG sG hSigG hSigG' hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk'
+        cert cert' suffix suffix' hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts'
+        stO stO' hst hst' hA hA' hAvail hAvail' h hDeep hDeep'
+  obtain ⟨hVS, hHead, hAdm0, hPin, sTip, hTip, hRec0⟩ :=
+    rust_deployed_sched_extract hn hq hera I crypto hG hSigG hval hstr hts hst hA
+  obtain ⟨hVS', hHead', hAdm0', hPin', sTip', hTip', hRec0'⟩ :=
+    rust_deployed_sched_extract hn hq hera I crypto' hG hSigG' hval' hstr' hts' hst' hA'
+  have hAdm : ∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G →
+      (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex :=
+    fun B hB hne => ⟨Or.inl (hAdm0 B hB hne).1, (hAdm0 B hB hne).2⟩
+  have hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G →
+      (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex :=
+    fun B hB hne => ⟨Or.inr (hAdm0' B hB hne).1, (hAdm0' B hB hne).2⟩
+  have hRecent : R ≤ sTip.slot + φ := by omega
+  have hRecent' : R' ≤ sTip'.slot + φ := by omega
+  have hagree := MoltPetit.Model.exposure_agreement_cross_time_on
+    hn hexec hClock hLag hLagLt hBudget hL' hVS hVS' hHead hHead' hAdm hAdm'
+    hAvail hAvail' hTip hTip' hRecent hRecent' hDeep hDeep'
+  exact ⟨hagree, hPin, hPin'⟩
+
+/-- **Slot-order cross-time mode 2 deployed finality companion.** -/
+theorem rust_deployed_sched_finality_slot : MoltPaper.thm_rust_deployed_sched_finality_slot := by
+  intro σ δ_s ℓ φ n q era Δ lead hn hq hera C I crypto crypto' Controlled Stolen log G R R'
+        hG sG hSigG hSigG' hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk'
+        cert cert' suffix suffix' hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts'
+        stO stO' hst hst' hA hA' hAvail hAvail' hTipLe h hDeep
+  obtain ⟨hVS, hHead, hAdm0, hPin, sTip, hTip, hRec0⟩ :=
+    rust_deployed_sched_extract hn hq hera I crypto hG hSigG hval hstr hts hst hA
+  obtain ⟨hVS', hHead', hAdm0', hPin', sTip', hTip', hRec0'⟩ :=
+    rust_deployed_sched_extract hn hq hera I crypto' hG hSigG' hval' hstr' hts' hst' hA'
+  have hAdm : ∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G →
+      (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex :=
+    fun B hB hne => ⟨Or.inl (hAdm0 B hB hne).1, (hAdm0 B hB hne).2⟩
+  have hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G →
+      (DSigned I crypto n G B ∨ DSigned I crypto' n G B) ∧ B.slot / era.val ≤ B.keyIndex :=
+    fun B hB hne => ⟨Or.inr (hAdm0' B hB hne).1, (hAdm0' B hB hne).2⟩
+  have hRecent : R ≤ sTip.slot + φ := by omega
+  have hRecent' : R' ≤ sTip'.slot + φ := by omega
+  have hTS : MoltPetit.Model.tipSlotD (fullChain G bs tl) = sTip.slot := by
+    simp [MoltPetit.Model.tipSlotD, hTip]
+  have hTS' : MoltPetit.Model.tipSlotD (fullChain G bs' tl') = sTip'.slot := by
+    simp [MoltPetit.Model.tipSlotD, hTip']
+  rw [hTS, hTS'] at hTipLe
+  have hagree := MoltPetit.Model.exposure_agreement_cross_time_on_le
+    hn hexec hClock hLag hLagLt hBudget hL' hVS hVS' hHead hHead' hAdm hAdm'
+    hAvail hAvail' hTip hTip' hRecent hRecent' hTipLe hDeep
+  exact ⟨hagree, hPin, hPin'⟩
 
 /-! ## Step 16: rustOps and rustRegistry bridge -/
 
@@ -4409,90 +4482,133 @@ theorem rust_deployed_lock_lifetime_agreement : MoltPaper.thm_rust_deployed_lock
 /-- **Theorem (deployed schedule key-loss agreement)**: mode 2 deployed agreement
 under key loss only (no theft). -/
 theorem rust_deployed_sched_loss_agreement : MoltPaper.thm_rust_deployed_sched_loss_agreement := by
-  intro σ ℓ φ n q era Δ lead hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL'
-        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
-        bs bs' ts ts' hts hts' stO stO' hst hst' hA hA' h hDeep hDeep'
+  intro σ ℓ φ n q era Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' hst hst' hA hA'
+        hAvail hAvail' h hDeep hDeep'
   obtain ⟨hval_dep, _⟩ := validate_deployed_sched_sound hval
   obtain ⟨hval'_dep, _⟩ := validate_deployed_sched_sound hval'
-  exact rust_deployed_agreement hn hq I crypto
-    hG hSigG hexec hClock hBudget hL' hbridge
+  exact rust_deployed_agreement hn hq I crypto crypto'
+    hG hSigG hSigG' hexec hClock hBudget hL'
     hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
     ⟨hA.1, foldSchedOut_to_coreOut hA.2⟩ ⟨hA'.1, foldSchedOut_to_coreOut hA'.2⟩
-    hDeep hDeep'
+    hAvail hAvail' hDeep hDeep'
 
 #print axioms Rust.rust_deployed_sched_loss_agreement
+
+/-- **Cross-time mode 2 deployed key-loss finality (by tip height).** -/
+theorem rust_deployed_sched_loss_finality : MoltPaper.thm_rust_deployed_sched_loss_finality := by
+  intro σ δ_s ℓ φ n q era Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' hst hst' hA hA'
+        hAvail hAvail' hHeightLe h hDeep
+  obtain ⟨hval_dep, _⟩ := validate_deployed_sched_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_sched_sound hval'
+  exact rust_deployed_finality hn hq I crypto crypto'
+    hG hSigG hSigG' hexec hClock hLag hLagLt hBudget hL'
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldSchedOut_to_coreOut hA.2⟩ ⟨hA'.1, foldSchedOut_to_coreOut hA'.2⟩
+    hAvail hAvail' hHeightLe hDeep
+
+/-- **Symmetric cross-time mode 2 deployed key-loss agreement.** -/
+theorem rust_deployed_sched_loss_cross_agreement :
+    MoltPaper.thm_rust_deployed_sched_loss_cross_agreement := by
+  intro σ δ_s ℓ φ n q era Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' hst hst' hA hA'
+        hAvail hAvail' h hDeep hDeep'
+  obtain ⟨hval_dep, _⟩ := validate_deployed_sched_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_sched_sound hval'
+  exact rust_deployed_cross_agreement hn hq I crypto crypto'
+    hG hSigG hSigG' hexec hClock hLag hLagLt hBudget hL'
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldSchedOut_to_coreOut hA.2⟩ ⟨hA'.1, foldSchedOut_to_coreOut hA'.2⟩
+    hAvail hAvail' hDeep hDeep'
+
+/-- **Slot-order cross-time mode 2 deployed key-loss finality companion.** -/
+theorem rust_deployed_sched_loss_finality_slot :
+    MoltPaper.thm_rust_deployed_sched_loss_finality_slot := by
+  intro σ δ_s ℓ φ n q era Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' hst hst' hA hA'
+        hAvail hAvail' hTipLe h hDeep
+  obtain ⟨hval_dep, _⟩ := validate_deployed_sched_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_sched_sound hval'
+  exact rust_deployed_finality_slot hn hq I crypto crypto'
+    hG hSigG hSigG' hexec hClock hLag hLagLt hBudget hL'
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldSchedOut_to_coreOut hA.2⟩ ⟨hA'.1, foldSchedOut_to_coreOut hA'.2⟩
+    hAvail hAvail' hTipLe hDeep
 
 /-- **Theorem (deployed lockstep key-loss agreement)**: mode 3 deployed agreement
 under key loss only (no theft). -/
 theorem rust_deployed_lock_loss_agreement : MoltPaper.thm_rust_deployed_lock_loss_agreement := by
-  intro σ ℓ φ n q Δ lead hn hq C I crypto exposed log G R R' hG sG hSigG hexec hClock hBudget hL'
-        hbridge now now' hClk hClk' cert cert' suffix suffix' hval hval' tl tl' hstr hstr'
-        bs bs' ts ts' hts hts' stO stO' gO gO' hst hst' hgen hgen' hA hA' h hDeep hDeep'
+  intro σ ℓ φ n q Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' gO gO'
+        hst hst' hgen hgen' hA hA' hAvail hAvail' h hDeep hDeep'
   obtain ⟨hval_dep, _⟩ := validate_deployed_lock_sound hval
   obtain ⟨hval'_dep, _⟩ := validate_deployed_lock_sound hval'
-  exact rust_deployed_agreement hn hq I crypto
-    hG hSigG hexec hClock hBudget hL' hbridge
+  exact rust_deployed_agreement hn hq I crypto crypto'
+    hG hSigG hSigG' hexec hClock hBudget hL'
     hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
     ⟨hA.1, foldLockOut_to_coreOut hA.2⟩ ⟨hA'.1, foldLockOut_to_coreOut hA'.2⟩
-    hDeep hDeep'
+    hAvail hAvail' hDeep hDeep'
 
 #print axioms Rust.rust_deployed_lock_loss_agreement
+
+/-- **Cross-time mode 3 deployed key-loss finality (by tip height).** -/
+theorem rust_deployed_lock_loss_finality : MoltPaper.thm_rust_deployed_lock_loss_finality := by
+  intro σ δ_s ℓ φ n q Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' gO gO'
+        hst hst' hgen hgen' hA hA' hAvail hAvail' hHeightLe h hDeep
+  obtain ⟨hval_dep, _⟩ := validate_deployed_lock_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_lock_sound hval'
+  exact rust_deployed_finality hn hq I crypto crypto'
+    hG hSigG hSigG' hexec hClock hLag hLagLt hBudget hL'
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldLockOut_to_coreOut hA.2⟩ ⟨hA'.1, foldLockOut_to_coreOut hA'.2⟩
+    hAvail hAvail' hHeightLe hDeep
+
+/-- **Symmetric cross-time mode 3 deployed key-loss agreement.** -/
+theorem rust_deployed_lock_loss_cross_agreement :
+    MoltPaper.thm_rust_deployed_lock_loss_cross_agreement := by
+  intro σ δ_s ℓ φ n q Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' gO gO'
+        hst hst' hgen hgen' hA hA' hAvail hAvail' h hDeep hDeep'
+  obtain ⟨hval_dep, _⟩ := validate_deployed_lock_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_lock_sound hval'
+  exact rust_deployed_cross_agreement hn hq I crypto crypto'
+    hG hSigG hSigG' hexec hClock hLag hLagLt hBudget hL'
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldLockOut_to_coreOut hA.2⟩ ⟨hA'.1, foldLockOut_to_coreOut hA'.2⟩
+    hAvail hAvail' hDeep hDeep'
+
+/-- **Slot-order cross-time mode 3 deployed key-loss finality companion.** -/
+theorem rust_deployed_lock_loss_finality_slot :
+    MoltPaper.thm_rust_deployed_lock_loss_finality_slot := by
+  intro σ δ_s ℓ φ n q Δ lead hn hq C I crypto crypto' exposed log G R R' hG sG hSigG hSigG'
+        hexec hClock hLag hLagLt hBudget hL' now now' hClk hClk' cert cert' suffix suffix'
+        hval hval' tl tl' hstr hstr' bs bs' ts ts' hts hts' stO stO' gO gO'
+        hst hst' hgen hgen' hA hA' hAvail hAvail' hTipLe h hDeep
+  obtain ⟨hval_dep, _⟩ := validate_deployed_lock_sound hval
+  obtain ⟨hval'_dep, _⟩ := validate_deployed_lock_sound hval'
+  exact rust_deployed_finality_slot hn hq I crypto crypto'
+    hG hSigG hSigG' hexec hClock hLag hLagLt hBudget hL'
+    hClk hClk' hval_dep hval'_dep hstr hstr' hts hts' hst hst'
+    ⟨hA.1, foldLockOut_to_coreOut hA.2⟩ ⟨hA'.1, foldLockOut_to_coreOut hA'.2⟩
+    hAvail hAvail' hTipLe hDeep
 
 /-- **Theorem 2 (deployed no early signing)**: no admissible block on a chain
 accepted by `validate_deployed` is signed more than `ℓ` slots ahead of real time. -/
 theorem rust_deployed_no_early_signing : MoltPaper.thm_rust_deployed_no_early_signing := by
-  intro σ ℓ φ n q Δ lead hn hq C I crypto exposed log G R hG sG hSigG hexec hClock hBudget hL hL'
-        hbridge now cert suffix hval tl hstr bs ts hts stO hst hA B hB hBG r hr
-  obtain ⟨st, cl, stripped, tip, s1, tl_sub, ts0,
-          hst_val, hcl, hstrip, hcons, htip, _, hsig, hts_sig, hids, hsuf, _, _⟩ :=
-    validate_deployed_sound hval
-  rw [hstr] at hstrip; injection hstrip with hstrip; subst hstrip; subst hcons
-  rw [hst] at hst_val; injection hst_val with hst_val; subst hst_val
-  rw [hts] at hts_sig; injection hts_sig with hts_sig; subst hts_sig
-  have htip_rw : molt_petit.tip_slot_from cl.tip_slot (molt_petit.Chain.Cons s1 tl_sub) =
-                 molt_petit.tip_slot_from s1.slot tl_sub := by
-    rw [molt_petit.tip_slot_from]
-  rw [htip_rw] at htip
-  obtain ⟨sTip, hTipS, _⟩ :=
-    tip_slot_from_eq_getLast tl_sub s1.slot (toModelBlock s1) rfl htip
-  obtain ⟨_, hhist, hview⟩ := attestsCore_history hn hq hG hSigG hA
-  have hcv : MoltPetit.Model.claimView (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)) =
-             MoltPetit.Model.claimView (toModelClaim cl) := by
-    rw [← hview, claim_of_state_sound hcl]
-  obtain ⟨hLink, hLinks, hDense⟩ := validate_suffix_sound_view hTipS hsuf hcv
-  have ⟨_hh, _hs, hp⟩ := hLink
-  have ⟨_, T, hT, hSigT, hstO_id, _, _⟩ := foldCoreOut_history_formed hSigG hA.1 (foldCoreOut_to_loose hA.2)
-  have h_tipId : (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)).tipId = hashToNat T.id := by
-    have h1 : (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)).tipId = hashGToNat stO.tip_id :=
-      congrArg (fun v => v.1) hview.symm
-    rw [h1, hstO_id, hashGToNat_toHashG]
-  have hprev_T : (toModelBlock s1).prev = some (hashToNat T.id) := by
-    rw [hp, h_tipId]
-  have hlinks : ChainLinks T.id (.Cons s1 tl_sub) :=
-    chainLinks_of_toModel_linksOk tl_sub hprev_T hLinks
-  have hSigned := dsigned_of_sigs_ok_ids_ok hT hSigT hsig hstr hids hlinks
-  have hc_valid : MoltPetit.Model.ValidChain n.val (fullChain G bs (.Cons s1 tl_sub)) :=
-    MoltPetit.Model.validChain_sound (MoltPetit.Model.grounded_suffix_history_of hhist hTipS hLink hLinks hDense)
-  have hHead : MoltPetit.Model.blockAt? (fullChain G bs (.Cons s1 tl_sub)) 0 = some (toModelBlock G) := by
-    unfold fullChain MoltPetit.Model.blockAt?
-    rw [List.getElem?_append_left (by simp)]
-    exact hhist.head
-  have hAdm : ∀ X ∈ fullChain G bs (.Cons s1 tl_sub), X ≠ toModelBlock G → DSigned I crypto n G X := by
-    intro X hX hXG
-    unfold fullChain at hX
-    rcases List.mem_append.mp hX with hXc | hXtl
-    · rcases hhist.signed X hXc with rfl | hds
-      · exact absurd rfl hXG
-      · exact hds
-    · exact hSigned X hXtl
-  have hAvail : ∀ X ∈ fullChain G bs (.Cons s1 tl_sub),
-      MoltPetit.Model.AvailableAt log (toModelBlock G) X R := by
-    intro X hX
-    by_cases hXG : X = toModelBlock G
-    · exact Or.inl hXG
-    · obtain ⟨r', hr'R, hr'log⟩ := hbridge (hAdm X hX hXG)
-      exact Or.inr ⟨r', hr'R, hr'log⟩
-  exact MoltPetit.Model.exposure_no_early_signing_on hn hexec hClock hBudget hL hL'
+  intro σ ℓ φ n q Δ lead hn hq C I crypto exposed log G R hG sG hSigG hOrd hClock hBudget hL hL'
+        now cert suffix hval tl hstr bs ts hts stO hst hA hAvail B hB hBG r hr
+  obtain ⟨hc_valid, hHead, hAdm, _⟩ :=
+    rust_deployed_extract_core hn hq I crypto hG hSigG hval hstr hts hst hA
+  exact MoltPetit.Model.exposure_no_early_signing_on hn hOrd hClock hBudget hL hL'
     hc_valid hHead hAdm hAvail hB hBG hr
 
 #print axioms Rust.rust_deployed_no_early_signing

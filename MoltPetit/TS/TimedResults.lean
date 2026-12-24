@@ -67,6 +67,41 @@ theorem toTSClaim_injective : Function.Injective toTSClaim := by
     subst hId' hSlot' hHeight' hTail'
     rfl
 
+private lemma ts_timed_certified_extract {n : Nat} {G : Block}
+    {sigOps : MoltPetit.SigOps} {Formed : Block → Prop}
+    {certOps : MoltPetit.CertOps}
+    {h : MoltPetit.RawCertificate} {sc : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+      ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hval : MoltPetit.validateCertifiedChain n sigOps certOps
+              (.cc h (toTSSigned sc)) = true)
+    {s₁ : Block} {srest : Chain}
+    (hsc : stripSigs sc = s₁ :: srest)
+    {sTip : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hFormedS : ∀ B ∈ s₁ :: srest, Formed B)
+    {cl : CertClaim}
+    (hcl : certOps.claim h = toTSClaim cl) :
+    (s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId) ∧
+    linksOk (s₁ :: srest) = true ∧
+    (∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+      quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n) ∧
+    (∀ B ∈ s₁ :: srest, TSSigned n sigOps B ∧ Formed B) := by
+  obtain ⟨hcv, hsg, hsfx⟩ := ts_validateCertifiedChain_sound hval
+  rw [hsc] at hsfx
+  obtain ⟨cl0, hclEq, _⟩ := hUnf hcv
+  have hcl0_eq : cl0 = cl := toTSClaim_injective (hclEq.symm.trans hcl)
+  subst hcl0_eq
+  rw [hcl] at hsfx
+  have hSigned : ∀ B ∈ s₁ :: srest, TSSigned n sigOps B ∧ Formed B := by
+    have hs := ts_sigsOk_signed hsg
+    rw [hsc] at hs
+    intro B hB
+    exact ⟨hs B hB, hFormedS B hB⟩
+  obtain ⟨hLink, hLinks, hDense⟩ := ts_validateSuffix_sound hTipS hsfx
+  exact ⟨hLink, hLinks, hDense, hSigned⟩
+
 /-- **Timed certified light-client safety, TypeScript validator.** -/
 theorem ts_timed_certified_agreement {σ ℓ φ : Nat}
     {n : Nat} (hn : 1 ≤ n)
@@ -76,15 +111,14 @@ theorem ts_timed_certified_agreement {σ ℓ φ : Nat}
     (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ Formed B) σ exposed log)
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
-    (hbridge : ∀ ⦃B : Block⦄, TSSigned n sigOps B → Formed B → ∃ r ≤ R, B ∈ log r)
     {certOps certOps' : MoltPetit.CertOps}
-    (hUnf : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
-      ∃ cl : CertClaim, certOps.claim hc = toTSClaim cl ∧
-        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
-    (hUnf' : ∀ hc : MoltPetit.RawCertificate, certOps'.verify hc = true →
-      ∃ cl : CertClaim, certOps'.claim hc = toTSClaim cl ∧
-        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
     {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+      ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hUnf' : certOps'.verify h' = true →
+      ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
     (hval : MoltPetit.validateCertifiedChain n sigOps certOps
               (.cc h (toTSSigned sc)) = true)
     (hval' : MoltPetit.validateCertifiedChain n sigOps certOps'
@@ -105,38 +139,178 @@ theorem ts_timed_certified_agreement {σ ℓ φ : Nat}
     {c c' : Chain}
     (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl c)
     (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R)
     {k : Nat}
     (hDeep : k + n < (c ++ s₁ :: srest).length)
     (hDeep' : k + n < (c' ++ s₁' :: srest').length) :
     blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k := by
-  obtain ⟨hcv, hsg, hsfx⟩ := ts_validateCertifiedChain_sound hval
-  obtain ⟨hcv', hsg', hsfx'⟩ := ts_validateCertifiedChain_sound hval'
-  rw [hsc] at hsfx
-  rw [hsc'] at hsfx'
-  obtain ⟨cl0, hclEq, _⟩ := hUnf h hcv
-  obtain ⟨cl0', hclEq', _⟩ := hUnf' h' hcv'
-  have hcl0_eq : cl0 = cl := toTSClaim_injective (hclEq.symm.trans hcl)
-  subst hcl0_eq
-  have hcl0'_eq : cl0' = cl' := toTSClaim_injective (hclEq'.symm.trans hcl')
-  subst hcl0'_eq
-  rw [hcl] at hsfx
-  rw [hcl'] at hsfx'
-  have hSigned : ∀ B ∈ s₁ :: srest, TSSigned n sigOps B ∧ Formed B := by
-    have hs := ts_sigsOk_signed hsg
-    rw [hsc] at hs
-    intro B hB
-    exact ⟨hs B hB, hFormedS B hB⟩
-  have hSigned' : ∀ B ∈ s₁' :: srest', TSSigned n sigOps B ∧ Formed B := by
-    have hs := ts_sigsOk_signed hsg'
-    rw [hsc'] at hs
-    intro B hB
-    exact ⟨hs B hB, hFormedS' B hB⟩
-  obtain ⟨hLink, hLinks, hDense⟩ := ts_validateSuffix_sound hTipS hsfx
-  obtain ⟨hLink', hLinks', hDense'⟩ := ts_validateSuffix_sound hTipS' hsfx'
+  obtain ⟨hLink, hLinks, hDense, hSigned⟩ :=
+    ts_timed_certified_extract hUnf hval hsc hTipS hFormedS hcl
+  obtain ⟨hLink', hLinks', hDense', hSigned'⟩ :=
+    ts_timed_certified_extract hUnf' hval' hsc' hTipS' hFormedS' hcl'
   exact exposure_certified_agreement_on hn hexec hClock hBudget hL'
-    (fun B ⟨h1, h2⟩ => hbridge h1 h2)
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned'
-    hRecent hRecent' hc hc' hDeep hDeep'
+    hRecent hRecent' hc hc' hAvail hAvail' hDeep hDeep'
+
+/-- **Cross-time certified light-client finality (by tip height), TypeScript validator.** -/
+theorem ts_timed_certified_finality {σ δ_s ℓ φ : Nat}
+    {n : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block} {R R' : Nat}
+    {sigOps : MoltPetit.SigOps} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => TSSigned n sigOps B ∧ Formed B) exposed log G)
+    (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => TSSigned n sigOps B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {certOps certOps' : MoltPetit.CertOps}
+    {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+      ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hUnf' : certOps'.verify h' = true →
+      ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hval : MoltPetit.validateCertifiedChain n sigOps certOps
+              (.cc h (toTSSigned sc)) = true)
+    (hval' : MoltPetit.validateCertifiedChain n sigOps certOps'
+              (.cc h' (toTSSigned sc')) = true)
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    (hsc : stripSigs sc = s₁ :: srest)
+    (hsc' : stripSigs sc' = s₁' :: srest')
+    {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hFormedS : ∀ B ∈ s₁ :: srest, Formed B)
+    (hFormedS' : ∀ B ∈ s₁' :: srest', Formed B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {cl cl' : CertClaim}
+    (hcl : certOps.claim h = toTSClaim cl)
+    (hcl' : certOps'.claim h' = toTSClaim cl')
+    {c c' : Chain}
+    (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl c)
+    (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    (hHeightLe : sTip.height ≤ sTip'.height)
+    {k : Nat}
+    (hDeep : k + n ≤ sTip.height) :
+    blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k := by
+  obtain ⟨hLink, hLinks, hDense, hSigned⟩ :=
+    ts_timed_certified_extract hUnf hval hsc hTipS hFormedS hcl
+  obtain ⟨hLink', hLinks', hDense', hSigned'⟩ :=
+    ts_timed_certified_extract hUnf' hval' hsc' hTipS' hFormedS' hcl'
+  exact exposure_certified_finality_on hn hexec hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned'
+    hRecent hRecent' hc hc' hAvail hAvail' hHeightLe hDeep
+
+/-- **Symmetric cross-time certified agreement, TypeScript validator.** -/
+theorem ts_timed_certified_cross_agreement {σ δ_s ℓ φ : Nat}
+    {n : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block} {R R' : Nat}
+    {sigOps : MoltPetit.SigOps} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => TSSigned n sigOps B ∧ Formed B) exposed log G)
+    (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => TSSigned n sigOps B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {certOps certOps' : MoltPetit.CertOps}
+    {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+      ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hUnf' : certOps'.verify h' = true →
+      ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hval : MoltPetit.validateCertifiedChain n sigOps certOps
+              (.cc h (toTSSigned sc)) = true)
+    (hval' : MoltPetit.validateCertifiedChain n sigOps certOps'
+              (.cc h' (toTSSigned sc')) = true)
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    (hsc : stripSigs sc = s₁ :: srest)
+    (hsc' : stripSigs sc' = s₁' :: srest')
+    {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hFormedS : ∀ B ∈ s₁ :: srest, Formed B)
+    (hFormedS' : ∀ B ∈ s₁' :: srest', Formed B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {cl cl' : CertClaim}
+    (hcl : certOps.claim h = toTSClaim cl)
+    (hcl' : certOps'.claim h' = toTSClaim cl')
+    {c c' : Chain}
+    (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl c)
+    (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    {k : Nat}
+    (hDeep : k + n < (c ++ s₁ :: srest).length)
+    (hDeep' : k + n < (c' ++ s₁' :: srest').length) :
+    blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k := by
+  obtain ⟨hLink, hLinks, hDense, hSigned⟩ :=
+    ts_timed_certified_extract hUnf hval hsc hTipS hFormedS hcl
+  obtain ⟨hLink', hLinks', hDense', hSigned'⟩ :=
+    ts_timed_certified_extract hUnf' hval' hsc' hTipS' hFormedS' hcl'
+  exact exposure_certified_cross_agreement_on hn hexec hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned'
+    hRecent hRecent' hc hc' hAvail hAvail' hDeep hDeep'
+
+/-- **Slot-order cross-time certified finality companion, TypeScript validator.** -/
+theorem ts_timed_certified_finality_slot {σ δ_s ℓ φ : Nat}
+    {n : Nat} (hn : 1 ≤ n)
+    {exposed : Exposure} {log : TimedLog} {G : Block} {R R' : Nat}
+    {sigOps : MoltPetit.SigOps} {Formed : Block → Prop}
+    (hexec : SigningExecutionOn (fun B => TSSigned n sigOps B ∧ Formed B) exposed log G)
+    (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ Formed B) σ exposed log)
+    (hLag : HonestLagOn (fun B => TSSigned n sigOps B ∧ Formed B) δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
+    {certOps certOps' : MoltPetit.CertOps}
+    {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+      ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hUnf' : certOps'.verify h' = true →
+      ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ Formed B) G cl)
+    (hval : MoltPetit.validateCertifiedChain n sigOps certOps
+              (.cc h (toTSSigned sc)) = true)
+    (hval' : MoltPetit.validateCertifiedChain n sigOps certOps'
+              (.cc h' (toTSSigned sc')) = true)
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    (hsc : stripSigs sc = s₁ :: srest)
+    (hsc' : stripSigs sc' = s₁' :: srest')
+    {sTip sTip' : Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hFormedS : ∀ B ∈ s₁ :: srest, Formed B)
+    (hFormedS' : ∀ B ∈ s₁' :: srest', Formed B)
+    (hRecent : R ≤ sTip.slot + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {cl cl' : CertClaim}
+    (hcl : certOps.claim h = toTSClaim cl)
+    (hcl' : certOps'.claim h' = toTSClaim cl')
+    {c c' : Chain}
+    (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl c)
+    (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ Formed B) G cl' c')
+    (hAvail : ∀ B ∈ c ++ s₁ :: srest, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    (hTipLe : sTip.slot ≤ sTip'.slot)
+    {k : Nat}
+    (hDeep : k + n < (c ++ s₁ :: srest).length) :
+    blockAt? (c ++ s₁ :: srest) k = blockAt? (c' ++ s₁' :: srest') k := by
+  obtain ⟨hLink, hLinks, hDense, hSigned⟩ :=
+    ts_timed_certified_extract hUnf hval hsc hTipS hFormedS hcl
+  obtain ⟨hLink', hLinks', hDense', hSigned'⟩ :=
+    ts_timed_certified_extract hUnf' hval' hsc' hTipS' hFormedS' hcl'
+  exact exposure_certified_finality_slot_on hn hexec hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned'
+    hRecent hRecent' hc hc' hAvail hAvail' hTipLe hDeep
 
 
 theorem lengthOfSigned_toTSSigned (sc : SignedChain MoltPetit.RawSignature) :
@@ -223,108 +397,63 @@ private theorem getD_getLast_cons {g tip : Block} {rest : Chain}
     rw [List.getLast?_cons_cons] at hTip
     simp [hTip]
 
-private theorem ts_deployed_agreement_one_time :
-  ∀ {σ ℓ φ : Nat}
-    {n : Nat} (hn : 1 ≤ n)
-    {exposed : Exposure} {log : TimedLog} {G : Block} {R : Nat}
-    {sigOps : MoltPetit.SigOps}
-    (hexec : SigningExecutionOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) exposed log G)
-    (hClock : HonestClockOn (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) σ exposed log)
-    (hBudget : ExposureBounded n ℓ φ exposed)
-    (hL' : n + maxByzantine n + σ + 1 ≤ quorum n + ℓ)
-    (hbridge : ∀ ⦃B : Block⦄, TSSigned n sigOps B → TSFormed n sigOps G B → ∃ r ≤ R, B ∈ log r)
-    {Δ now now' : Int}
-    {lead : Int}
-    (hClk : (R : Int) + Δ ≤ now + φ) (hClk' : (R : Int) + Δ ≤ now' + φ)
-    {certOps certOps' : MoltPetit.CertOps}
-    (hUnf : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
-    ∃ cl : CertClaim, certOps.claim hc = toTSClaim cl ∧
-    GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
-    TSTipSigned n sigOps G cl (certOps.tipSig hc))
-    (hUnf' : ∀ hc : MoltPetit.RawCertificate, certOps'.verify hc = true →
-    ∃ cl : CertClaim, certOps'.claim hc = toTSClaim cl ∧
-    GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
-    TSTipSigned n sigOps G cl (certOps'.tipSig hc))
-    {h h' : MoltPetit.RawCertificate} {sc sc' : SignedChain MoltPetit.RawSignature}
+private lemma ts_deployed_extract
+    {n φ : Nat} {G : Block} {R : Nat} {sigOps : MoltPetit.SigOps}
+    {Δ now lead : Int}
+    (hClk : (R : Int) + Δ ≤ now + φ)
+    {certOps : MoltPetit.CertOps}
+    {h : MoltPetit.RawCertificate} {sc : SignedChain MoltPetit.RawSignature}
+    (hUnf : certOps.verify h = true →
+      ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl ∧
+        TSTipSigned n sigOps G cl (certOps.tipSig h))
     (hval : MoltPetit.validateDeployed n now Δ lead sigOps certOps
-    (.cc h (toTSSigned sc)) = true)
-    (hval' : MoltPetit.validateDeployed n now' Δ lead sigOps certOps'
-    (.cc h' (toTSSigned sc')) = true)
-    {cl cl' : CertClaim}
-    (hcl : certOps.claim h = toTSClaim cl)
-    (hcl' : certOps'.claim h' = toTSClaim cl')
-    {c c' : Chain}
-    (hc : GroundedHistory n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl c)
-    (hc' : GroundedHistory n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl' c')
-    {k : Nat}
-    (hDeep : k + n < (c ++ stripSigs sc).length)
-    (hDeep' : k + n < (c' ++ stripSigs sc').length),
-    blockAt? (c ++ stripSigs sc) k = blockAt? (c' ++ stripSigs sc') k := by
-  intro σ ℓ φ n hn exposed log G R sigOps hexec hClock hBudget hL' hbridge
-        Δ now now' lead hClk hClk' certOps certOps' hUnf hUnf' h h' sc sc'
-        hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
-  dsimp [MoltPetit.validateDeployed] at hval hval'
-  simp only [Bool.and_eq_true] at hval hval'
+      (.cc h (toTSSigned sc)) = true)
+    {cl : CertClaim}
+    (hcl : certOps.claim h = toTSClaim cl) :
+    ∃ (sb : SignedBlock MoltPetit.RawSignature) (sbrest : SignedChain MoltPetit.RawSignature)
+      (sTip : Block),
+      sc = sb :: sbrest ∧
+      (sb.block :: stripSigs sbrest).getLast? = some sTip ∧
+      MoltPetit.validateCertifiedChain n sigOps certOps (.cc h (toTSSigned (sb :: sbrest))) = true ∧
+      R ≤ sTip.slot + φ ∧
+      (∀ B ∈ sb.block :: stripSigs sbrest, TSFormed n sigOps G B) ∧
+      (sb.block.height = cl.tipHeight + 1 ∧ cl.tipSlot < sb.block.slot ∧
+        sb.block.prev = some cl.tipId) ∧
+      linksOk (sb.block :: stripSigs sbrest) = true ∧
+      (∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+        quorum n ≤ windowCount (cl.tail ++ sb.block :: stripSigs sbrest) u n) ∧
+      (∀ B ∈ sb.block :: stripSigs sbrest, TSSigned n sigOps B ∧ TSFormed n sigOps G B) := by
+  dsimp [MoltPetit.validateDeployed] at hval
+  simp only [Bool.and_eq_true] at hval
   obtain ⟨⟨⟨⟨hvalCC, hlen⟩, hids⟩, hrec⟩, -⟩ := hval
-  obtain ⟨⟨⟨⟨hvalCC', hlen'⟩, hids'⟩, hrec'⟩, -⟩ := hval'
   have hlen_int : 0 < MoltPetit.lengthOfSigned (toTSSigned sc) := of_decide_eq_true hlen
   rw [lengthOfSigned_toTSSigned] at hlen_int
   have hlen_sc : 0 < sc.length := by omega
-  have hsc_ne : sc ≠ [] := by
-    intro h_nil
-    subst h_nil
-    simp at hlen_sc
+  have hsc_ne : sc ≠ [] := fun h_nil => by subst h_nil; simp at hlen_sc
   obtain ⟨sb, sbrest, rfl⟩ := List.exists_cons_of_ne_nil hsc_ne
-  have hlen'_int : 0 < MoltPetit.lengthOfSigned (toTSSigned sc') := of_decide_eq_true hlen'
-  rw [lengthOfSigned_toTSSigned] at hlen'_int
-  have hlen'_sc : 0 < sc'.length := by omega
-  have hsc'_ne : sc' ≠ [] := by
-    intro h_nil
-    subst h_nil
-    simp at hlen'_sc
-  obtain ⟨sb', sbrest', rfl⟩ := List.exists_cons_of_ne_nil hsc'_ne
   let s₁ := sb.block
   let srest := stripSigs sbrest
-  let s₁' := sb'.block
-  let srest' := stripSigs sbrest'
   have ⟨sTip, hTipS⟩ : ∃ t, (s₁ :: srest).getLast? = some t := by
     cases h_t : (s₁ :: srest).getLast? with
     | some t => exact ⟨t, rfl⟩
     | none => simp at h_t
-  have ⟨sTip', hTipS'⟩ : ∃ t, (s₁' :: srest').getLast? = some t := by
-    cases h_t : (s₁' :: srest').getLast? with
-    | some t => exact ⟨t, rfl⟩
-    | none => simp at h_t
   obtain ⟨hcv, hsig, hsfx⟩ := ts_validateCertifiedChain_sound hvalCC
-  obtain ⟨hcv', hsig', hsfx'⟩ := ts_validateCertifiedChain_sound hvalCC'
-  obtain ⟨cl0, hcl0_eq, hG, hTipSig⟩ := hUnf h hcv
+  obtain ⟨cl0, hcl0_eq, _, hTipSig⟩ := hUnf hcv
   have hcl_same : cl0 = cl := toTSClaim_injective (hcl0_eq.symm.trans hcl)
   cases hcl_same
-  obtain ⟨cl0', hcl0'_eq, hG', hTipSig'⟩ := hUnf' h' hcv'
-  have hcl'_same : cl0' = cl' := toTSClaim_injective (hcl0'_eq.symm.trans hcl')
-  cases hcl'_same
   obtain ⟨T, hT_id, -, -, hT_formed, hT_sig⟩ := hTipSig
-  obtain ⟨T', hT'_id, -, -, hT'_formed, hT'_sig⟩ := hTipSig'
   rw [hcl] at hsfx
-  rw [hcl'] at hsfx'
-  obtain ⟨hLink, hLinks, -⟩ := ts_validateSuffix_sound hTipS hsfx
-  obtain ⟨hLink', hLinks', -⟩ := ts_validateSuffix_sound hTipS' hsfx'
-  have hs1_prev : s₁.prev = some T.id := by
-    rw [hLink.2.2, hT_id]
-  have hs1'_prev : s₁'.prev = some T'.id := by
-    rw [hLink'.2.2, hT'_id]
+  obtain ⟨hLink, hLinks, hDense⟩ := ts_validateSuffix_sound hTipS hsfx
+  have hs1_prev : s₁.prev = some T.id := by rw [hLink.2.2, hT_id]
   have hlinks : TSChainLinks T.id (s₁ :: srest) :=
     ts_chainLinks_of_linksOk srest hs1_prev hLinks
-  have hlinks' : TSChainLinks T'.id (s₁' :: srest') :=
-    ts_chainLinks_of_linksOk srest' hs1'_prev hLinks'
-  have hFormedS : ∀ B ∈ s₁ :: srest, TSFormed n sigOps G B := by
+  have hFormedS : ∀ B ∈ s₁ :: srest, TSFormed n sigOps G B := fun B hB =>
+    ts_idsOk_formed T (certOps.tipSig h) (sb :: sbrest) hT_formed hT_sig hsig hids hlinks B hB
+  have hSigned : ∀ B ∈ s₁ :: srest, TSSigned n sigOps B ∧ TSFormed n sigOps G B := by
+    have hs := ts_sigsOk_signed hsig
     intro B hB
-    exact ts_idsOk_formed T (certOps.tipSig h) (sb :: sbrest)
-      hT_formed hT_sig hsig hids hlinks B hB
-  have hFormedS' : ∀ B ∈ s₁' :: srest', TSFormed n sigOps G B := by
-    intro B hB
-    exact ts_idsOk_formed T' (certOps'.tipSig h') (sb' :: sbrest')
-      hT'_formed hT'_sig hsig' hids' hlinks' B hB
+    exact ⟨hs B hB, hFormedS B hB⟩
   have hRecent : R ≤ sTip.slot + φ := by
     simp only [MoltPetit.recentOk] at hrec
     have hrec_le :
@@ -338,44 +467,97 @@ private theorem ts_deployed_agreement_one_time :
     dsimp [MoltPetit.stripSigs, MoltPetit.tipSlotFrom] at hrec_le
     rw [ts_stripSigs, ts_tipSlotFrom, getD_getLast_cons Block.slot hTipS] at hrec_le
     omega
-  have hRecent' : R ≤ sTip'.slot + φ := by
-    simp only [MoltPetit.recentOk] at hrec'
-    have hrec'_le :
-        now' ≤ MoltPetit.tipSlotFrom (certOps'.claim h').tipSlot
-          (MoltPetit.stripSigs (toTSSigned (sb' :: sbrest'))) + Δ :=
-      of_decide_eq_true hrec'
-    rw [show toTSSigned (sb' :: sbrest') =
-      .cons sb'.block.slot sb'.block.height (sb'.block.prev.map Int.ofNat)
-        sb'.block.id sb'.block.contentsHash sb'.block.keyIndex sb'.sig
-        (toTSSigned sbrest') from rfl] at hrec'_le
-    dsimp [MoltPetit.stripSigs, MoltPetit.tipSlotFrom] at hrec'_le
-    rw [ts_stripSigs, ts_tipSlotFrom, getD_getLast_cons Block.slot hTipS'] at hrec'_le
-    omega
-  have hUnf_weak : ∀ hc : MoltPetit.RawCertificate, certOps.verify hc = true →
-      ∃ cl : CertClaim, certOps.claim hc = toTSClaim cl ∧
-        GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl := by
-    intro hc hcv
-    obtain ⟨cl_u, hcl_u, hG_u, _⟩ := hUnf hc hcv
-    exact ⟨cl_u, hcl_u, hG_u⟩
-  have hUnf'_weak : ∀ hc : MoltPetit.RawCertificate, certOps'.verify hc = true →
-      ∃ cl : CertClaim, certOps'.claim hc = toTSClaim cl ∧
-        GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl := by
-    intro hc hcv
-    obtain ⟨cl_u, hcl_u, hG_u, _⟩ := hUnf' hc hcv
-    exact ⟨cl_u, hcl_u, hG_u⟩
-  exact ts_timed_certified_agreement hn hexec hClock hBudget hL' hbridge
-    hUnf_weak hUnf'_weak hvalCC hvalCC' rfl rfl hTipS hTipS' hFormedS hFormedS'
-    hRecent hRecent' hcl hcl' hc hc' hDeep hDeep'
+  exact ⟨sb, sbrest, sTip, rfl, hTipS, hvalCC, hRecent, hFormedS, hLink, hLinks, hDense, hSigned⟩
 
 /-- **Deployed certified light-client safety, TypeScript validator.** -/
 theorem ts_deployed_agreement : MoltPaper.thm_ts_deployed_agreement := by
-  intro σ ℓ φ n hn exposed log G R R' sigOps hexec hClock hBudget hL' hbridge
-        Δ now now' lead hClk hClk' certOps certOps' hUnf hUnf' h h' sc sc'
-        hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
-  exact @ts_deployed_agreement_one_time σ ℓ φ n hn exposed log G (max R R')
-    sigOps hexec hClock hBudget hL'
-    hbridge Δ now now' lead (by rw [Nat.cast_max]; exact hClk) (by rw [Nat.cast_max]; exact hClk')
-    certOps certOps' hUnf hUnf' h h' sc sc'
-    hval hval' cl cl' hcl hcl' c c' hc hc' k hDeep hDeep'
+  intro σ ℓ φ n hn exposed log G R R' sigOps hexec hClock hBudget hL'
+        Δ now now' lead hClk hClk' certOps certOps' h h' sc sc'
+        hUnf hUnf' hval hval' cl cl' hcl hcl' c c' hc hc' hAvail hAvail' k hDeep hDeep'
+  have hClk_max : (max R R' : Nat) + Δ ≤ now + φ := by rw [Nat.cast_max]; exact hClk
+  have hClk'_max : (max R R' : Nat) + Δ ≤ now' + φ := by rw [Nat.cast_max]; exact hClk'
+  obtain ⟨sb, sbrest, sTip, rfl, hTipS, hvalCC, hRecent, hFormedS, _, _, _, _⟩ :=
+    ts_deployed_extract hClk_max hUnf hval hcl
+  obtain ⟨sb', sbrest', sTip', rfl, hTipS', hvalCC', hRecent', hFormedS', _, _, _, _⟩ :=
+    ts_deployed_extract hClk'_max hUnf' hval' hcl'
+  have hUnf_w : certOps.verify h = true →
+      ∃ cl : CertClaim, certOps.claim h = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl :=
+    fun hcv => let ⟨cl_u, h1, h2, _⟩ := hUnf hcv; ⟨cl_u, h1, h2⟩
+  have hUnf'_w : certOps'.verify h' = true →
+      ∃ cl : CertClaim, certOps'.claim h' = toTSClaim cl ∧
+        GroundedCert n (fun B => TSSigned n sigOps B ∧ TSFormed n sigOps G B) G cl :=
+    fun hcv => let ⟨cl_u, h1, h2, _⟩ := hUnf' hcv; ⟨cl_u, h1, h2⟩
+  have hAvail_max : ∀ B ∈ c ++ sb.block :: stripSigs sbrest,
+      AvailableAt log G B (max R R') :=
+    fun B hB => availableAt_mono (le_max_left R R') (hAvail B hB)
+  have hAvail'_max : ∀ B ∈ c' ++ sb'.block :: stripSigs sbrest',
+      AvailableAt log G B (max R R') :=
+    fun B hB => availableAt_mono (le_max_right R R') (hAvail' B hB)
+  exact ts_timed_certified_agreement hn hexec hClock hBudget hL'
+    hUnf_w hUnf'_w hvalCC hvalCC' rfl rfl hTipS hTipS' hFormedS hFormedS'
+    hRecent hRecent' hcl hcl' hc hc' hAvail_max hAvail'_max hDeep hDeep'
+
+/-- **Cross-time deployed certified finality (by tip height), TypeScript validator.** -/
+theorem ts_deployed_finality : MoltPaper.thm_ts_deployed_finality := by
+  intro σ δ_s ℓ φ n hn exposed log G R R' sigOps hexec hClock hLag hLagLt hBudget hL'
+        Δ now now' lead hClk hClk' certOps certOps' h h' sc sc'
+        hUnf hUnf' hval hval' cl cl' hcl hcl' c c' hc hc' hAvail hAvail' hHeightLe k hDeep
+  obtain ⟨sb, sbrest, sTip, rfl, hTipS, _, hRecent, _, hLink, hLinks, hDense, hSigned⟩ :=
+    ts_deployed_extract hClk hUnf hval hcl
+  obtain ⟨sb', sbrest', sTip', rfl, hTipS', _, hRecent', _, hLink', hLinks', hDense', hSigned'⟩ :=
+    ts_deployed_extract hClk' hUnf' hval' hcl'
+  have hTipFull : (c ++ sb.block :: stripSigs sbrest).getLast? = some sTip := by
+    rw [List.getLast?_append, hTipS]; rfl
+  have hTipFull' : (c' ++ sb'.block :: stripSigs sbrest').getLast? = some sTip' := by
+    rw [List.getLast?_append, hTipS']; rfl
+  have hTH : tipHeightD (c ++ sb.block :: stripSigs sbrest) = sTip.height := by
+    simp [tipHeightD, hTipFull]
+  have hTH' : tipHeightD (c' ++ sb'.block :: stripSigs sbrest') = sTip'.height := by
+    simp [tipHeightD, hTipFull']
+  rw [show stripSigs (sb :: sbrest) = sb.block :: stripSigs sbrest from rfl] at hHeightLe hDeep ⊢
+  rw [show stripSigs (sb' :: sbrest') = sb'.block :: stripSigs sbrest' from rfl] at hHeightLe ⊢
+  rw [hTH, hTH'] at hHeightLe
+  rw [hTH] at hDeep
+  exact exposure_certified_finality_on hn hexec hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned'
+    hRecent hRecent' hc hc' hAvail hAvail' hHeightLe hDeep
+
+/-- **Symmetric cross-time deployed certified agreement, TypeScript validator.** -/
+theorem ts_deployed_cross_agreement : MoltPaper.thm_ts_deployed_cross_agreement := by
+  intro σ δ_s ℓ φ n hn exposed log G R R' sigOps hexec hClock hLag hLagLt hBudget hL'
+        Δ now now' lead hClk hClk' certOps certOps' h h' sc sc'
+        hUnf hUnf' hval hval' cl cl' hcl hcl' c c' hc hc' hAvail hAvail' k hDeep hDeep'
+  obtain ⟨sb, sbrest, sTip, rfl, hTipS, _, hRecent, _, hLink, hLinks, hDense, hSigned⟩ :=
+    ts_deployed_extract hClk hUnf hval hcl
+  obtain ⟨sb', sbrest', sTip', rfl, hTipS', _, hRecent', _, hLink', hLinks', hDense', hSigned'⟩ :=
+    ts_deployed_extract hClk' hUnf' hval' hcl'
+  exact exposure_certified_cross_agreement_on hn hexec hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned'
+    hRecent hRecent' hc hc' hAvail hAvail' hDeep hDeep'
+
+/-- **Slot-order cross-time deployed certified finality companion, TypeScript validator.** -/
+theorem ts_deployed_finality_slot : MoltPaper.thm_ts_deployed_finality_slot := by
+  intro σ δ_s ℓ φ n hn exposed log G R R' sigOps hexec hClock hLag hLagLt hBudget hL'
+        Δ now now' lead hClk hClk' certOps certOps' h h' sc sc'
+        hUnf hUnf' hval hval' cl cl' hcl hcl' c c' hc hc' hAvail hAvail' hTipLe k hDeep
+  obtain ⟨sb, sbrest, sTip, rfl, hTipS, _, hRecent, _, hLink, hLinks, hDense, hSigned⟩ :=
+    ts_deployed_extract hClk hUnf hval hcl
+  obtain ⟨sb', sbrest', sTip', rfl, hTipS', _, hRecent', _, hLink', hLinks', hDense', hSigned'⟩ :=
+    ts_deployed_extract hClk' hUnf' hval' hcl'
+  have hTipFull : (c ++ sb.block :: stripSigs sbrest).getLast? = some sTip := by
+    rw [List.getLast?_append, hTipS]; rfl
+  have hTipFull' : (c' ++ sb'.block :: stripSigs sbrest').getLast? = some sTip' := by
+    rw [List.getLast?_append, hTipS']; rfl
+  have hTS : tipSlotD (c ++ sb.block :: stripSigs sbrest) = sTip.slot := by
+    simp [tipSlotD, hTipFull]
+  have hTS' : tipSlotD (c' ++ sb'.block :: stripSigs sbrest') = sTip'.slot := by
+    simp [tipSlotD, hTipFull']
+  rw [show stripSigs (sb :: sbrest) = sb.block :: stripSigs sbrest from rfl] at hTipLe hDeep ⊢
+  rw [show stripSigs (sb' :: sbrest') = sb'.block :: stripSigs sbrest' from rfl] at hTipLe ⊢
+  rw [hTS, hTS'] at hTipLe
+  exact exposure_certified_finality_slot_on hn hexec hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense' hSigned hSigned'
+    hRecent hRecent' hc hc' hAvail hAvail' hTipLe hDeep
 
 end MoltPetit.Model

@@ -52,6 +52,9 @@ abbrev SigningExecutionOn := MoltPetit.Model.SigningExecutionOn
 /-- Honest clocks, for admissible blocks only. -/
 abbrev HonestClockOn := MoltPetit.Model.HonestClockOn
 
+/-- Honest signing lag bound, for admissible non-genesis blocks only. -/
+abbrev HonestLagOn := MoltPetit.Model.HonestLagOn
+
 /-- `B` is the genesis or occurs in the log at some real slot. -/
 abbrev SignedEver := MoltPetit.Model.SignedEver
 
@@ -95,7 +98,6 @@ theorem timed_light_client_safety {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     (hBudget : ExposureBounded n ℓ φ exposed)
     (hL' : n + faultBudget n + σ + 1 ≤ quorum n + ℓ)
     {R : Nat}
-    (hbridge : ∀ ⦃B : Block⦄, Signed B → ∃ r ≤ R, B ∈ log r)
     {cl cl' : CertClaim}
     {s₁ s₁' : Block} {srest srest' : Chain}
     {sTip sTip' : Block}
@@ -117,14 +119,145 @@ theorem timed_light_client_safety {n σ ℓ φ : Nat} (hn : 1 ≤ n)
     {c c' : Chain}
     (hc  : GroundedHistory n Signed G cl c)
     (hc' : GroundedHistory n Signed G cl' c')
+    (hAvail  : ∀ B ∈ c  ++ s₁  :: srest,  AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R)
     {h : Nat}
     (hDeep  : h + n < (c ++ s₁ :: srest).length)
     (hDeep' : h + n < (c' ++ s₁' :: srest').length) :
     blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h := by
   rw [linksOk_eq_core] at hLinks hLinks'
-  exact MoltPetit.Model.exposure_certified_agreement_on hn hexec hClock hBudget hL' hbridge
+  exact MoltPetit.Model.exposure_certified_agreement_on hn hexec hClock hBudget hL'
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
-    hSigned hSigned' hRecent hRecent' hc hc' hDeep hDeep'
+    hSigned hSigned' hRecent hRecent' hc hc' hAvail hAvail' hDeep hDeep'
+
+/-- **Cross-time certified light-client finality (new main `thm:lc`, by tip height).**
+Transported from `MoltPetit.Model.exposure_certified_finality_on`. -/
+theorem timed_light_client_finality {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {Signed : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
+    (hexec : SigningExecutionOn Signed exposed log G)
+    (hClock : HonestClockOn Signed σ exposed log)
+    (hLag : HonestLagOn Signed δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + faultBudget n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS  : (s₁  :: srest).getLast?  = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink  : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+        quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
+        s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+        quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned  : ∀ B ∈ s₁ :: srest,  Signed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', Signed B)
+    (hRecent  : R  ≤ sTip.slot  + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc  : GroundedHistory n Signed G cl c)
+    (hc' : GroundedHistory n Signed G cl' c')
+    (hAvail  : ∀ B ∈ c  ++ s₁  :: srest,  AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    (hHeightLe : sTip.height ≤ sTip'.height)
+    {h : Nat}
+    (hDeep : h + n ≤ sTip.height) :
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h := by
+  rw [linksOk_eq_core] at hLinks hLinks'
+  exact MoltPetit.Model.exposure_certified_finality_on hn hexec hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
+    hSigned hSigned' hRecent hRecent' hc hc' hAvail hAvail' hHeightLe hDeep
+
+/-- **Symmetric cross-time certified light-client agreement.**
+Transported from `MoltPetit.Model.exposure_certified_cross_agreement_on`. -/
+theorem timed_light_client_cross_agreement {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {Signed : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
+    (hexec : SigningExecutionOn Signed exposed log G)
+    (hClock : HonestClockOn Signed σ exposed log)
+    (hLag : HonestLagOn Signed δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + faultBudget n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS  : (s₁  :: srest).getLast?  = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink  : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+        quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
+        s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+        quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned  : ∀ B ∈ s₁ :: srest,  Signed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', Signed B)
+    (hRecent  : R  ≤ sTip.slot  + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc  : GroundedHistory n Signed G cl c)
+    (hc' : GroundedHistory n Signed G cl' c')
+    (hAvail  : ∀ B ∈ c  ++ s₁  :: srest,  AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    {h : Nat}
+    (hDeep  : h + n < (c  ++ s₁  :: srest).length)
+    (hDeep' : h + n < (c' ++ s₁' :: srest').length) :
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h := by
+  rw [linksOk_eq_core] at hLinks hLinks'
+  exact MoltPetit.Model.exposure_certified_cross_agreement_on hn hexec hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
+    hSigned hSigned' hRecent hRecent' hc hc' hAvail hAvail' hDeep hDeep'
+
+/-- **Slot-order cross-time certified light-client finality companion.**
+Transported from `MoltPetit.Model.exposure_certified_finality_slot_on`. -/
+theorem timed_light_client_finality_slot {n σ δ_s ℓ φ : Nat} (hn : 1 ≤ n)
+    {Signed : Block → Prop} {exposed : Exposure} {log : TimedLog} {G : Block}
+    (hexec : SigningExecutionOn Signed exposed log G)
+    (hClock : HonestClockOn Signed σ exposed log)
+    (hLag : HonestLagOn Signed δ_s exposed log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : ExposureBounded n ℓ φ exposed)
+    (hL' : n + faultBudget n + σ + 1 ≤ quorum n + ℓ)
+    {R R' : Nat}
+    {cl cl' : CertClaim}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS  : (s₁  :: srest).getLast?  = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink  : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+        quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧
+        s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+        quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hSigned  : ∀ B ∈ s₁ :: srest,  Signed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', Signed B)
+    (hRecent  : R  ≤ sTip.slot  + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc  : GroundedHistory n Signed G cl c)
+    (hc' : GroundedHistory n Signed G cl' c')
+    (hAvail  : ∀ B ∈ c  ++ s₁  :: srest,  AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    (hTipLe : sTip.slot ≤ sTip'.slot)
+    {h : Nat}
+    (hDeep : h + n < (c ++ s₁ :: srest).length) :
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h := by
+  rw [linksOk_eq_core] at hLinks hLinks'
+  exact MoltPetit.Model.exposure_certified_finality_slot_on hn hexec hClock hLag hLagLt hBudget hL'
+    hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
+    hSigned hSigned' hRecent hRecent' hc hc' hAvail hAvail' hTipLe hDeep
 
 /-! ## Forged chains cannot run ahead of real time (`lem:forge`) -/
 
@@ -143,6 +276,12 @@ alias exposure_no_early_signing_ever := MoltPetit.Model.exposure_no_early_signin
 
 /-- Timed certified safety for the TypeScript validator (`thm:lc`). -/
 alias ts_timed_certified_agreement := MoltPetit.Model.ts_timed_certified_agreement
+
+alias ts_timed_certified_finality := MoltPetit.Model.ts_timed_certified_finality
+
+alias ts_timed_certified_cross_agreement := MoltPetit.Model.ts_timed_certified_cross_agreement
+
+alias ts_timed_certified_finality_slot := MoltPetit.Model.ts_timed_certified_finality_slot
 
 /-! ## Admissibility-restricted forms -/
 
