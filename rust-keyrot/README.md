@@ -145,10 +145,9 @@ verification.
   length `E` is designed for divisors below `2^20`. So the circuit accepts a
   valid chain only with slots, heights and key versions below `2^40`, and the
   prover refuses unless `0 < n, E < 2^20`.
-- **Compaction limit.** Native validation has no such upper bound: a validator
-  can sign a block with a key version of `2^40` or more, which every native
-  check accepts and no proof can fold. One such block ends compaction for that
-  chain, and its suffix then only grows.
+- **Key versions.** The native signature check also rejects key versions of
+  `2^40` or more, so one validator cannot end compaction by signing with a
+  version that no proof can fold.
 - **What a certificate relies on.** The certificate theorems hold for a
   deployment only if the circuits and the proof system are sound: the gadgets
   (arithmetic, comparison, division, id-hash, cold-root Merkle and signature

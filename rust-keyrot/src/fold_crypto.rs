@@ -30,6 +30,7 @@ use molt_petit::{
     WireSignedChain,
 };
 
+use crate::backend::CMP_BITS;
 use crate::fold_circuit::{
     bundle_digest, deleg_digest, exposed_state, BlockSig, ColdRootRegistry, FoldBlock, Mode,
     SigBinding, CERT_DOMAIN_TAG, KEY_FOR_DOMAIN_TAG,
@@ -893,6 +894,11 @@ impl FoldVerifier {
 
 impl Crypto for FoldVerifier {
     fn verify(&self, key: &Hash, b: &Block, sig: &Hash) -> bool {
+        // The fold circuit range-checks key versions below 2^CMP_BITS. Accepting
+        // a larger one here would end compaction for the chain.
+        if b.key_index >= 1u64 << CMP_BITS {
+            return false;
+        }
         let table = self.sigs.borrow();
         let Some(bundle) = table.get(&hkey(sig)) else {
             return false;
@@ -1880,6 +1886,28 @@ mod tests {
             signer.sign(&sk, &b);
         }));
         assert!(res.is_err(), "signing after leaf exhaustion must panic");
+        let _ = std::fs::remove_dir_all(&cl._dir);
+    }
+
+    #[test]
+    fn verify_rejects_key_versions_the_circuit_cannot_cover() {
+        let limit = 1u64 << CMP_BITS;
+        let n = 3;
+        let cl = make_xmss_cluster("ki_limit", n, Mode::K, &[limit - 1, limit], dummy_vd());
+        let pr = producer_for_slot(n, 1);
+        let signer = &cl.signers[pr as usize];
+        for (ki, accepted) in [(limit - 1, true), (limit, false)] {
+            let b = Block {
+                slot: 1,
+                height: 1,
+                prev: None,
+                id: Hash { a: 11, b: 22, c: 33, d: 44 },
+                contents_hash: Hash { a: 1, b: 2, c: 3, d: 4 },
+                key_index: ki,
+            };
+            let sig = signer.sign(&signer.sk_for(pr), &b);
+            assert_eq!(signer.verify(&signer.key_for(pr, ki), &b, &sig), accepted, "key version {ki}");
+        }
         let _ = std::fs::remove_dir_all(&cl._dir);
     }
 

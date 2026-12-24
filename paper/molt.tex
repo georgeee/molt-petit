@@ -202,7 +202,7 @@ $\mathit{now}$ & local clock reading, in slots & Def.~\ref{def:verifier} \\
 $\Delta$ & recency bound: how old a tip may be on the local clock & Def.~\ref{def:verifier} \\
 $\mathit{lead}$ & how far ahead of its clock a client accepts a tip & Def.~\ref{def:verifier} \\
 $d$ & trust depth: $n$ blocks, or $2n$ in mode~3 & Def.~\ref{def:verifier} \\
-$r$ & real time, in slots & Def.~\ref{def:exec} \\
+$r$ & real time, in slots & Sec.~\ref{sec:assumptions} \\
 $\sigma$, $\delta$ & how far honest signers' clocks run ahead; how far client clocks run behind & Asm.~\ref{ass:clock} \\
 $\ell$, $\varphi$ & how far before and after a window its exposure budget looks & Asm.~\ref{ass:budget} \\
 \iftriagehide\else$\rho$, $T$ & rented slots and stolen-key validators per window & Thm.~\ref{thm:lock} \\\fi
@@ -367,14 +367,18 @@ The genesis is signed by validator~$0$. In mode~2 its key version meets the sche
 The attacker controls message delivery.
 It can take signing keys at any time, for a while or for good, and sign anything with them.
 
+Real time $r$ is measured in slots: by a perfect clock, slot $s$ runs while $r = s$.
+
 \begin{definition}[Honest validator]\label{def:honest}
 An honest validator signs at most one block per slot, ever.
 It keeps a record of the slots it has signed, and this record survives the loss of its key.
-It signs for slot $s$ only once its own clock has reached $s$, and it meets the bounds that Assumption~\ref{ass:clock} sets for validators.
+It signs for slot $s$ only once its own clock has reached $s$, and before real time $s + \varphi$, where $\varphi \ge 1$ is the bound of Assumption~\ref{ass:budget}.
+Its clock meets the bound of Assumption~\ref{ass:clock}.
 \end{definition}
 
+Some results do not use all of these time conditions (Table~\ref{tab:uses}). For them, a validator that breaks only an unused condition still counts as honest.
+
 \begin{definition}[Exposed slot]\label{def:exec}
-Real time $r$ is measured in slots: by a perfect clock, slot $s$ runs while $r = s$.
 A slot is \emph{exposed} at real time $r$ if its validator is not honest, or if someone else can sign for it at time $r$ with any version of its key.
 Exposure can start and stop.
 A lost key that nobody holds exposes nothing.
@@ -397,7 +401,6 @@ If a certificate verifies, then there is a valid chain of admissible blocks, all
 
 \begin{assumption}[Clocks]\label{ass:clock}
 An honest validator's clock is at most $\sigma$ slots ahead of real time.
-It signs its block for slot $s$ before real time $s + \varphi$, where $\varphi \ge 1$ is the bound of Assumption~\ref{ass:budget}.
 A client's clock is at most $\delta$ slots behind real time.
 Both $\sigma$ and $\delta$ are whole numbers, rounded up.
 \end{assumption}
@@ -439,7 +442,7 @@ Finality (Thm.~\ref{thm:final}) & yes & yes & no & \multicolumn{2}{l}{the run's 
 Liveness (Thm.~\ref{thm:live-run}) & yes & yes & no & \multicolumn{2}{l}{the run's clock bounds} & liveness budget \\
 \bottomrule
 \end{tabular}
-\caption{Assumptions used by each result. Certificates are needed only for certified chains, and the client clock only where a client checks recency; mode~3 reads the client's clock directly. Only Theorems~\ref{thm:lc}, \ref{thm:keyloss} and~\ref{thm:sched} need the bound on late signing. Theorem~\ref{thm:final} also needs the safety conditions of Definition~\ref{def:runcond}, and Theorem~\ref{thm:live-run} its liveness conditions. Theorem~\ref{thm:tight} constructs a run and needs no assumption.}
+\caption{Assumptions used by each result. Certificates are needed only for certified chains, and the client clock only where a client checks recency; mode~3 reads the client's clock directly. Only Theorems~\ref{thm:lc}, \ref{thm:keyloss} and~\ref{thm:sched} need the bound on late signing (Definition~\ref{def:honest}). Theorem~\ref{thm:final} also needs the safety conditions of Definition~\ref{def:runcond}, and Theorem~\ref{thm:live-run} its liveness conditions. Theorem~\ref{thm:tight} constructs a run and needs no assumption.}
 \label{tab:uses}
 \end{table}
 
@@ -448,7 +451,7 @@ Liveness (Thm.~\ref{thm:live-run}) & yes & yes & no & \multicolumn{2}{l}{the run
 \label{sec:lc}
 
 \begin{theorem}[Light-client safety; Lean \code{timed\_light\_client\_finality}]\label{thm:lc}
-Under Assumptions~\ref{ass:sig}--\ref{ass:budget}, take a chain with tip height $H \ge n$ that a client accepts.
+Under Assumptions~\ref{ass:sig}--\ref{ass:budget}, with honest validators as in Definition~\ref{def:honest}, take a chain with tip height $H \ge n$ that a client accepts.
 Then every chain with tip height at least $H$ that a client accepts, at any time, has the same blocks at heights $0$ to $H - n$.
 \end{theorem}
 
@@ -465,7 +468,7 @@ If the second chain has a block after $t_1$ that was signed while its slot was n
 Otherwise, let $U$ be the $n$-slot window that ends at the second chain's tip.
 
 Every block of the second chain in $U$ was signed at most $\varphi$ slots after $U$.
-In the first case, the block just after $U$ was signed by its own validator, and so in time (Assumption~\ref{ass:clock}). By~(C2), no block before it was signed later.
+In the first case, the block just after $U$ was signed by its own validator, and so in time (Definition~\ref{def:honest}). By~(C2), no block before it was signed later.
 In the second case, the tip was recent when the client checked it, and (C3) gives the bound.
 No block was signed more than $\ell$ slots too early (Section~\ref{sec:timed}).
 So every exposed signature among these blocks counts against the budget of $U$.
@@ -516,9 +519,9 @@ The proof of Theorem~\ref{thm:lc} needs this only for chains longer than $n$ blo
 \paragraph{Lost, stolen and controlled.}
 A key is \emph{lost} if nobody holds it any more, for example because it was destroyed.
 A key is \emph{stolen} if someone else holds it. A stolen version can sign anything, forever; we do not assume forward security~\cite{forwardsec}.
-An attacker can also control a validator's signer for a while without taking the key.
-In modes~1 and~2, such control counts only against windows near that time.
-In mode~3, the same holds only if the signing device refuses to sign for any slot but the current one. Otherwise the key counts as stolen.
+An attacker can also control a validator's signer for a while without taking the key. We call this a \emph{rental}. A rented signer signs anything the attacker wants, also for other slots.
+In Theorems~\ref{thm:lc}, \ref{thm:keyloss} and~\ref{thm:sched}, a rental counts only against windows near the time of the rental.
+In Theorem~\ref{thm:lock-gen}, it counts against every grid window for whose slots the rented signer signed a block.
 
 A version counts as stolen as soon as the attacker can sign with it.
 Operators should therefore generate the key of each version independently, so that one theft exposes one version.
@@ -574,7 +577,7 @@ Let $\mathit{Controlled}(i, r)$ mean that validator $i$ is not honest or the att
 In mode~2, slot $s$ of validator $i$ is exposed at $r$ if $\mathit{Controlled}(i, r)$ holds, or $\mathit{Stolen}(i, j, r)$ for some $j \ge \mathit{gen}(s)$.
 
 \begin{theorem}[Mode 2 under key theft; Lean \code{sched\_exposure\_certified\_finality}]\label{thm:sched}
-Take the assumptions of Theorem~\ref{thm:lc}, with exposure as just defined for mode~2 and with honest signing required only for blocks that follow the schedule.
+Take the assumptions of Theorem~\ref{thm:lc}, with exposure as just defined for mode~2 and with honest signing (Definition~\ref{def:honest}) required only for blocks that follow the schedule.
 Take a chain with tip height $H \ge n$ that a client accepts under mode~2's rule.
 Then every chain with tip height at least $H$ that a client accepts under this rule, at any time, has the same blocks at heights $0$ to $H - n$.
 \end{theorem}
@@ -604,7 +607,8 @@ A validator that loses its key continues at the next switch. Until then its slot
 
 \emph{Exposure.}
 Mode~3 separates two kinds of fault.
-A \emph{rented} slot is one whose signer the attacker controls for that slot only.
+A slot is \emph{rented} if its validator's rented signer signed a block for it, during that slot or at any other time. Signing only the block's id counts too.
+In a rental, the attacker does not copy the key, since that would be theft, and outside the rental the validator is honest.
 A \emph{stolen} key is one version of one validator's key that is ever in someone else's hands. It can sign for any slot.
 All keys of a validator that is not honest count as stolen.
 
@@ -630,6 +634,8 @@ The \emph{mode-3 budget} at clock reading $\mathit{now}$ requires:
 \item for every version $j$, at most $\fmax$ validators ever have their version-$j$ key stolen.
 \end{itemize}
 \end{definition}
+
+One rental can count in several grid windows. If the signer signs for a slot only while that slot runs, the rental counts only in the grid windows in which it takes place.
 
 \begin{theorem}[Mode 3 under key theft; Lean \code{lockstepGen\_recent\_certified\_history\_agreement\_two\_readings}]\label{thm:lock-gen}
 Under Assumptions~\ref{ass:hash}, \ref{ass:cert} and~\ref{ass:rotation-honest}, take two chains that clients accept under mode~3's rule, each at its own clock reading. Let the mode-3 budget hold at the earlier reading.
@@ -795,7 +801,7 @@ This holds for full nodes at any two times, and no node needs to be connected.
 Here ``the end of slot $t$'' for node $v$ means after $\mathit{post}(v,t)$.
 
 \paragraph{Why it holds.}
-For two chains, the argument is that of Theorem~\ref{thm:lc}. The run's clock bounds give what Assumption~\ref{ass:clock} gives there: an honest block is signed by the end of its slot, and a chain's tip is recent when a node switches to it.
+For two chains, the argument is that of Theorem~\ref{thm:lc}. The run conditions give what Definition~\ref{def:honest} and Assumption~\ref{ass:clock} give there: an honest block is signed by the end of its slot, and a chain's tip is recent when a node switches to it.
 Select never makes a node's chain shorter, so a block at depth $n$ stays on the node's chain.
 
 \subsection{Liveness}
@@ -857,14 +863,14 @@ Up to a 64-bit slot horizon (with model block production; Section~\ref{sec:impl}
 
 \begin{triage}{T3}{Timed-run recency intuition, non-vacuity witness, and per-mode local liveness}
 \paragraph{Why the recency bound.}
-A rented signer can sign for any of its validator's slots.
-Recency (with $\Delta + 1 \le c_{\max}(n)$ and startup rule~4) forces every rented block on an adopted chain to carry the rented slot itself.
-Thus a rental costs only its own slot; the $+1$ covers receiver lag under one slot.
+A controlled signer can sign for any of its validator's slots.
+Recency (with $\Delta + 1 \le c_{\max}(n)$ and startup rule~4) forces every block that was signed by that signer during a controlled slot, and is on an adopted chain, to carry that slot itself.
+Thus a controlled slot costs only itself; the $+1$ covers receiver lag under one slot.
 
 \paragraph{Non-vacuity witness.}
 Lean exhibits a concrete non-vacuous run (\plaincode{RunWitness.witness\_all\_modes\_nonvacuous}, in \code{MoltPetit/Model/LivenessSyncRun.lean}, not restated in \code{Spec/}).
 It uses $n = 4$, $K = 4$, $\Delta = 2$, and bounds $\sigma_t = \delta_t = d_{\mathrm{net}} = 1$.
-Clocks are exact, with no rentals and a silent attacker.
+Clocks are exact, with no controlled slots and a silent attacker.
 
 \paragraph{Per-mode local liveness.}
 Under a correct signature scheme and Theorem~\ref{thm:live}'s hypotheses, each mode's signed validator lets an honest producer extend.
@@ -1003,47 +1009,40 @@ XMSS needs signer state, as height $h$ gives $2^{h}$ one-time leaves used one pe
 At $h = 10$, $n = 7$, and $\tau = 4$\,s, a key lasts about eight hours.
 \end{triage}
 
-\begin{triage}{T8}{Related work}
 \section{Related work}
+\label{sec:related}
 
-\paragraph{Vote-free round-robin protocols.}
-Ouroboros-BFT~\cite{oubft} shares our skeleton: $n$ servers take round-robin slots without votes and tolerate $t < n/3$ Byzantine faults on a synchronous network.
-Proof-of-authority protocols such as Aura and Clique also rotate fixed signers without votes.
-There a cloned sealer key can split them across a transient partition~\cite{clones}.
-Their settlement is a local-view rule, so sparse periods only delay it.
-Molt Petit makes producer density a validity rule, carrying agreement to history-free clients while halting on sparse windows (Section~\ref{sec:limitations}).
+\paragraph{Round-robin without votes.}
+Ouroboros-BFT~\cite{oubft} is the closest relative.
+Its $n$ servers take round-robin slots without votes and tolerate $t < n/3$ Byzantine faults on a synchronous network.
+It already uses density: a new client accepts a block once a dense stretch follows it, with at least $2t + 1$ correctly signed blocks in about $3t + 1$ slots. As an alternative validity test, a remark there sketches a similar check, which counts distinct signers, for every block from genesis except the most recent ones.
+Its proof assumes at most $t$ faulty servers and timely delivery; if messages are late it can fork. Without other failures, it converges again once delivery is timely.
+
+Molt Petit builds the whole protocol on such a rule: a chain is valid only if every complete window is dense, and safety is proved from this.
+It limits how many keys are exposed per window, not over the whole run; mode~3 also limits the stolen keys of each key version. Its safety needs bounded clock error but no bound on message delay.
+One certificate of constant size, together with a direct check of the last blocks, shows that the whole chain from genesis follows the rules.
+The price of the density rule is that a sparse window halts the chain for good, and that liveness holds only up to about $n/6$ bad slots per window (Theorem~\ref{thm:tight}).
+
+Proof-of-authority protocols such as Aura and Clique also rotate permissioned signers without voting on blocks.
+There, a malicious signer that clones its own key can split the network while messages between two groups of signers are delayed~\cite{clones}.
+A node settles a block once a majority of signers has built on it, so empty slots only delay settlement.
 
 \paragraph{Density in proof-of-stake.}
-Ouroboros Genesis~\cite{genesis} resolves deep forks by comparing post-fork growth rates (replaying history), and Mina's Samasika~\cite{mina} summarizes minimum window density in a constant-size proof.
-Both use density for probabilistic \emph{fork choice}, like Ouroboros and Praos's longest chain.
-Molt Petit instead makes density a \emph{validity rule} for deterministic depth-$n$ agreement ($2n$ under mode~3's per-generation budget).
-The Ouroboros family~\cite{ouroboros,praos} is also stake-weighted and (from Praos on) uses private VRF leader election.
+Ouroboros Genesis~\cite{genesis} and Mina~\cite{mina} use the density of a chain to choose between deep forks; for short forks, the longer chain wins.
+Their agreement holds with high probability, and stake decides who may produce a block.
+In Molt Petit, density decides whether a chain is valid at all, and agreement at the trust depth is deterministic under its assumptions.
 
-\paragraph{Succinct certificates and light clients.}
-Mina~\cite{mina} pioneered constant-size recursive certificates that also attest ledger transitions.
-Ours attests only links, density, and signatures (block ids, not payload validity or availability), and requires recency.
-Both use incrementally verifiable computation~\cite{ivc} by proof recursion (Mina now with accumulation), not a folding scheme like Nova~\cite{nova}.
-Plumo~\cite{plumo} syncs clients via SNARK-proved committee hand-offs, while NiPoPoWs~\cite{nipopow} and FlyClient~\cite{flyclient} prove proof-of-work weight probabilistically.
-Molt Petit instead proves a deterministic validity rule without sampling.
-
-\paragraph{BFT with deterministic finality.}
-Tendermint~\cite{tendermint} and HotStuff~\cite{hotstuff} also rotate fixed validators with deterministic finality, exchanging votes to reach a $2n/3$ quorum certificate.
-Their clients verify one quorum certificate without a clock for safety, giving finality within a few message rounds and, at small $n$, possibly fewer bytes.
-Molt Petit accepts depth-$n$ latency, a clock assumption, and halting.
-In return, it gets one signature per block, a download size independent of chain length (with only a few field elements per validator), and an exposure budget that starts and stops.
-
-\paragraph{Long-range attacks and time-bounded faults.}
-Late key leaks are the classic long-range threat~\cite{stakebleeding}.
-Forward-secure signatures~\cite{forwardsec} (as in Praos) rely on per-slot erasure, while weak subjectivity~\cite{weaksubj} requires trusted checkpoints.
-Our windowed budget is a mobile-adversary bound~\cite{mobilevirus} akin to PBFT's proactive-recovery window~\cite{bftpr}.
-Our recency check resembles Tendermint's trusting period~\cite{tmlight}; under our assumptions, forks from late leaks fail recency.
+\paragraph{BFT with votes.}
+Tendermint~\cite{tendermint} and HotStuff~\cite{hotstuff} also rotate the block proposer among known validators.
+The validators vote, and a block is final after a few message rounds, once more than two thirds of the voting power has signed.
+While the validator set does not change, a client can check one such set of signatures.
+In Molt Petit, a block carries only its producer's signature and the delegation of the producer's key.
+The price is a trust depth of $n$ blocks ($2n$ in mode~3), bounded clock error for safety, and a chain that halts for good after one sparse window.
 
 \paragraph{Machine-checked consensus.}
-Verdi~\cite{verdi} (Raft) and Velisarios~\cite{velisarios} (PBFT) verify protocols in Coq, and IronFleet~\cite{ironfleet} refines a Dafny implementation including liveness.
-Ouroboros and Plumo have pen-and-paper proofs.
-Rather than extracting or writing in the verifier's language, we translate the Rust source into Lean~\cite{lean,mathlib} using Charon + Aeneas~\cite{aeneas}.
-Tendermint's light client~\cite{tmlight} is TLA$^{+}$ model-checked, whereas ours is proved for the translated code.
-\end{triage}
+Thomsen and Spitters~\cite{thomsen} prove safety and liveness of a longest-chain proof-of-stake protocol in Coq.
+Velisarios~\cite{velisarios} is a Coq framework for BFT implementations, with a safety proof for PBFT.
+We prove a different kind of protocol, with a light client. Our light-client safety theorems also cover a Lean translation of our Rust client.
 
 \section{Limitations}
 \label{sec:limitations}
@@ -1061,13 +1060,13 @@ Tendermint's light client~\cite{tmlight} is TLA$^{+}$ model-checked, whereas our
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \emph{Time.} A client needs a clock source that does not depend on the peer it downloads from. If more than $\fmax$ validators share one clock source, an attacker who controls it can push their clocks past $\sigma$ and break the exposure budget.
 \item \emph{Spare slots.} Outages, late blocks, key recovery, uncoordinated switches and attacks all use the same allowance of $\beta$ bad slots per window. Faults with a common cause count in full.
-\item \emph{Signing.} A signer that signs whatever its host sends turns any break-in into key theft. A signer must refuse every slot older than the one its clock shows, also after a restart, and its clock must be at most $\varphi - 1$ slots behind real time. Finality and liveness also need the Timing condition of Definition~\ref{def:runcond}, which keeps clock error below one slot. A validator that restores an old signing record, or runs two copies, may sign a slot twice, and then counts as exposed. If it loses the record, it must stay silent until its clock is past every slot it may have signed.
+\item \emph{Signing.} If a signer signs whatever its host sends, one short break-in can give an attacker blocks for many slots. A signer must refuse every slot older than the one its clock shows, also after a restart, and its clock must be at most $\varphi - 1$ slots behind real time. Finality and liveness also need the Timing condition of Definition~\ref{def:runcond}, which keeps clock error below one slot. A validator that restores an old signing record, or runs two copies, may sign a slot twice, and then counts as exposed. If it loses the record, it must stay silent until its clock is past every slot it may have signed.
 \item \emph{Erasure.} Nobody can check that an operator erased a key. Backups, replicas, snapshots and swap keep copies.
 \item \emph{Delegations.} They never expire and cannot be revoked. Nothing acts on double signatures.
 \item \emph{Payloads.} A certificate covers a hash of the payload, not its validity or availability.
 \item \emph{Mode checks.} The reference producer does not check the mode's rule, so a node must check it before it signs. Otherwise it can extend a chain that every client of that mode rejects.
 \item \emph{Input size.} The client rebuilds a received chain before it checks a signature, and full-chain selection reads the whole chain each time. The network layer must limit the length of what it passes on. Stack size and running time are not modelled.
-\item \emph{Compaction.} We do not prove that compaction always succeeds. The prototype's circuit accepts key versions below $2^{40}$ only, but the native checks accept larger ones. In modes~1 and~2, one validator can therefore stop compaction for good.
+\item \emph{Compaction.} We do not prove that compaction always succeeds.
 \item \emph{Changes.} A new roster, genesis, circuit, signature scheme or parameter is a new deployment. Every client needs new setup data.
 \item \emph{Scale.} We measured only $n = 7$, and no network of nodes.
 \end{itemize}
@@ -1144,7 +1143,7 @@ Selection equals Select & none & \plaincode{select\_wire\_chain\_equiv} (\code{R
 
 The key-loss theorems of the model are about full chains, and their Rust forms are about certified chains.
 Theorem~\ref{thm:tight} for $n = 4, 5$ takes the halt from the proof of \plaincode{liveness\_budget\_tight\_all\_n} in \code{MoltPetit/Model/LivenessTightRun.lean}.
-Lean writes Assumption~\ref{ass:budget} as \code{ExposureBounded}, once-per-slot signing with (C1) and (C2) as \code{SigningExecutionOn}, the two signer bounds of Assumption~\ref{ass:clock} as \code{HonestClockOn} (not too early) and \code{HonestLagOn} (not too late), Assumption~\ref{ass:rotation-honest} and the mode-3 budget as \code{LockstepPackageGenOn}, a timed run as \code{TimedSyncRun}, and Select as \code{selCond}.
+Lean writes Assumption~\ref{ass:budget} as \code{ExposureBounded}, once-per-slot signing with (C1) and (C2) as \code{SigningExecutionOn}, the two time bounds of an honest validator (Definition~\ref{def:honest}) as \code{HonestClockOn} (not too early) and \code{HonestLagOn} (not too late), Assumption~\ref{ass:rotation-honest} and the mode-3 budget as \code{LockstepPackageGenOn}, a timed run as \code{TimedSyncRun}, and Select as \code{selCond}.
 The certificate assumption is \code{GroundedHistory} in the model and \code{AttestsCore}, \code{AttestsK}, \code{AttestsSched} or \code{AttestsLock} for Rust.
 
 \subsection{The symbolic model of the cryptography}
@@ -1245,7 +1244,7 @@ If both clients check at the same time, Theorem~\ref{thm:lc} does not need the b
 
 \paragraph{Cumulative budget.}
 Suppose the budget counts every exposure up to $\varphi$ slots after a window, however early.
-Then agreement between two checks at the same time needs neither signer bound of Assumption~\ref{ass:clock} nor~(C2).
+Then agreement between two checks at the same time needs neither time bound of Definition~\ref{def:honest} nor~(C2).
 With~(C2) and the bound $\sigma$, a block $B \ne G$ at slot $n - 1$ or later on a valid chain of admissible blocks is signed at most $n + \fmax + \sigma + 1 - \quorum$ slots early.
 
 \paragraph{Mode 3 depth.}
@@ -1293,68 +1292,28 @@ The consensus check is under $2\%$ of rows~4 and~5.}
 \begin{thebibliography}{99}
 \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 
-\iftriagehide\else
-\bibitem{ouroboros}
-A.~Kiayias, A.~Russell, B.~David, R.~Oliynykov.
-\emph{Ouroboros: A Provably Secure Proof-of-Stake Blockchain Protocol}.
-CRYPTO 2017.
-\fi
 
-\iftriagehide\else
-\bibitem{praos}
-B.~David, P.~Ga\v{z}i, A.~Kiayias, A.~Russell.
-\emph{Ouroboros Praos: An Adaptively-Secure, Semi-synchronous
-Proof-of-Stake Blockchain}. EUROCRYPT 2018.
-\fi
 
-\iftriagehide\else
 \bibitem{genesis}
 C.~Badertscher, P.~Ga\v{z}i, A.~Kiayias, A.~Russell, V.~Zikas.
 \emph{Ouroboros Genesis: Composable Proof-of-Stake Blockchains with
 Dynamic Availability}. ACM CCS 2018.
-\fi
 
-\iftriagehide\else
-\bibitem{weaksubj}
-V.~Buterin. \emph{Proof of Stake: How I Learned to Love Weak
-Subjectivity}. Ethereum blog, 2014.
-\fi
 
 \bibitem{mina}
 J.~Bonneau, I.~Meckler, V.~Rao, E.~Shapiro.
 \emph{Mina: Decentralized Cryptocurrency at Scale}. IACR ePrint 2020/352.
 
-\iftriagehide\else
-\bibitem{plumo}
-P.~Vesely et al.
-\emph{Plumo: An Ultralight Blockchain Client}. FC
-2022.
-\fi
 
-\iftriagehide\else
-\bibitem{nipopow}
-A.~Kiayias, A.~Miller, D.~Zindros.
-\emph{Non-Interactive Proofs of Proof-of-Work}. FC
-2020.
-\fi
 
-\iftriagehide\else
-\bibitem{flyclient}
-B.~B\"unz, L.~Kiffer, L.~Luu, M.~Zamani.
-\emph{FlyClient: Super-Light Clients for Cryptocurrencies}. S\&P 2020.
-\fi
 
-\iftriagehide\else
 \bibitem{tendermint}
 E.~Buchman, J.~Kwon, Z.~Milosevic.
 \emph{The latest gossip on BFT consensus}. arXiv:1807.04938, 2018.
-\fi
 
-\iftriagehide\else
 \bibitem{hotstuff}
 M.~Yin et al.
 \emph{HotStuff: BFT Consensus with Linearity and Responsiveness}. PODC 2019.
-\fi
 
 \bibitem{canettisig}
 R.~Canetti.
@@ -1365,11 +1324,6 @@ Authentication}. CSFW 2004.
 M.~Bellare, S.~K.~Miner.
 \emph{A Forward-Secure Digital Signature Scheme}. CRYPTO 1999.
 
-\iftriagehide\else
-\bibitem{stakebleeding}
-P.~Ga\v{z}i, A.~Kiayias, A.~Russell.
-\emph{Stake-Bleeding Attacks on Proof-of-Stake Blockchains}. CVCBT 2018.
-\fi
 
 \bibitem{sphincsplus}
 D.~J.~Bernstein et al.
@@ -1388,36 +1342,17 @@ L.~Grassi et al.
 \emph{Poseidon: A New Hash Function for Zero-Knowledge Proof Systems}.
 USENIX Security 2021.
 
-\iftriagehide\else
 \bibitem{velisarios}
 V.~Rahli, I.~Vukoti\'c, M.~V\"olp, P.~Esteves-Verissimo.
 \emph{Velisarios: Byzantine Fault-Tolerant Protocols Powered by Coq}.
 ESOP 2018.
-\fi
 
-\iftriagehide\else
-\bibitem{verdi}
-J.~R.~Wilcox et al.
-\emph{Verdi: A Framework for Implementing and Formally Verifying
-Distributed Systems}. PLDI 2015.
-\fi
 
-\iftriagehide\else
-\bibitem{ironfleet}
-C.~Hawblitzel et al.
-\emph{IronFleet: Proving Practical Distributed Systems Correct}. SOSP
-2015.
-\fi
 
 \bibitem{lean}
 L.~de~Moura, S.~Ullrich.
 \emph{The Lean 4 Theorem Prover and Programming Language}. CADE 2021.
 
-\iftriagehide\else
-\bibitem{mathlib}
-The mathlib Community.
-\emph{The Lean Mathematical Library}. CPP 2020.
-\fi
 
 \bibitem{thales}
 J.~Alama. \emph{Thales: a TypeScript-to-Lean compiler}.
@@ -1431,38 +1366,19 @@ Translation}. ICFP 2022.
 Polygon Zero. \emph{Plonky2: Fast Recursive Arguments with PLONK and
 FRI}. \url{https://github.com/0xPolygonZero/plonky2}.
 
-\iftriagehide\else
 \bibitem{oubft} A.~Kiayias, A.~Russell. \emph{Ouroboros-BFT: A Simple Byzantine Fault
 Tolerant Consensus Protocol}. IACR ePrint 2018/1049.
-\fi
 
-\iftriagehide\else
 \bibitem{clones} P.~Ekparinya, V.~Gramoli, G.~Jourjon. \emph{The Attack of the Clones Against
 Proof-of-Authority}. NDSS 2020.
-\fi
 
-\iftriagehide\else
-\bibitem{mobilevirus} R.~Ostrovsky, M.~Yung. \emph{How to Withstand Mobile Virus Attacks}. PODC 1991.
-\fi
 
-\iftriagehide\else
-\bibitem{bftpr} M.~Castro, B.~Liskov. \emph{Proactive Recovery in a Byzantine-Fault-Tolerant
-System}. OSDI 2000.
-\fi
 
-\iftriagehide\else
-\bibitem{tmlight} S.~Braithwaite et al. \emph{A Tendermint Light Client}. arXiv:2010.07031, 2020.
-\fi
 
-\iftriagehide\else
-\bibitem{ivc} P.~Valiant. \emph{Incrementally Verifiable Computation or Proofs of Knowledge Imply
-Time/Space Efficiency}. TCC 2008.
-\fi
 
-\iftriagehide\else
-\bibitem{nova} A.~Kothapalli, S.~Setty, I.~Tzialla. \emph{Nova: Recursive Zero-Knowledge
-Arguments from Folding Schemes}. CRYPTO 2022.
-\fi
+
+\bibitem{thomsen} S.~E.~Thomsen, B.~Spitters. \emph{Formalizing Nakamoto-Style Proof of
+Stake}. IEEE CSF 2021.
 
 \end{thebibliography}
 }
