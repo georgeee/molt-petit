@@ -597,4 +597,27 @@ theorem symbolic_rust_select_wire_chain_timed_finality :
   @Rust.symbolic_rust_select_wire_chain_timed_finality
 -- END SYMBOLIC-WIRE-256H
 
+-- BEGIN LOCKSTEP-THEFT
+theorem lockstep_theft_finality : thm_lockstep_theft_finality :=
+  @MoltPetit.Model.lockstep_theft_finality
+
+theorem lockstep_theft_certified_finality : thm_lockstep_theft_certified_finality :=
+  @MoltPetit.Model.lockstep_theft_certified_finality
+
+theorem rust_deployed_lock_theft_finality : thm_rust_deployed_lock_theft_finality :=
+  @Rust.rust_deployed_lock_theft_finality
+
+/-- info: 'MoltPaper.lockstep_theft_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPaper.lockstep_theft_finality
+
+/-- info: 'MoltPaper.lockstep_theft_certified_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPaper.lockstep_theft_certified_finality
+
+/-- info: 'MoltPaper.rust_deployed_lock_theft_finality' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MoltPaper.rust_deployed_lock_theft_finality
+-- END LOCKSTEP-THEFT
+
 end MoltPaper

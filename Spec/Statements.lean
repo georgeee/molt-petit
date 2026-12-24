@@ -6761,4 +6761,142 @@ def thm_symbolic_rust_select_wire_chain_timed_finality : Prop :=
       MoltPetit.Model.blockAt? (Rust.toModelChain (exec.rustPost v t')) k
 -- END SYMBOLIC-WIRE-256H
 
+/-! ## Mode 3 under key theft and timed rentals (`NOTE.md`) -/
+
+section
+open MoltPetit.Model
+
+/-- Mode 3 against key theft and timed rentals (full chains): cross-time finality by tip
+height. Across arbitrary check times `R, R'`, if one accepted mode-3 chain has tip height
+`tip.height ≥ 2 * n` and the other has `tip.height ≤ tip'.height`, they agree at every
+height `h` with `h + 2 * n ≤ tip.height`. NOTE.md Section 3. -/
+def thm_lockstep_theft_finality : Prop :=
+  ∀ {n σ δ_s ℓ p φ : Nat} (hn : 1 ≤ n)
+    {rosterGen : Nat → Nat} {rentedAt Stolen : Nat → Nat → Prop}
+    {log : TimedLog} {G : Block}
+    (hGSlot : G.slot = 0)
+    {Sig sk pk : Type} {ops : SigOps Sig sk pk} {registry : KeyRegistry pk}
+    {Formed : Block → Prop}
+    (hexec : LockstepTheftExecutionOn
+      (fun B => SignedDeclared n ops registry B ∧ Formed B)
+      n rosterGen rentedAt Stolen σ δ_s log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : LockstepTheftBudget n rosterGen ℓ p rentedAt Stolen)
+    (hLookback : 2 * n - 1 + σ ≤ ℓ)
+    (hPushback : n + φ ≤ p + 1)
+    {R R' : Nat}
+    {sc sc' : SignedChain Sig}
+    (hVal : validSignedChainLock n ops registry sc = true)
+    (hVal' : validSignedChainLock n ops registry sc' = true)
+    (hHead : blockAt? (stripSigs sc) 0 = some G)
+    (hHead' : blockAt? (stripSigs sc') 0 = some G)
+    (hFormed : ∀ B ∈ stripSigs sc, B ≠ G → Formed B)
+    (hFormed' : ∀ B ∈ stripSigs sc', B ≠ G → Formed B)
+    {tip tip' : Block}
+    (hTip : (stripSigs sc).getLast? = some tip)
+    (hTip' : (stripSigs sc').getLast? = some tip')
+    (hRecent : R ≤ tip.slot + φ)
+    (hRecent' : R' ≤ tip'.slot + φ)
+    (hAvail : ∀ B ∈ stripSigs sc, AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ stripSigs sc', AvailableAt log G B R')
+    (hHeightLe : tip.height ≤ tip'.height)
+    {h : Nat}
+    (hDeep : h + 2 * n ≤ tip.height),
+    blockAt? (stripSigs sc) h = blockAt? (stripSigs sc') h
+
+/-- Mode 3 against key theft and timed rentals (certified chains): cross-time finality by
+tip height. Across arbitrary check times `R, R'`, if one accepted certified mode-3 chain
+has tip height `sTip.height ≥ 2 * n` and the other has `sTip.height ≤ sTip'.height`, they
+agree at every height `h` with `h + 2 * n ≤ sTip.height`. NOTE.md Section 3. -/
+def thm_lockstep_theft_certified_finality : Prop :=
+  ∀ {n σ δ_s ℓ p φ : Nat} (hn : 1 ≤ n)
+    {rosterGen : Nat → Nat} {rentedAt Stolen : Nat → Nat → Prop}
+    {Signed : Block → Prop} {log : TimedLog} {G : Block}
+    (hGSlot : G.slot = 0)
+    (hexec : LockstepTheftExecutionOn Signed n rosterGen rentedAt Stolen σ δ_s log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : LockstepTheftBudget n rosterGen ℓ p rentedAt Stolen)
+    (hLookback : 2 * n - 1 + σ ≤ ℓ)
+    (hPushback : n + φ ≤ p + 1)
+    {R R' : Nat}
+    {cl cl' : CertClaim} {g g' : Nat}
+    {s₁ s₁' : Block} {srest srest' : Chain}
+    {sTip sTip' : Block}
+    (hTipS  : (s₁  :: srest).getLast?  = some sTip)
+    (hTipS' : (s₁' :: srest').getLast? = some sTip')
+    (hLink  : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip.slot + 1 →
+      quorum n ≤ windowCount (cl.tail ++ s₁ :: srest) u n)
+    (hLockS : lockstepFrom n cl.tipSlot g (s₁ :: srest) = true)
+    (hLink' : s₁'.height = cl'.tipHeight + 1 ∧ cl'.tipSlot < s₁'.slot ∧ s₁'.prev = some cl'.tipId)
+    (hLinks' : linksOk (s₁' :: srest') = true)
+    (hDense' : ∀ u : Nat, (cl'.tipSlot : Int) + 2 - n ≤ (u : Int) → u + n ≤ sTip'.slot + 1 →
+      quorum n ≤ windowCount (cl'.tail ++ s₁' :: srest') u n)
+    (hLockS' : lockstepFrom n cl'.tipSlot g' (s₁' :: srest') = true)
+    (hSigned  : ∀ B ∈ s₁ :: srest,  Signed B)
+    (hSigned' : ∀ B ∈ s₁' :: srest', Signed B)
+    (hRecent  : R  ≤ sTip.slot  + φ)
+    (hRecent' : R' ≤ sTip'.slot + φ)
+    {c c' : Chain}
+    (hc  : GroundedHistoryLock n Signed G cl  g  c)
+    (hc' : GroundedHistoryLock n Signed G cl' g' c')
+    (hAvail  : ∀ B ∈ c  ++ s₁  :: srest,  AvailableAt log G B R)
+    (hAvail' : ∀ B ∈ c' ++ s₁' :: srest', AvailableAt log G B R')
+    (hHeightLe : sTip.height ≤ sTip'.height)
+    {h : Nat}
+    (hDeep : h + 2 * n ≤ sTip.height),
+    blockAt? (c ++ s₁ :: srest) h = blockAt? (c' ++ s₁' :: srest') h
+
+end
+
+section
+open Aeneas Std Result Rust molt_petit
+
+/-- Mode 3 deployed Rust client under key theft and timed rentals: cross-time finality by
+tip height. Two clients with independent verifiers `crypto, crypto'` accepting with
+`validate_deployed_lock` at arbitrary real times `R, R'` with
+`tipHeightD (fullChain G bs tl) ≤ tipHeightD (fullChain G bs' tl')` agree at every height
+`h` with `h + 2 * n.val ≤ tipHeightD (fullChain G bs tl)`. NOTE.md Section 3. -/
+def thm_rust_deployed_lock_theft_finality : Prop :=
+  ∀ {σ δ_s ℓ p φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
+    {C} (I : CryptoD C) (crypto crypto' : C)
+    {rosterGen : Nat → Nat} {rentedAt Stolen : Nat → Nat → Prop}
+    {log : MoltPetit.Model.TimedLog}
+    {G : Block} {R R' : Nat}
+    (hG : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    {sG : Hash}
+    (hSigG  : SigOn I.CryptoInst crypto  n G sG)
+    (hSigG' : SigOn I.CryptoInst crypto' n G sG)
+    (hexec : MoltPetit.Model.LockstepTheftExecutionOn
+      (fun B => DSigned I crypto n G B ∨ DSigned I crypto' n G B)
+      n.val rosterGen rentedAt Stolen σ δ_s log (toModelBlock G))
+    (hLagLt : δ_s < φ)
+    (hBudget : MoltPetit.Model.LockstepTheftBudget n.val rosterGen ℓ p rentedAt Stolen)
+    (hLookback : 2 * n.val - 1 + σ ≤ ℓ)
+    (hPushback : n.val + φ ≤ p + 1)
+    {now now' : U64}
+    (hClk  : R  + Δ.val ≤ now.val  + φ)
+    (hClk' : R' + Δ.val ≤ now'.val + φ)
+    {cert cert' : Hash} {suffix suffix' : SignedChain}
+    (hval  : validate_deployed_lock I n now  Δ lead crypto  cert  suffix  = ok true)
+    (hval' : validate_deployed_lock I n now' Δ lead crypto' cert' suffix' = ok true)
+    {tl tl' : Chain} (hstr : strip_sigs suffix = ok tl) (hstr' : strip_sigs suffix' = ok tl')
+    {bs bs' : List (Block × Hash)} {ts ts' : Hash}
+    (hts : I.cert_tip_sig crypto  cert  = ok ts) (hts' : I.cert_tip_sig crypto' cert' = ok ts')
+    {stO stO' : CertStateG U64} {gO gO' : U64}
+    (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
+    (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto' cert' = ok gO')
+    (hA  : AttestsLock I crypto  n q G sG bs  stO  gO  ts)
+    (hA' : AttestsLock I crypto' n q G sG bs' stO' gO' ts')
+    (hAvail  : ∀ B ∈ fullChain G bs  tl,  MoltPetit.Model.AvailableAt log (toModelBlock G) B R)
+    (hAvail' : ∀ B ∈ fullChain G bs' tl', MoltPetit.Model.AvailableAt log (toModelBlock G) B R')
+    (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
+      MoltPetit.Model.tipHeightD (fullChain G bs' tl'))
+    {h : Nat}
+    (hDeep : h + 2 * n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
+    MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
+
+end
+
 end MoltPaper

@@ -34,3 +34,5 @@ import Rust.SymbolicWireWitnessCrypto256H
 import Rust.SymbolicWireWitness256H
 import Rust.WireTimedWitness
 import Rust.AxiomsWire
+import Rust.LockstepTheft
+import Rust.AxiomsLockstepTheft

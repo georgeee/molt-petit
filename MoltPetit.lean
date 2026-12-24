@@ -70,3 +70,6 @@ import MoltPetit.Results.AxiomsKeyStealingTimedScope
 import MoltPetit.Results.AxiomsLockstepGen
 import MoltPetit.Results.LockstepCertAxioms
 import MoltPetit.Results.AxiomsSymbolicExt
+import MoltPetit.Model.KeyStealingLockstepTheft
+import MoltPetit.Model.KeyStealingLockstepTheftWitness
+import MoltPetit.Results.AxiomsLockstepTheft
