@@ -129,6 +129,11 @@ impl KeyRotCrypto {
     /// a consensus prefix. The proof's public inputs prove the tip and the
     /// committed key set; `tail` is the boundary buffer (recent prefix blocks)
     /// the claim exposes for the native density recheck.
+    ///
+    /// Demo only: the handle is chosen by the caller and is not checked against
+    /// the proof bytes; registering a second proof under the same handle replaces
+    /// the first. The deployed types (`FoldVerifier`, `ValidatorSigner`) derive
+    /// the handle with `fold_crypto::cert_handle`.
     pub fn register_cert(
         &self,
         handle: Hash,

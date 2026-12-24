@@ -25,13 +25,14 @@ use plonky2::plonk::proof::ProofWithPublicInputs;
 use plonky2::recursion::cyclic_recursion::check_cyclic_proof_verifier_data;
 
 use molt_petit::{
-    claim_of_state, hash_eq, Block, CertClaim, CertStateG, Crypto, CryptoD, CryptoK, FloorList,
-    FloorsG, Hash, HashG, TailG,
+    claim_of_state, hash_eq, Block, CertClaim, CertStateG, CertifiedChain, Crypto, CryptoD,
+    CryptoK, FloorList, FloorsG, Hash, HashG, SelectMode, TailG, WireCertifiedChain,
+    WireSignedChain,
 };
 
 use crate::fold_circuit::{
     bundle_digest, deleg_digest, exposed_state, BlockSig, ColdRootRegistry, FoldBlock, Mode,
-    SigBinding, KEY_FOR_DOMAIN_TAG,
+    SigBinding, CERT_DOMAIN_TAG, KEY_FOR_DOMAIN_TAG,
 };
 use crate::leaf_store::{FileLeafStore, StatefulXmssKey};
 use crate::poseidon_util::fold_block_id;
@@ -55,6 +56,39 @@ pub fn hkey(h: &Hash) -> HKey {
 #[inline]
 pub fn hkey_raw(h: &[u64; 4]) -> HKey {
     (h[0], h[1], h[2], h[3])
+}
+
+/// Deterministic 256-bit handle for a serialized fold certificate proof.
+///
+/// Domain-separated from [`SignatureBundle::handle`] (`BUNDLE_DOMAIN_TAG`)
+/// via `CERT_DOMAIN_TAG` and encodes `bytes.len()` unambiguously in 32-bit
+/// halves before the 4-byte little-endian payload chunks.
+pub fn cert_handle(bytes: &[u8]) -> Hash {
+    let len = bytes.len() as u64;
+    let mut inp = Vec::with_capacity(3 + bytes.len().div_ceil(4));
+    inp.push(F::from_canonical_u64(CERT_DOMAIN_TAG));
+    inp.push(F::from_canonical_u64(len & 0xffff_ffff));
+    inp.push(F::from_canonical_u64(len >> 32));
+    for chunk in bytes.chunks(4) {
+        let mut arr = [0u8; 4];
+        arr[..chunk.len()].copy_from_slice(chunk);
+        inp.push(F::from_canonical_u64(u32::from_le_bytes(arr) as u64));
+    }
+    let d = PoseidonHash::hash_no_pad(&inp).elements;
+    Hash {
+        a: d[0].to_canonical_u64(),
+        b: d[1].to_canonical_u64(),
+        c: d[2].to_canonical_u64(),
+        d: d[3].to_canonical_u64(),
+    }
+}
+
+fn select_mode_for(mode: Mode) -> SelectMode {
+    match mode {
+        Mode::K => SelectMode::KeyMono,
+        Mode::Sched { era } => SelectMode::Sched(era),
+        Mode::Lock => SelectMode::Lock,
+    }
 }
 
 /// Convert a 4-limb [`Hash`] into an `n_fe`-element field vector.
@@ -607,6 +641,7 @@ impl ColdAuthority {
 pub struct FoldVerifier {
     n: u64,
     mode: Mode,
+    select_mode: SelectMode,
     cold_scheme: SigScheme,
     hot_scheme: SigScheme,
     cold_pks: Vec<Vec<F>>,
@@ -638,6 +673,7 @@ impl FoldVerifier {
         Ok(Self {
             n,
             mode,
+            select_mode: select_mode_for(mode),
             cold_scheme,
             hot_scheme,
             cold_pks,
@@ -647,12 +683,31 @@ impl FoldVerifier {
         })
     }
 
+    /// Construct a verifier that runs mode-free (`SelectMode::Plain`) wire
+    /// validation and selection while decoding certificates produced under `cert_mode`.
+    pub fn new_plain(
+        n: u64,
+        cert_mode: Mode,
+        cold_scheme: SigScheme,
+        hot_scheme: SigScheme,
+        cold_pks: Vec<Vec<F>>,
+        cert_vd: VerifierCircuitData<F, C, D>,
+    ) -> Result<Self> {
+        let mut v = Self::new(n, cert_mode, cold_scheme, hot_scheme, cold_pks, cert_vd)?;
+        v.select_mode = SelectMode::Plain;
+        Ok(v)
+    }
+
     pub fn n(&self) -> u64 {
         self.n
     }
 
     pub fn mode(&self) -> Mode {
         self.mode
+    }
+
+    pub fn select_mode(&self) -> &SelectMode {
+        &self.select_mode
     }
 
     pub fn cold_scheme(&self) -> &SigScheme {
@@ -693,30 +748,56 @@ impl FoldVerifier {
         Ok(())
     }
 
-    /// Import a serialized fold certificate proof under `handle`.
+    /// Deserialize a received fold certificate proof, compute its handle with
+    /// [`cert_handle`], store it, and return the computed handle.
     ///
-    /// `handle` must be chosen locally (for example as a hash of `bytes`).
-    /// Never use a handle sent by a peer: any existing certificate under that
-    /// handle is replaced, and the proof is not verified here.
-    pub fn import_cert_bytes(&self, handle: Hash, bytes: &[u8]) -> Result<()> {
+    /// Note: `cert_verify` still checks proof validity under `self.cert_vd`.
+    pub fn import_cert_bytes(&self, bytes: &[u8]) -> Result<Hash> {
         let proof =
             ProofWithPublicInputs::<F, C, D>::from_bytes(bytes.to_vec(), &self.cert_vd.common)?;
-        self.register_cert(handle, proof);
+        let canonical = proof.to_bytes();
+        ensure!(
+            canonical == bytes,
+            "non-canonical serialized certificate bytes"
+        );
+        let handle = cert_handle(&canonical);
+        self.certs.borrow_mut().insert(hkey(&handle), proof);
+        Ok(handle)
+    }
+
+    /// Deserialize a received fold certificate proof, assert its recomputed
+    /// handle equals `expected`, and store it.
+    pub fn import_cert_bytes_for_handle(&self, expected: &Hash, bytes: &[u8]) -> Result<()> {
+        let proof =
+            ProofWithPublicInputs::<F, C, D>::from_bytes(bytes.to_vec(), &self.cert_vd.common)?;
+        let canonical = proof.to_bytes();
+        ensure!(
+            canonical == bytes,
+            "non-canonical serialized certificate bytes"
+        );
+        let actual = cert_handle(&canonical);
+        ensure!(
+            hash_eq(&actual, expected),
+            "certificate digest mismatch: received handle differs from expected"
+        );
+        self.certs.borrow_mut().insert(hkey(&actual), proof);
         Ok(())
     }
 
-    /// Register a fold proof under a given `Hash` handle.
-    pub fn register_cert(&self, handle: Hash, proof: ProofWithPublicInputs<F, C, D>) {
+    /// Register a fold proof under its content-derived [`cert_handle`] and return it.
+    pub fn register_cert(&self, proof: ProofWithPublicInputs<F, C, D>) -> Hash {
+        let handle = cert_handle(&proof.to_bytes());
         self.certs.borrow_mut().insert(hkey(&handle), proof);
+        handle
     }
 
-    /// Register a fold proof with explicit verifier data check.
+    /// Register a fold proof with explicit verifier data check and return its
+    /// content-derived [`cert_handle`].
     pub fn register_cert_with_vd(
         &self,
-        handle: Hash,
         proof: ProofWithPublicInputs<F, C, D>,
         vd: &VerifierCircuitData<F, C, D>,
-    ) -> Result<()> {
+    ) -> Result<Hash> {
         ensure!(
             self.cert_vd.verifier_only.circuit_digest == vd.verifier_only.circuit_digest
                 && self.cert_vd.verifier_only.constants_sigmas_cap
@@ -724,8 +805,60 @@ impl FoldVerifier {
                 && self.cert_vd.common == vd.common,
             "verifier data substitution rejected: vd does not match fixed fold circuit"
         );
-        self.register_cert(handle, proof);
-        Ok(())
+        Ok(self.register_cert(proof))
+    }
+
+    /// Recommended entry point for validating a received wire suffix against a
+    /// registered certificate.
+    ///
+    /// Takes `n`, the mode, and `era` (for `Mode::Sched`) from `self` so the
+    /// caller cannot mix a verifier of one mode or era with a mismatched
+    /// `validate_deployed_*_wire` function.
+    pub fn validate_wire(
+        &self,
+        now: u64,
+        delta: u64,
+        lead: u64,
+        cert: &Hash,
+        suffix: &WireSignedChain,
+    ) -> bool {
+        match self.select_mode {
+            SelectMode::Plain => {
+                molt_petit::validate_deployed_wire(self.n, now, delta, lead, self, cert, suffix)
+            }
+            SelectMode::KeyMono => {
+                molt_petit::validate_deployed_k_wire(self.n, now, delta, lead, self, cert, suffix)
+            }
+            SelectMode::Sched(era) => molt_petit::validate_deployed_sched_wire(
+                self.n, era, now, delta, lead, self, cert, suffix,
+            ),
+            SelectMode::Lock => {
+                molt_petit::validate_deployed_lock_wire(self.n, now, delta, lead, self, cert, suffix)
+            }
+        }
+    }
+
+    /// Recommended entry point for deployed certified chain selection on wire
+    /// candidates.
+    ///
+    /// Takes `n` and the [`SelectMode`] (including `era` for `Mode::Sched`)
+    /// from `self` so the caller cannot mismatch them.
+    pub fn select_wire(
+        &self,
+        delta: u64,
+        now: u64,
+        cur: CertifiedChain,
+        cand: WireCertifiedChain,
+    ) -> CertifiedChain {
+        molt_petit::select_deployed_wire(
+            self.n,
+            delta,
+            now,
+            &self.select_mode,
+            self,
+            cur,
+            cand,
+        )
     }
 
     pub fn get_sig(&self, handle: &Hash) -> Option<SignatureBundle> {
@@ -1101,8 +1234,16 @@ impl ValidatorSigner {
         self.verifier.get_sig(handle)
     }
 
-    pub fn register_cert(&self, handle: Hash, proof: ProofWithPublicInputs<F, C, D>) {
-        self.verifier.register_cert(handle, proof);
+    pub fn register_cert(&self, proof: ProofWithPublicInputs<F, C, D>) -> Hash {
+        self.verifier.register_cert(proof)
+    }
+
+    pub fn register_cert_with_vd(
+        &self,
+        proof: ProofWithPublicInputs<F, C, D>,
+        vd: &VerifierCircuitData<F, C, D>,
+    ) -> Result<Hash> {
+        self.verifier.register_cert_with_vd(proof, vd)
     }
 
     pub fn import_sig_bytes(&self, bytes: &[u8]) -> Result<Hash> {
@@ -1113,8 +1254,37 @@ impl ValidatorSigner {
         self.verifier.import_sig_bytes_for_handle(expected, bytes)
     }
 
-    pub fn import_cert_bytes(&self, handle: Hash, bytes: &[u8]) -> Result<()> {
-        self.verifier.import_cert_bytes(handle, bytes)
+    pub fn import_cert_bytes(&self, bytes: &[u8]) -> Result<Hash> {
+        self.verifier.import_cert_bytes(bytes)
+    }
+
+    pub fn import_cert_bytes_for_handle(&self, expected: &Hash, bytes: &[u8]) -> Result<()> {
+        self.verifier.import_cert_bytes_for_handle(expected, bytes)
+    }
+
+    /// Recommended entry point for validating a received wire suffix against a
+    /// registered certificate using this signer's verifier mode.
+    pub fn validate_wire(
+        &self,
+        now: u64,
+        delta: u64,
+        lead: u64,
+        cert: &Hash,
+        suffix: &WireSignedChain,
+    ) -> bool {
+        self.verifier.validate_wire(now, delta, lead, cert, suffix)
+    }
+
+    /// Recommended entry point for deployed certified chain selection using
+    /// this signer's verifier mode.
+    pub fn select_wire(
+        &self,
+        delta: u64,
+        now: u64,
+        cur: CertifiedChain,
+        cand: WireCertifiedChain,
+    ) -> CertifiedChain {
+        self.verifier.select_wire(delta, now, cur, cand)
     }
 }
 
@@ -1823,11 +1993,10 @@ mod tests {
         let b1_ev = ev_builder.block_sig_from_bytes(&b1_bad, &b1_bytes).unwrap();
         let (bad_data, bad_proof) = fp_bad.step(&st0_bad, None, &b1_bad_fold, Some(&b1_ev)).unwrap();
 
-        let bad_handle = Hash { a: 0xbad, b: 0xbad, c: 0, d: 0 };
-        verifier.import_cert_bytes(bad_handle, &bad_proof.to_bytes()).unwrap();
+        let bad_handle = verifier.import_cert_bytes(&bad_proof.to_bytes()).unwrap();
         assert!(!verifier.cert_verify(&bad_handle));
         assert!(verifier
-            .register_cert_with_vd(bad_handle, bad_proof, &bad_data.verifier_data())
+            .register_cert_with_vd(bad_proof, &bad_data.verifier_data())
             .is_err());
 
         // Avoid unused mut warning
@@ -1902,10 +2071,12 @@ mod tests {
         let b2_ev = ev_builder.block_sig_from_bytes(&b2, &b2_bytes).unwrap();
         let (cdata2, p2) = fp.step(&st1, Some(&p1), &client.to_fold_block(&b2, &b2_sig), Some(&b2_ev)).unwrap();
 
-        let cert_handle = Hash { a: 0xfeed, b: 0xbeef, c: 1, d: 2 };
         let cert_bytes = p2.to_bytes();
-        client.import_cert_bytes(cert_handle, &cert_bytes).unwrap();
-        assert!(client.register_cert_with_vd(cert_handle, p2.clone(), &cdata2.verifier_data()).is_ok());
+        let cert_handle = client.import_cert_bytes(&cert_bytes).unwrap();
+        let reg_handle = client
+            .register_cert_with_vd(p2.clone(), &cdata2.verifier_data())
+            .unwrap();
+        assert!(hash_eq(&reg_handle, &cert_handle));
 
         // Ship ONLY serialized b3 signature to keyless client
         client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
@@ -1953,7 +2124,8 @@ mod tests {
         // 5. Call produce_block_deployed on producer 1's own ValidatorSigner, then verify on keyless client!
         let at_slot = 4u64;
         let me = producer_for_slot(n, at_slot); // 1
-        cl.signers[me as usize].import_cert_bytes(cert_handle, &cert_bytes).unwrap();
+        let signer_cert_handle = cl.signers[me as usize].import_cert_bytes(&cert_bytes).unwrap();
+        assert!(hash_eq(&signer_cert_handle, &cert_handle));
         cl.signers[me as usize].import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
         let b4_ch = Hash { a: 111, b: 222, c: 333, d: 444 };
         let cc = molt_petit::produce_block_deployed(
@@ -2044,8 +2216,7 @@ mod tests {
         let b2_ev = ev_builder.block_sig_from_bytes(&b2, &b2_bytes).unwrap();
         let (_, p2) = fp.step(&st1, Some(&p1), &client.to_fold_block(&b2, &b2_sig), Some(&b2_ev)).unwrap();
 
-        let cert_handle = Hash { a: 0x5c4e, b: 0xd001, c: 1, d: 2 };
-        client.import_cert_bytes(cert_handle, &p2.to_bytes()).unwrap();
+        let cert_handle = client.import_cert_bytes(&p2.to_bytes()).unwrap();
         client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
 
         let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
@@ -2187,8 +2358,7 @@ mod tests {
         let b2_sig = cl.signers[2].sign(&cl.signers[2].sk_for(2), &b2);
         let b2_bytes = cl.signers[2].export_sig_bytes(&b2_sig).unwrap();
 
-        let cert_handle = Hash { a: 42, b: 43, c: 44, d: 45 };
-        client.import_cert_bytes(cert_handle, &p1.to_bytes()).unwrap();
+        let cert_handle = client.import_cert_bytes(&p1.to_bytes()).unwrap();
         client.import_sig_bytes_for_handle(&b2_sig, &b2_bytes).unwrap();
         let suffix = SignedChain::SCons(b2, b2_sig, Box::new(SignedChain::SNil));
         let wire_suffix = crate::to_wire_signed_chain(&suffix);
@@ -2323,8 +2493,7 @@ mod tests {
         let b2_ev = ev_builder.block_sig_from_bytes(&b2, &b2_bytes).unwrap();
         let (_, p2) = fp.step(&st1, Some(&p1), &client.to_fold_block(&b2, &b2_sig), Some(&b2_ev)).unwrap();
 
-        let cert_handle = Hash { a: 0xfeed, b: 0xbeef, c: 1, d: 3 };
-        client.import_cert_bytes(cert_handle, &p2.to_bytes()).unwrap();
+        let cert_handle = client.import_cert_bytes(&p2.to_bytes()).unwrap();
         client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
 
         let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
@@ -2378,8 +2547,7 @@ mod tests {
         let b2_sig = cl.signers[2].sign(&cl.signers[2].sk_for(2), &b2);
         let b2_bytes = cl.signers[2].export_sig_bytes(&b2_sig).unwrap();
 
-        let cert_handle = Hash { a: 42, b: 43, c: 44, d: 46 };
-        client.import_cert_bytes(cert_handle, &p1.to_bytes()).unwrap();
+        let cert_handle = client.import_cert_bytes(&p1.to_bytes()).unwrap();
         client.import_sig_bytes_for_handle(&b2_sig, &b2_bytes).unwrap();
         let suffix = SignedChain::SCons(b2, b2_sig, Box::new(SignedChain::SNil));
         let wire_suffix = crate::to_wire_signed_chain(&suffix);
@@ -2446,8 +2614,7 @@ mod tests {
         let b2_ev = ev_builder.block_sig_from_bytes(&b2, &b2_bytes).unwrap();
         let (_, p2) = fp.step(&st1, Some(&p1), &client.to_fold_block(&b2, &b2_sig), Some(&b2_ev)).unwrap();
 
-        let cert_handle = Hash { a: 0x5c4e, b: 0xd001, c: 1, d: 3 };
-        client.import_cert_bytes(cert_handle, &p2.to_bytes()).unwrap();
+        let cert_handle = client.import_cert_bytes(&p2.to_bytes()).unwrap();
         client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
 
         let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
@@ -2513,8 +2680,7 @@ mod tests {
         let b2_ev = ev_builder.block_sig_from_bytes(&b2, &b2_bytes).unwrap();
         let (_, p2) = fp.step(&st1, Some(&p1), &client.to_fold_block(&b2, &b2_sig), Some(&b2_ev)).unwrap();
 
-        let cert_handle = Hash { a: 0x10cc, b: 0xd001, c: 1, d: 3 };
-        client.import_cert_bytes(cert_handle, &p2.to_bytes()).unwrap();
+        let cert_handle = client.import_cert_bytes(&p2.to_bytes()).unwrap();
         client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
 
         let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
@@ -2606,8 +2772,7 @@ mod tests {
         let b2_ev = ev_builder.block_sig_from_bytes(&b2, &b2_bytes).unwrap();
         let (_, p2) = fp.step(&st1, Some(&p1), &client.to_fold_block(&b2, &b2_sig), Some(&b2_ev)).unwrap();
 
-        let cert_handle = Hash { a: 0x5c4e, b: 0xd002, c: 1, d: 3 };
-        client.import_cert_bytes(cert_handle, &p2.to_bytes()).unwrap();
+        let cert_handle = client.import_cert_bytes(&p2.to_bytes()).unwrap();
         client.import_sig_bytes_for_handle(&b3_sig, &b3_bytes).unwrap();
 
         let suffix = SignedChain::SCons(b3, b3_sig, Box::new(SignedChain::SNil));
@@ -2677,5 +2842,380 @@ mod tests {
             cold_sig: RawSig::Sphincs(cold_k1_raw.sign(&bad_k_msg)),
         };
         assert!(!bad_k.verify(&cold_auth.public_key(), cold_auth.cold_scheme(), cold_auth.hot_scheme()));
+    }
+
+    #[test]
+    fn cert_handle_content_addressed_and_isolated() {
+        assert_ne!(CERT_DOMAIN_TAG, crate::fold_circuit::BUNDLE_DOMAIN_TAG);
+        assert_ne!(hkey(&cert_handle(&[])), hkey(&cert_handle(&[0])));
+        assert_ne!(hkey(&cert_handle(&[1, 2, 3])), hkey(&cert_handle(&[1, 2, 3, 0])));
+        // The exact preimage: domain tag, length (low, high), 4-byte little-endian chunks.
+        let d = PoseidonHash::hash_no_pad(&[
+            F::from_canonical_u64(CERT_DOMAIN_TAG),
+            F::from_canonical_u64(5),
+            F::ZERO,
+            F::from_canonical_u64(0x0403_0201),
+            F::from_canonical_u64(5),
+        ])
+        .elements;
+        assert_eq!(hkey(&cert_handle(&[1, 2, 3, 4, 5])), hkey(&crate::poseidon_util::digest_to_hash(d)));
+
+        let n = 1u64;
+        let mode = Mode::K;
+        let mut cl = make_xmss_cluster("cert_handle_inv", n, mode, &[0], dummy_vd());
+        let ev_builder = FoldEvidenceBuilder::new(
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+        )
+        .unwrap();
+
+        let g_ch = Hash { a: 1, b: 2, c: 3, d: 4 };
+        let g_id = cl.signers[0].block_id(0, 0, None, None, &g_ch, 0);
+        let g = Block { slot: 0, height: 0, prev: None, id: g_id, contents_hash: g_ch, key_index: 0 };
+        let g_sig = cl.signers[0].sign(&cl.signers[0].sk_for(0), &g);
+        let g_fold = cl.signers[0].verifier().to_fold_block(&g, &g_sig);
+
+        let mut fp = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(ev_builder.sig_binding())).unwrap();
+        let cert_vd = fp.verifier_data().clone();
+        cl.signers[0].verifier_mut().cert_vd = cert_vd.clone();
+
+        let make_b = |slot: u64, prev: Hash, prev_sig: Hash, ch: Hash, signer: &ValidatorSigner| -> (Block, Hash, Vec<u8>) {
+            let id = signer.block_id(slot, slot, Some(prev), Some(prev_sig), &ch, 0);
+            let b = Block { slot, height: slot, prev: Some(prev), id, contents_hash: ch, key_index: 0 };
+            let sig = signer.sign(&signer.sk_for(0), &b);
+            let bytes = signer.export_sig_bytes(&sig).unwrap();
+            (b, sig, bytes)
+        };
+
+        let (b1, b1_sig, b1_bytes) = make_b(1, g.id, g_sig, Hash { a: 10, b: 20, c: 30, d: 40 }, &cl.signers[0]);
+        let (b2, b2_sig, b2_bytes) = make_b(2, b1.id, b1_sig, Hash { a: 50, b: 60, c: 70, d: 80 }, &cl.signers[0]);
+
+        let st0 = fp.genesis_state().clone();
+        let b1_ev = ev_builder.block_sig_from_bytes(&b1, &b1_bytes).unwrap();
+        let (_, p1) = fp.step(&st0, None, &cl.signers[0].verifier().to_fold_block(&b1, &b1_sig), Some(&b1_ev)).unwrap();
+        let st1 = exposed_state(n as usize, mode, &p1).unwrap();
+        let b2_ev = ev_builder.block_sig_from_bytes(&b2, &b2_bytes).unwrap();
+        let (_, p2) = fp.step(&st1, Some(&p1), &cl.signers[0].verifier().to_fold_block(&b2, &b2_sig), Some(&b2_ev)).unwrap();
+
+        let p1_bytes = p1.to_bytes();
+        let p2_bytes = p2.to_bytes();
+
+        let client = FoldVerifier::new(
+            n,
+            mode,
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            cert_vd.clone(),
+        )
+        .unwrap();
+
+        // Import vs register agreement on FoldVerifier and ValidatorSigner.
+        let h1_import = client.import_cert_bytes(&p1_bytes).unwrap();
+        let h1_reg = client.register_cert(p1.clone());
+        let h1_reg_vd = client.register_cert_with_vd(p1.clone(), &cert_vd).unwrap();
+        let h1_signer_imp = cl.signers[0].import_cert_bytes(&p1_bytes).unwrap();
+        let h1_signer_reg = cl.signers[0].register_cert(p1.clone());
+        let h1_signer_vd = cl.signers[0].register_cert_with_vd(p1.clone(), &cert_vd).unwrap();
+        let expected_h1 = cert_handle(&p1_bytes);
+        for h in [h1_import, h1_reg, h1_reg_vd, h1_signer_imp, h1_signer_reg, h1_signer_vd] {
+            assert!(hash_eq(&h, &expected_h1));
+        }
+
+        // Bytes that decode to the same proof but are not its canonical form are refused.
+        let mut long = p1_bytes.clone();
+        long.push(0);
+        assert_eq!(
+            ProofWithPublicInputs::<F, C, D>::from_bytes(long.clone(), &cert_vd.common).unwrap(),
+            p1
+        );
+        for err in [
+            client.import_cert_bytes(&long).err().unwrap(),
+            client.import_cert_bytes_for_handle(&expected_h1, &long).err().unwrap(),
+            client.import_cert_bytes_for_handle(&cert_handle(&long), &long).err().unwrap(),
+        ] {
+            assert!(err.to_string().contains("non-canonical"), "{err}");
+        }
+
+        // Second distinct certificate gets a distinct slot and leaves the first unchanged and usable.
+        let h2 = client.import_cert_bytes(&p2_bytes).unwrap();
+        assert!(!hash_eq(&h1_import, &h2), "two different certs must never share a slot");
+        assert!(client.cert_verify(&h1_import));
+        assert!(client.cert_verify(&h2));
+        assert_eq!(client.cert_state(&h1_import).tip_slot, 1);
+        assert_eq!(client.cert_state(&h2).tip_slot, 2);
+        assert_eq!(client.get_cert(&h1_import), Some(p1));
+        assert_eq!(client.get_cert(&h2), Some(p2.clone()));
+
+        // Wrong expected handle is refused and stores nothing.
+        let wrong_handle = Hash { a: 0xdead, b: 0xbeef, c: 0, d: 1 };
+        let fresh = FoldVerifier::new(
+            n,
+            mode,
+            cl.cold_scheme.clone(),
+            cl.hot_scheme.clone(),
+            cl.cold_pks.clone(),
+            cert_vd,
+        )
+        .unwrap();
+        assert!(fresh.import_cert_bytes_for_handle(&wrong_handle, &p2_bytes).is_err());
+        assert!(fresh.get_cert(&wrong_handle).is_none());
+        assert!(fresh.get_cert(&h2).is_none());
+
+        // Refusing a mismatch against an already-populated slot leaves the existing cert intact.
+        assert!(client.import_cert_bytes_for_handle(&h1_import, &p2_bytes).is_err());
+        assert_eq!(client.cert_state(&h1_import).tip_slot, 1);
+
+        // Matching expected handle succeeds on both FoldVerifier and ValidatorSigner.
+        assert!(fresh.import_cert_bytes_for_handle(&h2, &p2_bytes).is_ok());
+        assert!(fresh.cert_verify(&h2));
+        assert!(cl.signers[0].import_cert_bytes_for_handle(&h2, &p2_bytes).is_ok());
+
+        let _ = std::fs::remove_dir_all(&cl._dir);
+    }
+
+    #[test]
+    fn validate_wire_and_select_wire_all_four_modes() {
+        let make_wire_sfx = |b: &Block, sig: Hash| -> WireSignedChain {
+            let b_copy = Block {
+                slot: b.slot,
+                height: b.height,
+                prev: b.prev,
+                id: b.id,
+                contents_hash: b.contents_hash,
+                key_index: b.key_index,
+            };
+            crate::to_wire_signed_chain(&SignedChain::SCons(b_copy, sig, Box::new(SignedChain::SNil)))
+        };
+        let make_block = |n: u64, slot: u64, ki: u64, prev: Hash, prev_sig: Hash, ch: Hash, signers: &[ValidatorSigner]| -> (Block, Hash, Vec<u8>) {
+            let id = signers[0].block_id(slot, slot, Some(prev), Some(prev_sig), &ch, ki);
+            let b = Block { slot, height: slot, prev: Some(prev), id, contents_hash: ch, key_index: ki };
+            let pr = producer_for_slot(n, slot) as usize;
+            let sig = signers[pr].sign(&signers[pr].sk_for(pr as u64), &b);
+            let bytes = signers[pr].export_sig_bytes(&sig).unwrap();
+            (b, sig, bytes)
+        };
+
+        // --- Modes 2 (Sched) and 0 (Plain) sharing the same Sched proof ---
+        {
+            let n = 3u64;
+            // era != n, and slot 2 is in a different era than under era = n, so a mix-up shows.
+            let era = 2u64;
+            let mode = Mode::Sched { era };
+            let mut cl = make_xmss_cluster("vw_sched_plain", n, mode, &[0, 1], dummy_vd());
+            let ev_builder = FoldEvidenceBuilder::new(
+                cl.cold_scheme.clone(),
+                cl.hot_scheme.clone(),
+                cl.cold_pks.clone(),
+            )
+            .unwrap();
+            let g_ch = Hash { a: 1, b: 2, c: 3, d: 4 };
+            let g_id = cl.signers[0].block_id(0, 0, None, None, &g_ch, 0);
+            let g = Block { slot: 0, height: 0, prev: None, id: g_id, contents_hash: g_ch, key_index: 0 };
+            let g_sig = cl.signers[0].sign(&cl.signers[0].sk_for(0), &g);
+            let g_fold = cl.signers[0].verifier().to_fold_block(&g, &g_sig);
+
+            let mut fp = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(ev_builder.sig_binding())).unwrap();
+            let cert_vd = fp.verifier_data().clone();
+            for s in &mut cl.signers {
+                s.verifier_mut().cert_vd = cert_vd.clone();
+            }
+
+            let (b1, b1_sig, b1_bytes) = make_block(n, 1, 0, g_id, g_sig, Hash { a: 11, b: 22, c: 33, d: 44 }, &cl.signers);
+            let (b2_good, b2_good_sig, b2_good_bytes) = make_block(n, 2, 1, b1.id, b1_sig, Hash { a: 55, b: 66, c: 77, d: 88 }, &cl.signers);
+            let (b2_bad_sched, b2_bad_sig, b2_bad_bytes) = make_block(n, 2, 0, b1.id, b1_sig, Hash { a: 55, b: 66, c: 77, d: 88 }, &cl.signers);
+
+            let st0 = fp.genesis_state().clone();
+            let b1_ev = ev_builder.block_sig_from_bytes(&b1, &b1_bytes).unwrap();
+            let (_, p1) = fp.step(&st0, None, &cl.signers[0].verifier().to_fold_block(&b1, &b1_sig), Some(&b1_ev)).unwrap();
+            let p1_bytes = p1.to_bytes();
+
+            let sched_v = FoldVerifier::new(n, mode, cl.cold_scheme.clone(), cl.hot_scheme.clone(), cl.cold_pks.clone(), cert_vd.clone()).unwrap();
+            let plain_v = FoldVerifier::new_plain(n, mode, cl.cold_scheme.clone(), cl.hot_scheme.clone(), cl.cold_pks.clone(), cert_vd.clone()).unwrap();
+            let plain_signer = ValidatorSigner::new_xmss(
+                0,
+                FoldVerifier::new_plain(n, mode, cl.cold_scheme.clone(), cl.hot_scheme.clone(), cl.cold_pks.clone(), cert_vd).unwrap(),
+                cl._dir.join("plain_signer.bin"),
+            )
+            .unwrap();
+
+            let cert_h = sched_v.import_cert_bytes(&p1_bytes).unwrap();
+            assert!(hash_eq(&cert_h, &plain_v.import_cert_bytes(&p1_bytes).unwrap()));
+            assert!(hash_eq(&cert_h, &plain_signer.import_cert_bytes(&p1_bytes).unwrap()));
+            assert!(hash_eq(&cert_h, &cl.signers[0].import_cert_bytes(&p1_bytes).unwrap()));
+
+            for (sig_h, bytes) in [(b2_good_sig, &b2_good_bytes), (b2_bad_sig, &b2_bad_bytes)] {
+                sched_v.import_sig_bytes_for_handle(&sig_h, bytes).unwrap();
+                plain_v.import_sig_bytes_for_handle(&sig_h, bytes).unwrap();
+                plain_signer.import_sig_bytes_for_handle(&sig_h, bytes).unwrap();
+                cl.signers[0].import_sig_bytes_for_handle(&sig_h, bytes).unwrap();
+            }
+
+            let wire_good = make_wire_sfx(&b2_good, b2_good_sig);
+            let wire_bad_sched = make_wire_sfx(&b2_bad_sched, b2_bad_sig);
+
+            // Plain: accepts wire_good (and even wire_bad_sched); rejects future-tip chain breaking Plain's rule.
+            let plain_good = plain_v.validate_wire(2, 10, 1, &cert_h, &wire_good);
+            assert!(plain_good);
+            assert_eq!(plain_good, molt_petit::validate_deployed_wire(n, 2, 10, 1, &plain_v, &cert_h, &wire_good));
+            assert_eq!(plain_signer.validate_wire(2, 10, 1, &cert_h, &wire_good), plain_good);
+            let plain_bad = plain_v.validate_wire(0, 10, 1, &cert_h, &wire_good);
+            assert!(!plain_bad);
+            assert_eq!(plain_bad, molt_petit::validate_deployed_wire(n, 0, 10, 1, &plain_v, &cert_h, &wire_good));
+            assert_eq!(plain_signer.validate_wire(0, 10, 1, &cert_h, &wire_good), plain_bad);
+            assert!(matches!(
+                plain_signer.select_wire(10, 2, CertifiedChain::Invalid, WireCertifiedChain::WCC(cert_h, make_wire_sfx(&b2_good, b2_good_sig))),
+                CertifiedChain::CC(_, _)
+            ));
+            assert!(matches!(
+                plain_v.select_wire(10, 2, CertifiedChain::Invalid, WireCertifiedChain::WCC(cert_h, make_wire_sfx(&b2_good, b2_good_sig))),
+                CertifiedChain::CC(_, _)
+            ));
+            let sel_plain_bad = plain_v.select_wire(10, 0, CertifiedChain::Invalid, WireCertifiedChain::WCC(cert_h, make_wire_sfx(&b2_good, b2_good_sig)));
+            assert!(matches!(sel_plain_bad, CertifiedChain::Invalid));
+
+            // Sched: accepts wire_good, rejects wire_bad_sched (which Plain accepted!).
+            assert!(plain_v.validate_wire(2, 10, 1, &cert_h, &wire_bad_sched), "bad_sched must break ONLY Sched's rule");
+            let sched_good = sched_v.validate_wire(2, 10, 1, &cert_h, &wire_good);
+            assert!(sched_good);
+            assert_eq!(sched_good, molt_petit::validate_deployed_sched_wire(n, era, 2, 10, 1, &sched_v, &cert_h, &wire_good));
+            assert_eq!(cl.signers[0].validate_wire(2, 10, 1, &cert_h, &wire_good), sched_good);
+
+            let sched_bad = sched_v.validate_wire(2, 10, 1, &cert_h, &wire_bad_sched);
+            assert!(!sched_bad);
+            assert_eq!(sched_bad, molt_petit::validate_deployed_sched_wire(n, era, 2, 10, 1, &sched_v, &cert_h, &wire_bad_sched));
+            assert_eq!(cl.signers[0].validate_wire(2, 10, 1, &cert_h, &wire_bad_sched), sched_bad);
+
+            let sel_sched_bad = sched_v.select_wire(10, 2, CertifiedChain::Invalid, WireCertifiedChain::WCC(cert_h, make_wire_sfx(&b2_bad_sched, b2_bad_sig)));
+            let sel_sched_direct = molt_petit::select_deployed_wire(n, 10, 2, &SelectMode::Sched(era), &sched_v, CertifiedChain::Invalid, WireCertifiedChain::WCC(cert_h, make_wire_sfx(&b2_bad_sched, b2_bad_sig)));
+            assert!(matches!(sel_sched_bad, CertifiedChain::Invalid));
+            assert!(matches!(sel_sched_direct, CertifiedChain::Invalid));
+
+            let _ = std::fs::remove_dir_all(&cl._dir);
+        }
+
+        // --- Mode 1 (KeyMono) ---
+        {
+            let n = 1u64;
+            let mode = Mode::K;
+            let mut cl = make_xmss_cluster("vw_k", n, mode, &[0, 1], dummy_vd());
+            let ev_builder = FoldEvidenceBuilder::new(
+                cl.cold_scheme.clone(),
+                cl.hot_scheme.clone(),
+                cl.cold_pks.clone(),
+            )
+            .unwrap();
+            let g_ch = Hash { a: 2, b: 3, c: 4, d: 5 };
+            let g_id = cl.signers[0].block_id(0, 0, None, None, &g_ch, 0);
+            let g = Block { slot: 0, height: 0, prev: None, id: g_id, contents_hash: g_ch, key_index: 0 };
+            let g_sig = cl.signers[0].sign(&cl.signers[0].sk_for(0), &g);
+            let g_fold = cl.signers[0].verifier().to_fold_block(&g, &g_sig);
+
+            let mut fp = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(ev_builder.sig_binding())).unwrap();
+            let cert_vd = fp.verifier_data().clone();
+            cl.signers[0].verifier_mut().cert_vd = cert_vd.clone();
+
+            // b1 raises producer 0's floor to 1.
+            let (b1, b1_sig, b1_bytes) = make_block(n, 1, 1, g_id, g_sig, Hash { a: 11, b: 22, c: 33, d: 44 }, &cl.signers);
+            let (b2_good, b2_good_sig, b2_good_bytes) = make_block(n, 2, 1, b1.id, b1_sig, Hash { a: 55, b: 66, c: 77, d: 88 }, &cl.signers);
+            let (b2_bad_k, b2_bad_sig, b2_bad_bytes) = make_block(n, 2, 0, b1.id, b1_sig, Hash { a: 55, b: 66, c: 77, d: 88 }, &cl.signers);
+
+            let st0 = fp.genesis_state().clone();
+            let b1_ev = ev_builder.block_sig_from_bytes(&b1, &b1_bytes).unwrap();
+            let (_, p1) = fp.step(&st0, None, &cl.signers[0].verifier().to_fold_block(&b1, &b1_sig), Some(&b1_ev)).unwrap();
+            let p1_bytes = p1.to_bytes();
+
+            let k_v = FoldVerifier::new(n, mode, cl.cold_scheme.clone(), cl.hot_scheme.clone(), cl.cold_pks.clone(), cert_vd).unwrap();
+            let cert_h = k_v.import_cert_bytes(&p1_bytes).unwrap();
+            cl.signers[0].import_cert_bytes(&p1_bytes).unwrap();
+
+            for (sig_h, bytes) in [(b2_good_sig, &b2_good_bytes), (b2_bad_sig, &b2_bad_bytes)] {
+                k_v.import_sig_bytes_for_handle(&sig_h, bytes).unwrap();
+                cl.signers[0].import_sig_bytes_for_handle(&sig_h, bytes).unwrap();
+            }
+
+            let wire_good = make_wire_sfx(&b2_good, b2_good_sig);
+            let wire_bad_k = make_wire_sfx(&b2_bad_k, b2_bad_sig);
+
+            assert!(molt_petit::validate_deployed_wire(n, 2, 10, 1, &k_v, &cert_h, &wire_bad_k), "bad_k must break ONLY KeyMono's rule");
+            let k_good = k_v.validate_wire(2, 10, 1, &cert_h, &wire_good);
+            assert!(k_good);
+            assert_eq!(k_good, molt_petit::validate_deployed_k_wire(n, 2, 10, 1, &k_v, &cert_h, &wire_good));
+            assert_eq!(cl.signers[0].validate_wire(2, 10, 1, &cert_h, &wire_good), k_good);
+
+            let k_bad = k_v.validate_wire(2, 10, 1, &cert_h, &wire_bad_k);
+            assert!(!k_bad);
+            assert_eq!(k_bad, molt_petit::validate_deployed_k_wire(n, 2, 10, 1, &k_v, &cert_h, &wire_bad_k));
+            assert_eq!(cl.signers[0].validate_wire(2, 10, 1, &cert_h, &wire_bad_k), k_bad);
+
+            let sel_k_bad = k_v.select_wire(10, 2, CertifiedChain::Invalid, WireCertifiedChain::WCC(cert_h, make_wire_sfx(&b2_bad_k, b2_bad_sig)));
+            assert!(matches!(sel_k_bad, CertifiedChain::Invalid));
+
+            let _ = std::fs::remove_dir_all(&cl._dir);
+        }
+
+        // --- Mode 3 (Lock) ---
+        {
+            let n = 3u64;
+            let mode = Mode::Lock;
+            let mut cl = make_xmss_cluster("vw_lock", n, mode, &[0, 1], dummy_vd());
+            let ev_builder = FoldEvidenceBuilder::new(
+                cl.cold_scheme.clone(),
+                cl.hot_scheme.clone(),
+                cl.cold_pks.clone(),
+            )
+            .unwrap();
+            let g_ch = Hash { a: 3, b: 4, c: 5, d: 6 };
+            let g_id = cl.signers[0].block_id(0, 0, None, None, &g_ch, 0);
+            let g = Block { slot: 0, height: 0, prev: None, id: g_id, contents_hash: g_ch, key_index: 0 };
+            let g_sig = cl.signers[0].sign(&cl.signers[0].sk_for(0), &g);
+            let g_fold = cl.signers[0].verifier().to_fold_block(&g, &g_sig);
+
+            let mut fp = FoldProver::new(n as usize, mode, &g_fold, BITS, Some(ev_builder.sig_binding())).unwrap();
+            let cert_vd = fp.verifier_data().clone();
+            for s in &mut cl.signers {
+                s.verifier_mut().cert_vd = cert_vd.clone();
+            }
+
+            // p1 at slot 1 (grid window 1/3 = 0, generation g = 0).
+            let (b1, b1_sig, b1_bytes) = make_block(n, 1, 0, g_id, g_sig, Hash { a: 11, b: 22, c: 33, d: 44 }, &cl.signers);
+            // b2 at slot 2 is in the SAME grid window (2/3 = 0 == 1/3): ki = 0 is valid, ki = 1 mixes generation.
+            let (b2_good, b2_good_sig, b2_good_bytes) = make_block(n, 2, 0, b1.id, b1_sig, Hash { a: 55, b: 66, c: 77, d: 88 }, &cl.signers);
+            let (b2_bad_lock, b2_bad_sig, b2_bad_bytes) = make_block(n, 2, 1, b1.id, b1_sig, Hash { a: 55, b: 66, c: 77, d: 88 }, &cl.signers);
+
+            let st0 = fp.genesis_state().clone();
+            let b1_ev = ev_builder.block_sig_from_bytes(&b1, &b1_bytes).unwrap();
+            let (_, p1) = fp.step(&st0, None, &cl.signers[0].verifier().to_fold_block(&b1, &b1_sig), Some(&b1_ev)).unwrap();
+            let p1_bytes = p1.to_bytes();
+
+            let lock_v = FoldVerifier::new(n, mode, cl.cold_scheme.clone(), cl.hot_scheme.clone(), cl.cold_pks.clone(), cert_vd).unwrap();
+            let cert_h = lock_v.import_cert_bytes(&p1_bytes).unwrap();
+            cl.signers[0].import_cert_bytes(&p1_bytes).unwrap();
+
+            for (sig_h, bytes) in [(b2_good_sig, &b2_good_bytes), (b2_bad_sig, &b2_bad_bytes)] {
+                lock_v.import_sig_bytes_for_handle(&sig_h, bytes).unwrap();
+                cl.signers[0].import_sig_bytes_for_handle(&sig_h, bytes).unwrap();
+            }
+
+            let wire_good = make_wire_sfx(&b2_good, b2_good_sig);
+            let wire_bad_lock = make_wire_sfx(&b2_bad_lock, b2_bad_sig);
+
+            assert!(molt_petit::validate_deployed_wire(n, 2, 10, 1, &lock_v, &cert_h, &wire_bad_lock), "bad_lock must break ONLY Lock's rule");
+            let lock_good = lock_v.validate_wire(2, 10, 1, &cert_h, &wire_good);
+            assert!(lock_good);
+            assert_eq!(lock_good, molt_petit::validate_deployed_lock_wire(n, 2, 10, 1, &lock_v, &cert_h, &wire_good));
+            assert_eq!(cl.signers[0].validate_wire(2, 10, 1, &cert_h, &wire_good), lock_good);
+
+            let lock_bad = lock_v.validate_wire(2, 10, 1, &cert_h, &wire_bad_lock);
+            assert!(!lock_bad);
+            assert_eq!(lock_bad, molt_petit::validate_deployed_lock_wire(n, 2, 10, 1, &lock_v, &cert_h, &wire_bad_lock));
+            assert_eq!(cl.signers[0].validate_wire(2, 10, 1, &cert_h, &wire_bad_lock), lock_bad);
+
+            let sel_lock_bad = lock_v.select_wire(10, 2, CertifiedChain::Invalid, WireCertifiedChain::WCC(cert_h, make_wire_sfx(&b2_bad_lock, b2_bad_sig)));
+            assert!(matches!(sel_lock_bad, CertifiedChain::Invalid));
+
+            let _ = std::fs::remove_dir_all(&cl._dir);
+        }
     }
 }

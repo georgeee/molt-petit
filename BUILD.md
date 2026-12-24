@@ -1,6 +1,6 @@
 # Building and checking Molt Petit
 
-This file holds the repository layout, build commands and provenance. For what the project is, see [README.md](README.md); for the toolchain pins, see [NIX.md](NIX.md).
+This file holds the repository layout and build commands. For what the project is, see [README.md](README.md); for the toolchain pins, see [NIX.md](NIX.md).
 
 ## Repository Layout
 
@@ -57,11 +57,3 @@ nix run .#verify-lean        # Impure Lake build via elan + Mathlib cache (requi
 ```bash
 cd paper && ./build.sh
 ```
-
-## Provenance
-
-This repository was created as a history-preserving split from `georgeee/mini-consensus-lean` (branch `feature/key-rotation-sound`) starting at base snapshot `3a22bf11bc3fce950a2dab24aa86c886df0854dc`. All replayed commits preserve original authorship, committer metadata, and timestamps, and carry an `Original-commit: georgeee/mini-consensus-lean@<sha>` trailer.
-
-For a complete lookup table of original commit hashes to new commit hashes, see [docs/ORIGINAL-COMMITS.md](docs/ORIGINAL-COMMITS.md).
-
-`rust-keyrot/` was imported later as a file copy of `georgeee/mini-consensus-lean@5c9afbf` `rust-keyrot/` (its history stays in that repository), adapted to this crate's current API (`Block::key_index`, versioned `key_for`) and with a machine-specific linker override dropped.

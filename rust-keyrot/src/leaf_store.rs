@@ -23,7 +23,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -187,17 +187,40 @@ fn suffixed_path(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(os)
 }
 
+/// The locked sidecar file. Unlocks explicitly on drop, because a child process
+/// being spawned holds a copy of the descriptor until it calls `exec`. Only the
+/// process that took the lock unlocks it, so a forked child cannot release it.
+struct LockGuard {
+    file: File,
+    pid: u32,
+}
+
+impl Drop for LockGuard {
+    fn drop(&mut self) {
+        if std::process::id() == self.pid {
+            let _ = self.file.unlock();
+        }
+    }
+}
+
 /// Write-ahead persistent leaf-counter store backed by a single self-verifying file.
 ///
-/// Holds an exclusive sidecar lockfile `<path>.lock` for its lifetime so two
-/// signer instances cannot open the same state file concurrently.
+/// Holds an OS exclusive lock (`File::try_lock`) on the open sidecar file
+/// `<path>.lock` for its lifetime so two signer instances (in the same process
+/// or across processes) cannot open the same state file concurrently. The OS
+/// automatically releases the lock when the store is dropped or the process
+/// exits or crashes; `<path>.lock` stays on disk and never blocks a later open.
 ///
-/// Note: `<path>.lock` stays behind after a crash (when `Drop` does not run).
-/// Check that no signer is running, then delete only `<path>.lock`. Never
-/// delete the state file itself: that restarts at leaf 0 and reuses leaves.
+/// A symlink as the last path component is refused; do not hard-link or copy
+/// the state file.
+///
+/// Never delete or replace `<path>.lock`: it never needs cleaning up, and
+/// removing it while a signer runs lets a second signer open the same state and
+/// reuse leaves. Never delete the state file itself: that restarts at leaf 0 and
+/// reuses leaves.
 pub struct FileLeafStore {
     path: PathBuf,
-    lock_path: PathBuf,
+    lock: LockGuard,
     producer: u64,
     entries: RefCell<BTreeMap<u64, Entry>>,
 }
@@ -205,45 +228,64 @@ pub struct FileLeafStore {
 impl FileLeafStore {
     /// Open or initialize a persistent leaf counter store for `producer` at `path`.
     ///
-    /// Returns an error if the parent directory is missing/unwritable, if another
-    /// `FileLeafStore` already holds the lockfile, or if an existing state file
-    /// fails magic/producer/checksum verification.
+    /// Returns an error if the parent directory is missing/unwritable, if `path`
+    /// is a symlink (it would get its own lock and counter), if another
+    /// `FileLeafStore` already holds the OS lock on `<path>.lock`, or if an
+    /// existing state file fails magic/producer/checksum verification.
     pub fn open(path: impl AsRef<Path>, producer: u64) -> Result<Arc<Self>> {
-        let path = path.as_ref().to_path_buf();
-        let lock_path = suffixed_path(&path, ".lock");
-        let mut lock_file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&lock_path)
-            .with_context(|| format!("acquire leaf store lock {}", lock_path.display()))?;
-        let _ = writeln!(lock_file, "pid={}", std::process::id());
-        let _ = lock_file.sync_all();
-        drop(lock_file);
-
-        let load_res = (|| -> Result<BTreeMap<u64, Entry>> {
-            match File::open(&path) {
-                Ok(mut f) => {
-                    let mut bytes = Vec::new();
-                    f.read_to_end(&mut bytes)?;
-                    decode_state(producer, &bytes)
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
-                Err(e) => Err(e).with_context(|| format!("open leaf store {}", path.display())),
-            }
-        })();
-
-        match load_res {
-            Ok(entries) => Ok(Arc::new(Self {
-                path,
-                lock_path,
-                producer,
-                entries: RefCell::new(entries),
-            })),
-            Err(e) => {
-                let _ = std::fs::remove_file(&lock_path);
-                Err(e)
-            }
+        let raw = path.as_ref();
+        let name = raw.file_name().context("leaf store path has no file name")?;
+        let parent = raw
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let path = parent
+            .canonicalize()
+            .with_context(|| format!("resolve leaf store directory {}", parent.display()))?
+            .join(name);
+        if let Ok(m) = std::fs::symlink_metadata(&path) {
+            ensure!(
+                !m.file_type().is_symlink(),
+                "leaf store {} is a symlink; open the real file",
+                path.display()
+            );
         }
+        let lock_path = suffixed_path(&path, ".lock");
+        let lock_file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&lock_path)
+            .with_context(|| format!("open leaf store lock {}", lock_path.display()))?;
+        lock_file
+            .try_lock()
+            .map_err(|e| anyhow::anyhow!("acquire exclusive leaf store lock {}: {e}", lock_path.display()))?;
+        let mut lock = LockGuard {
+            file: lock_file,
+            pid: std::process::id(),
+        };
+        let _ = lock.file.set_len(0);
+        let _ = lock.file.seek(SeekFrom::Start(0));
+        let _ = writeln!(lock.file, "pid={}", lock.pid);
+        let _ = lock.file.sync_all();
+
+        let entries = match File::open(&path) {
+            Ok(mut f) => {
+                let mut bytes = Vec::new();
+                f.read_to_end(&mut bytes)?;
+                decode_state(producer, &bytes)?
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
+            Err(e) => return Err(e).with_context(|| format!("open leaf store {}", path.display())),
+        };
+
+        Ok(Arc::new(Self {
+            path,
+            lock,
+            producer,
+            entries: RefCell::new(entries),
+        }))
     }
 
     pub fn path(&self) -> &Path {
@@ -289,6 +331,11 @@ impl FileLeafStore {
     /// Atomically reserve and persist the next unused leaf for `(key_index, pk_dig)`
     /// BEFORE any signature is generated.
     pub fn reserve_leaf(&self, key_index: u64, max_leaves: u64, pk_dig: [u64; 4]) -> Result<u64> {
+        // A forked child has its own copy of the counter, so it could reuse the parent's leaves.
+        ensure!(
+            std::process::id() == self.lock.pid,
+            "leaf store was opened by another process; open it again after a fork"
+        );
         let mut entries = self.entries.borrow_mut();
         let mut staged = entries.clone();
         let entry = staged.entry(key_index).or_insert(Entry {
@@ -349,12 +396,6 @@ impl FileLeafStore {
 
         *entries = staged;
         Ok(leaf)
-    }
-}
-
-impl Drop for FileLeafStore {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.lock_path);
     }
 }
 
@@ -545,6 +586,129 @@ mod tests {
             FileLeafStore::open(&path, 0).is_ok(),
             "reopening after lock drop succeeds"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn leaf_store_stale_lock_file_allows_open() {
+        let dir = temp_dir("stale_lock");
+        let path = dir.join("leaves.bin");
+        let lock_path = suffixed_path(&path, ".lock");
+        std::fs::write(&lock_path, b"pid=999999\n").unwrap();
+
+        let store = FileLeafStore::open(&path, 0).expect("stale lock file must not block open");
+        assert!(
+            FileLeafStore::open(&path, 0).is_err(),
+            "live lock must still block a concurrent second open"
+        );
+        drop(store);
+        assert!(lock_path.exists(), "lock file must not be unlinked on drop");
+        assert!(
+            FileLeafStore::open(&path, 0).is_ok(),
+            "reopen after drop must succeed with lock file still present"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn leaf_store_failed_open_releases_lock() {
+        let dir = temp_dir("failed_open");
+        let path = dir.join("leaves.bin");
+        std::fs::write(&path, b"corrupt-state").unwrap();
+
+        assert!(FileLeafStore::open(&path, 0).is_err());
+        // Fix state by removing the corrupt file; if the failed open leaked a lock,
+        // a subsequent open would fail.
+        std::fs::remove_file(&path).unwrap();
+        assert!(
+            FileLeafStore::open(&path, 0).is_ok(),
+            "failed open must release the exclusive lock"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn leaf_store_refuses_symlinked_state_file() {
+        let dir = temp_dir("symlink");
+        let path = dir.join("leaves.bin");
+        let alias = dir.join("alias.bin");
+        std::os::unix::fs::symlink(&path, &alias).unwrap();
+        // Dangling link: must not start a new counter at leaf 0.
+        let err = FileLeafStore::open(&alias, 0).err().unwrap();
+        assert!(err.to_string().contains("is a symlink"), "{err}");
+
+        let store = FileLeafStore::open(&path, 0).unwrap();
+        assert_eq!(store.reserve_leaf(0, 8, [1, 2, 3, 4]).unwrap(), 0);
+        let err = FileLeafStore::open(&alias, 0).err().unwrap();
+        assert!(err.to_string().contains("is a symlink"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn leaf_store_sigkill_releases_lock_and_preserves_counter() {
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
+
+        if let Some(child_path) = std::env::var_os("MOLT_LEAF_LOCK_CHILD_PATH") {
+            let store = FileLeafStore::open(PathBuf::from(child_path), 0).unwrap();
+            let p = Params::xmss("t", 2, 3);
+            let sk = StatefulXmssKey::new(xmss::Key::keygen(p, 4242), 0, store).unwrap();
+            assert_eq!(sk.sign(&msg(0)).unwrap().leaf, 0);
+            assert_eq!(sk.sign(&msg(1)).unwrap().leaf, 1);
+            // With one test thread, libtest prints "test ... " without a newline first.
+            println!("\nREADY");
+            std::io::stdout().flush().unwrap();
+            // Bounded, so a parent that missed READY or died leaves no process behind.
+            std::thread::sleep(std::time::Duration::from_secs(60));
+            std::process::exit(2);
+        }
+
+        let dir = temp_dir("sigkill");
+        let path = dir.join("leaves.bin");
+        let exe = std::env::current_exe().unwrap();
+        let mut child = Command::new(exe)
+            .args([
+                "--exact",
+                "leaf_store::tests::leaf_store_sigkill_releases_lock_and_preserves_counter",
+                "--nocapture",
+            ])
+            .env("MOLT_LEAF_LOCK_CHILD_PATH", &path)
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+
+        let stdout = child.stdout.take().unwrap();
+        let mut reader = BufReader::new(stdout);
+        let mut ready = false;
+        let mut line = String::new();
+        while reader.read_line(&mut line).unwrap() > 0 {
+            if line.trim() == "READY" {
+                ready = true;
+                break;
+            }
+            line.clear();
+        }
+        // Stop the child before any assertion, so a failure leaves no process behind.
+        let second_open_refused = FileLeafStore::open(&path, 0).is_err();
+        child.kill().unwrap();
+        let status = child.wait().unwrap();
+        assert!(ready, "child process never signaled READY");
+        assert!(
+            second_open_refused,
+            "second open from parent process must fail while child holds lock"
+        );
+        assert!(!status.success(), "child should exit via SIGKILL");
+
+        let store =
+            FileLeafStore::open(&path, 0).expect("open after child SIGKILL must succeed");
+        assert_eq!(store.peek_next_leaf(0), 2);
+        let p = Params::xmss("t", 2, 3);
+        let sk = StatefulXmssKey::new(xmss::Key::keygen(p.clone(), 4242), 0, store).unwrap();
+        let s2 = sk.sign(&msg(2)).unwrap();
+        assert_eq!(s2.leaf, 2, "leaf counter must resume after persisted value");
+        assert!(xmss::verify(&sk.public_key(), &msg(2), &s2, &p));
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

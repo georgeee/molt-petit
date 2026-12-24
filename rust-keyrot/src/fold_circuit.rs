@@ -246,6 +246,7 @@ fn common_data_for_recursion(bits: usize) -> CommonCircuitData<F, D> {
 
 pub const DELEG_DOMAIN_TAG: u64 = 0x4445_4C45_4700_0001;
 pub const BUNDLE_DOMAIN_TAG: u64 = 0x4255_4E44_4C45_0001;
+pub const CERT_DOMAIN_TAG: u64 = 0x4345_5254_0000_0001;
 pub const KEY_FOR_DOMAIN_TAG: u64 = 0x4B45_5946_4F52_0001;
 
 /// Domain-separated message signed by a producer's offline cold root to

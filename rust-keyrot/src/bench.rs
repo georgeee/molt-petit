@@ -375,11 +375,8 @@ fn bench_signed_fold_mode(
     mode: molt_petit_keyrot::fold_circuit::Mode,
     unsigned_med_s: f64,
 ) -> Result<()> {
-    use molt_petit::{
-        producer_for_slot, validate_deployed_k_wire, validate_deployed_lock_wire,
-        validate_deployed_sched_wire, Block, Crypto, CryptoD, SignedChain,
-    };
-    use molt_petit_keyrot::fold_circuit::{exposed_state, native_step, BlockSig, FoldProver, Mode};
+    use molt_petit::{producer_for_slot, Block, Crypto, CryptoD, SignedChain};
+    use molt_petit_keyrot::fold_circuit::{exposed_state, native_step, BlockSig, FoldProver};
     use molt_petit_keyrot::fold_crypto::{
         ColdAuthority, FoldEvidenceBuilder, FoldVerifier, SigScheme, SignKey, ValidatorSigner,
     };
@@ -586,16 +583,11 @@ fn bench_signed_fold_mode(
     // Keyless client verification across a serialized penultimate cert + final block suffix.
     let (last_b, last_s) = last_blk_sig.expect("last block present");
     let penult_pf = penult_proof.expect("penultimate proof present");
-    let cert_handle = Hash { a: 0xfeed, b: mode_idx as u64, c: blocks, d: 1 };
-    client.import_cert_bytes(cert_handle, &penult_pf.to_bytes())?;
+    let cert_handle = client.import_cert_bytes(&penult_pf.to_bytes())?;
     anyhow::ensure!(client.cert_verify(&cert_handle), "keyless cert_verify failed");
     let suffix = SignedChain::SCons(last_b, last_s, Box::new(SignedChain::SNil));
     let wire_suffix = molt_petit_keyrot::to_wire_signed_chain(&suffix);
-    let deployed_ok = match mode {
-        Mode::K => validate_deployed_k_wire(n, blocks, 10, 10, &client, &cert_handle, &wire_suffix),
-        Mode::Sched { era } => validate_deployed_sched_wire(n, era, blocks, 10, 10, &client, &cert_handle, &wire_suffix),
-        Mode::Lock => validate_deployed_lock_wire(n, blocks, 10, 10, &client, &cert_handle, &wire_suffix),
-    };
+    let deployed_ok = client.validate_wire(blocks, 10, 10, &cert_handle, &wire_suffix);
     anyhow::ensure!(deployed_ok, "keyless validate_deployed_wire failed for {scheme_label} {mode_label}");
 
     let tip_bytes = proof.as_ref().map(|p| p.to_bytes().len()).unwrap_or(0);
