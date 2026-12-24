@@ -424,3 +424,15 @@ fn test_boundary_no_panic() {
     let r0 = select_chain(0, 10, 5, &SelectMode::Plain, &g, Chain::Nil, Chain::Nil);
     assert_eq!(chain_len(&r0), 0);
 }
+
+#[test]
+fn test_q1_links_to_claim_tip_height_u64_max_rejected() {
+    let cl = CertClaim {
+        tip_slot: 5,
+        tip_height: u64::MAX,
+        tip_id: h(10),
+        tail: Chain::Nil,
+    };
+    let s1 = mk_block(0, 0, Some(h(10)), 11, 0);
+    assert!(!links_to_claim(&cl, &s1));
+}

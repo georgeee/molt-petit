@@ -953,29 +953,6 @@ def witExec :
     simp only [h4, List.filter_cons, sigsOk_witBuiltBad, Bool.false_eq_true,
       ↓reduceIte, hM]
     rfl
-  hPreOv := fun _ _ _ _ wc hwc sc hBuild hSigs => by
-    simp only [witRecvPreWire, List.mem_singleton] at hwc
-    subst hwc
-    rw [witBuild_bad_eq] at hBuild
-    injection hBuild with hEq
-    subst hEq
-    rw [show (4#u64).val = 4 from rfl, sigsOk_witBuiltBad] at hSigs
-    cases hSigs
-  hPostOv := fun _ s _ hs wc hwc sc hBuild hSigs => by
-    have hs8 : s ≤ 8 := hs
-    simp only [witRecvPostWire, List.mem_cons, List.mem_map, List.mem_range] at hwc
-    rcases hwc with rfl | ⟨j, hj, rfl⟩
-    · rw [witBuild_bad_eq] at hBuild
-      injection hBuild with hEq
-      subst hEq
-      rw [show (4#u64).val = 4 from rfl, sigsOk_witBuiltBad] at hSigs
-      cases hSigs
-    · obtain ⟨scJ, hBJ, hSJ, _⟩ := build_wcHon j (by scalar_tac)
-      rw [hBJ] at hBuild
-      injection hBuild with hEq
-      subst hEq
-      rw [hSJ]
-      exact wChain_chainNoOverflow (by scalar_tac)
   hPreFilter := fun _ _ _ _ _ _ _ _ _ _ _ => by
     dsimp [toModelMode, MoltPetit.Model.ModeSpec.plain]; exact Or.inr trivial
   hPostFilter := fun _ _ _ _ _ _ _ _ _ _ _ => by
@@ -1017,16 +994,15 @@ def witExec :
           ((List.range m).map wcHon) scs ∧
         (∀ sc ∈ scs, MoltPetit.Model.sigsOk (4#u64).val witSigOps witRegistry
           (toModelSignedChain sc) = true) ∧
-        (∀ sc ∈ scs, ChainNoOverflow 4#u64 (MoltPetit.Model.stripSigs (toModelSignedChain sc))) ∧
         scs.map (fun sc => MoltPetit.Model.stripSigs (toModelSignedChain sc)) =
           (List.range m).map wChain := by
       intro m hm
       induction m with
-      | zero => exact ⟨[], List.Forall₂.nil, by simp, by simp, rfl⟩
+      | zero => exact ⟨[], List.Forall₂.nil, by simp, rfl⟩
       | succ m ih =>
-        obtain ⟨scs, hF, hSigs, hOv, hMap⟩ := ih (by omega)
+        obtain ⟨scs, hF, hSigs, hMap⟩ := ih (by omega)
         obtain ⟨scM, hBM, hSM, hSigsM⟩ := build_wcHon m (by scalar_tac)
-        refine ⟨scs ++ [scM], ?_, ?_, ?_, ?_⟩
+        refine ⟨scs ++ [scM], ?_, ?_, ?_⟩
         · rw [List.range_succ, List.map_append, List.map_singleton]
           exact forall₂_append hF (List.Forall₂.cons hBM List.Forall₂.nil)
         · intro sc hsc
@@ -1034,14 +1010,8 @@ def witExec :
           rcases hsc with hsc | rfl
           · exact hSigs sc hsc
           · rw [show (4#u64).val = 4 from rfl]; exact hSigsM
-        · intro sc hsc
-          simp only [List.mem_append, List.mem_singleton] at hsc
-          rcases hsc with hsc | rfl
-          · exact hOv sc hsc
-          · rw [hSM]
-            exact wChain_chainNoOverflow (by scalar_tac)
         · simp only [List.map_append, List.map_singleton, hMap, List.range_succ, hSM]
-    obtain ⟨scs, hF, hSigsAll, hOvAll, hMap⟩ := hSpec (s + 2) le_rfl
+    obtain ⟨scs, hF, hSigsAll, hMap⟩ := hSpec (s + 2) le_rfl
     rw [select_wire_chain_list_to_fold witCryptoD () 4#u64 2#u64 sp1 .Plain witG witSig0
       (wChainR s) hF]
     have hCurLen : (toModelChain (wChainR s)).length ≤ U64.max := by
@@ -1050,7 +1020,8 @@ def witExec :
     obtain ⟨res, hRes, hResM⟩ := selectSignedChainFold_equiv witCryptoD.CryptoInst () witSigOps
       witRegistry wit_hSig (n := 4#u64) (delta := 2#u64) (now := sp1) (by decide) (by scalar_tac)
       (mode := .Plain) (rosterGen := fun _ => 0) (fun _ h => nomatch h)
-      (g := witG) scs (wChainR s) hSigsAll (fun _ _ _ _ => Or.inr trivial) hOvAll hCurLen
+      (g := witG) scs (wChainR s) hSigsAll (fun _ _ _ _ => Or.inr trivial)
+      (Or.inr (by scalar_tac)) hCurLen
     have hResModel : toModelChain res = toModelChain (wChainR (s + 1)) := by
       rw [hResM, hMap, toModelChain_wChainR s (by scalar_tac),
         toModelChain_wChainR (s + 1) (by scalar_tac),
@@ -1103,7 +1074,7 @@ theorem wire_timed_accepted_changes_chain :
       rw [toModelChain_wChainR 0 (by scalar_tac)]
       simp only [wChain, List.length_singleton]
       scalar_tac)
-    (by rw [hStrip]; exact wChain_chainNoOverflow (by scalar_tac))
+    (Or.inl (by rw [hStrip]; exact wChain_chainNoOverflow (by scalar_tac)))
   have hResEq : toModelChain res = toModelChain (wChainR 1) := by
     rw [hResM, toModelChain_wChainR 0 (by scalar_tac), toModelChain_wChainR 1 (by scalar_tac),
       toModelBlock_witG, h4, show (2#u64).val = 2 from rfl,

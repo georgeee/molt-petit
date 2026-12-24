@@ -30,7 +30,7 @@ premises on received block ids. Instead, `build_full_signed_chain` recomputes ev
 `hBlockId`, `hVerify`, check-time signature holding (`hPreHeld`/`hPostHeld`),
 collision-resistance coverage (`hPreSub`/`hPostSub` over `suffixPreimages256`),
 and `hAdmOfSym`, Lemma 2 derives `r.Adm` automatically for all `sigsOk`-passing
-reconstructed chains. -/
+reconstructed chains (no overflow premise on received chains). -/
 structure SymbolicRustWireSignedTimedExecution
     {C : Type} (I : molt_petit.CryptoD C) (crypto : C)
     {pk sk : Type}
@@ -78,16 +78,6 @@ structure SymbolicRustWireSignedTimedExecution
       ((built.filter
         (fun sc => MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain256 sc))).map
         (fun sc => MoltPetit.Model.stripSigs (toModelSignedChain256 sc))) = r.recvPost p s
-  /-- `u64` length, slot, and height bounds for `sigsOk`-passing chains built from `recvPreWire p s`. -/
-  hPreOv : ∀ p s, 1 ≤ s → s ≤ H → ∀ wc ∈ recvPreWire p s, ∀ sc,
-    molt_petit.build_full_signed_chain I crypto g sG wc = ok sc →
-    MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain256 sc) = true →
-    ChainNoOverflow256 n (MoltPetit.Model.stripSigs (toModelSignedChain256 sc))
-  /-- `u64` length, slot, and height bounds for `sigsOk`-passing chains built from `recvPostWire p s`. -/
-  hPostOv : ∀ p s, 1 ≤ s → s ≤ H → ∀ wc ∈ recvPostWire p s, ∀ sc,
-    molt_petit.build_full_signed_chain I crypto g sG wc = ok sc →
-    MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain256 sc) = true →
-    ChainNoOverflow256 n (MoltPetit.Model.stripSigs (toModelSignedChain256 sc))
   /-- Check-time symbolic signature holding at `r.pre p s / r.K` for `sigsOk`-passing chains built from `recvPreWire p s`. -/
   hPreHeld : ∀ p s, 1 ≤ s → s ≤ H → ∀ wc ∈ recvPreWire p s, ∀ sc,
     molt_petit.build_full_signed_chain I crypto g sG wc = ok sc →

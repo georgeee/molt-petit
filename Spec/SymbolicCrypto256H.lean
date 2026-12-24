@@ -204,10 +204,6 @@ structure SymbolicRustTimedExecution
   recvPostRust : r.Owner → Nat → molt_petit.ChainList
   hRecvPre     : ∀ p s, s ≤ H → (toChainList256 (recvPreRust p s)).map toModelChain = r.recvPre p s
   hRecvPost    : ∀ p s, s ≤ H → (toChainList256 (recvPostRust p s)).map toModelChain = r.recvPost p s
-  hPreOv       : ∀ p s, s ≤ H → ∀ c ∈ toChainList256 (recvPreRust p s),
-                   ChainNoOverflow256 n (toModelChain c)
-  hPostOv      : ∀ p s, s ≤ H → ∀ c ∈ toChainList256 (recvPostRust p s),
-                   ChainNoOverflow256 n (toModelChain c)
   hPreAdm      : ∀ p s, s ≤ H → ∀ c ∈ toChainList256 (recvPreRust p s), ∀ B ∈ toModelChain c,
                    B = toModelBlock g ∨ (r.Adm B ∧ (toModelMode256 n.val rosterGen mode).blockFilter B)
   hPostAdm     : ∀ p s, s ≤ H → ∀ c ∈ toChainList256 (recvPostRust p s), ∀ B ∈ toModelChain c,
@@ -252,12 +248,6 @@ structure SymbolicRustSignedTimedExecution
                      ((recvPostSigned p s).filter
                        (fun sc => MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain256 sc))).map
                        (fun sc => MoltPetit.Model.stripSigs (toModelSignedChain256 sc)) = r.recvPost p s
-  hPreOv         : ∀ p s, s ≤ H → ∀ sc ∈ recvPreSigned p s,
-                     MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain256 sc) = true →
-                     ChainNoOverflow256 n (MoltPetit.Model.stripSigs (toModelSignedChain256 sc))
-  hPostOv        : ∀ p s, s ≤ H → ∀ sc ∈ recvPostSigned p s,
-                     MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain256 sc) = true →
-                     ChainNoOverflow256 n (MoltPetit.Model.stripSigs (toModelSignedChain256 sc))
   hPreAdm        : ∀ p s, s ≤ H → ∀ sc ∈ recvPreSigned p s,
                      MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain256 sc) = true →
                      ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain256 sc),

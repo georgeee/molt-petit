@@ -75,3 +75,11 @@ chain-selection or `TimedSyncRun` transfer theorems depends on anything beyond
 /-- info: 'Rust.rust_signed_timed_nonvacuous' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Rust.rust_signed_timed_nonvacuous
+
+/-- info: 'Rust.select_overflow_cand_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.select_overflow_cand_witness
+
+/-- info: 'Rust.rust_safety_timed_overflow_cand_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.rust_safety_timed_overflow_cand_witness

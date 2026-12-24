@@ -182,7 +182,7 @@ theorem should_select_chain_iff
     (hAdm : ∀ B ∈ toModelChain cand,
       B = toModelBlock g ∨ (Adm B ∧ (toModelMode n.val rosterGen mode).blockFilter B))
     (hCurLen : (toModelChain cur).length ≤ U64.max)
-    (hCandOv : ChainNoOverflow n (toModelChain cand)) :
+    (hCandOv : ChainNoOverflow n (toModelChain cand) ∨ now.val + 1 + n.val ≤ U64.max) :
     ∃ b : Bool,
       molt_petit.should_select_chain n delta now mode g cur cand = ok b ∧
       (b = true ↔ MoltPetit.Model.selCond n.val delta.val now.val
@@ -190,14 +190,16 @@ theorem should_select_chain_iff
         (toModelChain cur) (toModelChain cand)) := by
   obtain ⟨candTip, hCandTip, hCandTipV⟩ := tip_slot_from_zero cand
   obtain ⟨curTip, hCurTip, hCurTipV⟩ := tip_slot_from_zero cur
-  obtain ⟨candLen, hCandLen, hCandLenV⟩ := chain_len_eq cand hCandOv.1
-  obtain ⟨curLen, hCurLen', hCurLenV⟩ := chain_len_eq cur hCurLen
-  have hValid := valid_chain_iff hn hnMax hCandOv
   rw [molt_petit.should_select_chain]
-  simp only [bind_tc_ok, hCandTip, hCurTip, hCandLen, hCurLen']
+  simp only [bind_tc_ok, hCandTip, hCurTip]
   by_cases hnow : candTip ≤ now
   · have hnow_m : MoltPetit.Model.tipSlotD (toModelChain cand) ≤ now.val := by
       rw [← hCandTipV]; scalar_tac
+    have hValid : molt_petit.valid_chain n cand =
+        ok (MoltPetit.Model.validChain n.val (toModelChain cand)) := by
+      rcases hCandOv with hOv | hNow
+      · exact valid_chain_iff hn hnMax hOv
+      · exact valid_chain_iff_of_tip_le hn hnMax hNow hnow_m
     simp only [hnow, ite_true, bind_tc_ok, hValid]
     cases hval : MoltPetit.Model.validChain n.val (toModelChain cand) with
     | false =>
@@ -207,12 +209,15 @@ theorem should_select_chain_iff
       · intro h; cases h
       · intro ⟨h1, _⟩; cases h1
     | true =>
+      have hCandLen_le : (toModelChain cand).length ≤ U64.max := by
+        rcases hCandOv with hOv | hNow
+        · exact hOv.1
+        · exact chain_len_le_of_validChain_tip_le (by omega) hval hnow_m
       have hlinks : MoltPetit.Model.linksOk (toModelChain cand) = true := validChain_linksOk hval
       have hMode := mode_chain_ok_iff n hn mode rosterGen hEra cand hlinks
       have hHead := head_eq_iff cand g
       have hRecent := recent_ok_iff now delta candTip
       have hStartup := startup_ok_iff n delta now candTip
-      have hBetter := chain_better_iff curLen curTip candLen candTip
       simp only [ite_true, bind_tc_ok, hMode]
       cases hmode : (toModelMode n.val rosterGen mode).chainCheck (toModelChain cand) with
       | false =>
@@ -251,7 +256,10 @@ theorem should_select_chain_iff
                 simp only [decide_eq_false_iff_not] at hst
                 exact absurd h6 hst
             | true =>
-              simp only [ite_true, hBetter]
+              obtain ⟨candLen, hCandLen, hCandLenV⟩ := chain_len_eq cand hCandLen_le
+              obtain ⟨curLen, hCurLen', hCurLenV⟩ := chain_len_eq cur hCurLen
+              have hBetter := chain_better_iff curLen curTip candLen candTip
+              simp only [ite_true, bind_tc_ok, hCandLen, hCurLen', hBetter]
               refine ⟨_, rfl, ?_⟩
               simp only [MoltPetit.Model.selCond, decide_eq_true_eq]
               have hhead' : (toModelChain cand).head? = some (toModelBlock g) := of_decide_eq_true hhead
@@ -275,7 +283,8 @@ theorem should_select_chain_iff
 /-- Exact equality between `molt_petit.select_chain` and `MoltPetit.Model.sel`
     across all four `SelectMode` variants (`Plain`, `KeyMono`, `Sched`, `Lock`).
     Assumes `1 ≤ n`, `2n + 2 ≤ U64.max`, `0 < era` for `Sched`, candidate
-    admissibility (`Adm ∧ blockFilter`), and `U64` non-overflow bounds. -/
+    admissibility (`Adm ∧ blockFilter`), `hCurLen`, and either `ChainNoOverflow` on
+    `cand` or `now + 1 + n ≤ U64.max`. -/
 theorem select_chain_equiv
     {n delta now : U64} (hn : 1 ≤ n.val) (hnMax : 2 * n.val + 2 ≤ U64.max)
     {mode : molt_petit.SelectMode} {rosterGen : Nat → Nat}
@@ -285,7 +294,7 @@ theorem select_chain_equiv
     (hAdm : ∀ B ∈ toModelChain cand,
       B = toModelBlock g ∨ (Adm B ∧ (toModelMode n.val rosterGen mode).blockFilter B))
     (hCurLen : (toModelChain cur).length ≤ U64.max)
-    (hCandOv : ChainNoOverflow n (toModelChain cand)) :
+    (hCandOv : ChainNoOverflow n (toModelChain cand) ∨ now.val + 1 + n.val ≤ U64.max) :
     ∃ res : molt_petit.Chain,
       molt_petit.select_chain n delta now mode g cur cand = ok res ∧
       toModelChain res =
@@ -319,7 +328,8 @@ theorem select_chain_list_equiv
     (hEra : ∀ era, mode = .Sched era → 0 < era.val)
     {g : molt_petit.Block} {Adm : MoltPetit.Model.Block → Prop} :
     ∀ (cands : molt_petit.ChainList) (cur : molt_petit.Chain),
-      (∀ c ∈ toChainList cands, ChainNoOverflow n (toModelChain c)) →
+      ((∀ c ∈ toChainList cands, ChainNoOverflow n (toModelChain c)) ∨
+        now.val + 1 + n.val ≤ U64.max) →
       (∀ c ∈ toChainList cands, ∀ B ∈ toModelChain c,
         B = toModelBlock g ∨ (Adm B ∧ (toModelMode n.val rosterGen mode).blockFilter B)) →
       (toModelChain cur).length ≤ U64.max →
@@ -333,18 +343,21 @@ theorem select_chain_list_equiv
   | .CNil, cur, _, _, _ =>
     ⟨cur, by rw [molt_petit.select_chain_list], rfl⟩
   | .CCons cand rest, cur, hOv, hAdm, hCurLen => by
-    have hCandOv : ChainNoOverflow n (toModelChain cand) := hOv cand (by simp [toChainList])
+    have hCandOv : ChainNoOverflow n (toModelChain cand) ∨ now.val + 1 + n.val ≤ U64.max :=
+      hOv.elim (fun h => Or.inl (h cand (by simp [toChainList]))) Or.inr
     have hCandAdm : ∀ B ∈ toModelChain cand,
         B = toModelBlock g ∨ (Adm B ∧ (toModelMode n.val rosterGen mode).blockFilter B) :=
       hAdm cand (by simp [toChainList])
     obtain ⟨next, hnext, hnextM⟩ := select_chain_equiv hn hnMax hEra hCandAdm hCurLen hCandOv
     have hNextLen : (toModelChain next).length ≤ U64.max := by
       rw [hnextM, MoltPetit.Model.sel]
-      split_ifs
-      · exact hCandOv.1
+      split_ifs with hsel
+      · rcases hCandOv with hOv1 | hNow
+        · exact hOv1.1
+        · exact chain_len_le_of_validChain_tip_le (by omega) hsel.1 hsel.2.2.2.2.1
       · exact hCurLen
     obtain ⟨res, hres, hresM⟩ := select_chain_list_equiv hn hnMax hEra rest next
-      (fun c hc => hOv c (by simp [toChainList, hc]))
+      (hOv.elim (fun h => Or.inl (fun c hc => h c (by simp [toChainList, hc]))) Or.inr)
       (fun c hc => hAdm c (by simp [toChainList, hc]))
       hNextLen
     refine ⟨res, ?_, ?_⟩
@@ -379,7 +392,8 @@ theorem select_signed_chain_sound
       exact ⟨stripped, hstrip, h.symm, hbsig, hbsel⟩
 
 /-- Equivalence on correctly signed candidates (`hSigsOk : sigsOk = true`),
-    instantiating `Adm := RustSigned I crypto n`; `select_signed_chain_sound`
+    instantiating `Adm := RustSigned I crypto n`, under either `ChainNoOverflow`
+    on `cand` or `now + 1 + n ≤ U64.max`; `select_signed_chain_sound`
     covers every candidate unconditionally (including candidates rejected by
     `sigs_ok`). -/
 theorem select_signed_chain_equiv
@@ -402,7 +416,8 @@ theorem select_signed_chain_equiv
     (hFilter : ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain cand),
       B = toModelBlock g ∨ (toModelMode n.val rosterGen mode).blockFilter B)
     (hCurLen : (toModelChain cur).length ≤ U64.max)
-    (hCandOv : ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain cand))) :
+    (hCandOv : ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain cand)) ∨
+      now.val + 1 + n.val ≤ U64.max) :
     ∃ res : molt_petit.Chain,
       molt_petit.select_signed_chain I n delta now mode g crypto cur cand = ok res ∧
       toModelChain res =
@@ -412,8 +427,8 @@ theorem select_signed_chain_equiv
   obtain ⟨stripped, hstrip, hstripM⟩ := strip_sigs_eq cand
   have hSigs := sigs_ok_iff I crypto sigOps registry hSig hn cand
   rw [hSigsOk] at hSigs
-  have hCandOv' : ChainNoOverflow n (toModelChain stripped) := by
-    rw [hstripM]; exact hCandOv
+  have hCandOv' : ChainNoOverflow n (toModelChain stripped) ∨ now.val + 1 + n.val ≤ U64.max :=
+    hCandOv.imp (fun h => by rw [hstripM]; exact h) id
   have hRustSigned : ∀ B ∈ toModelChain stripped, RustSigned I crypto n B :=
     fun B hB => sigs_ok_signed cand hSigs hstrip B hB
   have hAdm : ∀ B ∈ toModelChain stripped,
@@ -472,9 +487,6 @@ theorem validate_deployed_mode_to_base
   | Plain => simpa [molt_petit.validate_deployed_mode] using h
   | KeyMono =>
     rw [molt_petit.validate_deployed_mode, molt_petit.validate_deployed_k] at h
-    obtain ⟨_, _, h⟩ := molt_petit.bind_inv h
-    obtain ⟨_, _, h⟩ := molt_petit.bind_inv h
-    obtain ⟨_, _, h⟩ := molt_petit.bind_inv h
     obtain ⟨b, hb, h⟩ := molt_petit.bind_inv h
     cases b with
     | false => simp at h
@@ -560,5 +572,145 @@ theorem select_deployed_sound
           have h0 : (0#u64 : U64).val = 0 := rfl
           rw [h0, Nat.add_zero] at hfut
           exact ⟨cert, sfx, st, tipH, tipS, rfl, hv, hst, htipH, htipS, hst_ok, hfut, hrec⟩
+
+/-! ## Joint Witness: Candidates Breaking Old `ChainNoOverflow` Covered by `now + 1 + n ≤ U64.max` -/
+
+private def ovHash0 : molt_petit.Hash := ⟨0#u64, 0#u64, 0#u64, 0#u64⟩
+private def ovG : molt_petit.Block :=
+  { slot := 0#u64, height := 0#u64, prev := none, id := ovHash0, contents_hash := ovHash0, key_index := 0#u64 }
+private def ovBMaxSlot : molt_petit.Block :=
+  { slot := ⟨U64.max, by scalar_tac⟩, height := 1#u64, prev := some ovHash0, id := ovHash0, contents_hash := ovHash0, key_index := 0#u64 }
+private def ovBMaxHeight : molt_petit.Block :=
+  { slot := 1#u64, height := ⟨U64.max, by scalar_tac⟩, prev := some ovHash0, id := ovHash0, contents_hash := ovHash0, key_index := 0#u64 }
+private def ovCandMaxSlot : molt_petit.Chain := .Cons ovG (.Cons ovBMaxSlot .Nil)
+private def ovCandMaxHeight : molt_petit.Chain := .Cons ovG (.Cons ovBMaxHeight .Nil)
+private def ovScMaxSlot : molt_petit.SignedChain :=
+  .SCons ovG ovHash0 (.SCons ovBMaxSlot ovHash0 .SNil)
+
+private def ovCrypto : molt_petit.Crypto Unit where
+  verify := fun _ _ _ _ => ok true
+  key_for := fun _ _ _ => ok ovHash0
+  sign := fun _ _ _ => ok ovHash0
+  cert_verify := fun _ _ => ok false
+  cert_claim := fun _ _ => fail .panic
+
+private def ovSigOps : MoltPetit.Model.SigOps molt_petit.Hash Unit Unit where
+  sign := fun _ _ => ovHash0
+  verify := fun _ _ _ => true
+
+private def ovRegistry : MoltPetit.Model.KeyRegistry Unit := fun _ _ => ()
+
+/-- Joint witness for `should_select_chain_iff`, `select_chain_equiv`, `select_chain_list_equiv`,
+and `select_signed_chain_equiv` on candidates that break the old `ChainNoOverflow` premise
+(`slot = U64.max` and `height = U64.max`) and are now covered by `now + 1 + n ≤ U64.max`. -/
+private theorem u64_max_not_le_two (h : U64.max ≤ (2#u64 : U64).val) : False := by
+  scalar_tac
+
+theorem select_overflow_cand_witness :
+    ¬ ChainNoOverflow 4#u64 (toModelChain ovCandMaxSlot) ∧
+    ¬ ChainNoOverflow 4#u64 (toModelChain ovCandMaxHeight) ∧
+    (2#u64 : U64).val + 1 + (4#u64 : U64).val ≤ U64.max ∧
+    molt_petit.select_chain_list 4#u64 2#u64 2#u64 .Plain ovG (.Cons ovG .Nil)
+      (.CCons ovCandMaxSlot (.CCons ovCandMaxHeight .CNil)) = ok (.Cons ovG .Nil) ∧
+    molt_petit.select_signed_chain ovCrypto 4#u64 2#u64 2#u64 .Plain ovG ()
+      (.Cons ovG .Nil) ovScMaxSlot = ok (.Cons ovG .Nil) := by
+  have hNotSlot : ¬ ChainNoOverflow 4#u64 (toModelChain ovCandMaxSlot) := by
+    intro h
+    have hb := (h.2 (toModelBlock ovBMaxSlot) (by simp [ovCandMaxSlot, toModelChain])).1
+    have hs : (toModelBlock ovBMaxSlot).slot = U64.max := rfl
+    omega
+  have hNotHeight : ¬ ChainNoOverflow 4#u64 (toModelChain ovCandMaxHeight) := by
+    intro h
+    have hb := (h.2 (toModelBlock ovBMaxHeight) (by simp [ovCandMaxHeight, toModelChain])).2
+    have hh : (toModelBlock ovBMaxHeight).height = U64.max := rfl
+    omega
+  have hNow : (2#u64 : U64).val + 1 + (4#u64 : U64).val ≤ U64.max := by scalar_tac
+  have hCurLen : (toModelChain (.Cons ovG .Nil)).length ≤ U64.max := by
+    simp [toModelChain]; scalar_tac
+  have hSig : ∀ (n : U64) (b : molt_petit.Block) (s : molt_petit.Hash), 0 < n.val →
+      ∃ i key, molt_petit.producer_for_slot n b.slot = ok i ∧
+        ovCrypto.key_for () i b.key_index = ok key ∧
+        ovCrypto.verify () key b s =
+          ok (ovSigOps.verify (ovRegistry (MoltPetit.Model.producerForSlot n.val b.slot.val) b.key_index.val)
+            (toModelBlock b) s) := by
+    intro n b s hn
+    obtain ⟨i, hi, _⟩ := u64_rem_tot (x := b.slot) (y := n) hn
+    exact ⟨i, ovHash0, by simpa [molt_petit.producer_for_slot] using hi, rfl, rfl⟩
+  obtain ⟨resL, hresL, hresLM⟩ := select_chain_list_equiv (n := 4#u64) (delta := 2#u64)
+    (now := 2#u64) (by decide) (by scalar_tac) (mode := .Plain) (rosterGen := fun _ => 0)
+    (fun _ h => nomatch h) (g := ovG) (Adm := fun _ => True)
+    (.CCons ovCandMaxSlot (.CCons ovCandMaxHeight .CNil)) (.Cons ovG .Nil)
+    (Or.inr hNow) (fun _ _ _ _ => Or.inr ⟨trivial, trivial⟩) hCurLen
+  have hresL_eq : resL = .Cons ovG .Nil := by
+    have hM : toModelChain resL = [toModelBlock ovG] := by
+      rw [hresLM]
+      simp only [toChainList, List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil,
+        MoltPetit.Model.sel]
+      have hRej1 : ¬ MoltPetit.Model.selCond (4#u64 : U64).val (2#u64 : U64).val (2#u64 : U64).val
+          (toModelMode (4#u64 : U64).val (fun _ => 0) .Plain)
+          (toModelBlock ovG) (fun _ => True) (toModelChain (.Cons ovG .Nil))
+          (toModelChain ovCandMaxSlot) := by
+        intro h
+        have ht := h.2.2.2.2.1
+        have hs : MoltPetit.Model.tipSlotD (toModelChain ovCandMaxSlot) = U64.max := rfl
+        rw [hs] at ht
+        have : U64.max ≤ 2 := ht
+        scalar_tac
+      have hRej2 : ¬ MoltPetit.Model.selCond (4#u64 : U64).val (2#u64 : U64).val (2#u64 : U64).val
+          (toModelMode (4#u64 : U64).val (fun _ => 0) .Plain)
+          (toModelBlock ovG) (fun _ => True) (toModelChain (.Cons ovG .Nil))
+          (toModelChain ovCandMaxHeight) := by
+        intro h
+        have hlinks := validChain_linksOk h.1
+        simp only [ovCandMaxHeight, toModelChain, MoltPetit.Model.linksOk, MoltPetit.Model.childOk,
+          Bool.and_eq_true, decide_eq_true_eq] at hlinks
+        have hht := hlinks.1.1
+        have h1 : (toModelBlock ovBMaxHeight).height = U64.max := rfl
+        have h2 : (toModelBlock ovG).height = 0 := rfl
+        rw [h1, h2] at hht
+        scalar_tac
+      rw [if_neg hRej1, if_neg hRej2]
+      rfl
+    cases resL with
+    | Nil => simp [toModelChain] at hM
+    | Cons a tl =>
+      cases tl with
+      | Nil =>
+        simp only [toModelChain, List.cons.injEq, and_true] at hM
+        have ha : a = ovG := by
+          rcases a with ⟨s1, h1, p1, i1, c1, k1⟩
+          simp only [toModelBlock, MoltPetit.Model.Block.mk.injEq] at hM
+          rcases hM with ⟨hs, hh, hp, hi, hc, hk⟩
+          have hs' := UScalar.eq_of_val_eq hs; have hh' := UScalar.eq_of_val_eq hh
+          have hk' := UScalar.eq_of_val_eq hk; have hi' := hashToNat_inj hi; have hc' := hashToNat_inj hc
+          have hp' : p1 = none := by cases p1 with | none => rfl | some _ => simp [ovG] at hp
+          subst hs'; subst hh'; subst hp'; subst hi'; subst hc'; subst hk'; rfl
+        subst ha; rfl
+      | Cons _ _ => simp [toModelChain] at hM
+  obtain ⟨resS, hresS, _⟩ := select_signed_chain_equiv ovCrypto () ovSigOps ovRegistry hSig
+    (n := 4#u64) (delta := 2#u64) (now := 2#u64) (by decide) (by scalar_tac)
+    (mode := .Plain) (rosterGen := fun _ => 0) (fun _ h => nomatch h)
+    (g := ovG) (cur := .Cons ovG .Nil) (cand := ovScMaxSlot)
+    (by rfl) (fun _ _ => Or.inr trivial) hCurLen (Or.inr hNow)
+  have hresS_eq : resS = .Cons ovG .Nil := by
+    rcases select_signed_chain_sound hresS with rfl | ⟨stripped, hstrip, _, _, hsel⟩
+    · rfl
+    · exfalso
+      have hs : stripped = ovCandMaxSlot := by
+        simp [ovScMaxSlot, molt_petit.strip_sigs] at hstrip; exact hstrip.symm
+      subst hs
+      rw [molt_petit.should_select_chain] at hsel
+      obtain ⟨ct, hct, hsel⟩ := molt_petit.bind_inv hsel
+      obtain ⟨_, _, hsel⟩ := molt_petit.bind_inv hsel
+      have hctv : ct.val = U64.max := by
+        simp [ovCandMaxSlot, ovBMaxSlot, molt_petit.tip_slot_from] at hct
+        rw [← hct]; rfl
+      split at hsel
+      · rename_i hle
+        change ct.val ≤ (2#u64 : U64).val at hle
+        rw [hctv] at hle
+        exact absurd hle u64_max_not_le_two
+      · exact Bool.noConfusion (ok.inj hsel)
+  exact ⟨hNotSlot, hNotHeight, hNow, by rw [hresL, hresL_eq], by rw [hresS, hresS_eq]⟩
 
 end Rust

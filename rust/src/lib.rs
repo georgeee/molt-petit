@@ -203,7 +203,7 @@ pub fn child_ok(parent: &Block, child: &Block) -> bool {
         Some(p) => hash_eq(p, &parent.id),
         None => false,
     };
-    child.height == parent.height + 1 && parent.slot < child.slot && prev_ok
+    parent.slot < child.slot && child.height == parent.height + 1 && prev_ok
 }
 
 /// Adjacent links from a parent through the rest of the chain.
@@ -232,10 +232,11 @@ pub fn valid_chain(n: u64, c: &Chain) -> bool {
     match c {
         Chain::Nil => true,
         Chain::Cons(g, tl) => {
-            let genesis = genesis_ok(g);
-            let links = links_ok(c);
+            if !(genesis_ok(g) && links_ok(c)) {
+                return false;
+            }
             let tip_slot = tip_slot_from(g.slot, tl);
-            genesis && links && matured_dense(c, 0, tip_slot, n)
+            matured_dense(c, 0, tip_slot, n)
         }
     }
 }
@@ -416,7 +417,7 @@ fn links_to_claim(cl: &CertClaim, s1: &Block) -> bool {
         Some(p) => hash_eq(&p, &cl.tip_id),
         None => false,
     };
-    s1.height == cl.tip_height + 1 && cl.tip_slot < s1.slot && prev_ok
+    cl.tip_slot < s1.slot && s1.height == cl.tip_height + 1 && prev_ok
 }
 
 /// The maturity lower bound for a claim: `tip_slot + 2 - n` clamped at 0
@@ -440,11 +441,14 @@ pub fn validate_suffix(n: u64, cl: &CertClaim, suffix: &Chain) -> bool {
     match suffix {
         Chain::Nil => true,
         Chain::Cons(s1, tl) => {
+            if !(links_to_claim(cl, s1) && links_from(s1, tl)) {
+                return false;
+            }
             let tip_slot = tip_slot_from(s1.slot, tl);
             // counted over the claim's boundary buffer ++ suffix
             let buf = append_suffix_to_buffer(&cl.tail, suffix);
             let lo = suffix_lo(n, cl.tip_slot);
-            links_to_claim(cl, s1) && links_from(s1, tl) && matured_dense(&buf, lo, tip_slot, n)
+            matured_dense(&buf, lo, tip_slot, n)
         }
     }
 }
@@ -1356,26 +1360,43 @@ pub(crate) fn validate_deployed<C: CryptoD>(n: u64, now: u64, delta: u64, lead: 
         return false;
     }
     let st = crypto.cert_state(cert);
-    let cl = claim_of_state(n, &st);
     let stripped = strip_sigs(suffix);
     let nonempty = !is_nil(&stripped);
-    let tip = tip_slot_from(cl.tip_slot, &stripped);
-    nonempty
+    let tip = tip_slot_from(st.tip_slot, &stripped);
+    if !(nonempty
         && sigs_ok(n, crypto, suffix)
         && ids_ok(crypto, Some(crypto.cert_tip_sig(cert)), suffix)
-        && future_ok(now, lead, tip)
-        && validate_suffix(n, &cl, &stripped)
-        && recent_ok(now, delta, tip)
+        && future_ok(now, lead, tip))
+    {
+        return false;
+    }
+    let tip_id = Hash { a: st.tip_id.a, b: st.tip_id.b, c: st.tip_id.c, d: st.tip_id.d };
+    let raw_cl = CertClaim {
+        tip_slot: st.tip_slot,
+        tip_height: st.tip_height,
+        tip_id,
+        tail: Chain::Nil,
+    };
+    let links = match &stripped {
+        Chain::Nil => false,
+        Chain::Cons(s1, tl) => links_to_claim(&raw_cl, s1) && links_from(s1, tl),
+    };
+    if !links {
+        return false;
+    }
+    let cl = claim_of_state(n, &st);
+    validate_suffix(n, &cl, &stripped) && recent_ok(now, delta, tip)
 }
 
 /// Mode 1: the deployed checks plus the monotone rule from the certificate's
 /// floors.
 pub(crate) fn validate_deployed_k<C: CryptoD>(n: u64, now: u64, delta: u64, lead: u64, crypto: &C, cert: &Hash, suffix: &SignedChain) -> bool {
+    if !validate_deployed(n, now, delta, lead, crypto, cert, suffix) {
+        return false;
+    }
     let fl = floors_of_state(0, &crypto.cert_floors_state(cert));
     let stripped = strip_sigs(suffix);
-    validate_deployed(n, now, delta, lead, crypto, cert, suffix)
-        && floors_shape_ok(n, &fl)
-        && key_mono_from(n, &fl, &stripped)
+    floors_shape_ok(n, &fl) && key_mono_from(n, &fl, &stripped)
 }
 
 /// Mode 2: the deployed checks plus the schedule pin on the tail.
@@ -1549,15 +1570,18 @@ pub(crate) fn should_select_chain(
 ) -> bool {
     let cand_tip = tip_slot_from(0, cand);
     let cur_tip = tip_slot_from(0, cur);
-    let cand_len = chain_len(cand);
-    let cur_len = chain_len(cur);
-    cand_tip <= now
+    if !(cand_tip <= now
         && valid_chain(n, cand)
         && mode_chain_ok(n, mode, cand)
         && head_eq(cand, g)
         && recent_ok(now, delta, cand_tip)
-        && startup_ok(n, delta, now, cand_tip)
-        && chain_better(cur_len, cur_tip, cand_len, cand_tip)
+        && startup_ok(n, delta, now, cand_tip))
+    {
+        return false;
+    }
+    let cand_len = chain_len(cand);
+    let cur_len = chain_len(cur);
+    chain_better(cur_len, cur_tip, cand_len, cand_tip)
 }
 
 /// Full-chain selection step (Rust mirror of `MoltPetit.Model.sel`).

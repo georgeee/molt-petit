@@ -616,9 +616,8 @@ theorem rust_timed_chains_eqH
     obtain ⟨_, hPostEq, hPostLen⟩ := ih (by omega) p
     let su64 : U64 := ⟨s, by scalar_tac⟩
     let sp1 : U64 := ⟨s + 1, by scalar_tac⟩
-    have hPreOv' : ∀ c ∈ toChainList (exec.recvPreRust p (s + 1)),
-        ChainNoOverflow n (toModelChain c) := by
-      intro c hc; rw [← toChainList256_eq] at hc; exact exec.hPreOv p (s + 1) hs c hc
+    have hsuVal : su64.val = s := rfl
+    have hsp1Val : sp1.val = s + 1 := rfl
     have hPreAdm' : ∀ c ∈ toChainList (exec.recvPreRust p (s + 1)), ∀ B ∈ toModelChain c,
         B = toModelBlock g ∨ (r.Adm B ∧ (toModelMode n.val rosterGen mode).blockFilter B) := by
       intro c hc B hB
@@ -629,7 +628,7 @@ theorem rust_timed_chains_eqH
     obtain ⟨resPre, hresPre, hresPreM⟩ := select_chain_list_equiv (n := n) (delta := delta)
       (now := su64) hn hnMax hEra (g := g) (Adm := r.Adm)
       (exec.recvPreRust p (s + 1)) (exec.rustPost p s)
-      hPreOv' hPreAdm' hPostLen
+      (Or.inr (by rw [hsuVal]; scalar_tac)) hPreAdm' hPostLen
     have hPreEq1 : resPre = exec.rustPre p (s + 1) := by
       have := exec.hStepPre p s su64 hs rfl
       rw [hresPre] at this
@@ -645,11 +644,9 @@ theorem rust_timed_chains_eqH
       rfl
     have hPreLen : (toModelChain (exec.rustPre p (s + 1))).length ≤ U64.max := by
       rw [hresPreM]
-      exact foldl_sel_len_le (toChainList (exec.recvPreRust p (s + 1)))
-        (toModelChain (exec.rustPost p s)) hPreOv' hPostLen
-    have hPostOv' : ∀ c ∈ toChainList (exec.recvPostRust p (s + 1)),
-        ChainNoOverflow n (toModelChain c) := by
-      intro c hc; rw [← toChainList256_eq] at hc; exact exec.hPostOv p (s + 1) hs c hc
+      exact foldl_sel_len_le (by rw [hsuVal]; scalar_tac)
+        ((toChainList (exec.recvPreRust p (s + 1))).map toModelChain)
+        (toModelChain (exec.rustPost p s)) hPostLen
     have hPostAdm' : ∀ c ∈ toChainList (exec.recvPostRust p (s + 1)), ∀ B ∈ toModelChain c,
         B = toModelBlock g ∨ (r.Adm B ∧ (toModelMode n.val rosterGen mode).blockFilter B) := by
       intro c hc B hB
@@ -660,7 +657,7 @@ theorem rust_timed_chains_eqH
     obtain ⟨resPost, hresPost, hresPostM⟩ := select_chain_list_equiv (n := n) (delta := delta)
       (now := sp1) hn hnMax hEra (g := g) (Adm := r.Adm)
       (exec.recvPostRust p (s + 1)) (exec.rustPre p (s + 1))
-      hPostOv' hPostAdm' hPreLen
+      (Or.inr (by rw [hsp1Val]; scalar_tac)) hPostAdm' hPreLen
     have hPostEq1 : resPost = exec.rustPost p (s + 1) := by
       have := exec.hStepPost p s sp1 hs rfl
       rw [hresPost] at this
@@ -678,8 +675,9 @@ theorem rust_timed_chains_eqH
       rfl
     have hPostLen' : (toModelChain (exec.rustPost p (s + 1))).length ≤ U64.max := by
       rw [hresPostM]
-      exact foldl_sel_len_le (toChainList (exec.recvPostRust p (s + 1)))
-        (toModelChain (exec.rustPre p (s + 1))) hPostOv' hPreLen
+      exact foldl_sel_len_le (by rw [hsp1Val]; scalar_tac)
+        ((toChainList (exec.recvPostRust p (s + 1))).map toModelChain)
+        (toModelChain (exec.rustPre p (s + 1))) hPreLen
     exact ⟨hPreEq, hPostEq', hPostLen'⟩
 
 /-- Chain-state equivalence for `SymbolicRustSignedTimedExecution` up to horizon `H`,
@@ -721,17 +719,13 @@ theorem rust_signed_timed_chains_eqH
     obtain ⟨_, hPostEq, hPostLen⟩ := ih (by omega) p
     let su64 : U64 := ⟨s, by scalar_tac⟩
     let sp1 : U64 := ⟨s + 1, by scalar_tac⟩
+    have hsuVal : su64.val = s := rfl
+    have hsp1Val : sp1.val = s + 1 := rfl
     let preFilt := (exec.recvPreSigned p (s + 1)).filter
       (fun sc => MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc))
     have hPreFiltSigs : ∀ cand ∈ preFilt,
         MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain cand) = true :=
       fun _ hcand => (List.mem_filter.mp hcand).2
-    have hPreFiltOv : ∀ cand ∈ preFilt,
-        ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain cand)) := by
-      intro cand hcand
-      have hm := List.mem_filter.mp hcand
-      rw [← toModelSignedChain256_eq]
-      exact exec.hPreOv p (s + 1) hs cand hm.1 (by rw [toModelSignedChain256_eq]; exact hm.2)
     have hPreFiltAdmR : ∀ cand ∈ preFilt,
         ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain cand),
           B = toModelBlock g ∨ (r.Adm B ∧ (toModelMode n.val rosterGen mode).blockFilter B) := by
@@ -751,7 +745,7 @@ theorem rust_signed_timed_chains_eqH
       · exact Or.inr hf
     obtain ⟨resPre, hresPre, hresPreM⟩ := selectSignedChainFold_equiv I crypto sigOps registry hSig
       hn hnMax hEra preFilt (exec.rustPost p s)
-      hPreFiltSigs hPreFiltBlock hPreFiltOv hPostLen
+      hPreFiltSigs hPreFiltBlock (Or.inr (by rw [hsuVal]; scalar_tac)) hPostLen
     have hPreEq1 : resPre = exec.rustPre p (s + 1) := by
       have hstep := exec.hStepPre p s su64 hs rfl
       rw [selectSignedChainFold256_eq] at hstep
@@ -790,18 +784,13 @@ theorem rust_signed_timed_chains_eqH
         exact hPreFiltAdmR sc hsc B hB
     have hPreLen : (toModelChain (exec.rustPre p (s + 1))).length ≤ U64.max := by
       rw [hresPreM]
-      exact foldl_sel_signed_len_le preFilt (toModelChain (exec.rustPost p s)) hPreFiltOv hPostLen
+      exact foldl_sel_signed_len_le (by rw [hsuVal]; scalar_tac) preFilt
+        (toModelChain (exec.rustPost p s)) hPostLen
     let postFilt := (exec.recvPostSigned p (s + 1)).filter
       (fun sc => MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc))
     have hPostFiltSigs : ∀ cand ∈ postFilt,
         MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain cand) = true :=
       fun _ hcand => (List.mem_filter.mp hcand).2
-    have hPostFiltOv : ∀ cand ∈ postFilt,
-        ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain cand)) := by
-      intro cand hcand
-      have hm := List.mem_filter.mp hcand
-      rw [← toModelSignedChain256_eq]
-      exact exec.hPostOv p (s + 1) hs cand hm.1 (by rw [toModelSignedChain256_eq]; exact hm.2)
     have hPostFiltAdmR : ∀ cand ∈ postFilt,
         ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain cand),
           B = toModelBlock g ∨ (r.Adm B ∧ (toModelMode n.val rosterGen mode).blockFilter B) := by
@@ -821,7 +810,7 @@ theorem rust_signed_timed_chains_eqH
       · exact Or.inr hf
     obtain ⟨resPost, hresPost, hresPostM⟩ := selectSignedChainFold_equiv I crypto sigOps registry hSig
       hn hnMax hEra postFilt (exec.rustPre p (s + 1))
-      hPostFiltSigs hPostFiltBlock hPostFiltOv hPreLen
+      hPostFiltSigs hPostFiltBlock (Or.inr (by rw [hsp1Val]; scalar_tac)) hPreLen
     have hPostEq1 : resPost = exec.rustPost p (s + 1) := by
       have hstep := exec.hStepPost p s sp1 hs rfl
       rw [selectSignedChainFold256_eq] at hstep
@@ -863,7 +852,8 @@ theorem rust_signed_timed_chains_eqH
         exact hPostFiltAdmR sc hsc B hB
     have hPostLen' : (toModelChain (exec.rustPost p (s + 1))).length ≤ U64.max := by
       rw [hresPostM]
-      exact foldl_sel_signed_len_le postFilt (toModelChain (exec.rustPre p (s + 1))) hPostFiltOv hPreLen
+      exact foldl_sel_signed_len_le (by rw [hsp1Val]; scalar_tac) postFilt
+        (toModelChain (exec.rustPre p (s + 1))) hPreLen
     exact ⟨hPreEq, hPostEq', hPostLen'⟩
 
 /-- Paper: symbolic-crypto corollary of `rust_select_chain_timed_liveness` (`sec:impl`); (C1) assumed via `ass:hash` (`Hash256InjOn`, hash inputs that occur through real slot `H + 1`); (C2)/(C3) derived from `SymbolicSyncRun256H`. -/

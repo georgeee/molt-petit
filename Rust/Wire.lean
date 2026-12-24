@@ -438,7 +438,8 @@ theorem select_wire_chain_accepted_formed {C : Type} {I : CryptoD C} {n delta no
     exact build_full_signed_chain_formed I crypto hBuild hSigs hstrip
 
 /-- **Equivalence of `select_wire_chain` with model `sel` (`Adm := DSigned`)**:
-When `cand` builds to `sc` passing `sigsOk` (and `blockFilter` / overflow bounds),
+When `cand` builds to `sc` passing `sigsOk` (and `blockFilter`, and either
+`ChainNoOverflow` on `sc` or `now + 1 + n ≤ U64.max`),
 `select_wire_chain` agrees with `MoltPetit.Model.sel` instantiated at
 `Adm := DSigned I crypto n g` (both signed and formed from `g`). -/
 theorem select_wire_chain_equiv
@@ -464,7 +465,8 @@ theorem select_wire_chain_equiv
     (hFilter : ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain sc),
       B = toModelBlock g ∨ (toModelMode n.val rosterGen mode).blockFilter B)
     (hCurLen : (toModelChain cur).length ≤ U64.max)
-    (hCandOv : ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain sc))) :
+    (hCandOv : ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain sc)) ∨
+      now.val + 1 + n.val ≤ U64.max) :
     ∃ res : Chain,
       select_wire_chain I n delta now mode g g_sig crypto cur cand = ok res ∧
       toModelChain res =
@@ -583,5 +585,102 @@ theorem select_wire_chain_list_sound {C : Type} {I : CryptoD C} {n delta now : U
           hBuild, heqb, heqr, hst, hids, hlnk, hsig⟩
     · exact Or.inr ⟨wc, by simp [wireChainListToList, hwc], b', t', tl',
         hb', heqb', heqr', hst', hids', hlnk', hsig'⟩
+
+/-! ## Joint Witness: Wire Candidate Breaking Old `ChainNoOverflow` Covered by `now + 1 + n ≤ U64.max` -/
+
+private def ovWireHash0 : Hash := ⟨0#u64, 0#u64, 0#u64, 0#u64⟩
+private def ovWireG : Block :=
+  { slot := 0#u64, height := 0#u64, prev := none, id := ovWireHash0, contents_hash := ovWireHash0, key_index := 0#u64 }
+private def ovWireBMaxSlot : Block :=
+  { slot := ⟨U64.max, by scalar_tac⟩, height := 1#u64, prev := some ovWireHash0,
+    id := ovWireHash0, contents_hash := ovWireHash0, key_index := 0#u64 }
+private def ovWireWcMaxSlot : WireSignedChain :=
+  .WCons { slot := ⟨U64.max, by scalar_tac⟩, height := 1#u64, contents_hash := ovWireHash0, key_index := 0#u64 }
+    ovWireHash0 .WNil
+private def ovWireScMaxSlot : SignedChain :=
+  .SCons ovWireG ovWireHash0 (.SCons ovWireBMaxSlot ovWireHash0 .SNil)
+
+private def ovWireCryptoD : CryptoD Unit where
+  CryptoInst := {
+    verify := fun _ _ _ _ => ok true
+    key_for := fun _ _ _ => ok ovWireHash0
+    sign := fun _ _ _ => ok ovWireHash0
+    cert_verify := fun _ _ => ok false
+    cert_claim := fun _ _ => fail .panic
+  }
+  block_id := fun _ _ _ _ _ _ _ => ok ovWireHash0
+  cert_tip_sig := fun _ _ => ok ovWireHash0
+  cert_state := fun _ _ => fail .panic
+  cert_floors_state := fun _ _ => fail .panic
+  cert_gen := fun _ _ => ok 0#u64
+
+private def ovWireSigOps : MoltPetit.Model.SigOps Hash Unit Unit where
+  sign := fun _ _ => ovWireHash0
+  verify := fun _ _ _ => true
+
+private def ovWireRegistry : MoltPetit.Model.KeyRegistry Unit := fun _ _ => ()
+
+/-- Joint witness for `select_wire_chain_equiv`: a wire candidate whose reconstructed chain
+`ovWireScMaxSlot` breaks the old `ChainNoOverflow` premise (`slot = U64.max`) and is now covered
+by `now + 1 + n ≤ U64.max`. -/
+theorem select_wire_overflow_cand_witness :
+    ¬ ChainNoOverflow 4#u64 (MoltPetit.Model.stripSigs (toModelSignedChain ovWireScMaxSlot)) ∧
+    (2#u64 : U64).val + 1 + (4#u64 : U64).val ≤ U64.max ∧
+    build_full_signed_chain ovWireCryptoD () ovWireG ovWireHash0 ovWireWcMaxSlot = ok ovWireScMaxSlot ∧
+    select_wire_chain ovWireCryptoD 4#u64 2#u64 2#u64 .Plain ovWireG ovWireHash0 ()
+      (.Cons ovWireG .Nil) ovWireWcMaxSlot = ok (.Cons ovWireG .Nil) := by
+  have hNotOv : ¬ ChainNoOverflow 4#u64 (MoltPetit.Model.stripSigs (toModelSignedChain ovWireScMaxSlot)) := by
+    intro h
+    have hb := (h.2 (toModelBlock ovWireBMaxSlot)
+      (by simp [ovWireScMaxSlot, toModelSignedChain, MoltPetit.Model.stripSigs])).1
+    have hs : (toModelBlock ovWireBMaxSlot).slot = U64.max := rfl
+    omega
+  have hNow : (2#u64 : U64).val + 1 + (4#u64 : U64).val ≤ U64.max := by scalar_tac
+  have hBuild : build_full_signed_chain ovWireCryptoD () ovWireG ovWireHash0 ovWireWcMaxSlot =
+      ok ovWireScMaxSlot := by
+    rw [build_full_signed_chain]
+    rw [molt_petit.build_signed_chain_from.eq_def]
+    simp only [ovWireWcMaxSlot, ovWireCryptoD, bind_tc_ok, ovWireG, ovWireHash0, clone_block]
+    rw [molt_petit.build_signed_chain_from.eq_def]
+    simp only [ovWireBMaxSlot, bind_tc_ok, ovWireScMaxSlot, ovWireG, ovWireHash0]
+  have hSig : ∀ (n : U64) (b : Block) (s : Hash), 0 < n.val →
+      ∃ i key, producer_for_slot n b.slot = ok i ∧
+        ovWireCryptoD.CryptoInst.key_for () i b.key_index = ok key ∧
+        ovWireCryptoD.CryptoInst.verify () key b s =
+          ok (ovWireSigOps.verify
+            (ovWireRegistry (MoltPetit.Model.producerForSlot n.val b.slot.val) b.key_index.val)
+            (toModelBlock b) s) := by
+    intro n b s hn
+    obtain ⟨i, hi, _⟩ := u64_rem_tot (x := b.slot) (y := n) hn
+    exact ⟨i, ovWireHash0, by simpa [producer_for_slot] using hi, rfl, rfl⟩
+  have hCurLen : (toModelChain (.Cons ovWireG .Nil)).length ≤ U64.max := by
+    simp [toModelChain]; scalar_tac
+  obtain ⟨res, hres, _⟩ := select_wire_chain_equiv ovWireCryptoD () ovWireSigOps ovWireRegistry
+    hSig (n := 4#u64) (delta := 2#u64) (now := 2#u64) (by decide) (by scalar_tac)
+    (mode := .Plain) (rosterGen := fun _ => 0) (fun _ h => nomatch h)
+    hBuild (by rfl) (fun _ _ => Or.inr trivial) hCurLen (Or.inr hNow)
+  have hres_eq : res = .Cons ovWireG .Nil := by
+    rw [select_wire_chain_eq ovWireCryptoD 4#u64 2#u64 2#u64 .Plain ovWireG ovWireHash0 ()
+      (.Cons ovWireG .Nil) ovWireWcMaxSlot hBuild] at hres
+    rcases select_signed_chain_sound hres with rfl | ⟨stripped, hstrip, _, _, hshould⟩
+    · rfl
+    · exfalso
+      have hs : stripped = .Cons ovWireG (.Cons ovWireBMaxSlot .Nil) := by
+        simp [ovWireScMaxSlot, strip_sigs] at hstrip; exact hstrip.symm
+      subst hs
+      rw [should_select_chain] at hshould
+      obtain ⟨ct, hct, hshould⟩ := bind_inv hshould
+      obtain ⟨_, _, hshould⟩ := bind_inv hshould
+      have hctv : ct.val = U64.max := by
+        simp [ovWireBMaxSlot, tip_slot_from] at hct
+        rw [← hct]; rfl
+      split at hshould
+      · rename_i hle
+        change ct.val ≤ (2#u64 : U64).val at hle
+        rw [hctv] at hle
+        have hfail : U64.max ≤ (2#u64 : U64).val → False := by intro h; scalar_tac
+        exact hfail hle
+      · exact Bool.noConfusion (ok.inj hshould)
+  exact ⟨hNotOv, hNow, hBuild, by rw [hres, hres_eq]⟩
 
 end Rust

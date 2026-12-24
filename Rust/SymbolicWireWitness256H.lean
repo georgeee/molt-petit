@@ -41,7 +41,7 @@ theorem wit_wire_accepted_changes_chain :
     witRegistry wit_hSig (n := 4#u64) (delta := 2#u64) (now := 1#u64) (by decide) (by scalar_tac)
     (mode := .Plain) (rosterGen := witRosterGen) (fun _ h => by cases h)
     (g := witG) (cur := witChainR 0) (cand := witBuiltHon1)
-    hSigsOk1 (fun B _ => Or.inr trivial) (wit_u64_le (by decide)) (wit_canonM_ov 1)
+    hSigsOk1 (fun B _ => Or.inr trivial) (wit_u64_le (by decide)) (Or.inl (wit_canonM_ov 1))
   have hResEq : toModelChain res = toModelChain (witChainR 1) := by
     rw [hResM]
     have hSelStep : MoltPetit.Model.sel 4 2 1 (toModelMode 4 witRosterGen .Plain) mB0
@@ -209,11 +209,6 @@ private lemma wit_hStepPost (p : Unit) (s : Nat) (sp1 : U64) (hs : s < 8)
         rcases hm with rfl | rfl | rfl | rfl | rfl | rfl <;>
           [exact ⟨1, by omega, rfl⟩; exact ⟨2, by omega, rfl⟩; exact ⟨3, by omega, rfl⟩;
            exact ⟨4, by omega, rfl⟩; exact ⟨5, by omega, rfl⟩; exact ⟨6, by omega, rfl⟩]
-    have hOv : ∀ cand ∈ filt,
-        ChainNoOverflow 4#u64 (MoltPetit.Model.stripSigs (toModelSignedChain cand)) := by
-      intro cand hcand
-      obtain ⟨j, _, hEq⟩ := hBuiltSpec cand hcand
-      rw [hEq]; exact wit_canonM_ov j
     have hAdmR : ∀ cand ∈ filt,
         ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain cand),
           B = toModelBlock witG ∨ (witAdm B ∧ (toModelMode 4 witRosterGen .Plain).blockFilter B) := by
@@ -227,7 +222,7 @@ private lemma wit_hStepPost (p : Unit) (s : Nat) (sp1 : U64) (hs : s < 8)
     obtain ⟨res, hres, hresM⟩ := selectSignedChainFold_equiv witCryptoD.CryptoInst () witSigOps
       witRegistry wit_hSig (n := 4#u64) (delta := 2#u64) (now := sp1) (by decide) (by scalar_tac)
       (mode := .Plain) (rosterGen := witRosterGen) (fun _ h => by cases h)
-      (g := witG) filt (witPreRust p (s + 1)) hSigs hFilt hOv hPreLen
+      (g := witG) filt (witPreRust p (s + 1)) hSigs hFilt (Or.inr (by scalar_tac)) hPreLen
     have hPreEq : toModelChain (witPreRust p (s + 1)) = witPostChainM p s := by
       cases p
       rcases (by omega : s = 0 ∨ s = 1 ∨ s = 2 ∨ s = 3 ∨ s = 4 ∨ s = 5 ∨ s = 6 ∨ s = 7) with
@@ -320,16 +315,6 @@ private def witWireExec :
     · simp only [List.filter_cons, List.filter_nil, show (4#u64).val = 4 from rfl,
         witSigs_hon1, witSigs_hon2, witSigs_hon3, witSigs_hon4, witSigs_hon5, witSigs_hon6,
         ↓reduceIte, List.map_cons, List.map_nil, witRecvPostM, witBuiltBad, witTailBad, witBuiltHon1, witTailHon1, witBuiltHon2, witTailHon2, witBuiltHon3, witTailHon3, witBuiltHon4, witTailHon4, witBuiltHon5, witTailHon5, witBuiltHon6, witTailHon6, toModelSignedChain256, toModelSignedChain256, MoltPetit.Model.stripSigs, SignedBlock.block, canonM, toModelBlock_witG, toModelBlock_witB1, toModelBlock_witB2, toModelBlock_witB4, toModelBlock_witB5, toModelBlock_witB6, toModelBlock_witB8]; rfl
-  hPreOv := fun _ _ _ _ _ hc => by simp [witRecvPreWire] at hc
-  hPostOv := fun _ s hs1 hs8 wc hwc sc hBuild hok => by
-    rcases wit_wire_spec hs1 hs8 hwc hBuild hok with
-      ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩
-    · exact wit_canonM_ov 1
-    · exact wit_canonM_ov 2
-    · exact wit_canonM_ov 3
-    · exact wit_canonM_ov 4
-    · exact wit_canonM_ov 5
-    · exact wit_canonM_ov 6
   hPreHeld := fun _ _ _ _ _ hc => by simp [witRecvPreWire] at hc
   hPostHeld := fun p s hs1 hs8 wc hwc sc hBuild hok => by
     have hPostDiv : witRun.post p s / witRun.K = s := by

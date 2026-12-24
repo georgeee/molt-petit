@@ -910,7 +910,7 @@ These are fixed once and never fetched from the network.
 
 \paragraph{Chain selection.}
 A full node runs \code{select\_wire\_chain}.
-Lean proves that it makes the same choice as Select in Section~\ref{sec:rules}, for received chains whose signatures verify and for numbers within 64-bit bounds.
+Lean proves that it makes the same choice as Select in Section~\ref{sec:rules}, for received chains whose signatures verify and for numbers within 64-bit bounds (Appendix~\ref{app:rust}).
 Liveness (Theorem~\ref{thm:live-run}) also holds for nodes that select with this function and produce blocks as in the model, up to a slot limit that no deployment will reach (Appendix~\ref{app:rust}).
 Finality of a single node is proved for an internal form of the function, which takes chains with their ids and does not check that their blocks are admissible; the theorem assumes it.
 For the public function it is not yet proved for our client (Appendix~\ref{app:premises}).
@@ -923,7 +923,7 @@ In mode~3, the caller of either function must first drop a received chain if any
 When \code{select\_deployed\_wire} keeps the caller's \plaincode{cur}, the safety of \plaincode{cur} is the caller's invariant.
 Any chain it switches to passes \plaincode{ids\_ok}, backward links, mode-aware \code{validate\_deployed} ($\mathit{lead} = 0$), the startup guard, and $\mathit{tip.slot} \le \mathit{now} \le \mathit{tip.slot} + \Delta$.
 On full wire chains, chains with bad signatures may arrive freely and are dropped at runtime, and callers never check received block ids.
-Callers must supply valid setup $(G, G_{\mathrm{sig}})$, valid signatures on honestly made chains, non-failing \plaincode{block\_id} (plus the certificate readers above on certificate clients), non-overflowing candidates, and mode~3's generation rule on signature-valid candidates.
+Callers must supply valid setup $(G, G_{\mathrm{sig}})$, valid signatures on honestly made chains, non-failing \plaincode{block\_id} (plus the certificate readers above on certificate clients), numbers within 64-bit bounds (Appendix~\ref{app:rust}), and mode~3's generation rule on signature-valid candidates.
 Internal \code{select\_chain} and \code{select\_chain\_list} require admissible input chains, and the symbolic timed theorem for internal \code{select\_signed\_chain} requires them where the signatures verify.
 In \code{Rust/Select.lean}, internal \code{select\_certified\_chain} equals the model's \code{selectCertifiedChain} on well-formed inputs without overflow and with matching crypto checks, and internal \code{select\_signed\_chain}, \code{select\_certified\_chain}, and \code{select\_deployed} are unconditionally sound.
 Lean checks a concrete example for each timed wire theorem that meets all its premises at once, with $n = 4$, $\Delta = 2$, and $H = 8$: an 8-slot run for both symbolic theorems (\code{Rust/SymbolicWireWitness256H.lean}), and an endless model run for the non-symbolic one (\code{Rust/WireTimedWitness.lean}).
@@ -1213,23 +1213,20 @@ This rules out a thief who computes such a hash himself and signs it on another 
 \paragraph{One verifier state for two clients or nodes.}
 The Rust theorems about two deployed clients, and the timed-run theorems that check signatures, use one verifier state. It must stand for all signatures, and for clients also all certificates, that these clients or nodes have imported.
 
-\paragraph{No overflow on received chains.}
-The Rust selection theorems assume that no sum overflows on a received chain.
-The code rejects extreme slots and heights before it adds them. This is tested, not proved.
-
 \subsection{Conditions of the Rust theorems}
 \label{app:rust}
 
 \paragraph{Client.}
 The theorems are about the internal function \code{validate\_deployed} and its variants. \code{validate\_deployed\_wire} rebuilds the ids and then calls it, and Lean proves that whatever the outer function accepts, the inner one accepts too.
 The theorems assume $1 \le n < 2^{63} - 1$ and, for mode~2 theft, $E \ge 1$.
-$\mathit{lead}$ and the client's clock must be far below $2^{64}$.
+They put no upper limit on the clock reading or $\mathit{lead}$: if a sum overflows, the client stops with an error and does not accept.
 They allow the two clients to have different clock readings.
 For Theorems~\ref{thm:lc}, \ref{thm:keyloss} and~\ref{thm:sched}, they state the clock assumption for the later check time and the earlier reading. For Theorem~\ref{thm:lock-gen}, they read Assumption~\ref{ass:rotation-honest} and the recent-grid-window part of the budget at the earlier reading.
 If both chains have more than $n$ blocks, the mode-1 theorem also shows that key versions never decrease on both full chains, and the mode-2 theft theorem that both full chains follow the schedule.
 
 \paragraph{Selection.}
 The theorems assume the same bound on $n$, $E \ge 1$ in mode~2, and that hashing a received block never fails. They also assume that the genesis signature and the signatures on honestly made blocks verify, and in mode~3 that each received block after $G$ uses the version $\mathit{rosterGen}$ gives to its grid window.
+The theorem about one selection step also assumes $\mathit{now} + n + 1 \le 2^{64} - 1$ and a current chain of fewer than $2^{64}$ blocks.
 In the liveness theorem for \code{select\_wire\_chain}, admissible means Definition~\ref{def:admissible} in every mode, without the schedule. In mode~2, exposure must therefore count every key version there.
 Two internal functions, \code{select\_chain\_list} and \code{select\_signed\_chain}, have further timed theorems in \code{Rust/SelectTimed.lean}.
 The non-symbolic one for \code{select\_signed\_chain} counts every block whose signature verifies as admissible, even with a wrong id, so it does not apply to our client.

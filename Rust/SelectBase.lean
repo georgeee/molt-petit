@@ -336,21 +336,42 @@ theorem child_ok_iff (p c : molt_petit.Block)
   rw [molt_petit.child_ok]
   cases hcprev : c.prev with
   | none =>
-    simp [hcprev, hh1]
+    by_cases hlt : p.slot < c.slot
+    · simp [hcprev, hlt, hh1]
+    · have hlt' : ¬ (p.slot.val < c.slot.val) := by scalar_tac
+      simp [hcprev, hlt, hlt']
   | some pv =>
-    simp [hash_eq_iff, hh1]
-    by_cases hid : hashToNat pv = hashToNat p.id
-    · simp only [hid, decide_true]
-      by_cases heq : c.height = h1
-      · have heq' : c.height.val = p.height.val + 1 := by rw [← hh1_eq]; exact congrArg UScalar.val heq
-        by_cases hlt : p.slot < c.slot
-        · have hlt' : p.slot.val < c.slot.val := by scalar_tac
-          simp [heq, hlt, hh1_eq, hlt']
-        · have hlt' : ¬ (p.slot.val < c.slot.val) := by scalar_tac
-          simp [heq, hlt, hlt']
-      · have heq' : c.height.val ≠ p.height.val + 1 := fun h => heq (UScalar.eq_of_val_eq (by rw [hh1_eq]; exact h))
-        simp [heq, heq']
-    · simp [hid]
+    simp [hash_eq_iff]
+    by_cases hlt : p.slot < c.slot
+    · have hlt' : p.slot.val < c.slot.val := by scalar_tac
+      simp [hlt, hlt', hh1]
+      by_cases hid : hashToNat pv = hashToNat p.id
+      · simp only [hid, decide_true]
+        by_cases heq : c.height = h1
+        · simp [heq, hh1_eq]
+        · have heq' : c.height.val ≠ p.height.val + 1 := fun h =>
+            heq (UScalar.eq_of_val_eq (by rw [hh1_eq]; exact h))
+          simp [heq, heq']
+      · simp [hid]
+    · have hlt' : ¬ (p.slot.val < c.slot.val) := by scalar_tac
+      simp [hlt']
+
+theorem child_ok_iff_guarded (p c : molt_petit.Block)
+    (hp : p.height.val ≤ p.slot.val) :
+    molt_petit.child_ok p c =
+      ok (decide (c.height.val = p.height.val + 1 ∧ p.slot.val < c.slot.val ∧
+                  c.prev.map hashToNat = some (hashToNat p.id))) := by
+  by_cases hlt : p.slot < c.slot
+  · have hltv : p.slot.val < c.slot.val := by scalar_tac
+    exact child_ok_iff p c (by scalar_tac)
+  · have hltv : ¬ (p.slot.val < c.slot.val) := by scalar_tac
+    have hdec : decide (c.height.val = p.height.val + 1 ∧ p.slot.val < c.slot.val ∧
+        c.prev.map hashToNat = some (hashToNat p.id)) = false := by
+      rw [decide_eq_false_iff_not]; tauto
+    rw [hdec, molt_petit.child_ok]
+    cases hcprev : c.prev with
+    | none => simp [hltv]
+    | some pv => simp [hash_eq_iff, hltv]
 
 theorem links_from_iff : ∀ (c : molt_petit.Chain) (prev : molt_petit.Block),
     prev.height.val + 1 ≤ U64.max →
@@ -389,6 +410,33 @@ theorem links_ok_iff (c : molt_petit.Chain)
     have htlOv : ∀ x ∈ toModelChain tl, x.height + 1 ≤ U64.max := by
       intro x hx; exact hOv x (by simp [toModelChain, hx])
     exact links_from_iff tl b hbOv htlOv
+
+theorem links_from_iff_guarded : ∀ (c : molt_petit.Chain) (prev : molt_petit.Block),
+    prev.height.val ≤ prev.slot.val →
+    molt_petit.links_from prev c =
+      ok (MoltPetit.Model.linksOk (toModelBlock prev :: toModelChain c))
+  | .Nil, prev, _ => by
+    rw [molt_petit.links_from]; simp [toModelChain, MoltPetit.Model.linksOk]
+  | .Cons b tl, prev, hp => by
+    rw [molt_petit.links_from]
+    have hchild := child_ok_iff_guarded prev b hp
+    simp only [bind_tc_ok, hchild]
+    rw [toModelChain_cons, MoltPetit.Model.linksOk]
+    by_cases hc : MoltPetit.Model.childOk (toModelBlock prev) (toModelBlock b) = true
+    · have hc' : decide (b.height.val = prev.height.val + 1 ∧ prev.slot.val < b.slot.val ∧
+          b.prev.map hashToNat = some (hashToNat prev.id)) = true := hc
+      have hb_le : b.height.val ≤ b.slot.val := by
+        have hcm := MoltPetit.Model.childOk_iff.mp hc
+        have hbh : b.height.val = prev.height.val + 1 := hcm.1
+        have hbs : prev.slot.val < b.slot.val := hcm.2.1
+        omega
+      have htl := links_from_iff_guarded tl b hb_le
+      simp only [hc', ite_true, htl, hc, Bool.true_and]
+    · have hcf : MoltPetit.Model.childOk (toModelBlock prev) (toModelBlock b) = false := by
+        cases h : MoltPetit.Model.childOk (toModelBlock prev) (toModelBlock b) <;> simp_all
+      have hc' : decide (b.height.val = prev.height.val + 1 ∧ prev.slot.val < b.slot.val ∧
+          b.prev.map hashToNat = some (hashToNat prev.id)) = false := hcf
+      simp only [hc', Bool.false_eq_true, ite_false, hcf, Bool.false_and]
 
 theorem window_dense_iff {c : molt_petit.Chain} {u n : U64}
     (h_u_n : u.val + n.val ≤ U64.max)
@@ -504,7 +552,7 @@ theorem valid_chain_complete {n : U64} {c : molt_petit.Chain}
       (fun b hb => (hOv.2 b hb).1) hOv.1 (by scalar_tac) htipOv hnMax
       (fun u _ hu => by apply hdens u; omega)
     rw [molt_petit.valid_chain]
-    simp only [bind_tc_ok, hgen_ok, hlinks_ok, hts, ite_true]
+    simp only [bind_tc_ok, hgen_ok, ite_true, hlinks_ok, hts]
     exact hmat
 
 theorem anchors_dense_tot (all : molt_petit.Chain) (lo t n : U64)
@@ -575,11 +623,14 @@ theorem valid_chain_iff {n : U64} {c : molt_petit.Chain}
       have hlinks_ok := links_ok_iff (.Cons g tl) (fun b hb => (hOv.2 b hb).2)
       obtain ⟨ts, hts, _⟩ := tip_slot_from_total tl g.slot
       rw [molt_petit.valid_chain]
-      simp only [bind_tc_ok, hgen_ok, hlinks_ok, hts]
+      simp only [bind_tc_ok, hgen_ok]
       split
       · rename_i hgent
+        simp only [bind_tc_ok, hlinks_ok]
         split
         · rename_i hlinkt
+          rw [hts]
+          simp only [bind_tc_ok]
           obtain ⟨tip, htip, htipv⟩ := tip_slot_from_eq_getLast tl g.slot (toModelBlock g) rfl hts
           have htip_mem : tip ∈ toModelChain (.Cons g tl) := by
             rw [toModelChain_cons]; exact List.mem_of_getLast? htip
@@ -594,12 +645,116 @@ theorem valid_chain_iff {n : U64} {c : molt_petit.Chain}
             exfalso
             have hvc : molt_petit.valid_chain n (.Cons g tl) = ok true := by
               rw [molt_petit.valid_chain]
-              simp only [bind_tc_ok, hgen_ok, hlinks_ok, hts, hgent, hlinkt, ite_true, hres]
+              simp only [bind_tc_ok, hgen_ok, hgent, ite_true, hlinks_ok, hlinkt, hts, hres]
             have hms := valid_chain_sound hvc
             rw [hm] at hms
             simp at hms
         · rfl
       · rfl
+
+theorem linksOk_length_and_bounds : ∀ (tl : List MoltPetit.Model.Block) (a : MoltPetit.Model.Block),
+    MoltPetit.Model.linksOk (a :: tl) = true →
+    (∀ x ∈ a :: tl, a.slot ≤ x.slot ∧ x.slot ≤ MoltPetit.Model.tipSlotD (a :: tl)) ∧
+    (∀ x ∈ a :: tl, a.height ≤ x.height ∧ x.height - a.height ≤ x.slot - a.slot) ∧
+    (a :: tl).length ≤ MoltPetit.Model.tipSlotD (a :: tl) - a.slot + 1
+  | [], a, _ => by
+    refine ⟨?_, ?_, ?_⟩
+    · intro x hx
+      simp only [List.mem_singleton] at hx; subst hx
+      simp [MoltPetit.Model.tipSlotD]
+    · intro x hx
+      simp only [List.mem_singleton] at hx; subst hx
+      exact ⟨Nat.le_refl _, by omega⟩
+    · simp [MoltPetit.Model.tipSlotD]
+  | b :: rest, a, h => by
+    rw [MoltPetit.Model.linksOk, Bool.and_eq_true] at h
+    obtain ⟨hchild, hrest⟩ := h
+    have hcm := MoltPetit.Model.childOk_iff.mp hchild
+    have ih := linksOk_length_and_bounds rest b hrest
+    have htip_eq : MoltPetit.Model.tipSlotD (a :: b :: rest) =
+        MoltPetit.Model.tipSlotD (b :: rest) := by
+      simp [MoltPetit.Model.tipSlotD]
+    have hb_tip : b.slot ≤ MoltPetit.Model.tipSlotD (b :: rest) :=
+      (ih.1 b (by simp)).2
+    refine ⟨?_, ?_, ?_⟩
+    · intro x hx
+      rw [htip_eq]
+      simp only [List.mem_cons] at hx
+      rcases hx with rfl | hx
+      · exact ⟨Nat.le_refl _, Nat.le_trans (Nat.le_of_lt hcm.2.1) hb_tip⟩
+      · have hx1 := ih.1 x (List.mem_cons.mpr hx)
+        exact ⟨Nat.le_trans (Nat.le_of_lt hcm.2.1) hx1.1, hx1.2⟩
+    · intro x hx
+      simp only [List.mem_cons] at hx
+      rcases hx with rfl | hx
+      · exact ⟨Nat.le_refl _, by omega⟩
+      · have hxih := ih.2.1 x (List.mem_cons.mpr hx)
+        have hbx := (ih.1 x (List.mem_cons.mpr hx)).1
+        omega
+    · rw [htip_eq]
+      have := ih.2.2
+      simp only [List.length_cons] at *
+      omega
+
+theorem chainNoOverflow_of_validChain_tip_le
+    {n now : U64} {c : MoltPetit.Model.Chain}
+    (hNow : now.val + 1 + n.val ≤ U64.max)
+    (hGen : match c with | [] => True | g :: _ => g.height = 0)
+    (hLinks : MoltPetit.Model.linksOk c = true)
+    (hTip : MoltPetit.Model.tipSlotD c ≤ now.val) :
+    ChainNoOverflow n c := by
+  cases c with
+  | nil => exact ⟨Nat.zero_le _, fun _ h => by simp at h⟩
+  | cons g tl =>
+    have hg0 : g.height = 0 := hGen
+    obtain ⟨hSlots, hHts, hLen⟩ := linksOk_length_and_bounds tl g hLinks
+    refine ⟨by omega, fun b hb => ?_⟩
+    have hbs := (hSlots b hb).2
+    have hbh := hHts b hb
+    omega
+
+theorem chain_len_le_of_validChain_tip_le
+    {n : Nat} {now : U64} {c : MoltPetit.Model.Chain}
+    (hNow : now.val + 1 ≤ U64.max)
+    (hValid : MoltPetit.Model.validChain n c = true)
+    (hTip : MoltPetit.Model.tipSlotD c ≤ now.val) :
+    c.length ≤ U64.max := by
+  cases c with
+  | nil => exact Nat.zero_le _
+  | cons g tl =>
+    rw [MoltPetit.Model.validChain] at hValid
+    simp only [Bool.and_eq_true] at hValid
+    have hg0 : g.height = 0 := (MoltPetit.Model.genesisOk_iff.mp hValid.1.1).1
+    obtain ⟨_, _, hLen⟩ := linksOk_length_and_bounds tl g hValid.1.2
+    omega
+
+theorem valid_chain_iff_of_tip_le {n now : U64} {c : molt_petit.Chain}
+    (hn : 1 ≤ n.val) (hnMax : 2 * n.val + 2 ≤ U64.max)
+    (hNow : now.val + 1 + n.val ≤ U64.max)
+    (hTip : MoltPetit.Model.tipSlotD (toModelChain c) ≤ now.val) :
+    molt_petit.valid_chain n c = ok (MoltPetit.Model.validChain n.val (toModelChain c)) := by
+  cases c with
+  | Nil => rw [molt_petit.valid_chain]; rfl
+  | Cons g tl =>
+    have hgen_ok := genesis_ok_iff g
+    cases hgen : MoltPetit.Model.genesisOk (toModelBlock g) with
+    | false =>
+      rw [molt_petit.valid_chain]
+      simp [hgen_ok, hgen, MoltPetit.Model.validChain, toModelChain_cons]
+    | true =>
+      have hg_ht : g.height.val = 0 := (MoltPetit.Model.genesisOk_iff.mp hgen).1
+      have hlinks_from := links_from_iff_guarded tl g (by omega)
+      have hlinks_ok : molt_petit.links_ok (.Cons g tl) =
+          ok (MoltPetit.Model.linksOk (toModelChain (.Cons g tl))) := by
+        rw [molt_petit.links_ok]
+        exact hlinks_from
+      cases hlinks : MoltPetit.Model.linksOk (toModelChain (.Cons g tl)) with
+      | false =>
+        rw [toModelChain_cons] at hlinks
+        rw [molt_petit.valid_chain]
+        simp [hgen_ok, hgen, hlinks_ok, hlinks, MoltPetit.Model.validChain, toModelChain_cons]
+      | true =>
+        exact valid_chain_iff hn hnMax (chainNoOverflow_of_validChain_tip_le hNow hg_ht hlinks hTip)
 
 /-! ## Mode-Specific Completeness & Equivalence -/
 
@@ -895,22 +1050,26 @@ theorem links_to_claim_iff (cl : molt_petit.CertClaim) (s1 : molt_petit.Block)
   have hh1_eq : h1.val = cl.tip_height.val + 1 := by rw [hh1v, h1v]
   rw [molt_petit.links_to_claim]
   cases hprev : s1.prev with
-  | none => simp [hprev, hh1]
+  | none =>
+    by_cases hlt : cl.tip_slot < s1.slot
+    · simp [hprev, hlt, hh1]
+    · have hlt' : ¬ (cl.tip_slot.val < s1.slot.val) := by scalar_tac
+      simp [hprev, hlt, hlt']
   | some pv =>
-    simp [hash_eq_iff, hh1]
-    by_cases hid : hashToNat pv = hashToNat cl.tip_id
-    · simp only [hid, decide_true]
-      by_cases heq : s1.height = h1
-      · have heq' : s1.height.val = cl.tip_height.val + 1 := by
-          rw [← hh1_eq]; exact congrArg UScalar.val heq
-        by_cases hlt : cl.tip_slot < s1.slot
-        · have hlt' : cl.tip_slot.val < s1.slot.val := by scalar_tac
-          simp [heq, hlt, hh1_eq, hlt']
-        · have hlt' : ¬ (cl.tip_slot.val < s1.slot.val) := by scalar_tac
-          simp [heq, hlt, hlt']
-      · have heq' : s1.height.val ≠ cl.tip_height.val + 1 := fun h => heq (UScalar.eq_of_val_eq (by rw [hh1_eq]; exact h))
-        simp [heq, heq']
-    · simp [hid]
+    simp [hash_eq_iff]
+    by_cases hlt : cl.tip_slot < s1.slot
+    · have hlt' : cl.tip_slot.val < s1.slot.val := by scalar_tac
+      simp [hlt, hlt', hh1]
+      by_cases hid : hashToNat pv = hashToNat cl.tip_id
+      · simp only [hid, decide_true]
+        by_cases heq : s1.height = h1
+        · simp [heq, hh1_eq]
+        · have heq' : s1.height.val ≠ cl.tip_height.val + 1 := fun h =>
+            heq (UScalar.eq_of_val_eq (by rw [hh1_eq]; exact h))
+          simp [heq, heq']
+      · simp [hid]
+    · have hlt' : ¬ (cl.tip_slot.val < s1.slot.val) := by scalar_tac
+      simp [hlt, hlt']
 
 theorem validate_suffix_eq {n : U64} (hn : 1 ≤ n.val) (hnMax : 2 * n.val + 2 ≤ U64.max)
     {cl : molt_petit.CertClaim} {sfx : molt_petit.SignedChain} {stripped : molt_petit.Chain}
@@ -996,7 +1155,7 @@ theorem validate_suffix_eq {n : U64} (hn : 1 ≤ n.val) (hnMax : 2 * n.val + 2 �
       omega
     obtain ⟨md, hmd⟩ := matured_dense_tot buf lo ts n hbuf_slot hbuf_len hlo_n hts_1 hnMax
     rw [molt_petit.validate_suffix]
-    simp only [bind_tc_ok, hts, hbuf, hlo, hlink]
+    simp only [bind_tc_ok, hlink]
     rw [htip]
     have hlink_eq : decide (s1.height.val = cl.tip_height.val + 1 ∧ cl.tip_slot.val < s1.slot.val ∧
         s1.prev.map hashToNat = some (hashToNat cl.tip_id)) =
@@ -1009,7 +1168,7 @@ theorem validate_suffix_eq {n : U64} (hn : 1 ≤ n.val) (hnMax : 2 * n.val + 2 �
         (toModelBlock s1).prev = some (toModelClaim cl).tipId
     · simp only [h1, and_self, decide_true, ite_true, bind_tc_ok, hlinks]
       by_cases h2 : MoltPetit.Model.linksOk (toModelBlock s1 :: toModelChain tl) = true
-      · simp only [h2, ite_true, hmd]
+      · simp only [h2, ite_true, hts, hbuf, hlo, hmd, bind_tc_ok]
         cases md with
         | true =>
           apply congrArg ok
@@ -1019,8 +1178,8 @@ theorem validate_suffix_eq {n : U64} (hn : 1 ≤ n.val) (hnMax : 2 * n.val + 2 �
           intro d hd
           have hvs : molt_petit.validate_suffix n cl (.Cons s1 tl) = ok true := by
             rw [molt_petit.validate_suffix]
-            simp only [bind_tc_ok, hts, hbuf, hlo, hlink, hlink_eq, h1, and_self, decide_true,
-              ite_true, hlinks, h2, hmd]
+            simp only [bind_tc_ok, hlink, hlink_eq, h1, and_self, decide_true,
+              ite_true, hlinks, h2, hts, hbuf, hlo, hmd]
           obtain ⟨_, _, hdense⟩ := validate_suffix_sound htip hvs
           apply hdense ((toModelClaim cl).tipSlot + 2 - n.val + d)
           · omega

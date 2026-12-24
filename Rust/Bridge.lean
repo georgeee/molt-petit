@@ -174,11 +174,14 @@ theorem child_ok_sound {parent child : molt_petit.Block}
     MoltPetit.Model.childOk (toModelBlock parent) (toModelBlock child) = true := by
   rw [molt_petit.child_ok] at h
   obtain ⟨⟨p1, pok⟩, hm, h⟩ := molt_petit.bind_inv h
-  obtain ⟨i, hi, h⟩ := molt_petit.bind_inv h
+  change (if p1.slot < child.slot then (do
+    let i ← p1.height + 1#u64
+    if child.height = i then ok pok else ok false) else ok false) = ok true at h
   split at h
-  · rename_i hht
+  · rename_i hst
+    obtain ⟨i, hi, h⟩ := molt_petit.bind_inv h
     split at h
-    · rename_i hst
+    · rename_i hht
       injection h with h; subst h
       have hp1 : p1 = parent ∧ ∃ p, child.prev = some p ∧
           molt_petit.hash_eq p parent.id = ok true := by
@@ -329,12 +332,12 @@ theorem valid_chain_sound {n : U64} {c : molt_petit.Chain}
   | Cons g tl =>
     rw [molt_petit.valid_chain] at h
     obtain ⟨genesis, hgen, h⟩ := molt_petit.bind_inv h
-    obtain ⟨links, hlinks, h⟩ := molt_petit.bind_inv h
-    obtain ⟨ts, hts, h⟩ := molt_petit.bind_inv h
     split at h
     · rename_i hgent
+      obtain ⟨links, hlinks, h⟩ := molt_petit.bind_inv h
       split at h
       · rename_i hlinkt
+        obtain ⟨ts, hts, h⟩ := molt_petit.bind_inv h
         rw [hgent] at hgen
         rw [hlinkt] at hlinks
         have hg := genesis_ok_sound hgen
@@ -399,11 +402,14 @@ theorem links_to_claim_sound {cl : molt_petit.CertClaim} {s1 : molt_petit.Block}
     (toModelBlock s1).prev = some (toModelClaim cl).tipId := by
   rw [molt_petit.links_to_claim] at h
   obtain ⟨⟨cl1, pok⟩, hm, h⟩ := molt_petit.bind_inv h
-  obtain ⟨i, hi, h⟩ := molt_petit.bind_inv h
+  change (if cl1.tip_slot < s1.slot then (do
+    let i ← cl1.tip_height + 1#u64
+    if s1.height = i then ok pok else ok false) else ok false) = ok true at h
   split at h
-  · rename_i hht
+  · rename_i hst
+    obtain ⟨i, hi, h⟩ := molt_petit.bind_inv h
     split at h
-    · rename_i hst
+    · rename_i hht
       injection h with h; subst h
       have hp1 : cl1 = cl ∧ ∃ p, s1.prev = some p ∧
           molt_petit.hash_eq p cl.tip_id = ok true := by
@@ -466,15 +472,15 @@ theorem validate_suffix_sound {n : U64} {cl : molt_petit.CertClaim}
         MoltPetit.Model.quorum n.val ≤ MoltPetit.Model.windowCount
           ((toModelClaim cl).tail ++ toModelBlock s1 :: toModelChain tl) u n.val) := by
   rw [molt_petit.validate_suffix] at h
-  obtain ⟨ts, hts, h⟩ := molt_petit.bind_inv h
-  obtain ⟨buf, hbuf, h⟩ := molt_petit.bind_inv h
-  obtain ⟨lo, hlo, h⟩ := molt_petit.bind_inv h
   obtain ⟨link, hlink, h⟩ := molt_petit.bind_inv h
   split at h
   · rename_i hlinkt
     obtain ⟨links, hlinks, h⟩ := molt_petit.bind_inv h
     split at h
     · rename_i hlinkst
+      obtain ⟨ts, hts, h⟩ := molt_petit.bind_inv h
+      obtain ⟨buf, hbuf, h⟩ := molt_petit.bind_inv h
+      obtain ⟨lo, hlo, h⟩ := molt_petit.bind_inv h
       rw [hlinkt] at hlink
       rw [hlinkst] at hlinks
       -- structural facts

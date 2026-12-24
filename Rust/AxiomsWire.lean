@@ -152,3 +152,7 @@ or uses any non-classical axiom beyond `[propext, Classical.choice, Quot.sound]`
 /-- info: 'Rust.rust_select_wire_chain_timed_liveness_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Rust.rust_select_wire_chain_timed_liveness_witness
+
+/-- info: 'Rust.select_wire_overflow_cand_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rust.select_wire_overflow_cand_witness

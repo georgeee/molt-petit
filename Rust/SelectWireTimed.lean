@@ -90,6 +90,7 @@ private lemma select_wire_chain_equiv_step
             (registry (MoltPetit.Model.producerForSlot n.val b.slot.val) b.key_index.val)
             (toModelBlock b) s))
     {n delta now : U64} (hn : 1 ≤ n.val) (hnMax : 2 * n.val + 2 ≤ U64.max)
+    (hNow : now.val + 1 + n.val ≤ U64.max)
     {mode : SelectMode} {rosterGen : Nat → Nat}
     (hEra : ∀ era, mode = .Sched era → 0 < era.val)
     {g : Block} {sG : Hash} :
@@ -99,9 +100,6 @@ private lemma select_wire_chain_equiv_step
         MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc) = true →
         ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain sc),
           B = toModelBlock g ∨ (toModelMode n.val rosterGen mode).blockFilter B) →
-      (∀ sc ∈ scs,
-        MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc) = true →
-        ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain sc))) →
       ∀ (cur : Chain), (toModelChain cur).length ≤ U64.max →
         ∃ res : Chain,
           select_wire_chain_list I n delta now mode g sG crypto cur (toWireChainList wcs) = ok res ∧
@@ -112,34 +110,29 @@ private lemma select_wire_chain_equiv_step
                 (toModelMode n.val rosterGen mode) (toModelBlock g) (DSigned I crypto n g))
               (toModelChain cur) ∧
           (toModelChain res).length ≤ U64.max
-  | [], [], .nil, _, _, cur, hCurLen =>
+  | [], [], .nil, _, cur, hCurLen =>
     ⟨cur, by rw [toWireChainList, select_wire_chain_list], rfl, hCurLen⟩
-  | wc :: wcs', sc :: scs', .cons hBuild hRest, hFilter, hOv, cur, hCurLen => by
+  | wc :: wcs', sc :: scs', .cons hBuild hRest, hFilter, cur, hCurLen => by
     have hFilter' : ∀ s ∈ scs',
         MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain s) = true →
         ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain s),
           B = toModelBlock g ∨ (toModelMode n.val rosterGen mode).blockFilter B :=
       fun s hs => hFilter s (by simp [hs])
-    have hOv' : ∀ s ∈ scs',
-        MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain s) = true →
-        ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain s)) :=
-      fun s hs => hOv s (by simp [hs])
     cases hsig : MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc) with
     | true =>
-      have hscOv := hOv sc (by simp) hsig
       have hscFilt := hFilter sc (by simp) hsig
       obtain ⟨next, hNext, hNextM⟩ :=
         select_wire_chain_equiv I crypto sigOps registry hSig hn hnMax hEra
-          hBuild hsig hscFilt hCurLen hscOv
+          hBuild hsig hscFilt hCurLen (Or.inr hNow)
       have hNextLen : (toModelChain next).length ≤ U64.max := by
         rw [hNextM]
         rw [MoltPetit.Model.sel]
-        split_ifs
-        · exact hscOv.1
+        split_ifs with hsel
+        · exact chain_len_le_of_validChain_tip_le (by omega) hsel.1 hsel.2.2.2.2.1
         · exact hCurLen
       obtain ⟨res, hRes, hResM, hResLen⟩ :=
-        select_wire_chain_equiv_step I crypto sigOps registry hSig hn hnMax hEra
-          hRest hFilter' hOv' next hNextLen
+        select_wire_chain_equiv_step I crypto sigOps registry hSig hn hnMax hNow hEra
+          hRest hFilter' next hNextLen
       refine ⟨res, ?_, ?_, hResLen⟩
       · rw [toWireChainList, select_wire_chain_list, hNext, bind_tc_ok]
         exact hRes
@@ -156,8 +149,8 @@ private lemma select_wire_chain_equiv_step
         rw [select_signed_chain, hstrip, bind_tc_ok, hSigs, bind_tc_ok]
         rfl
       obtain ⟨res, hRes, hResM, hResLen⟩ :=
-        select_wire_chain_equiv_step I crypto sigOps registry hSig hn hnMax hEra
-          hRest hFilter' hOv' cur hCurLen
+        select_wire_chain_equiv_step I crypto sigOps registry hSig hn hnMax hNow hEra
+          hRest hFilter' cur hCurLen
       refine ⟨res, ?_, ?_, hResLen⟩
       · rw [toWireChainList, select_wire_chain_list, hNext, bind_tc_ok]
         exact hRes
@@ -205,16 +198,6 @@ structure RustWireSignedTimedExecution
         (recvPostWire p s) built ∧
       ((built.filter (fun sc => MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc))).map
         (fun sc => MoltPetit.Model.stripSigs (toModelSignedChain sc))) = r.recvPost p s
-  /-- `u64` length, slot, and height bounds for `sigsOk`-passing chains built from `recvPreWire p s` (`1 ≤ s ≤ H`). -/
-  hPreOv : ∀ p s, 1 ≤ s → s ≤ H → ∀ wc ∈ recvPreWire p s, ∀ sc,
-    build_full_signed_chain I crypto g sG wc = ok sc →
-    MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc) = true →
-    ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain sc))
-  /-- `u64` length, slot, and height bounds for `sigsOk`-passing chains built from `recvPostWire p s` (`1 ≤ s ≤ H`). -/
-  hPostOv : ∀ p s, 1 ≤ s → s ≤ H → ∀ wc ∈ recvPostWire p s, ∀ sc,
-    build_full_signed_chain I crypto g sG wc = ok sc →
-    MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc) = true →
-    ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain sc))
   /-- Mode-specific block filter (trivial outside `Lock` mode) for `sigsOk`-passing chains built from `recvPreWire p s` (`1 ≤ s ≤ H`). -/
   hPreFilter : ∀ p s, 1 ≤ s → s ≤ H → ∀ wc ∈ recvPreWire p s, ∀ sc,
     build_full_signed_chain I crypto g sG wc = ok sc →
@@ -284,14 +267,10 @@ theorem rust_wire_signed_timed_chains_eq
     obtain ⟨_, hPostEq, hPostLen⟩ := ih (by omega) p
     let su64 : U64 := ⟨s, by scalar_tac⟩
     let sp1 : U64 := ⟨s + 1, by scalar_tac⟩
+    have hsuVal : su64.val = s := rfl
+    have hsp1Val : sp1.val = s + 1 := rfl
     have hs1 : 1 ≤ s + 1 := Nat.succ_le_succ (Nat.zero_le s)
     obtain ⟨preBuilt, hPreForall, hPreRecv⟩ := exec.hRecvPre p (s + 1) hs1 hs
-    have hPreFiltOv : ∀ cand ∈ preBuilt,
-        MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain cand) = true →
-        ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain cand)) := by
-      intro cand hcand hsig
-      obtain ⟨wc, hwc, hBuild⟩ := forall₂_mem_left hPreForall cand hcand
-      exact exec.hPreOv p (s + 1) hs1 hs wc hwc cand hBuild hsig
     have hPreFiltBlock : ∀ cand ∈ preBuilt,
         MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain cand) = true →
         ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain cand),
@@ -300,8 +279,9 @@ theorem rust_wire_signed_timed_chains_eq
       obtain ⟨wc, hwc, hBuild⟩ := forall₂_mem_left hPreForall cand hcand
       exact exec.hPreFilter p (s + 1) hs1 hs wc hwc cand hBuild hsig
     obtain ⟨resPre, hresPre, hresPreM, hPreLen⟩ :=
-      select_wire_chain_equiv_step I crypto sigOps registry hSig (by omega) hnMax hEra
-        hPreForall hPreFiltBlock hPreFiltOv (exec.rustPost p s) hPostLen
+      select_wire_chain_equiv_step I crypto sigOps registry hSig (by omega) hnMax
+        (by rw [hsuVal]; scalar_tac) hEra
+        hPreForall hPreFiltBlock (exec.rustPost p s) hPostLen
     have hPreEq1 : resPre = exec.rustPre p (s + 1) := by
       have hstep := exec.hStepPre p s su64 hs rfl
       rw [hresPre] at hstep
@@ -317,12 +297,6 @@ theorem rust_wire_signed_timed_chains_eq
       obtain ⟨b, rfl⟩ := mem_stripSigs_toModelSignedChain sc hB
       exact (exec.hAdmEq b hBG).symm
     obtain ⟨postBuilt, hPostForall, hPostRecv⟩ := exec.hRecvPost p (s + 1) hs1 hs
-    have hPostFiltOv : ∀ cand ∈ postBuilt,
-        MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain cand) = true →
-        ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain cand)) := by
-      intro cand hcand hsig
-      obtain ⟨wc, hwc, hBuild⟩ := forall₂_mem_left hPostForall cand hcand
-      exact exec.hPostOv p (s + 1) hs1 hs wc hwc cand hBuild hsig
     have hPostFiltBlock : ∀ cand ∈ postBuilt,
         MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain cand) = true →
         ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain cand),
@@ -331,15 +305,15 @@ theorem rust_wire_signed_timed_chains_eq
       obtain ⟨wc, hwc, hBuild⟩ := forall₂_mem_left hPostForall cand hcand
       exact exec.hPostFilter p (s + 1) hs1 hs wc hwc cand hBuild hsig
     obtain ⟨resPost, hresPost, hresPostM, hPostLen'⟩ :=
-      select_wire_chain_equiv_step I crypto sigOps registry hSig (by omega) hnMax hEra
-        hPostForall hPostFiltBlock hPostFiltOv (exec.rustPre p (s + 1)) hPreLen
+      select_wire_chain_equiv_step I crypto sigOps registry hSig (by omega) hnMax
+        (by rw [hsp1Val]; scalar_tac) hEra
+        hPostForall hPostFiltBlock (exec.rustPre p (s + 1)) hPreLen
     have hPostEq1 : resPost = exec.rustPost p (s + 1) := by
       have hstep := exec.hStepPost p s sp1 hs rfl
       rw [hresPost] at hstep
       exact ok.inj hstep
     subst hPostEq1
     have hPostEq' : toModelChain (exec.rustPost p (s + 1)) = r.postChain p (s + 1) := by
-      have hsp1Val : sp1.val = s + 1 := rfl
       rw [hresPostM, hsp1Val, hPreEq, MoltPetit.Model.TimedRunCore.postChain,
         MoltPetit.Model.TimedRunCore.preChain, exec.hG]
       rw [← hPostRecv]

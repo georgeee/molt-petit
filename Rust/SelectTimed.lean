@@ -47,8 +47,6 @@ structure RustTimedExecution
   recvPostRust : r.Owner → Nat → molt_petit.ChainList
   hRecvPre : ∀ p s, s ≤ H → (toChainList (recvPreRust p s)).map toModelChain = r.recvPre p s
   hRecvPost : ∀ p s, s ≤ H → (toChainList (recvPostRust p s)).map toModelChain = r.recvPost p s
-  hPreOv : ∀ p s, s ≤ H → ∀ c ∈ toChainList (recvPreRust p s), ChainNoOverflow n (toModelChain c)
-  hPostOv : ∀ p s, s ≤ H → ∀ c ∈ toChainList (recvPostRust p s), ChainNoOverflow n (toModelChain c)
   hPreAdm : ∀ p s, s ≤ H → ∀ c ∈ toChainList (recvPreRust p s), ∀ B ∈ toModelChain c,
     B = toModelBlock g ∨ (r.Adm B ∧ (toModelMode n.val rosterGen mode).blockFilter B)
   hPostAdm : ∀ p s, s ≤ H → ∀ c ∈ toChainList (recvPostRust p s), ∀ B ∈ toModelChain c,
@@ -66,22 +64,21 @@ structure RustTimedExecution
 
 theorem foldl_sel_len_le
     {n delta now : U64} {mode : molt_petit.SelectMode} {rosterGen : Nat → Nat}
-    {g : molt_petit.Block} {Adm : MoltPetit.Model.Block → Prop} :
-    ∀ (l : List molt_petit.Chain) (acc : MoltPetit.Model.Chain),
-      (∀ c ∈ l, ChainNoOverflow n (toModelChain c)) →
+    {g : molt_petit.Block} {Adm : MoltPetit.Model.Block → Prop}
+    (hNow : now.val + 1 ≤ U64.max) :
+    ∀ (l : List MoltPetit.Model.Chain) (acc : MoltPetit.Model.Chain),
       acc.length ≤ U64.max →
-      ((l.map toModelChain).foldl
+      (l.foldl
         (MoltPetit.Model.sel n.val delta.val now.val
           (toModelMode n.val rosterGen mode) (toModelBlock g) Adm)
         acc).length ≤ U64.max
-  | [], acc, _, hacc => hacc
-  | x :: xs, acc, hl, hacc => by
-    apply foldl_sel_len_le xs
-    · intro c hc; exact hl c (by simp [hc])
-    · rw [MoltPetit.Model.sel]
-      split_ifs
-      · exact (hl x (by simp)).1
-      · exact hacc
+  | [], acc, hacc => hacc
+  | x :: xs, acc, hacc => by
+    apply foldl_sel_len_le hNow xs
+    rw [MoltPetit.Model.sel]
+    split_ifs with hsel
+    · exact chain_len_le_of_validChain_tip_le hNow hsel.1 hsel.2.2.2.2.1
+    · exact hacc
 
 theorem rust_timed_chains_eq
     {n delta : U64} (hn : 1 ≤ n.val) (hnMax : 2 * n.val + 2 ≤ U64.max)
@@ -108,10 +105,12 @@ theorem rust_timed_chains_eq
     obtain ⟨_, hPostEq, hPostLen⟩ := ih (by omega) p
     let su64 : U64 := ⟨s, by scalar_tac⟩
     let sp1 : U64 := ⟨s + 1, by scalar_tac⟩
+    have hsuVal : su64.val = s := rfl
+    have hsp1Val : sp1.val = s + 1 := rfl
     obtain ⟨resPre, hresPre, hresPreM⟩ := select_chain_list_equiv (n := n) (delta := delta)
       (now := su64) hn hnMax hEra (g := g) (Adm := r.Adm)
       (exec.recvPreRust p (s + 1)) (exec.rustPost p s)
-      (exec.hPreOv p (s + 1) hs) (exec.hPreAdm p (s + 1) hs) hPostLen
+      (Or.inr (by rw [hsuVal]; scalar_tac)) (exec.hPreAdm p (s + 1) hs) hPostLen
     have hPreEq1 : resPre = exec.rustPre p (s + 1) := by
       have := exec.hStepPre p s su64 hs rfl
       rw [hresPre] at this
@@ -122,12 +121,13 @@ theorem rust_timed_chains_eq
       rfl
     have hPreLen : (toModelChain (exec.rustPre p (s + 1))).length ≤ U64.max := by
       rw [hresPreM]
-      exact foldl_sel_len_le (toChainList (exec.recvPreRust p (s + 1)))
-        (toModelChain (exec.rustPost p s)) (exec.hPreOv p (s + 1) hs) hPostLen
+      exact foldl_sel_len_le (by rw [hsuVal]; scalar_tac)
+        ((toChainList (exec.recvPreRust p (s + 1))).map toModelChain)
+        (toModelChain (exec.rustPost p s)) hPostLen
     obtain ⟨resPost, hresPost, hresPostM⟩ := select_chain_list_equiv (n := n) (delta := delta)
       (now := sp1) hn hnMax hEra (g := g) (Adm := r.Adm)
       (exec.recvPostRust p (s + 1)) (exec.rustPre p (s + 1))
-      (exec.hPostOv p (s + 1) hs) (exec.hPostAdm p (s + 1) hs) hPreLen
+      (Or.inr (by rw [hsp1Val]; scalar_tac)) (exec.hPostAdm p (s + 1) hs) hPreLen
     have hPostEq1 : resPost = exec.rustPost p (s + 1) := by
       have := exec.hStepPost p s sp1 hs rfl
       rw [hresPost] at this
@@ -138,8 +138,9 @@ theorem rust_timed_chains_eq
       rfl
     have hPostLen' : (toModelChain (exec.rustPost p (s + 1))).length ≤ U64.max := by
       rw [hresPostM]
-      exact foldl_sel_len_le (toChainList (exec.recvPostRust p (s + 1)))
-        (toModelChain (exec.rustPre p (s + 1))) (exec.hPostOv p (s + 1) hs) hPreLen
+      exact foldl_sel_len_le (by rw [hsp1Val]; scalar_tac)
+        ((toChainList (exec.recvPostRust p (s + 1))).map toModelChain)
+        (toModelChain (exec.rustPre p (s + 1))) hPreLen
     exact ⟨hPreEq, hPostEq', hPostLen'⟩
 
 /-- **TimedSyncRun liveness corollary for Rust `select_chain_list`:**
@@ -219,8 +220,6 @@ structure RustSafetyTimedExecution
   recvPostRust : r.Owner → Nat → molt_petit.ChainList
   hRecvPre : ∀ p s, s ≤ H → (toChainList (recvPreRust p s)).map toModelChain = r.recvPre p s
   hRecvPost : ∀ p s, s ≤ H → (toChainList (recvPostRust p s)).map toModelChain = r.recvPost p s
-  hPreOv : ∀ p s, s ≤ H → ∀ c ∈ toChainList (recvPreRust p s), ChainNoOverflow n (toModelChain c)
-  hPostOv : ∀ p s, s ≤ H → ∀ c ∈ toChainList (recvPostRust p s), ChainNoOverflow n (toModelChain c)
   hPreAdm : ∀ p s, s ≤ H → ∀ c ∈ toChainList (recvPreRust p s), ∀ B ∈ toModelChain c,
     B = toModelBlock g ∨ (r.Adm B ∧ (toModelMode n.val rosterGen mode).blockFilter B)
   hPostAdm : ∀ p s, s ≤ H → ∀ c ∈ toChainList (recvPostRust p s), ∀ B ∈ toModelChain c,
@@ -264,10 +263,12 @@ theorem rust_safety_timed_chains_eq
     obtain ⟨_, hPostEq, hPostLen⟩ := ih (by omega) p
     let su64 : U64 := ⟨s, by scalar_tac⟩
     let sp1 : U64 := ⟨s + 1, by scalar_tac⟩
+    have hsuVal : su64.val = s := rfl
+    have hsp1Val : sp1.val = s + 1 := rfl
     obtain ⟨resPre, hresPre, hresPreM⟩ := select_chain_list_equiv (n := n) (delta := delta)
       (now := su64) hn hnMax hEra (g := g) (Adm := r.Adm)
       (exec.recvPreRust p (s + 1)) (exec.rustPost p s)
-      (exec.hPreOv p (s + 1) hs) (exec.hPreAdm p (s + 1) hs) hPostLen
+      (Or.inr (by rw [hsuVal]; scalar_tac)) (exec.hPreAdm p (s + 1) hs) hPostLen
     have hPreEq1 : resPre = exec.rustPre p (s + 1) := by
       have := exec.hStepPre p s su64 hs rfl
       rw [hresPre] at this
@@ -278,12 +279,13 @@ theorem rust_safety_timed_chains_eq
       rfl
     have hPreLen : (toModelChain (exec.rustPre p (s + 1))).length ≤ U64.max := by
       rw [hresPreM]
-      exact foldl_sel_len_le (toChainList (exec.recvPreRust p (s + 1)))
-        (toModelChain (exec.rustPost p s)) (exec.hPreOv p (s + 1) hs) hPostLen
+      exact foldl_sel_len_le (by rw [hsuVal]; scalar_tac)
+        ((toChainList (exec.recvPreRust p (s + 1))).map toModelChain)
+        (toModelChain (exec.rustPost p s)) hPostLen
     obtain ⟨resPost, hresPost, hresPostM⟩ := select_chain_list_equiv (n := n) (delta := delta)
       (now := sp1) hn hnMax hEra (g := g) (Adm := r.Adm)
       (exec.recvPostRust p (s + 1)) (exec.rustPre p (s + 1))
-      (exec.hPostOv p (s + 1) hs) (exec.hPostAdm p (s + 1) hs) hPreLen
+      (Or.inr (by rw [hsp1Val]; scalar_tac)) (exec.hPostAdm p (s + 1) hs) hPreLen
     have hPostEq1 : resPost = exec.rustPost p (s + 1) := by
       have := exec.hStepPost p s sp1 hs rfl
       rw [hresPost] at this
@@ -305,8 +307,9 @@ theorem rust_safety_timed_chains_eq
       rw [← exec.hG]; rfl
     have hPostLen' : (toModelChain (exec.rustPost p (s + 1))).length ≤ U64.max := by
       rw [hresPostM]
-      exact foldl_sel_len_le (toChainList (exec.recvPostRust p (s + 1)))
-        (toModelChain (exec.rustPre p (s + 1))) (exec.hPostOv p (s + 1) hs) hPreLen
+      exact foldl_sel_len_le (by rw [hsp1Val]; scalar_tac)
+        ((toChainList (exec.recvPostRust p (s + 1))).map toModelChain)
+        (toModelChain (exec.rustPre p (s + 1))) hPreLen
     exact ⟨hPreEq, hPostEq', hPostLen'⟩
 
 /-- **TimedSafetyRun finality corollary for Rust `select_chain_list`:**
@@ -416,7 +419,8 @@ theorem selectSignedChainFold_equiv
       (∀ cand ∈ cands, MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain cand) = true) →
       (∀ cand ∈ cands, ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain cand),
         B = toModelBlock g ∨ (toModelMode n.val rosterGen mode).blockFilter B) →
-      (∀ cand ∈ cands, ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain cand))) →
+      ((∀ cand ∈ cands, ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain cand))) ∨
+        now.val + 1 + n.val ≤ U64.max) →
       (toModelChain cur).length ≤ U64.max →
       ∃ res : molt_petit.Chain,
         selectSignedChainFold I n delta now mode g crypto cur cands = ok res ∧
@@ -429,19 +433,23 @@ theorem selectSignedChainFold_equiv
   | cand :: rest, cur, hSigs, hFilt, hOv, hCurLen => by
     have hCandSigs := hSigs cand (by simp)
     have hCandFilt := hFilt cand (by simp)
-    have hCandOv := hOv cand (by simp)
+    have hCandOv : ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain cand)) ∨
+        now.val + 1 + n.val ≤ U64.max :=
+      hOv.elim (fun h => Or.inl (h cand (by simp))) Or.inr
     obtain ⟨next, hnext, hnextM⟩ := select_signed_chain_equiv I crypto sigOps registry hSig
       hn hnMax hEra hCandSigs hCandFilt hCurLen hCandOv
     have hNextLen : (toModelChain next).length ≤ U64.max := by
       rw [hnextM, MoltPetit.Model.sel]
-      split_ifs
-      · exact hCandOv.1
+      split_ifs with hsel
+      · rcases hCandOv with hOv1 | hNow
+        · exact hOv1.1
+        · exact chain_len_le_of_validChain_tip_le (by omega) hsel.1 hsel.2.2.2.2.1
       · exact hCurLen
     obtain ⟨res, hres, hresM⟩ := selectSignedChainFold_equiv I crypto sigOps registry hSig
       hn hnMax hEra rest next
       (fun c hc => hSigs c (by simp [hc]))
       (fun c hc => hFilt c (by simp [hc]))
-      (fun c hc => hOv c (by simp [hc]))
+      (hOv.elim (fun h => Or.inl (fun c hc => h c (by simp [hc]))) Or.inr)
       hNextLen
     refine ⟨res, ?_, ?_⟩
     · rw [selectSignedChainFold, hnext, bind_tc_ok]
@@ -532,12 +540,6 @@ structure RustSignedTimedExecution
   hRecvPost : ∀ p s, s ≤ H →
     ((recvPostSigned p s).filter (fun sc => MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc))).map
       (fun sc => MoltPetit.Model.stripSigs (toModelSignedChain sc)) = r.recvPost p s
-  hPreOv : ∀ p s, s ≤ H → ∀ sc ∈ recvPreSigned p s,
-    MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc) = true →
-    ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain sc))
-  hPostOv : ∀ p s, s ≤ H → ∀ sc ∈ recvPostSigned p s,
-    MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc) = true →
-    ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain sc))
   hPreFilter : ∀ p s, s ≤ H → ∀ sc ∈ recvPreSigned p s,
     MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc) = true →
     ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain sc),
@@ -577,22 +579,21 @@ theorem mode_blockFilter_true {n : Nat} {rosterGen : Nat → Nat}
 
 theorem foldl_sel_signed_len_le
     {n delta now : U64} {mode : molt_petit.SelectMode} {rosterGen : Nat → Nat}
-    {g : molt_petit.Block} {Adm : MoltPetit.Model.Block → Prop} :
+    {g : molt_petit.Block} {Adm : MoltPetit.Model.Block → Prop}
+    (hNow : now.val + 1 ≤ U64.max) :
     ∀ (l : List molt_petit.SignedChain) (acc : MoltPetit.Model.Chain),
-      (∀ sc ∈ l, ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain sc))) →
       acc.length ≤ U64.max →
       ((l.map (fun sc => MoltPetit.Model.stripSigs (toModelSignedChain sc))).foldl
         (MoltPetit.Model.sel n.val delta.val now.val
           (toModelMode n.val rosterGen mode) (toModelBlock g) Adm)
         acc).length ≤ U64.max
-  | [], acc, _, hacc => hacc
-  | x :: xs, acc, hl, hacc => by
-    apply foldl_sel_signed_len_le xs
-    · intro sc hsc; exact hl sc (by simp [hsc])
-    · rw [MoltPetit.Model.sel]
-      split_ifs
-      · exact (hl x (by simp)).1
-      · exact hacc
+  | [], acc, hacc => hacc
+  | _ :: xs, acc, hacc => by
+    apply foldl_sel_signed_len_le hNow xs
+    rw [MoltPetit.Model.sel]
+    split_ifs with hsel
+    · exact chain_len_le_of_validChain_tip_le hNow hsel.1 hsel.2.2.2.2.1
+    · exact hacc
 
 theorem rust_signed_timed_chains_eq
     {C : Type} (I : molt_petit.Crypto C) (crypto : C)
@@ -630,16 +631,13 @@ theorem rust_signed_timed_chains_eq
     obtain ⟨_, hPostEq, hPostLen⟩ := ih (by omega) p
     let su64 : U64 := ⟨s, by scalar_tac⟩
     let sp1 : U64 := ⟨s + 1, by scalar_tac⟩
+    have hsuVal : su64.val = s := rfl
+    have hsp1Val : sp1.val = s + 1 := rfl
     let preFilt := (exec.recvPreSigned p (s + 1)).filter
       (fun sc => MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc))
     have hPreFiltSigs : ∀ cand ∈ preFilt,
         MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain cand) = true :=
       fun _ hcand => (List.mem_filter.mp hcand).2
-    have hPreFiltOv : ∀ cand ∈ preFilt,
-        ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain cand)) := by
-      intro cand hcand
-      have hm := List.mem_filter.mp hcand
-      exact exec.hPreOv p (s + 1) hs cand hm.1 hm.2
     have hPreFiltBlock : ∀ cand ∈ preFilt,
         ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain cand),
           B = toModelBlock g ∨ (toModelMode n.val rosterGen mode).blockFilter B := by
@@ -648,7 +646,7 @@ theorem rust_signed_timed_chains_eq
       exact exec.hPreFilter p (s + 1) hs cand hm.1 hm.2
     obtain ⟨resPre, hresPre, hresPreM⟩ := selectSignedChainFold_equiv I crypto sigOps registry hSig
       hn hnMax hEra preFilt (exec.rustPost p s)
-      hPreFiltSigs hPreFiltBlock hPreFiltOv hPostLen
+      hPreFiltSigs hPreFiltBlock (Or.inr (by rw [hsuVal]; scalar_tac)) hPostLen
     have hPreEq1 : resPre = exec.rustPre p (s + 1) := by
       have hstep := exec.hStepPre p s su64 hs rfl
       rw [selectSignedChainFold_filter_sigsOk I crypto sigOps registry hSig (by omega)] at hstep
@@ -666,17 +664,13 @@ theorem rust_signed_timed_chains_eq
       exact (exec.hAdmEq b).symm
     have hPreLen : (toModelChain (exec.rustPre p (s + 1))).length ≤ U64.max := by
       rw [hresPreM]
-      exact foldl_sel_signed_len_le preFilt (toModelChain (exec.rustPost p s)) hPreFiltOv hPostLen
+      exact foldl_sel_signed_len_le (by rw [hsuVal]; scalar_tac) preFilt
+        (toModelChain (exec.rustPost p s)) hPostLen
     let postFilt := (exec.recvPostSigned p (s + 1)).filter
       (fun sc => MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain sc))
     have hPostFiltSigs : ∀ cand ∈ postFilt,
         MoltPetit.Model.sigsOk n.val sigOps registry (toModelSignedChain cand) = true :=
       fun _ hcand => (List.mem_filter.mp hcand).2
-    have hPostFiltOv : ∀ cand ∈ postFilt,
-        ChainNoOverflow n (MoltPetit.Model.stripSigs (toModelSignedChain cand)) := by
-      intro cand hcand
-      have hm := List.mem_filter.mp hcand
-      exact exec.hPostOv p (s + 1) hs cand hm.1 hm.2
     have hPostFiltBlock : ∀ cand ∈ postFilt,
         ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain cand),
           B = toModelBlock g ∨ (toModelMode n.val rosterGen mode).blockFilter B := by
@@ -685,7 +679,7 @@ theorem rust_signed_timed_chains_eq
       exact exec.hPostFilter p (s + 1) hs cand hm.1 hm.2
     obtain ⟨resPost, hresPost, hresPostM⟩ := selectSignedChainFold_equiv I crypto sigOps registry hSig
       hn hnMax hEra postFilt (exec.rustPre p (s + 1))
-      hPostFiltSigs hPostFiltBlock hPostFiltOv hPreLen
+      hPostFiltSigs hPostFiltBlock (Or.inr (by rw [hsp1Val]; scalar_tac)) hPreLen
     have hPostEq1 : resPost = exec.rustPost p (s + 1) := by
       have hstep := exec.hStepPost p s sp1 hs rfl
       rw [selectSignedChainFold_filter_sigsOk I crypto sigOps registry hSig (by omega)] at hstep
@@ -693,7 +687,6 @@ theorem rust_signed_timed_chains_eq
       exact ok.inj hstep
     subst hPostEq1
     have hPostEq' : toModelChain (exec.rustPost p (s + 1)) = r.postChain p (s + 1) := by
-      have hsp1Val : sp1.val = s + 1 := rfl
       rw [hresPostM, hsp1Val, hPreEq, MoltPetit.Model.TimedRunCore.postChain,
         MoltPetit.Model.TimedRunCore.preChain, exec.hG]
       rw [← exec.hRecvPost p (s + 1) hs]
@@ -705,7 +698,8 @@ theorem rust_signed_timed_chains_eq
       exact (exec.hAdmEq b).symm
     have hPostLen' : (toModelChain (exec.rustPost p (s + 1))).length ≤ U64.max := by
       rw [hresPostM]
-      exact foldl_sel_signed_len_le postFilt (toModelChain (exec.rustPre p (s + 1))) hPostFiltOv hPreLen
+      exact foldl_sel_signed_len_le (by rw [hsp1Val]; scalar_tac) postFilt
+        (toModelChain (exec.rustPre p (s + 1))) hPreLen
     exact ⟨hPreEq, hPostEq', hPostLen'⟩
 
 /-- **TimedSyncRun liveness corollary for Rust `select_signed_chain`:**
@@ -1207,26 +1201,6 @@ private def witExec :
       rw [hfilt]
       simp [witRecvPost, witScHon1, MoltPetit.Model.stripSigs, toModelSignedChain,
         toModelBlock, hashToNat, witG, witB1, witHash0, witHash1, canonChain, canonBlock]
-  hPreOv := fun _ _ _ sc hsc hsig => by
-    simp only [List.mem_singleton] at hsc
-    subst hsc
-    rw [show (4#u64).val = 4 from rfl, sigsOk_witScBad] at hsig
-    cases hsig
-  hPostOv := fun _ s _ sc hsc hsig => by
-    split_ifs at hsc with hs1
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hsc
-      rcases hsc with rfl | rfl
-      · rw [show (4#u64).val = 4 from rfl, sigsOk_witScBad] at hsig
-        cases hsig
-      · simp only [witScHon1, MoltPetit.Model.stripSigs, toModelSignedChain, List.map_cons,
-          List.map_nil, toModelBlock, hashToNat, witG, witB1, witHash0, witHash1]
-        refine ⟨by simp; scalar_tac, fun B hB => ?_⟩
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hB
-        rcases hB with rfl | rfl <;> refine ⟨by scalar_tac, by scalar_tac⟩
-    · simp only [List.mem_singleton] at hsc
-      subst hsc
-      rw [show (4#u64).val = 4 from rfl, sigsOk_witScBad] at hsig
-      cases hsig
   hPreFilter := fun _ _ _ _ _ _ _ _ => Or.inr trivial
   hPostFilter := fun _ _ _ _ _ _ _ _ => Or.inr trivial
   rustPre := fun _ _ => .Cons witG .Nil
@@ -1257,20 +1231,13 @@ private def witExec :
     dsimp [selectSignedChainFold]
     have hHonSigs : MoltPetit.Model.sigsOk (4#u64).val witSigOps witRegistry
         (toModelSignedChain witScHon1) = true := sigsOk_witScHon1
-    have hHonOv : ChainNoOverflow 4#u64 (MoltPetit.Model.stripSigs (toModelSignedChain witScHon1)) := by
-      refine ⟨by simp [witScHon1, toModelSignedChain, MoltPetit.Model.stripSigs]; scalar_tac, ?_⟩
-      intro B hB
-      simp only [witScHon1, toModelSignedChain, MoltPetit.Model.stripSigs, List.map_cons,
-        List.map_nil, List.mem_cons, List.not_mem_nil, or_false, toModelBlock, hashToNat,
-        witG, witB1, witHash0, witHash1] at hB
-      rcases hB with rfl | rfl <;> refine ⟨by scalar_tac, by scalar_tac⟩
     have hCurLen : (toModelChain (.Cons witG .Nil)).length ≤ U64.max := by
       simp [toModelChain]; scalar_tac
     obtain ⟨res, hres, hresM⟩ := select_signed_chain_equiv witCrypto () witSigOps witRegistry
       wit_hSig (n := 4#u64) (delta := 0#u64) (now := sp1) (mode := .Plain)
       (rosterGen := fun _ => 0) (by decide) (by scalar_tac) (fun _ h => nomatch h)
       (g := witG) (cur := .Cons witG .Nil) (cand := witScHon1)
-      hHonSigs (fun _ _ => Or.inr trivial) hCurLen hHonOv
+      hHonSigs (fun _ _ => Or.inr trivial) hCurLen (Or.inr (by scalar_tac))
     have hres_eq : res = .Cons witG (.Cons witB1 .Nil) := by
       rcases select_signed_chain_sound hres with rfl | ⟨stripped, hstrip, rfl, _, _⟩
       · have hlen := congrArg List.length hresM
@@ -1353,5 +1320,175 @@ theorem rust_signed_timed_nonvacuous :
       MoltPetit.Model.TimedRunCore.bad, MoltPetit.Model.TimedRunCore.extra,
       witSyncRun, witCore]
   · refine ⟨(0 : Fin 4), 0, witScBad, by omega, by simp [witExec], sigsOk_witScBad⟩
+
+/-! ## Joint Timed Witness: Candidate Breaking Old `hPreOv` Covered Without Overflow Premise -/
+
+private def stOvHash0 : molt_petit.Hash := ⟨0#u64, 0#u64, 0#u64, 0#u64⟩
+private def stOvHash1 : molt_petit.Hash := ⟨1#u64, 0#u64, 0#u64, 0#u64⟩
+private def stOvG : molt_petit.Block :=
+  { slot := 0#u64, height := 0#u64, prev := none, id := stOvHash0, contents_hash := stOvHash0, key_index := 0#u64 }
+private def stOvBMaxSlot : molt_petit.Block :=
+  { slot := ⟨U64.max, by scalar_tac⟩, height := 1#u64, prev := some stOvHash0,
+    id := stOvHash1, contents_hash := stOvHash0, key_index := 0#u64 }
+private def stOvCandMaxSlot : molt_petit.Chain := .Cons stOvG (.Cons stOvBMaxSlot .Nil)
+
+private lemma stOvBMaxSlot_id_ne_zero : (toModelBlock stOvBMaxSlot).id ≠ 0 := by
+  intro h
+  have : hashToNat stOvHash1 = 0 := h
+  have h1 : hashToNat stOvHash1 = 1 := by simp [stOvHash1, hashToNat]
+  omega
+
+private lemma stOv_rej (s : Nat) (hs : s ≤ 1) :
+    MoltPetit.Model.sel 4 2 s (toModelMode 4 (fun _ => 0) .Plain) (toModelBlock stOvG)
+      (fun _ => True) [toModelBlock stOvG] (toModelChain stOvCandMaxSlot) =
+    [toModelBlock stOvG] := by
+  rw [MoltPetit.Model.sel, if_neg]
+  intro h
+  have ht := h.2.2.2.2.1
+  have htip : MoltPetit.Model.tipSlotD (toModelChain stOvCandMaxSlot) = U64.max := rfl
+  rw [htip] at ht
+  have : U64.max ≤ s := ht
+  scalar_tac
+
+private def stOvLog : MoltPetit.Model.TimedLog :=
+  fun r => if r = 0 then { toModelBlock stOvBMaxSlot } else ∅
+
+private def stOvSafetyRun :
+    MoltPetit.Model.TimedSafetyRun 4 (toModelMode 4 (fun _ => 0) .Plain) 2 where
+  Owner := Unit
+  ownerOf := fun _ => some ()
+  gid := 0
+  Adm := fun _ => True
+  exposed := fun _ _ => True
+  offline := fun _ => False
+  log := stOvLog
+  K := 1
+  σ_t := 0
+  δ_t := 0
+  d_net := 0
+  pre := fun _ s => s
+  post := fun _ s => s
+  newId := fun _ s => s
+  ch := fun _ _ => 0
+  kiOwn := fun _ _ => 0
+  recvPre := fun _ s => if s ≤ 1 then [toModelChain stOvCandMaxSlot] else []
+  recvPost := fun _ _ => []
+  postChain := fun _ _ => [toModelBlock stOvG]
+  hPostZero := fun _ => rfl
+  hPostSucc := fun _ s => by
+    have h0 : (MoltPetit.Model.genesisBlock 0) = toModelBlock stOvG := rfl
+    rw [h0]
+    by_cases hs : s + 1 ≤ 1
+    · simp only [hs, ↓reduceIte, List.foldl_cons, List.foldl_nil]
+      rw [stOv_rej s (by omega)]
+    · simp only [hs, ↓reduceIte, List.foldl_nil]
+  hIdInj := by
+    intro B B' hB hB' _ _ hid
+    have hmem : ∀ X : MoltPetit.Model.Block,
+        MoltPetit.Model.SignedEver stOvLog (MoltPetit.Model.genesisBlock 0) X →
+        X = MoltPetit.Model.genesisBlock 0 ∨ X = toModelBlock stOvBMaxSlot := by
+      intro X hX
+      rcases hX with rfl | ⟨r, hr⟩
+      · exact Or.inl rfl
+      · change X ∈ stOvLog r at hr
+        simp only [stOvLog] at hr
+        split_ifs at hr with hr0
+        · exact Or.inr (Finset.mem_singleton.mp hr)
+        · simp at hr
+    rcases hmem B hB with rfl | rfl <;> rcases hmem B' hB' with rfl | rfl
+    · rfl
+    · exact absurd hid.symm stOvBMaxSlot_id_ne_zero
+    · exact absurd hid stOvBMaxSlot_id_ne_zero
+    · rfl
+  hChainOrder := by
+    intro r B C hB _ hC _ hprev
+    change B ∈ stOvLog r at hB
+    simp only [stOvLog] at hB
+    split_ifs at hB with hr0
+    · subst hr0
+      have hBeq : B = toModelBlock stOvBMaxSlot := Finset.mem_singleton.mp hB
+      subst hBeq
+      have hCmem : C = MoltPetit.Model.genesisBlock 0 ∨ C = toModelBlock stOvBMaxSlot := by
+        rcases hC with rfl | ⟨u, hu⟩
+        · exact Or.inl rfl
+        · change C ∈ stOvLog u at hu
+          simp only [stOvLog] at hu
+          split_ifs at hu with hu0
+          · exact Or.inr (Finset.mem_singleton.mp hu)
+          · simp at hu
+      rcases hCmem with rfl | rfl
+      · left; rfl
+      · exfalso
+        have hp : (toModelBlock stOvBMaxSlot).prev = some 0 := by
+          simp [stOvBMaxSlot, stOvHash0, toModelBlock, hashToNat]
+        rw [hp, Option.some.injEq] at hprev
+        exact stOvBMaxSlot_id_ne_zero hprev.symm
+    · simp at hB
+  hT := by decide
+  hPreLo := fun _ _ _ => by omega
+  hPreHi := fun _ _ _ => by omega
+  hPostHi := fun _ _ _ => by omega
+  hRecvPreAvail := by
+    intro p s c _ hc B hB
+    split_ifs at hc
+    · simp only [List.mem_singleton] at hc
+      subst hc
+      simp only [stOvCandMaxSlot, toModelChain, List.mem_cons, List.not_mem_nil, or_false] at hB
+      rcases hB with rfl | rfl
+      · left; rfl
+      · right; refine ⟨0, Nat.zero_le _, ?_⟩; simp [stOvLog]
+    · simp at hc
+  hRecvPostAvail := fun _ _ _ _ hc => by simp at hc
+  hUnforge := fun _ _ _ _ _ _ hex => absurd trivial hex
+
+private def stOvSafetyExec :
+    RustSafetyTimedExecution (n := 4#u64) (delta := 2#u64) (mode := .Plain) (rosterGen := fun _ => 0)
+      stOvSafetyRun stOvG 1 where
+  hG := rfl
+  recvPreRust := fun _ s => if s ≤ 1 then .CCons stOvCandMaxSlot .CNil else .CNil
+  recvPostRust := fun _ _ => .CNil
+  hRecvPre := fun _ s _ => by
+    by_cases hle : s ≤ 1 <;> simp [stOvSafetyRun, toChainList, hle]
+  hRecvPost := fun _ _ _ => rfl
+  hPreAdm := fun _ _ _ _ _ _ _ => Or.inr ⟨trivial, trivial⟩
+  hPostAdm := fun _ _ _ c hc => by simp [toChainList] at hc
+  rustPre := fun _ _ => .Cons stOvG .Nil
+  rustPost := fun _ _ => .Cons stOvG .Nil
+  hInitPre := fun _ => rfl
+  hInitPost := fun _ => rfl
+  hStepPre := fun _ s su64 hs hsu => by
+    have hs1 : s + 1 ≤ 1 := hs
+    simp only [hs1, ↓reduceIte]
+    rw [molt_petit.select_chain_list, molt_petit.select_chain, molt_petit.should_select_chain]
+    have htip1 : molt_petit.tip_slot_from 0#u64 stOvCandMaxSlot = ok stOvBMaxSlot.slot := by
+      simp [stOvCandMaxSlot, molt_petit.tip_slot_from]
+    have htip2 : molt_petit.tip_slot_from 0#u64 (.Cons stOvG .Nil) = ok 0#u64 := by
+      simp [stOvG, molt_petit.tip_slot_from]
+    have hnot : ¬ (stOvBMaxSlot.slot.val ≤ su64.val) := by
+      have hmax : U64.max ≤ 1 → False := by intro h; scalar_tac
+      have hs1' : su64.val ≤ 1 := by rw [hsu]; omega
+      have hsv : stOvBMaxSlot.slot.val = U64.max := rfl
+      intro hle; rw [hsv] at hle; exact hmax (Nat.le_trans hle hs1')
+    simp [htip1, htip2, hnot, molt_petit.select_chain_list]
+  hStepPost := fun _ _ _ _ _ => by rw [molt_petit.select_chain_list]
+
+/-- Joint timed witness for `rust_safety_timed_chains_eq`:
+`stOvCandMaxSlot` (`slot = U64.max`) breaks the old `hPreOv` premise (`¬ ChainNoOverflow`)
+and is now covered and cleanly rejected in `RustSafetyTimedExecution`. -/
+theorem rust_safety_timed_overflow_cand_witness :
+    ¬ ChainNoOverflow 4#u64 (toModelChain stOvCandMaxSlot) ∧
+    stOvCandMaxSlot ∈ toChainList (stOvSafetyExec.recvPreRust () 1) ∧
+    toModelChain (stOvSafetyExec.rustPost () 1) = stOvSafetyRun.postChain () 1 := by
+  have hNotOv : ¬ ChainNoOverflow 4#u64 (toModelChain stOvCandMaxSlot) := by
+    intro h
+    have hb := (h.2 (toModelBlock stOvBMaxSlot) (by simp [stOvCandMaxSlot, toModelChain])).1
+    have hs : (toModelBlock stOvBMaxSlot).slot = U64.max := rfl
+    omega
+  have hMem : stOvCandMaxSlot ∈ toChainList (stOvSafetyExec.recvPreRust () 1) := by
+    simp [stOvSafetyExec, toChainList]
+  have hEq := (rust_safety_timed_chains_eq (n := 4#u64) (delta := 2#u64) (by decide)
+    (by scalar_tac) (mode := .Plain) (rosterGen := fun _ => 0) (fun _ h => nomatch h)
+    (r := stOvSafetyRun) (g := stOvG) (H := 1) (by scalar_tac) stOvSafetyExec 1 (by omega) ()).2.1
+  exact ⟨hNotOv, hMem, hEq⟩
 
 end Rust

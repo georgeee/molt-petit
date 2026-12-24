@@ -1040,11 +1040,6 @@ private def witTimedExec :
   hRecvPost := fun _ s hs => by
     rcases (by omega : s = 0 ∨ s = 1 ∨ s = 2 ∨ s = 3 ∨ s = 4 ∨ s = 5 ∨ s = 6 ∨ s = 7 ∨ s = 8) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
-  hPreOv := fun _ _ _ _ hc => by simp [witRecvPreRust, toChainList256] at hc
-  hPostOv := fun _ s hs c hc => by
-    obtain ⟨j, _, rfl⟩ := wit_recvPostRust_spec s hs c hc
-    rw [wit_toModelChainR j]
-    exact wit_canonM_ov j
   hPreAdm := fun _ _ _ _ hc => by simp [witRecvPreRust, toChainList256] at hc
   hPostAdm := fun _ s hs c hc B hB => by
     obtain ⟨j, _, rfl⟩ := wit_recvPostRust_spec s hs c hc
@@ -1064,13 +1059,6 @@ private def witTimedExec :
       rcases (by omega : s = 0 ∨ s = 1 ∨ s = 2 ∨ s = 3 ∨ s = 4 ∨ s = 5 ∨ s = 6 ∨ s = 7) with
         rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
         exact wit_u64_le (by decide)
-    have hOv : ∀ c ∈ toChainList (witRecvPostRust () (s + 1)),
-        ChainNoOverflow 4#u64 (toModelChain c) := by
-      intro c hc
-      rw [wit_toChainList_eq] at hc
-      obtain ⟨j, _, rfl⟩ := wit_recvPostRust_spec (s + 1) hs c hc
-      rw [wit_toModelChainR j]
-      exact wit_canonM_ov j
     have hAdm' : ∀ c ∈ toChainList (witRecvPostRust () (s + 1)), ∀ B ∈ toModelChain c,
         B = toModelBlock witG ∨ (witAdm B ∧ (toModelMode 4 witRosterGen .Plain).blockFilter B) := by
       intro c hc B hB
@@ -1081,7 +1069,7 @@ private def witTimedExec :
     obtain ⟨res, hres, hresM⟩ := select_chain_list_equiv (n := 4#u64) (delta := 2#u64)
       (now := sp1) (by decide) (by scalar_tac) (fun _ h => by cases h)
       (g := witG) (Adm := witAdm) (witRecvPostRust () (s + 1)) (witPreRust () (s + 1))
-      hOv hAdm' hPreLen
+      (Or.inr (by scalar_tac)) hAdm' hPreLen
     have hListEq : ((toChainList (witRecvPostRust () (s + 1))).map toModelChain) =
         witRecvPostM () (s + 1) := by
       rcases (by omega : s = 0 ∨ s = 1 ∨ s = 2 ∨ s = 3 ∨ s = 4 ∨ s = 5 ∨ s = 6 ∨ s = 7) with
@@ -1283,11 +1271,6 @@ private def witSignedExec :
     · simp only [witRecvPostSigned, List.filter_cons, List.filter_nil,
         show (4#u64).val = 4 from rfl, witSigs_hon1, witSigs_hon2, witSigs_hon3, witSigs_hon4,
         witSigs_hon5, witSigs_hon6, ↓reduceIte]; rfl
-  hPreOv := fun _ _ _ _ hc => by simp [witRecvPreSigned] at hc
-  hPostOv := fun _ s hs sc hsc hok => by
-    obtain ⟨j, _, hEq⟩ := wit_sc_spec sc hsc hs hok
-    rw [hEq]
-    exact wit_canonM_ov j
   hPreAdm := fun _ _ _ _ hc => by simp [witRecvPreSigned] at hc
   hPostAdm := fun _ s hs sc hsc hok B hB => by
     obtain ⟨j, _, hEq⟩ := wit_sc_spec sc hsc hs hok
@@ -1309,14 +1292,6 @@ private def witSignedExec :
     have hSigs : ∀ cand ∈ filt,
         MoltPetit.Model.sigsOk (4#u64).val witSigOps witRegistry (toModelSignedChain cand) = true :=
       fun _ hcand => (List.mem_filter.mp hcand).2
-    have hOv : ∀ cand ∈ filt,
-        ChainNoOverflow 4#u64 (MoltPetit.Model.stripSigs (toModelSignedChain cand)) := by
-      intro cand hcand
-      have hm := List.mem_filter.mp hcand
-      rw [← wit_toModelSignedChain_eq]
-      obtain ⟨j, _, hEq⟩ := wit_sc_spec cand hm.1 hs (by rw [wit_toModelSignedChain_eq]; exact hm.2)
-      rw [hEq]
-      exact wit_canonM_ov j
     have hAdmR : ∀ cand ∈ filt,
         ∀ B ∈ MoltPetit.Model.stripSigs (toModelSignedChain cand),
           B = toModelBlock witG ∨ (witAdm B ∧ (toModelMode 4 witRosterGen .Plain).blockFilter B) := by
@@ -1338,7 +1313,7 @@ private def witSignedExec :
     obtain ⟨res, hres, hresM⟩ := selectSignedChainFold_equiv witCrypto () witSigOps witRegistry
       wit_hSig (n := 4#u64) (delta := 2#u64) (now := sp1) (by decide) (by scalar_tac)
       (mode := .Plain) (rosterGen := witRosterGen) (fun _ h => by cases h)
-      (g := witG) filt (witPreRust p (s + 1)) hSigs hFilt hOv hPreLen
+      (g := witG) filt (witPreRust p (s + 1)) hSigs hFilt (Or.inr (by scalar_tac)) hPreLen
     have hMapEq : filt.map (fun sc => MoltPetit.Model.stripSigs (toModelSignedChain sc)) =
         witRecvPostM p (s + 1) := by
       rcases (by omega : s = 0 ∨ s = 1 ∨ s = 2 ∨ s = 3 ∨ s = 4 ∨ s = 5 ∨ s = 6 ∨ s = 7) with

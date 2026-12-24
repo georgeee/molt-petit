@@ -116,10 +116,6 @@ def SymbolicRustSafetyTimedExecution.toRustSafetyTimedExecution
   recvPostRust := exec.recvPostRust
   hRecvPre := fun p s hs => by rw [← toChainList256_eq]; exact exec.hRecvPre p s hs
   hRecvPost := fun p s hs => by rw [← toChainList256_eq]; exact exec.hRecvPost p s hs
-  hPreOv := fun p s hs c hc => by
-    rw [← toChainList256_eq] at hc; exact exec.hPreOv p s hs c hc
-  hPostOv := fun p s hs c hc => by
-    rw [← toChainList256_eq] at hc; exact exec.hPostOv p s hs c hc
   hPreAdm := fun p s hs c hc B hB => by
     rw [← toChainList256_eq] at hc
     rcases exec.hPreAdm p s hs c hc B hB with h | ⟨h1, h2⟩

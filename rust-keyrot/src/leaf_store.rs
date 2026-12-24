@@ -646,6 +646,23 @@ mod tests {
     }
 
     #[test]
+    fn reserve_leaf_refuses_in_another_process() {
+        let dir = temp_dir("fork");
+        let mut store = FileLeafStore::open(dir.join("leaves.bin"), 0).unwrap();
+        let pk = [1, 2, 3, 4];
+        assert_eq!(store.reserve_leaf(0, 8, pk).unwrap(), 0);
+        // Stand in for a forked child: the process id differs from the one that opened the store.
+        let own = store.lock.pid;
+        std::sync::Arc::get_mut(&mut store).unwrap().lock.pid = own.wrapping_add(1);
+        let res = store.reserve_leaf(0, 8, pk);
+        std::sync::Arc::get_mut(&mut store).unwrap().lock.pid = own;
+        let err = res.err().unwrap();
+        assert!(err.to_string().contains("another process"), "{err}");
+        assert_eq!(store.reserve_leaf(0, 8, pk).unwrap(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn leaf_store_sigkill_releases_lock_and_preserves_counter() {
         use std::io::{BufRead, BufReader};
         use std::process::{Command, Stdio};

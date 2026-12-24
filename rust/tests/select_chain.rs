@@ -2,12 +2,12 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use molt_petit::{
-    chain_len, claim_of_state, hash_eq, producer_for_slot, recent_ok, select_deployed_wire,
-    select_wire_chain, select_wire_chain_list, startup_ok, tip_slot_from, valid_chain,
-    validate_deployed_k_wire, validate_deployed_lock_wire, validate_deployed_sched_wire,
-    validate_deployed_wire, Block, CertClaim, CertStateG, CertifiedChain, Chain, Crypto, CryptoD,
-    FloorsG, Hash, HashG, SelectMode, SignedChain, TailG, WireBlock, WireCertifiedChain,
-    WireChainList, WireSignedChain,
+    chain_len, child_ok, claim_of_state, hash_eq, producer_for_slot, recent_ok,
+    select_deployed_wire, select_wire_chain, select_wire_chain_list, startup_ok, tip_slot_from,
+    valid_chain, validate_deployed_k_wire, validate_deployed_lock_wire,
+    validate_deployed_sched_wire, validate_deployed_wire, validate_suffix, Block, CertClaim,
+    CertStateG, CertifiedChain, Chain, Crypto, CryptoD, FloorsG, Hash, HashG, SelectMode,
+    SignedChain, TailG, WireBlock, WireCertifiedChain, WireChainList, WireSignedChain,
 };
 
 fn h(v: u64) -> Hash {
@@ -2636,4 +2636,133 @@ fn review2_slot_order_suffix() {
         );
         assert!(matches!(sel, CertifiedChain::CC(_, _)));
     }
+}
+
+#[test]
+fn test_q1_valid_chain_genesis_height_u64_max_rejected() {
+    let g = Block {
+        slot: 0,
+        height: u64::MAX,
+        prev: None,
+        id: h(100),
+        contents_hash: h(101),
+        key_index: 0,
+    };
+    let b = Block {
+        slot: 1,
+        height: 0,
+        prev: Some(h(100)),
+        id: h(102),
+        contents_hash: h(103),
+        key_index: 0,
+    };
+    let cand = mk_chain(&[g, b]);
+    assert!(!valid_chain(3, &cand));
+}
+
+#[test]
+fn test_q1_child_ok_parent_height_u64_max_rejected() {
+    let parent = Block {
+        slot: 5,
+        height: u64::MAX,
+        prev: None,
+        id: h(100),
+        contents_hash: h(101),
+        key_index: 0,
+    };
+    let child = Block {
+        slot: 0,
+        height: 0,
+        prev: Some(h(100)),
+        id: h(102),
+        contents_hash: h(103),
+        key_index: 0,
+    };
+    assert!(!child_ok(&parent, &child));
+}
+
+#[test]
+fn test_q1_validate_suffix_u64_max_tip_rejected() {
+    let cl_slot_max = CertClaim {
+        tip_slot: u64::MAX,
+        tip_height: 2,
+        tip_id: h(100),
+        tail: Chain::Nil,
+    };
+    let s1_low_slot = Block {
+        slot: 0,
+        height: 3,
+        prev: Some(h(100)),
+        id: h(102),
+        contents_hash: h(103),
+        key_index: 0,
+    };
+    let sfx1 = mk_chain(&[s1_low_slot]);
+    assert!(!validate_suffix(3, &cl_slot_max, &sfx1));
+
+    let cl_height_max = CertClaim {
+        tip_slot: 5,
+        tip_height: u64::MAX,
+        tip_id: h(100),
+        tail: Chain::Nil,
+    };
+    let s1_zero_height = Block {
+        slot: 0,
+        height: 0,
+        prev: Some(h(100)),
+        id: h(102),
+        contents_hash: h(103),
+        key_index: 0,
+    };
+    let sfx2 = mk_chain(&[s1_zero_height]);
+    assert!(!validate_suffix(3, &cl_height_max, &sfx2));
+}
+
+#[test]
+fn test_q1_validate_deployed_verified_cert_tip_slot_u64_max_rejected() {
+    let n = 3;
+    let crypto = StrongCrypto::new(n);
+    let (g, g_sig) = crypto.make_genesis(0, h(100), 0);
+    let (p1, p1_sig) = crypto.make_child(&g, &g_sig, 1, h(101), 0);
+    let (p2, p2_sig) = crypto.make_child(&p1, &p1_sig, 2, h(102), 0);
+
+    // Case 1: valid=true cert with tip_slot = u64::MAX and 1-block suffix at slot 0 (future_ok passes).
+    let cert_max = Hash { a: 0x9101, b: 1, c: 2, d: 3 };
+    crypto.certs.borrow_mut().insert(
+        hkey(&cert_max),
+        StrongCert {
+            valid: true,
+            tip_sig: p2_sig,
+            tip_id: p2.id,
+            tip_slot: u64::MAX,
+            tip_height: 2,
+            tail: TailG::TNil,
+            floors: mk_floors_zero(n),
+            gen_val: 0,
+        },
+    );
+    let (s_zero, s_zero_sig) = crypto.make_child(&p2, &p2_sig, 0, h(201), 0);
+    let wire_1 = wire_from_blocks(&[(s_zero, s_zero_sig)]);
+    assert!(!validate_deployed_wire(n, 5, 10, 1, &crypto, &cert_max, &wire_1));
+
+    // Case 2 (F3): valid=true cert with tip_slot = u64::MAX - 1 and 2-block suffix [u64::MAX, 0],
+    // where tip = 0 passes future_ok(5, 1, 0) and st.tip_slot < s1.slot passes, before links_from rejects.
+    let cert_m1 = Hash { a: 0x9102, b: 1, c: 2, d: 3 };
+    crypto.certs.borrow_mut().insert(
+        hkey(&cert_m1),
+        StrongCert {
+            valid: true,
+            tip_sig: p2_sig,
+            tip_id: p2.id,
+            tip_slot: u64::MAX - 1,
+            tip_height: 2,
+            tail: TailG::TNil,
+            floors: mk_floors_zero(n),
+            gen_val: 0,
+        },
+    );
+    let (s1, s1_sig) = crypto.make_child(&p2, &p2_sig, u64::MAX, h(202), 0);
+    let (s2, s2_sig) = crypto.make_child(&s1, &s1_sig, 0, h(203), 0);
+    let wire_2 = wire_from_blocks(&[(s1, s1_sig), (s2, s2_sig)]);
+    assert!(!validate_deployed_wire(n, 5, 10, 1, &crypto, &cert_m1, &wire_2));
 }

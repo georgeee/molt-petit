@@ -850,9 +850,73 @@ private lemma wit_validate_deployed :
     rw [wit256Tl, molt_petit.is_nil]
   have hsg := wit_sigs_ok; dsimp only [witDeployCryptoD] at hsg
   have hids := wit_ids_ok; dsimp only [witDeployCryptoD] at hids
-  simp only [wit_claim_of_state, wit_strip_sigs, bind_tc_ok]
-  simp only [hTip, hsg, hids, wit_validate_sfx_state, hRec, hFut, hNil, ↓reduceIte, bind_tc_ok]
-  rfl
+  have hSfx0 := wit_validate_sfx_state
+  rw [wit256Tl, molt_petit.validate_suffix] at hSfx0
+  obtain ⟨b5, hb5, hSfx1⟩ := molt_petit.bind_inv hSfx0
+  cases b5 with
+  | false => simp at hSfx1
+  | true =>
+    dsimp only at hSfx1
+    obtain ⟨b6, hb6, hSfx2⟩ := molt_petit.bind_inv hSfx1
+    cases b6 with
+    | false => simp at hSfx2
+    | true =>
+      have hRawFields :
+          ({ tip_slot := wit256CertState2.tip_slot, tip_height := wit256CertState2.tip_height,
+             tip_id := { a := wit256CertState2.tip_id.a, b := wit256CertState2.tip_id.b,
+                         c := wit256CertState2.tip_id.c, d := wit256CertState2.tip_id.d },
+             tail := Chain.Nil } : molt_petit.CertClaim) =
+          { tip_slot := 2#u64, tip_height := 2#u64, tip_id := wit256Hash2, tail := Chain.Nil } := by
+        have hcs := wit_claim_of_state
+        rw [molt_petit.claim_of_state] at hcs
+        obtain ⟨_, _, hcs⟩ := molt_petit.bind_inv hcs
+        obtain ⟨_, _, hcs⟩ := molt_petit.bind_inv hcs
+        injection hcs with hcs
+        have hs := congrArg molt_petit.CertClaim.tip_slot hcs
+        have hh := congrArg molt_petit.CertClaim.tip_height hcs
+        have hi := congrArg molt_petit.CertClaim.tip_id hcs
+        simp only [] at hs hh hi
+        rw [hs, hh, hi]
+      have hRawLink : molt_petit.links_to_claim
+          { tip_slot := wit256CertState2.tip_slot, tip_height := wit256CertState2.tip_height,
+            tip_id := { a := wit256CertState2.tip_id.a, b := wit256CertState2.tip_id.b,
+                        c := wit256CertState2.tip_id.c, d := wit256CertState2.tip_id.d },
+            tail := Chain.Nil } wit256B3 = ok true := by
+        rw [hRawFields, molt_petit.links_to_claim]
+        rw [molt_petit.links_to_claim] at hb5
+        obtain ⟨⟨cl1, pok⟩, hm, hb⟩ := molt_petit.bind_inv hb5
+        cases hp : wit256B3.prev with
+        | none =>
+          rw [hp] at hm; injection hm with hm
+          obtain ⟨_, hpok⟩ := Prod.mk.inj hm; cases hpok
+          change (if cl1.tip_slot < wit256B3.slot then (do
+            let i ← cl1.tip_height + 1#u64
+            if wit256B3.height = i then ok false else ok false) else ok false) = ok true at hb
+          split at hb
+          · obtain ⟨_, _, hb⟩ := molt_petit.bind_inv hb; split at hb <;> simp at hb
+          · simp at hb
+        | some p =>
+          rw [hp] at hm
+          obtain ⟨hev, hhe, hm⟩ := molt_petit.bind_inv hm
+          injection hm with hm
+          obtain ⟨hcl1, hpok⟩ := Prod.mk.inj hm
+          cases hcl1; cases hpok
+          dsimp
+          rw [hhe]
+          simp only [bind_tc_ok]
+          dsimp
+          exact hb
+      have hSlot : wit256CertState2.tip_slot = 2#u64 :=
+        congrArg molt_petit.CertClaim.tip_slot hRawFields
+      rw [← hSlot] at hTip
+      simp only [wit_claim_of_state, wit_strip_sigs, bind_tc_ok]
+      simp only [hsg, hids, hNil, ↓reduceIte, bind_tc_ok]
+      rw [wit256Tl]
+      dsimp
+      simp only [hRawLink, hb6, ↓reduceIte, bind_tc_ok]
+      dsimp
+      rw [← wit256Tl]
+      simp only [wit_validate_sfx_state, hTip, hFut, hRec, ↓reduceIte, bind_tc_ok]
 
 private lemma wit_validate_deployed_k :
     molt_petit.validate_deployed_k witDeployCryptoD 2#u64 5#u64 1#u64 0#u64 () wit256Hash2 wit256Suffix =
@@ -2278,10 +2342,7 @@ private lemma wit_select_step (s : Nat) (hs : s ≤ 4) (sp1 : U64) (hsp1 : sp1.v
     (now := sp1) (mode := .Plain) (rosterGen := fun _ => 0)
     (Adm := wit256Adm) (by decide) hnMax (fun _ h => nomatch h)
     (.CCons (witRunChainR (s + 1)) .CNil) (witRunChainR s)
-    (fun c hc => by
-      simp only [toChainList, List.mem_singleton] at hc; subst hc
-      have hOv := witRunChain_ov (s := s + 1) (by omega)
-      exact ⟨hOv.1, hOv.2⟩)
+    (Or.inr (by rw [hsp1]; scalar_tac))
     (fun c hc B hB => by
       simp only [toChainList, List.mem_singleton] at hc; subst hc
       rw [witRunChain_toModel] at hB
@@ -2314,12 +2375,6 @@ def witSafetyExec256 :
   hRecvPost := fun _ s _ => by
     simp only [witSafetyRun256]
     split_ifs <;> simp [toChainList256, witRunChain_toModel]
-  hPreOv := fun _ _ _ _ hc => by simp [toChainList256] at hc
-  hPostOv := fun _ s _ c hc => by
-    split_ifs at hc with hCond
-    · simp only [toChainList256, List.mem_singleton] at hc; subst hc
-      exact witRunChain_ov hCond.2
-    · simp [toChainList256] at hc
   hPreAdm := fun _ _ _ _ hc => by simp [toChainList256] at hc
   hPostAdm := fun _ s _ c hc B hB => by
     split_ifs at hc with hCond

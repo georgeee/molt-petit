@@ -2694,7 +2694,6 @@ theorem validate_deployed_sound {C} {I : CryptoD C} {n now delta lead : U64} {cr
   split at h
   · rename_i hb1t; rw [hb1t] at hb1
     obtain ⟨st, hst, h⟩ := molt_petit.bind_inv h
-    obtain ⟨cl, hcl, h⟩ := molt_petit.bind_inv h
     obtain ⟨stripped, hstrip, h⟩ := molt_petit.bind_inv h
     obtain ⟨b, hb, h⟩ := molt_petit.bind_inv h
     obtain ⟨tip, htip, h⟩ := molt_petit.bind_inv h
@@ -2713,11 +2712,34 @@ theorem validate_deployed_sound {C} {I : CryptoD C} {n now delta lead : U64} {cr
           obtain ⟨b4, hb4, h⟩ := molt_petit.bind_inv h
           split at h
           · rename_i hb4t; rw [hb4t] at hb4
-            obtain ⟨b5, hb5, h⟩ := molt_petit.bind_inv h
+            obtain ⟨⟨stripped1, links⟩, hlinks_pair, h⟩ := molt_petit.bind_inv h
+            change (if links then (do
+              let cl ← molt_petit.claim_of_state n st
+              let b5 ← molt_petit.validate_suffix n cl stripped1
+              if b5 then molt_petit.recent_ok now delta tip else ok false) else ok false) = ok true at h
             split at h
-            · rename_i hb5t; rw [hb5t] at hb5
-              exact ⟨st, cl, stripped, tip, s1, tl, ts,
-                     hst, hcl, hstrip, hcons, htip, hb1, hb2, hts, hb3, hb5, h, hb4⟩
+            · obtain ⟨cl, hcl, h⟩ := molt_petit.bind_inv h
+              obtain ⟨b5, hb5, h⟩ := molt_petit.bind_inv h
+              split at h
+              · rename_i hb5t; rw [hb5t] at hb5
+                have hstripped1 : stripped1 = stripped := by
+                  rw [hcons] at hlinks_pair
+                  obtain ⟨_, _, hlinks_pair⟩ := molt_petit.bind_inv hlinks_pair
+                  obtain ⟨_, _, hlinks_pair⟩ := molt_petit.bind_inv hlinks_pair
+                  injection hlinks_pair with hp
+                  rw [Prod.mk.injEq] at hp
+                  rw [hcons, ← hp.1]
+                rw [hstripped1] at hb5
+                have hcl_slot : cl.tip_slot = st.tip_slot := by
+                  rw [molt_petit.claim_of_state] at hcl
+                  obtain ⟨_, _, hcl⟩ := molt_petit.bind_inv hcl
+                  obtain ⟨_, _, hcl⟩ := molt_petit.bind_inv hcl
+                  injection hcl with hcl
+                  rw [← hcl]
+                rw [← hcl_slot] at htip
+                exact ⟨st, cl, stripped, tip, s1, tl, ts,
+                       hst, hcl, hstrip, hcons, htip, hb1, hb2, hts, hb3, hb5, h, hb4⟩
+              · simp at h
             · simp at h
           · simp at h
         · simp at h
@@ -2738,12 +2760,12 @@ theorem validate_deployed_k_sound {C} {I : CryptoD C} {n now delta lead : U64} {
       molt_petit.floors_shape_ok n fl = ok true ∧
       molt_petit.key_mono_from n fl stripped = ok true := by
   rw [molt_petit.validate_deployed_k] at h
-  obtain ⟨fg, hfg, h⟩ := molt_petit.bind_inv h
-  obtain ⟨fl, hfl, h⟩ := molt_petit.bind_inv h
-  obtain ⟨stripped, hstrip, h⟩ := molt_petit.bind_inv h
   obtain ⟨b, hb, h⟩ := molt_petit.bind_inv h
   split at h
   · rename_i hbt; rw [hbt] at hb
+    obtain ⟨fg, hfg, h⟩ := molt_petit.bind_inv h
+    obtain ⟨fl, hfl, h⟩ := molt_petit.bind_inv h
+    obtain ⟨stripped, hstrip, h⟩ := molt_petit.bind_inv h
     obtain ⟨b1, hb1, h⟩ := molt_petit.bind_inv h
     split at h
     · rename_i hb1t; rw [hb1t] at hb1
@@ -4879,11 +4901,10 @@ theorem child_ok_intro {p c : Block}
     child_ok p c = ok true := by
   rw [child_ok, hp]
   simp only [bind_tc_ok, hash_eq_self]
-  change (do
+  change (if p.slot < c.slot then do
     let i ← p.height + 1#u64
-    if c.height = i then if p.slot < c.slot then ok true else ok false else ok false) = ok true
-  rw [hh]
-  simp only [bind_tc_ok, hs, ite_true]
+    if c.height = i then ok true else ok false else ok false) = ok true
+  simp only [hs, ite_true, hh, bind_tc_ok]
 
 theorem links_to_claim_intro {cl : CertClaim} {s1 : Block}
     (hp : s1.prev = some cl.tip_id)
@@ -4892,11 +4913,10 @@ theorem links_to_claim_intro {cl : CertClaim} {s1 : Block}
     links_to_claim cl s1 = ok true := by
   rw [links_to_claim, hp]
   simp only [bind_tc_ok, hash_eq_self]
-  change (do
+  change (if cl.tip_slot < s1.slot then do
     let i ← cl.tip_height + 1#u64
-    if s1.height = i then if cl.tip_slot < s1.slot then ok true else ok false else ok false) = ok true
-  rw [hh]
-  simp only [bind_tc_ok, hs, ite_true]
+    if s1.height = i then ok true else ok false else ok false) = ok true
+  simp only [hs, ite_true, hh, bind_tc_ok]
 
 
 def chain_append : Chain → Block → Chain
@@ -5091,9 +5111,6 @@ theorem claim_tip_slot_le_tipS {n : U64} {cl : CertClaim} {tl : Chain} {tipS : U
     exact ⟨Nat.le_refl _, by simp [toModelChain]⟩
   | Cons b0 rest_tl =>
     rw [validate_suffix] at hsuf
-    obtain ⟨ts, hts, hsuf⟩ := bind_inv hsuf
-    obtain ⟨buf, hbuf, hsuf⟩ := bind_inv hsuf
-    obtain ⟨lo, hlo, hsuf⟩ := bind_inv hsuf
     obtain ⟨link, hlink, hsuf⟩ := bind_inv hsuf
     split at hsuf; rotate_right
     · simp at hsuf
@@ -5102,6 +5119,9 @@ theorem claim_tip_slot_le_tipS {n : U64} {cl : CertClaim} {tl : Chain} {tipS : U
     split at hsuf; rotate_right
     · simp at hsuf
     rename_i hlinkst
+    obtain ⟨ts, hts, hsuf⟩ := bind_inv hsuf
+    obtain ⟨buf, hbuf, hsuf⟩ := bind_inv hsuf
+    obtain ⟨lo, hlo, hsuf⟩ := bind_inv hsuf
     rw [hlinkt] at hlink
     rw [hlinkst] at hlinks
     rw [tip_slot_from] at htipS
@@ -5233,9 +5253,6 @@ theorem validate_suffix_append
     obtain ⟨rest_tl, hrest_tl, hstr⟩ := bind_inv hstr
     injection hstr with hstr; subst hstr
     rw [validate_suffix] at hsuf
-    obtain ⟨ts0, hts0, hsuf⟩ := bind_inv hsuf
-    obtain ⟨buf0, hbuf0, hsuf⟩ := bind_inv hsuf
-    obtain ⟨lo0, hlo0, hsuf⟩ := bind_inv hsuf
     obtain ⟨link0, hlink0, hsuf⟩ := bind_inv hsuf
     split at hsuf; rotate_right
     · simp at hsuf
@@ -5244,6 +5261,9 @@ theorem validate_suffix_append
     split at hsuf; rotate_right
     · simp at hsuf
     rename_i hlinks0_t
+    obtain ⟨ts0, hts0, hsuf⟩ := bind_inv hsuf
+    obtain ⟨buf0, hbuf0, hsuf⟩ := bind_inv hsuf
+    obtain ⟨lo0, hlo0, hsuf⟩ := bind_inv hsuf
     rw [hlink0_t] at hlink0
     rw [hlinks0_t] at hlinks0
     have htipS_saved := htipS
@@ -5416,9 +5436,75 @@ theorem rust_produce_block_deployed_live_explicit :
     show future_ok at_slot lead at_slot = ok true
     exact future_ok_self at_slot lead
   have hval : validate_deployed I n at_slot Δ lead crypto cert new_suffix = ok true := by
-    rw [validate_deployed]
-    simp only [bind_tc_ok, hst, hcl, hstrip', his_nil, htip_app, hcv, ite_true, hsigs_app, hts, hids_app, hsuf_app, hrec, hfut]
-    rfl
+    obtain ⟨s1_app, tl_app, hcons_app⟩ := is_nil_false his_nil
+    have hsuf_app' := hsuf_app
+    rw [hcons_app, validate_suffix] at hsuf_app'
+    obtain ⟨b_link, hb_link, hsuf_app'⟩ := bind_inv hsuf_app'
+    split at hsuf_app'
+    · rename_i hblink_t
+      obtain ⟨b_links, hb_links, hsuf_app'⟩ := bind_inv hsuf_app'
+      split at hsuf_app'
+      · rename_i hblinks_t
+        rw [hblink_t] at hb_link
+        rw [hblinks_t] at hb_links
+        have hcl_fields :
+            ({ tip_slot := st.tip_slot, tip_height := st.tip_height,
+               tip_id := { a := st.tip_id.a, b := st.tip_id.b, c := st.tip_id.c, d := st.tip_id.d },
+               tail := Chain.Nil } : CertClaim) =
+            { tip_slot := cl.tip_slot, tip_height := cl.tip_height,
+              tip_id := cl.tip_id, tail := Chain.Nil } := by
+          rw [claim_of_state] at hcl
+          obtain ⟨_, _, hcl⟩ := bind_inv hcl
+          obtain ⟨_, _, hcl⟩ := bind_inv hcl
+          injection hcl with hcl
+          rw [← hcl]
+        have hlink_raw : links_to_claim
+            { tip_slot := st.tip_slot, tip_height := st.tip_height,
+              tip_id := { a := st.tip_id.a, b := st.tip_id.b, c := st.tip_id.c, d := st.tip_id.d },
+              tail := Chain.Nil } s1_app = ok true := by
+          rw [hcl_fields]
+          rw [links_to_claim] at hb_link ⊢
+          obtain ⟨⟨cl1, pok⟩, hm, hb⟩ := bind_inv hb_link
+          change (if cl1.tip_slot < s1_app.slot then (do
+            let i ← cl1.tip_height + 1#u64
+            if s1_app.height = i then ok pok else ok false) else ok false) = ok true at hb
+          cases hp : s1_app.prev with
+          | none =>
+            rw [hp] at hm
+            injection hm with hm
+            obtain ⟨_, hpok⟩ := Prod.mk.inj hm
+            subst hpok
+            split at hb
+            · obtain ⟨_, _, hb⟩ := bind_inv hb
+              split at hb <;> simp at hb
+            · simp at hb
+          | some p =>
+            rw [hp] at hm
+            obtain ⟨hev, hhe, hm⟩ := bind_inv hm
+            injection hm with hm
+            obtain ⟨hcl1, hpok⟩ := Prod.mk.inj hm
+            cases hcl1
+            cases hpok
+            dsimp
+            rw [hhe]
+            simp only [bind_tc_ok]
+            dsimp
+            exact hb
+        have hcl_slot : st.tip_slot = cl.tip_slot := by
+          have := congrArg CertClaim.tip_slot hcl_fields
+          exact this
+        rw [← hcl_slot] at htip_app
+        rw [validate_deployed]
+        simp only [bind_tc_ok, hcv, ite_true, hst, hstrip', his_nil, htip_app,
+          Bool.false_eq_true, not_false_eq_true, hsigs_app, hts, hids_app, hfut, hrec]
+        rw [hcons_app]
+        dsimp
+        simp only [bind_tc_ok, hlink_raw, ite_true, hb_links]
+        dsimp
+        rw [← hcons_app]
+        simp only [bind_tc_ok, ite_true, hcl, hsuf_app]
+      · simp at hsuf_app'
+    · simp at hsuf_app'
   have hprod : produce_block_deployed I n me at_slot Δ lead contents key_index sk crypto cert suffix =
       ok (CertifiedChain.CC cert new_suffix) := by
     rw [produce_block_deployed]
@@ -5912,12 +5998,13 @@ theorem rust_produce_block_deployed_k_live :
       hMine htipS htipH hLt hH hsmall hS htail hlen hSign hId hBudget hCover
   refine ⟨new_suffix, hprod, ?_⟩
   rw [validate_deployed_k]
+  simp only [bind_tc_ok, hval, ite_true]
   rw [hfg]
   simp only [bind_tc_ok]
   rw [hfl]
   simp only [bind_tc_ok]
   rw [hstrip']
-  simp only [bind_tc_ok, hval, ite_true, hshape]
+  simp only [bind_tc_ok, hshape, ite_true]
   have hMine_nb : producer_for_slot n nb.slot = ok me := by
     rw [hslot]
     exact hMine
