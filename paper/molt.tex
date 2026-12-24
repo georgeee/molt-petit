@@ -154,7 +154,7 @@ All three stay safe when keys are lost.
 Modes~2 and~3 also stay safe when keys are stolen, within a budget.
 
 \paragraph{What is proved.}
-\emph{Safety}: two chains that clients accept, at any two times, agree on every block at the trusted depth (Theorem~\ref{thm:lc}; Section~\ref{sec:rotation} for each rotation mode).
+\emph{Safety}: two certified chains that clients accept, at any two times, agree on every block at the trusted depth (Theorem~\ref{thm:lc}; Section~\ref{sec:rotation} for each rotation mode).
 \emph{Finality}: an honest node that keeps the full chain never reverts a block at depth $n$ (Theorem~\ref{thm:final}).
 \emph{Liveness}: under a budget of about $n/6$ bad slots per window, the chain keeps growing (Theorem~\ref{thm:live-run}), and no larger budget would do (Theorem~\ref{thm:tight}).
 The proofs assume limited key exposure, unforgeable signatures, honest validators that sign once per slot, a random-oracle block hash, a sound certificate, and bounded clock error (Section~\ref{sec:assumptions}). Liveness also needs bounded message delay (Definition~\ref{def:runcond}).
@@ -282,6 +282,7 @@ A block is \emph{admissible} if its signature verifies for its producer and its 
 \begin{definition}[Certified chain]\label{def:certchain}
 A \emph{certified chain} is a \emph{certificate} followed by a \emph{suffix} of signed blocks.
 The certificate is a recursive proof of constant size. It stands for all blocks below the suffix, the \emph{certified prefix}.
+The blocks of a certified chain are those of the certified prefix and of the suffix, and its tip is the newest block of the suffix.
 Its public output, the \emph{claim}, gives
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item the slot, height, id and signature of the newest certified block;
@@ -291,6 +292,8 @@ Its public output, the \emph{claim}, gives
 \end{definition}
 
 Each step of the recursion verifies the previous proof and adds one checked block.
+
+We state the results about accepted chains for certified chains, which are the more general form: a certificate can simply be the list of the signed blocks before the suffix, checked one by one, and then the certified chain is a full chain.
 
 \subsection{The rules a node runs}
 \label{sec:rules}
@@ -327,7 +330,7 @@ Without the mode~3 check in rule~1, a single bad block could tie a whole grid wi
 Light clients do not know $\mathit{rosterGen}$ and do not make this check.
 Rule~4, the \emph{start-up rule}, excludes chains that have no complete window, because the density rule does not check them.
 Section~\ref{sec:liveness} explains the limit on $\Delta$ and the cost of the tie-break in rule~5.
-Selection matters for finality and liveness only. Light-client safety holds for any two chains that clients accept.
+Selection matters for finality and liveness only. Light-client safety holds for any two certified chains that clients accept.
 
 \paragraph{Compact.}
 A node can fold old suffix blocks into the certificate, one at a time.
@@ -434,7 +437,7 @@ Some Lean premises are still wider than the assumptions above; Appendix~\ref{app
 result & signatures & block ids & certificates & signer clock & client clock & budget \\
 \midrule
 Light-client safety (Thm.~\ref{thm:lc}) & yes & yes & yes & yes & yes & exposure \\
-No early signing (Lem.~\ref{lem:forge}) & yes & yes & no & yes & no & exposure, $\ell \ge n - 1$ \\
+No early signing (Lem.~\ref{lem:forge}) & yes & yes & yes & yes & no & exposure, $\ell \ge n - 1$ \\
 Key loss (Thm.~\ref{thm:keyloss}) & yes & yes & yes & yes & yes & exposure \\
 Mode~2 theft (Thm.~\ref{thm:sched}) & yes & yes & yes & yes & yes & exposure, by version \\
 Mode~3 theft (Thm.~\ref{thm:lock-time}) & yes & yes & yes & yes & yes & mode-3 budget \\
@@ -442,7 +445,7 @@ Finality (Thm.~\ref{thm:final}) & yes & yes & no & \multicolumn{2}{l}{the run's 
 Liveness (Thm.~\ref{thm:live-run}) & yes & yes & no & \multicolumn{2}{l}{the run's clock bounds} & liveness budget \\
 \bottomrule
 \end{tabular}
-\caption{Assumptions used by each result. Certificates are needed only for certified chains, and the client clock only where a client checks recency. Theorem~\ref{thm:lock-time} also needs Assumption~\ref{ass:rotation-honest}. Only Theorems~\ref{thm:lc}, \ref{thm:keyloss}, \ref{thm:sched} and~\ref{thm:lock-time} need the bound on late signing (Definition~\ref{def:honest}). Theorem~\ref{thm:final} also needs the safety conditions of Definition~\ref{def:runcond}, and Theorem~\ref{thm:live-run} its liveness conditions. Theorem~\ref{thm:tight} constructs a run and needs no assumption.}
+\caption{Assumptions used by each result. The results on finality and liveness are about full chains and need no certificates. The client clock is needed only where a result uses recency. Theorem~\ref{thm:lock-time} also needs Assumption~\ref{ass:rotation-honest}. Only Theorems~\ref{thm:lc}, \ref{thm:keyloss}, \ref{thm:sched} and~\ref{thm:lock-time} need the bound on late signing (Definition~\ref{def:honest}). Theorem~\ref{thm:final} also needs the safety conditions of Definition~\ref{def:runcond}, and Theorem~\ref{thm:live-run} its liveness conditions. Theorem~\ref{thm:tight} constructs a run and needs no assumption.}
 \label{tab:uses}
 \end{table}
 
@@ -451,8 +454,8 @@ Liveness (Thm.~\ref{thm:live-run}) & yes & yes & no & \multicolumn{2}{l}{the run
 \label{sec:lc}
 
 \begin{theorem}[Light-client safety; Lean \code{timed\_light\_client\_finality}]\label{thm:lc}
-Under Assumptions~\ref{ass:sig}--\ref{ass:budget}, with honest validators as in Definition~\ref{def:honest}, take a chain with tip height $H \ge n$ that a client accepts.
-Then every chain with tip height at least $H$ that a client accepts, at any time, has the same blocks at heights $0$ to $H - n$.
+Under Assumptions~\ref{ass:sig}--\ref{ass:budget}, with honest validators as in Definition~\ref{def:honest}, take a certified chain with tip height $H \ge n$ that a client accepts.
+Then every certified chain with tip height at least $H$ that a client accepts, at any time, has the same blocks at heights $0$ to $H - n$.
 \end{theorem}
 
 The two checks may be any time apart, in either order.
@@ -493,13 +496,14 @@ Slots strictly increase, so the shared block is fewer than $n$ blocks below the 
 Recency would not help if an attacker could prepare a chain in advance and wait until its tip looks recent.
 The next lemma rules this out.
 
-\begin{lemma}[No early signing; Lean \code{no\_early\_signing}]\label{lem:forge}
-Under Assumptions~\ref{ass:sig}, \ref{ass:hash}, \ref{ass:clock} and~\ref{ass:budget} with $\ell \ge n - 1$, take a valid chain of admissible blocks from $G$ that have all been signed.
+\begin{lemma}[No early signing; Lean \code{rust\_deployed\_no\_early\_signing}]\label{lem:forge}
+Under Assumptions~\ref{ass:sig}--\ref{ass:budget} with $\ell \ge n - 1$ and honest validators as in Definition~\ref{def:honest}, take a certified chain that a client accepts.
 If a block $B \ne G$ on it was signed at real time $r$, then $B.\mathit{slot} \le r + \ell$.
 \end{lemma}
 
 \paragraph{Why it holds.}
-Let $B \ne G$ be the first block on the chain that was signed more than $\ell$ slots early.
+By Assumption~\ref{ass:cert}, the validation rule and~(C3), the blocks of the certified chain form a valid chain of admissible blocks from $G$, all signed by the time of the check.
+Let $B \ne G$ be the first block on this chain that was signed more than $\ell$ slots early.
 Honest clocks run at most $\sigma \le \ell$ slots ahead, so $B$'s slot was exposed at time $r$.
 Consider the window that ends at $B$'s slot and starts at $w = B.\mathit{slot} + 1 - n$.
 It is complete, so it holds at least $\quorum$ blocks, and by~(C2) all of them were signed by time $r$.
@@ -508,7 +512,7 @@ The honest ones among them have slots of at most $r + \sigma$, so there are at m
 The others are exposed.
 Because $B$ is the first early block, each earlier block in the window was signed no more than $\ell$ slots before its own slot, and so no earlier than $w - \ell$.
 All these exposed slots therefore count against this window, and there are at most $\fmax$ of them.
-Together with $G$, which the window may contain, this gives at most $\quorum - 1$ blocks, a contradiction.
+$G$ is not in the window, because $w \ge 1$. So the window holds at most $\quorum - 1$ blocks, a contradiction.
 (This is the main case, $w \le r + \ell$; Lean also covers the remaining ones.)
 
 The proof of Theorem~\ref{thm:lc} needs this only for chains longer than $n$ blocks, and there the condition $\ell \ge n - 1$ is not needed.
@@ -529,10 +533,10 @@ A lost cold root cannot be replaced. A stolen cold root can delegate any version
 \paragraph{Lost keys, in every mode.}
 A lost key does not count as exposed, so key loss needs no new assumption.
 
-\begin{theorem}[Key loss, every mode; Lean \code{keyrot\_loss\_finality}]\label{thm:keyloss}
+\begin{theorem}[Key loss, every mode; Lean \code{rust\_deployed\_k\_finality} for mode~1, others in Table~\ref{tab:names}]\label{thm:keyloss}
 Fix one of the three modes.
-Under the assumptions of Theorem~\ref{thm:lc}, take a chain with tip height $H \ge n$ that a client accepts under that mode's rule.
-Then every chain with tip height at least $H$ that a client accepts under the same rule, at any time, has the same blocks at heights $0$ to $H - n$.
+Under the assumptions of Theorem~\ref{thm:lc}, take a certified chain with tip height $H \ge n$ that a client accepts under that mode's rule.
+Then every certified chain with tip height at least $H$ that a client accepts under the same rule, at any time, has the same blocks at heights $0$ to $H - n$.
 \end{theorem}
 
 This theorem counts a slot as exposed if any version of its key is in someone else's hands, even a retired one.
@@ -577,8 +581,8 @@ In mode~2, slot $s$ of validator $i$ is exposed at $r$ if $\mathit{Controlled}(i
 
 \begin{theorem}[Mode 2 under key theft; Lean \code{sched\_exposure\_certified\_finality}]\label{thm:sched}
 Take the assumptions of Theorem~\ref{thm:lc}, with exposure as just defined for mode~2 and with honest signing (Definition~\ref{def:honest}) required only for blocks that follow the schedule.
-Take a chain with tip height $H \ge n$ that a client accepts under mode~2's rule.
-Then every chain with tip height at least $H$ that a client accepts under this rule, at any time, has the same blocks at heights $0$ to $H - n$.
+Take a certified chain with tip height $H \ge n$ that a client accepts under mode~2's rule.
+Then every certified chain with tip height at least $H$ that a client accepts under this rule, at any time, has the same blocks at heights $0$ to $H - n$.
 \end{theorem}
 
 The proof is that of Theorem~\ref{thm:lc}, applied to blocks that follow the schedule.
@@ -625,8 +629,8 @@ The \emph{mode-3 budget} requires:
 
 \begin{theorem}[Mode 3 under key theft; Lean \code{lockstep\_theft\_certified\_finality}]\label{thm:lock-time}
 Let the genesis have slot~$0$ (Definition~\ref{def:block}).
-Under Assumptions~\ref{ass:sig}--\ref{ass:clock} and~\ref{ass:rotation-honest} and the mode-3 budget, with honest validators as in Definition~\ref{def:honest}, take a chain with tip height $H \ge 2n$ that a client accepts under mode~3's rule.
-Then every chain with tip height at least $H$ that a client accepts under this rule, at any time, has the same blocks at heights $0$ to $H - 2n$.
+Under Assumptions~\ref{ass:sig}--\ref{ass:clock} and~\ref{ass:rotation-honest} and the mode-3 budget, with honest validators as in Definition~\ref{def:honest}, take a certified chain with tip height $H \ge 2n$ that a client accepts under mode~3's rule.
+Then every certified chain with tip height at least $H$ that a client accepts under this rule, at any time, has the same blocks at heights $0$ to $H - 2n$.
 \end{theorem}
 
 The two checks may be any time apart, in either order.
@@ -736,7 +740,7 @@ In every mode, a client can sleep as long as it likes and never has to react to 
 \section{Full nodes: finality and liveness}
 \label{sec:liveness}
 
-The results so far are about chains that clients accept.
+The results so far are about certified chains that clients accept.
 This section follows honest full nodes over time, with clock error and message delay.
 
 \begin{definition}[Timed run]\label{def:run}
@@ -856,7 +860,7 @@ A node whose clock leaves the bounds is not covered.
 
 \begin{triage}{T13}{How far each result reaches}
 Every numbered theorem and lemma in this section is a Lean theorem about the model.
-Every numbered safety theorem (Theorems~\ref{thm:lc}, \ref{thm:keyloss}, \ref{thm:sched}, and~\ref{thm:lock-time}, plus the by-slot result of Appendix~\ref{app:lock-gen}, Theorem~\ref{thm:lc}'s modes~2 and~3 key-loss forms, Theorem~\ref{thm:lock} in Triage~T1, and timed erasure in Triage~T2) and Lemma~\ref{lem:forge} also has a Rust-client form covering the reference client from verified certificate to accepted blocks (Section~\ref{sec:impl}).
+Every numbered safety theorem (Theorems~\ref{thm:lc}, \ref{thm:keyloss} in all three modes, \ref{thm:sched}, and~\ref{thm:lock-time}, plus the by-slot result of Appendix~\ref{app:lock-gen}, Theorem~\ref{thm:lock} in Triage~T1, and timed erasure in Triage~T2) and Lemma~\ref{lem:forge} has a Rust-client form covering the reference client from verified certificate to accepted blocks (Section~\ref{sec:impl}). For Theorem~\ref{thm:keyloss} and Lemma~\ref{lem:forge}, the text states this form.
 Only two parts of the by-slot result stay model-only: its genesis-free and sharp-depth forms.
 Certified forms and the Rust client always pin genesis and use the safe uniform depth~$2n$ instead of tip-dependent $n$ to $2n - 1$.
 Local production liveness holds for the reference producer too.
@@ -1144,7 +1148,7 @@ Selection equals Select & none & \plaincode{select\_wire\_chain\_equiv} (\code{R
 \label{tab:names}
 \end{table}
 
-The key-loss theorems of the model are about full chains, and their Rust forms are about certified chains.
+For Lemma~\ref{lem:forge} and Theorem~\ref{thm:keyloss}, the model forms are about full chains. The text states the Rust forms, which are about certified chains; Theorem~\ref{thm:keyloss} has one Rust form per mode.
 Theorem~\ref{thm:tight} for $n = 4, 5$ takes the halt from the proof of \plaincode{liveness\_budget\_tight\_all\_n} in \code{MoltPetit/Model/LivenessTightRun.lean}.
 Lean writes Assumption~\ref{ass:budget} as \code{ExposureBounded}, once-per-slot signing with (C1) and (C2) as \code{SigningExecutionOn}, and the two time bounds of an honest validator (Definition~\ref{def:honest}) as \code{HonestClockOn} (not too early) and \code{HonestLagOn} (not too late).
 For Theorem~\ref{thm:lock-time}, \code{LockstepTheftExecutionOn} bundles (C1), (C2), Definition~\ref{def:honest} and Assumption~\ref{ass:rotation-honest}, and \code{LockstepTheftBudget} is the mode-3 budget.
@@ -1165,7 +1169,7 @@ Their symbolic forms derive these facts in a Dolev--Yao model of Assumptions~\re
 \end{itemize}
 The model gives no probability bounds.
 In the Rust theorems, ids have 256 bits, and (C1) is assumed directly for the hash inputs that occur (\code{Hash256InjOn}). Preimage knowledge is \code{HashPreimageKnowledge} in the model and \code{Hash256PreimageKnowledge} for Rust (\code{Hash256PreimageKnowledgeH} up to the slot horizon).
-The symbolic forms of the Rust safety theorems, except those behind Appendix~\ref{app:lock-gen}, also assume that every block after $G$ on the two chains is admissible.
+The symbolic forms of the Rust safety theorems, except those behind Appendix~\ref{app:lock-gen}, also assume that every block after $G$ on the chains is admissible.
 The theorems behind Appendix~\ref{app:lock-gen} use only~(C1). Their signing premise stays an assumption in their symbolic forms.
 For each symbolic theorem, Lean checks an example that meets all its premises at once. One is a timed run with $n = 4$ (\code{symbolic\_sync\_run\_nonvacuous}).
 In one of them, with $n = 4$, a thief uses a stolen key to sign the ids of two different blocks for one slot, and also arbitrary data.
@@ -1207,8 +1211,8 @@ The other Rust theorems about two clients, and any symbolic forms they have, giv
 The theorems are about the internal function \code{validate\_deployed} and its variants. \code{validate\_deployed\_wire} rebuilds the ids and then calls it, and Lean proves that whatever the outer function accepts, the inner one accepts too.
 The theorems assume $1 \le n < 2^{63} - 1$ and, for mode~2 theft, $E \ge 1$.
 They put no upper limit on the clock reading or $\mathit{lead}$: if a sum of slots or heights overflows, the client panics and does not accept.
-They allow the two clients to have different clock readings.
-For Theorems~\ref{thm:lc}, \ref{thm:keyloss}, \ref{thm:sched} and~\ref{thm:lock-time}, they state~(C3) and the clock assumption for each client at its own check time. For the result of Appendix~\ref{app:lock-gen}, they read the premises at the earlier clock reading.
+The theorems about two clients allow different clock readings.
+For Theorems~\ref{thm:lc}, \ref{thm:keyloss}, \ref{thm:sched} and~\ref{thm:lock-time}, they state~(C3) and the clock assumption for each client at its own check time. Lemma~\ref{lem:forge} has one client, states~(C3) at its check time, and needs no assumption on its clock. For the result of Appendix~\ref{app:lock-gen}, the theorems read the premises at the earlier clock reading.
 If both chains have more than $n$ blocks, the mode-1 theorem also shows that key versions never decrease on both full chains, and the mode-2 theft theorem that both full chains follow the schedule.
 
 \paragraph{Selection.}
@@ -1263,7 +1267,7 @@ Lean has a second safety result for mode~3 under theft (\code{lockstepGen\_recen
 A slot is \emph{rented} if its validator's rented signer signed a block for it, or only the block's id, during that slot or at any other time.
 At clock reading $\mathit{now}$, grid window $W$ is \emph{recent} if $\mathit{now} + 2 \le (W + 2)n + \Delta$.
 
-Take two chains that clients accept under mode~3's rule, each at its own clock reading. The premises are Assumptions~\ref{ass:hash}, \ref{ass:cert} and~\ref{ass:rotation-honest} and:
+Take two certified chains that clients accept under mode~3's rule, each at its own clock reading. The premises are Assumptions~\ref{ass:hash}, \ref{ass:cert} and~\ref{ass:rotation-honest} and:
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \emph{Signing}: take a block on one of the two chains, whose id is the hash of its fields. If its signature verifies, its slot is not rented, and its key version is never stolen, then the slot's validator itself signed that block, and it signed no other block for that slot.
 \item \emph{Budget}: in every grid window $W$ that is recent at the earlier reading, at most $\fmax$ validators have a rented slot in $W$ or a stolen key of version $\mathit{rosterGen}(W)$. For every version $j$, at most $\fmax$ validators ever have their version-$j$ key stolen.
