@@ -6761,7 +6761,7 @@ def thm_symbolic_rust_select_wire_chain_timed_finality : Prop :=
       MoltPetit.Model.blockAt? (Rust.toModelChain (exec.rustPost v t')) k
 -- END SYMBOLIC-WIRE-256H
 
-/-! ## Mode 3 under key theft and timed rentals (`NOTE.md`) -/
+/-! ## Mode 3 under key theft and timed rentals -/
 
 section
 open MoltPetit.Model
@@ -6769,7 +6769,7 @@ open MoltPetit.Model
 /-- Mode 3 against key theft and timed rentals (full chains): cross-time finality by tip
 height. Across arbitrary check times `R, R'`, if one accepted mode-3 chain has tip height
 `tip.height ≥ 2 * n` and the other has `tip.height ≤ tip'.height`, they agree at every
-height `h` with `h + 2 * n ≤ tip.height`. NOTE.md Section 3. -/
+height `h` with `h + 2 * n ≤ tip.height`. Paper Theorem `thm:lock-time`. -/
 def thm_lockstep_theft_finality : Prop :=
   ∀ {n σ δ_s ℓ p φ : Nat} (hn : 1 ≤ n)
     {rosterGen : Nat → Nat} {rentedAt Stolen : Nat → Nat → Prop}
@@ -6807,7 +6807,7 @@ def thm_lockstep_theft_finality : Prop :=
 /-- Mode 3 against key theft and timed rentals (certified chains): cross-time finality by
 tip height. Across arbitrary check times `R, R'`, if one accepted certified mode-3 chain
 has tip height `sTip.height ≥ 2 * n` and the other has `sTip.height ≤ sTip'.height`, they
-agree at every height `h` with `h + 2 * n ≤ sTip.height`. NOTE.md Section 3. -/
+agree at every height `h` with `h + 2 * n ≤ sTip.height`. Paper Theorem `thm:lock-time`. -/
 def thm_lockstep_theft_certified_finality : Prop :=
   ∀ {n σ δ_s ℓ p φ : Nat} (hn : 1 ≤ n)
     {rosterGen : Nat → Nat} {rentedAt Stolen : Nat → Nat → Prop}
@@ -6857,7 +6857,7 @@ open Aeneas Std Result Rust molt_petit
 tip height. Two clients with independent verifiers `crypto, crypto'` accepting with
 `validate_deployed_lock` at arbitrary real times `R, R'` with
 `tipHeightD (fullChain G bs tl) ≤ tipHeightD (fullChain G bs' tl')` agree at every height
-`h` with `h + 2 * n.val ≤ tipHeightD (fullChain G bs tl)`. NOTE.md Section 3. -/
+`h` with `h + 2 * n.val ≤ tipHeightD (fullChain G bs tl)`. Paper Theorem `thm:lock-time`. -/
 def thm_rust_deployed_lock_theft_finality : Prop :=
   ∀ {σ δ_s ℓ p φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto crypto' : C)

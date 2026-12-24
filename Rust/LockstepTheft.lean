@@ -2,7 +2,7 @@ import Rust.Deployed
 import MoltPetit.Model.KeyStealingLockstepTheft
 
 /-!
-# Mode 3 deployed Rust client under key theft and timed rentals (`NOTE.md`)
+# Mode 3 deployed Rust client under key theft and timed rentals
 
 Proves `MoltPaper.thm_rust_deployed_lock_theft_finality` by extracting `ValidChain`,
 `lockstepOk`, `DSigned`, tip slot/height, and recency from `validate_deployed_lock` and
@@ -94,7 +94,7 @@ private lemma rust_deployed_lock_extract
   rw [hts_slot]
   exact hrec
 
-/-- **Deployed Rust client finality for mode 3 under key theft and timed rentals (`NOTE.md` §3).**
+/-- **Deployed Rust client finality for mode 3 under key theft and timed rentals (`thm:lock-time`).**
 -/
 theorem rust_deployed_lock_theft_finality : MoltPaper.thm_rust_deployed_lock_theft_finality := by
   intro σ δ_s ℓ p φ n q Δ lead hn hq C I crypto crypto' rosterGen rentedAt Stolen

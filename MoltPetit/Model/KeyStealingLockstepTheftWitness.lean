@@ -39,7 +39,7 @@ def tG : Block := tBlk 0
 def tB13Rent : Block :=
   { slot := 13, height := 13, prev := some 12, id := 113, contentsHash := 1, keyIndex := 1 }
 
-def tB15Rent : Block :=
+def tB15Fork : Block :=
   { slot := 15, height := 14, prev := some 113, id := 115, contentsHash := 0, keyIndex := 1 }
 
 /-- Unformed block representing arbitrary data signed by rented `v1` at `r = 12`
@@ -49,7 +49,7 @@ def tRawData : Block :=
   { slot := 1, height := 99, prev := some 999, id := 999, contentsHash := 777, keyIndex := 1 }
 
 def tFormed (B : Block) : Prop :=
-  B = tG ∨ (∃ k ≤ 14, 1 ≤ k ∧ B = tBlk k) ∨ B = tB13Rent ∨ B = tB15Rent
+  B = tG ∨ (∃ k ≤ 14, 1 ≤ k ∧ B = tBlk k) ∨ B = tB13Rent ∨ B = tB15Fork
 
 def tOps : SigOps Nat (Nat × Nat) (Nat × Nat) where
   sign key b := if key.1 = b.slot % 4 ∧ key.2 = b.keyIndex then 1 else 0
@@ -59,7 +59,7 @@ def tReg : KeyRegistry (Nat × Nat) := fun i j => (i, j)
 
 def tChain1 : Chain := (List.range 15).map tBlk
 
-def tChain2 : Chain := (List.range 13).map tBlk ++ [tB13Rent, tB15Rent]
+def tChain2 : Chain := (List.range 13).map tBlk ++ [tB13Rent, tB15Fork]
 
 def tSignedChain1 : SignedChain Nat := tChain1.map fun b => ⟨b, 1⟩
 
@@ -69,7 +69,7 @@ def tLog : TimedLog := fun r =>
   if r = 3 then {tBlk 3, tBlk 4}
   else if r = 4 then ∅
   else if r = 12 then {tBlk 12, tB13Rent, tRawData}
-  else if r = 15 then {tB15Rent}
+  else if r = 15 then {tB15Fork}
   else if 1 ≤ r ∧ r ≤ 14 then {tBlk r}
   else ∅
 
@@ -77,7 +77,7 @@ private theorem tLog_mem_iff {r : Nat} {B : Block} :
     B ∈ tLog r ↔
       (r = 3 ∧ (B = tBlk 3 ∨ B = tBlk 4)) ∨
       (r = 12 ∧ (B = tBlk 12 ∨ B = tB13Rent ∨ B = tRawData)) ∨
-      (r = 15 ∧ B = tB15Rent) ∨
+      (r = 15 ∧ B = tB15Fork) ∨
       (1 ≤ r ∧ r ≤ 14 ∧ r ≠ 3 ∧ r ≠ 4 ∧ r ≠ 12 ∧ B = tBlk r) := by
   unfold tLog
   split_ifs with h3 h4 h12 h15 h14
@@ -95,7 +95,7 @@ private theorem tLog_mem_iff {r : Nat} {B : Block} :
       · exact absurd ⟨h1, h14'⟩ h14
 
 private theorem tSignedEver_cases {C : Block} (hC : SignedEver tLog tG C) :
-    (∃ k ≤ 14, C = tBlk k) ∨ C = tB13Rent ∨ C = tB15Rent ∨ C = tRawData := by
+    (∃ k ≤ 14, C = tBlk k) ∨ C = tB13Rent ∨ C = tB15Fork ∨ C = tRawData := by
   rcases hC with rfl | ⟨r, hr⟩
   · exact Or.inl ⟨0, by omega, rfl⟩
   · rcases tLog_mem_iff.mp hr with ⟨rfl, rfl | rfl⟩ | ⟨rfl, rfl | rfl | rfl⟩ |
@@ -114,7 +114,7 @@ private theorem tFormed_not_raw : ¬ tFormed tRawData := by
   · have := congrArg Block.id h; simp [tRawData, tG, tBlk] at this
   · have := congrArg Block.id hk; simp [tRawData, tBlk] at this; omega
   · have := congrArg Block.id h; simp [tRawData, tB13Rent] at this
-  · have := congrArg Block.id h; simp [tRawData, tB15Rent] at this
+  · have := congrArg Block.id h; simp [tRawData, tB15Fork] at this
 
 private theorem tBlk_id_inj {k k' : Nat} (h : (tBlk k).id = (tBlk k').id) : k = k' := by
   simpa [tBlk] using h
@@ -122,8 +122,8 @@ private theorem tBlk_id_inj {k k' : Nat} (h : (tBlk k).id = (tBlk k').id) : k = 
 private theorem tBlk_ne_b13 {k : Nat} (hk : k ≤ 14) : (tBlk k).id ≠ tB13Rent.id := by
   simp [tBlk, tB13Rent]; omega
 
-private theorem tBlk_ne_b15 {k : Nat} (hk : k ≤ 14) : (tBlk k).id ≠ tB15Rent.id := by
-  simp [tBlk, tB15Rent]; omega
+private theorem tBlk_ne_b15 {k : Nat} (hk : k ≤ 14) : (tBlk k).id ≠ tB15Fork.id := by
+  simp [tBlk, tB15Fork]; omega
 
 private theorem tExec :
     LockstepTheftExecutionOn (fun B => SignedDeclared 4 tOps tReg B ∧ tFormed B)
@@ -136,30 +136,30 @@ private theorem tExec :
           ⟨rfl, rfl⟩ | ⟨h1', h14', _, _, _, rfl⟩ <;>
       first | rfl | exact absurd hAdm'.2 tFormed_not_raw |
         (exfalso; apply hGood'; first | exact Or.inr ⟨rfl, rfl⟩ | exact Or.inl ⟨rfl, rfl⟩) |
-        (simp [tBlk, tB15Rent] at hSlot; try omega)
+        (simp [tBlk, tB15Fork] at hSlot; try omega)
     · exfalso; exact hGood (Or.inr ⟨rfl, rfl⟩)
     · rcases tLog_mem_iff.mp hB' with ⟨rfl, rfl | rfl⟩ | ⟨rfl, rfl | rfl | rfl⟩ |
           ⟨rfl, rfl⟩ | ⟨h1', h14', _, _, _, rfl⟩ <;>
       first | rfl | exact absurd hAdm'.2 tFormed_not_raw |
         (exfalso; apply hGood'; first | exact Or.inr ⟨rfl, rfl⟩ | exact Or.inl ⟨rfl, rfl⟩) |
-        (simp [tBlk, tB15Rent] at hSlot; try omega)
+        (simp [tBlk, tB15Fork] at hSlot; try omega)
     · exfalso; exact hGood (Or.inl ⟨rfl, rfl⟩)
     · exact absurd hAdm.2 tFormed_not_raw
     · rcases tLog_mem_iff.mp hB' with ⟨rfl, rfl | rfl⟩ | ⟨rfl, rfl | rfl | rfl⟩ |
           ⟨rfl, rfl⟩ | ⟨h1', h14', _, _, _, rfl⟩ <;>
       first | rfl | exact absurd hAdm'.2 tFormed_not_raw |
         (exfalso; apply hGood'; first | exact Or.inr ⟨rfl, rfl⟩ | exact Or.inl ⟨rfl, rfl⟩) |
-        (simp [tBlk, tB15Rent] at hSlot; try omega)
+        (simp [tBlk, tB15Fork] at hSlot; try omega)
     · rcases tLog_mem_iff.mp hB' with ⟨rfl, rfl | rfl⟩ | ⟨rfl, rfl | rfl | rfl⟩ |
           ⟨rfl, rfl⟩ | ⟨h1', h14', _, _, _, rfl⟩ <;>
       first | exact absurd hAdm'.2 tFormed_not_raw |
         (exfalso; apply hGood'; first | exact Or.inr ⟨rfl, rfl⟩ | exact Or.inl ⟨rfl, rfl⟩) |
         (have hrr : r = r' := by simpa [tBlk] using hSlot
          subst hrr; rfl) |
-        (simp [tBlk, tB15Rent] at hSlot; omega)
+        (simp [tBlk, tB15Fork] at hSlot; omega)
   chain_order := by
     intro r B C hB hAdm hC hCAdm hPrev
-    have hCEver : (∃ k ≤ 14, C = tBlk k) ∨ C = tB13Rent ∨ C = tB15Rent := by
+    have hCEver : (∃ k ≤ 14, C = tBlk k) ∨ C = tB13Rent ∨ C = tB15Fork := by
       rcases tSignedEver_cases hC with ⟨k, hk, rfl⟩ | rfl | rfl | rfl
       · exact Or.inl ⟨k, hk, rfl⟩
       · exact Or.inr (Or.inl rfl)
@@ -206,12 +206,12 @@ private theorem tExec :
       · exact absurd hCid.symm (tBlk_ne_b13 (by omega)).symm
       · exact absurd hCid.symm (tBlk_ne_b15 (by omega)).symm
     · exact absurd hAdm.2 tFormed_not_raw
-    · simp only [tB15Rent] at hPrev
+    · simp only [tB15Fork] at hPrev
       injection hPrev with hCid
       rcases hCEver with ⟨k, hk, rfl⟩ | rfl | rfl
       · exact absurd hCid.symm (tBlk_ne_b13 hk)
       · exact Or.inr ⟨12, by omega, tLog_mem_iff.mpr (Or.inr (Or.inl ⟨rfl, Or.inr (Or.inl rfl)⟩))⟩
-      · simp [tB15Rent] at hCid
+      · simp [tB15Fork] at hCid
     · have hrne0 : r ≠ 0 := by omega
       simp only [tBlk, hrne0, ↓reduceIte] at hPrev
       injection hPrev with hCid
@@ -237,7 +237,7 @@ private theorem tExec :
     intro B B' hB hB' hBAdm hB'Adm hId
     have clean : ∀ {X : Block}, SignedEver tLog tG X →
         (X = tG ∨ SignedDeclared 4 tOps tReg X ∧ tFormed X) →
-        (∃ k ≤ 14, X = tBlk k) ∨ X = tB13Rent ∨ X = tB15Rent := by
+        (∃ k ≤ 14, X = tBlk k) ∨ X = tB13Rent ∨ X = tB15Fork := by
       intro X hX hXAdm
       rcases tSignedEver_cases hX with ⟨k, hk, rfl⟩ | rfl | rfl | rfl
       · exact Or.inl ⟨k, hk, rfl⟩
@@ -254,9 +254,9 @@ private theorem tExec :
     · exact absurd hId (tBlk_ne_b15 hk)
     · exact absurd hId.symm (tBlk_ne_b13 hk')
     · rfl
-    · simp [tB13Rent, tB15Rent] at hId
+    · simp [tB13Rent, tB15Fork] at hId
     · exact absurd hId.symm (tBlk_ne_b15 hk')
-    · simp [tB15Rent, tB13Rent] at hId
+    · simp [tB15Fork, tB13Rent] at hId
     · rfl
   clock := by
     intro r B hB hAdm hGood
@@ -264,14 +264,14 @@ private theorem tExec :
         ⟨rfl, rfl⟩ | ⟨h1, h14, hn3, hn4, hn12, rfl⟩ <;>
     first | exact absurd hAdm.2 tFormed_not_raw |
       (exfalso; apply hGood; first | exact Or.inr ⟨rfl, rfl⟩ | exact Or.inl ⟨rfl, rfl⟩) |
-      (dsimp [tBlk, tB15Rent]; omega)
+      (dsimp [tBlk, tB15Fork]; omega)
   lag := by
     intro r B hB hAdm hNeG hGood
     rcases tLog_mem_iff.mp hB with ⟨rfl, rfl | rfl⟩ | ⟨rfl, rfl | rfl | rfl⟩ |
         ⟨rfl, rfl⟩ | ⟨h1, h14, hn3, hn4, hn12, rfl⟩ <;>
     first | exact absurd hAdm.2 tFormed_not_raw |
       (exfalso; apply hGood; first | exact Or.inr ⟨rfl, rfl⟩ | exact Or.inl ⟨rfl, rfl⟩) |
-      (dsimp [tBlk, tB15Rent]; omega)
+      (dsimp [tBlk, tB15Fork]; omega)
   declared := by
     intro r B hB hAdm hNeG hGood
     rcases tLog_mem_iff.mp hB with ⟨rfl, rfl | rfl⟩ | ⟨rfl, rfl | rfl | rfl⟩ |
@@ -357,7 +357,7 @@ theorem lockstep_theft_joint_witness :
   have hHead1 : blockAt? (stripSigs tSignedChain1) 0 = some tG := by rw [hStrip1]; decide
   have hHead2 : blockAt? (stripSigs tSignedChain2) 0 = some tG := by rw [hStrip2]; decide
   have hTip1 : (stripSigs tSignedChain1).getLast? = some (tBlk 14) := by rw [hStrip1]; decide
-  have hTip2 : (stripSigs tSignedChain2).getLast? = some tB15Rent := by rw [hStrip2]; decide
+  have hTip2 : (stripSigs tSignedChain2).getLast? = some tB15Fork := by rw [hStrip2]; decide
   have hFormed1 : ∀ B ∈ stripSigs tSignedChain1, B ≠ tG → tFormed B := by
     rw [hStrip1]
     intro B hB hne
@@ -411,8 +411,8 @@ theorem lockstep_theft_joint_witness :
     exact lockstep_theft_finality (n := 4) (σ := 0) (δ_s := 0) (ℓ := 7) (p := 4) (φ := 1)
       (by decide) (by rfl) tExec (by decide) tBudget (by decide) (by decide)
       hVal1 hVal2 hHead1 hHead2 hFormed1 hFormed2 hTip1 hTip2
-      (by dsimp [tBlk]; omega) (by dsimp [tB15Rent]; omega)
-      hAvail1 hAvail2 (by dsimp [tBlk, tB15Rent]; omega) hDeep
+      (by dsimp [tBlk]; omega) (by dsimp [tB15Fork]; omega)
+      hAvail1 hAvail2 (by dsimp [tBlk, tB15Fork]; omega) hDeep
   refine ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩,
     tLog_mem_iff.mpr (Or.inl ⟨rfl, Or.inr rfl⟩), ?_, ?_, ?_,
     tLog_mem_iff.mpr (Or.inr (Or.inl ⟨rfl, Or.inr (Or.inl rfl)⟩)), ?_,

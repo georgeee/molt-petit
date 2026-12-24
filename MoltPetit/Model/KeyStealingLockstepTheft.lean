@@ -5,12 +5,12 @@ import MoltPetit.Model.KeyRotationLossSchedLock
 import Spec.Statements
 
 /-!
-# Mode 3 under key theft and timed rentals (`NOTE.md`)
+# Mode 3 under key theft and timed rentals
 
 Proves `thm_lockstep_theft_finality` (full signed chains) and
 `thm_lockstep_theft_certified_finality` (certified chains), plus the chain-level core
 `lockstep_theft_chain_finality` consumed by the Rust deployed client theorem, following
-Lemmas A, B, C and the main proof of `NOTE.md` Section 4.
+Lemmas A, B, C and the main proof of Theorem `thm:lock-time`.
 -/
 
 namespace MoltPetit.Model
@@ -140,7 +140,7 @@ private theorem badSlotsIn_prod_mem_card_le {n W : Nat} (V : Finset Nat) :
     exact prod_inj_on_grid s₁ (Finset.mem_Ico.mpr hs₁.1) s₂ (Finset.mem_Ico.mpr hs₂.1) hmod
 
 open Classical in
-/-- **Lemma A (one window, NOTE.md §4):** on any complete grid window `W ≥ 1` where every
+/-- **Lemma A (one window, `thm:lock-time`):** on any complete grid window `W ≥ 1` where every
 rented block of `c` in `W` has its earliest signature inside `stretch(W)`, there exists an
 honest block of `c` in `W`, all blocks of `c` in `W` declare `rosterGen W`, and every bad
 block of `c` in `W` has its producer counted in budget `(i)` for `W`. -/
@@ -239,7 +239,7 @@ private lemma lemma_A {n σ δ_s ℓ p : Nat} (hn : 1 ≤ n)
   · rw [hAllRg B hBc hBdiv] at hStol
     exact Or.inr hStol
 
-/-- **Lemma B (not too early, NOTE.md §4):** every non-genesis block `B` of `c` satisfies
+/-- **Lemma B (not too early, `thm:lock-time`):** every non-genesis block `B` of `c` satisfies
 `B.slot ≤ firstSigSlot log G B + ℓ`. -/
 private lemma lemma_B {n σ δ_s ℓ p : Nat} (hn : 1 ≤ n)
     {rosterGen : Nat → Nat} {rentedAt Stolen : Nat → Nat → Prop}
@@ -359,7 +359,7 @@ private lemma lemma_B {n σ δ_s ℓ p : Nat} (hn : 1 ≤ n)
     hexec.clock (firstSigSlot_mem (hAvail X₀ hX₀c) hX₀neG) (hAdm X₀ hX₀c hX₀neG) hX₀hon
   omega
 
-/-- **Lemma C (not too late, NOTE.md §4):** every non-genesis block `B` of `c` satisfies
+/-- **Lemma C (not too late, `thm:lock-time`):** every non-genesis block `B` of `c` satisfies
 `firstSigSlot log G B < (B.slot / n) * n + n + p` (i.e. `≤ end(B.slot / n) + p`). -/
 private lemma lemma_C {n σ δ_s ℓ p φ : Nat} (hn : 1 ≤ n)
     {rosterGen : Nat → Nat} {rentedAt Stolen : Nat → Nat → Prop}
@@ -461,7 +461,7 @@ private lemma lemma_C {n σ δ_s ℓ p φ : Nat} (hn : 1 ≤ n)
   · omega
 
 open Classical in
-/-- **Chain-level core theorem for mode 3 under key theft and timed rentals (`NOTE.md` §3–4):**
+/-- **Chain-level core theorem for mode 3 under key theft and timed rentals (`thm:lock-time`):**
 shared core consumed by `lockstep_theft_finality`, `lockstep_theft_certified_finality`, and
 `rust_deployed_lock_theft_finality`. -/
 theorem lockstep_theft_chain_finality {n σ δ_s ℓ p φ : Nat} (hn : 1 ≤ n)
@@ -613,7 +613,7 @@ theorem lockstep_theft_chain_finality {n σ δ_s ℓ p φ : Nat} (hn : 1 ≤ n)
   · exact (aux hc₂ hc₁ hLock₂ hLock₁ hHead₂ hHead₁ hAdm₂ hAdm₁
       hAvail₂ hAvail₁ hTip₂ hTip₁ hRecent₂ hRecent₁ hLe (le_trans hDeep hHeightLe)).symm
 
-/-- **Model full-chain theorem (`thm_lockstep_theft_finality`, `NOTE.md` §3).** -/
+/-- **Model full-chain theorem (`thm_lockstep_theft_finality`, `thm:lock-time`).** -/
 theorem lockstep_theft_finality : MoltPaper.thm_lockstep_theft_finality := by
   intro n σ δ_s ℓ p φ hn rosterGen rentedAt Stolen log G hGSlot Sig sk pk ops registry Formed
     hexec hLagLt hBudget hLookback hPushback R R' sc sc' hVal hVal' hHead hHead'
@@ -634,7 +634,7 @@ theorem lockstep_theft_finality : MoltPaper.thm_lockstep_theft_finality := by
     hVS1 hVS2 hLock1 hLock2 hHead hHead' hAdm1 hAdm2 hAvail hAvail'
     hTip hTip' hRecent hRecent' hHeightLe hDeep
 
-/-- **Model certified-chain theorem (`thm_lockstep_theft_certified_finality`, `NOTE.md` §3).** -/
+/-- **Model certified-chain theorem (`thm_lockstep_theft_certified_finality`, `thm:lock-time`).** -/
 theorem lockstep_theft_certified_finality : MoltPaper.thm_lockstep_theft_certified_finality := by
   intro n σ δ_s ℓ p φ hn rosterGen rentedAt Stolen Signed log G hGSlot hexec hLagLt hBudget
     hLookback hPushback R R' cl cl' g g' s₁ s₁' srest srest' sTip sTip' hTipS hTipS'

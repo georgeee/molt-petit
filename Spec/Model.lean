@@ -1805,7 +1805,7 @@ noncomputable def TimedSyncRun.toSafetyRun {n Δ : Nat} {spec : ModeSpec n}
 
 end MoltPetit.Model
 
-/-! ### Mode 3 under key theft and timed rentals (`NOTE.md`) -/
+/-! ### Mode 3 under key theft and timed rentals -/
 
 namespace MoltPetit.Model
 section
@@ -1815,8 +1815,7 @@ open Classical
 a block `B` signed at real time `r` is bad when its slot's designated producer
 `v = producerForSlot n B.slot` is rented at real time `r` (`rentedAt v r`) or has its
 declared key version `B.keyIndex` stolen (`Stolen v B.keyIndex`).
-NOTE.md Section 1, lines 15–17 and 21 (negation of "(H) holds and neither (R) nor (T) does";
-paper `ass:sig`, `ass:hash`, and `def:coldroot`). -/
+Paper `ass:sig`, `ass:hash`, and `def:coldroot`. -/
 def badLockTheft (n : Nat) (rentedAt Stolen : Nat → Nat → Prop) (B : Block) (r : Nat) : Prop :=
   rentedAt (producerForSlot n B.slot) r ∨ Stolen (producerForSlot n B.slot) B.keyIndex
 
@@ -1830,7 +1829,7 @@ structure LockstepTheftExecutionOn (Adm : Block → Prop) (n : Nat) (rosterGen :
   `r` and `r'` that are both not bad (`¬ badLockTheft n rentedAt Stolen B r` and
   `¬ badLockTheft n rentedAt Stolen B' r'`) are equal.
   Paper `def:honest` (honest validators sign at most one block per slot, ever), `ass:sig`,
-  and `ass:hash` (NOTE.md Section 1, lines 15–21 and 25). -/
+  and `ass:hash`. -/
   honest_once :
     ∀ ⦃r r' : Nat⦄ ⦃B B' : Block⦄, B ∈ log r → B' ∈ log r' → Adm B → Adm B' →
       B.slot = B'.slot →
@@ -1838,32 +1837,31 @@ structure LockstepTheftExecutionOn (Adm : Block → Prop) (n : Nat) (rosterGen :
   /-- `(C2)` Causal signing order: an admissible block `B` in the log at real time `r` that
   names an occurring admissible block (or `G`) `C` as its parent was signed only when `C`
   was already available at `r`.
-  NOTE.md Section 1, line 24 (`(C2) t(parent) <= t(child) along a chain`; paper `ass:hash`). -/
+  Paper `ass:hash` (`(C2)` `t(parent) <= t(child)` along a chain). -/
   chain_order :
     ∀ ⦃r : Nat⦄ ⦃B C : Block⦄, B ∈ log r → Adm B →
       SignedEver log G C → (C = G ∨ Adm C) → B.prev = some C.id → AvailableAt log G C r
   /-- `(C1)` Hash collision resistance: any two occurring admissible blocks (or `G`) with
   the same block id are equal.
-  NOTE.md Section 1, line 24 (`(C1) ids are injective on the two chains`; paper `ass:hash`). -/
+  Paper `ass:hash` (`(C1)` ids are injective on chains). -/
   id_inj :
     ∀ ⦃B B' : Block⦄, SignedEver log G B → SignedEver log G B' →
       (B = G ∨ Adm B) → (B' = G ∨ Adm B') → B.id = B'.id → B = B'
   /-- Honest signer clock bound: an admissible block `B` in the log at real time `r` that
   is not bad satisfies `B.slot ≤ r + σ`.
-  Paper `def:honest` and `ass:clock` (NOTE.md Section 1, line 25: `t(B) >= B.slot - sigma`). -/
+  Paper `def:honest` and `ass:clock` (`t(B) >= B.slot - sigma`). -/
   clock :
     ∀ ⦃r : Nat⦄ ⦃B : Block⦄, B ∈ log r → Adm B →
       ¬ badLockTheft n rentedAt Stolen B r → B.slot ≤ r + σ
   /-- Honest signing lag bound: an admissible non-genesis block `B` in the log at real time
   `r` that is not bad satisfies `r ≤ B.slot + δ_s`.
-  Paper `def:honest` (NOTE.md Section 1, line 25: `t(B) < B.slot + phi`, with `δ_s < φ`). -/
+  Paper `def:honest` (`t(B) < B.slot + phi`, with `δ_s < φ`). -/
   lag :
     ∀ ⦃r : Nat⦄ ⦃B : Block⦄, B ∈ log r → Adm B → B ≠ G →
       ¬ badLockTheft n rentedAt Stolen B r → r ≤ B.slot + δ_s
   /-- Honest version rule: an admissible non-genesis block `B` in the log at real time `r`
   that is not bad declares key version `rosterGen (B.slot / n)`.
-  Paper `ass:rotation-honest` (b) (NOTE.md Section 1, line 26: "an honest block in grid
-  window W has version rosterGen(W)"). -/
+  Paper `ass:rotation-honest` (an honest block in grid window `W` has version `rosterGen W`). -/
   declared :
     ∀ ⦃r : Nat⦄ ⦃B : Block⦄, B ∈ log r → Adm B → B ≠ G →
       ¬ badLockTheft n rentedAt Stolen B r → B.keyIndex = rosterGen (B.slot / n)
@@ -1875,7 +1873,7 @@ structure LockstepTheftBudget (n : Nat) (rosterGen : Nat → Nat) (ℓ p : Nat)
   /-- Budget `(i)` (per grid window): for every grid window `W`, at most `maxByzantine n`
   validators `v < n` either are rented at some real time `r` in the stretch
   `W * n ≤ r + ℓ ∧ r < W * n + n + p` or have their version-`rosterGen W` key stolen.
-  NOTE.md Section 2, lines 34–35. -/
+  Paper `def:lock-time-budget`. -/
   windowBound :
     ∀ W : Nat,
       ((Finset.range n).filter fun v =>
@@ -1883,7 +1881,7 @@ structure LockstepTheftBudget (n : Nat) (rosterGen : Nat → Nat) (ℓ p : Nat)
           Stolen v (rosterGen W)).card ≤ maxByzantine n
   /-- Budget `(ii)` (per key version): for every key version `j`, at most `maxByzantine n`
   validators `v < n` have their version-`j` key stolen (`Stolen v j`).
-  NOTE.md Section 2, line 36. -/
+  Paper `def:lock-time-budget`. -/
   genBound :
     ∀ j : Nat,
       ((Finset.range n).filter fun v => Stolen v j).card ≤ maxByzantine n
