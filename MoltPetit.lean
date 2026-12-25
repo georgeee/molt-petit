@@ -73,3 +73,5 @@ import MoltPetit.Results.AxiomsSymbolicExt
 import MoltPetit.Model.KeyStealingLockstepTheft
 import MoltPetit.Model.KeyStealingLockstepTheftWitness
 import MoltPetit.Results.AxiomsLockstepTheft
+import MoltPetit.Model.BoxLivenessCore
+import MoltPetit.Model.FinalityHorizon

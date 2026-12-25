@@ -655,4 +655,44 @@ theorem lockstep_theft_certified_finality : MoltPaper.thm_lockstep_theft_certifi
     (fun B hB _ => hSig1 B hB) (fun B hB _ => hSig2 B hB)
     hAvail hAvail' hTip1 hTip2 hRecent hRecent' hHeightLe hDeep
 
+/-- **Single-chain complete-window version export (`thm:lock-time`):** exports private
+`lemma_A`, `lemma_B`, and `lemma_C` for any complete grid window `W ≥ 1` of a single recent
+valid lockstep chain `c`, showing every block of `c` in window `W` declares `rosterGen W`. -/
+theorem lockstep_theft_complete_window_keyIndex {n σ δ_s ℓ p φ : Nat} (hn : 1 ≤ n)
+    {rosterGen : Nat → Nat} {rentedAt Stolen : Nat → Nat → Prop}
+    {Adm : Block → Prop} {log : TimedLog} {G : Block}
+    (hGSlot : G.slot = 0)
+    (hexec : LockstepTheftExecutionOn Adm n rosterGen rentedAt Stolen σ δ_s log G)
+    (hLagLt : δ_s < φ)
+    (hBudget : LockstepTheftBudget n rosterGen ℓ p rentedAt Stolen)
+    (hLookback : 2 * n - 1 + σ ≤ ℓ)
+    (hPushback : n + φ ≤ p + 1)
+    {c : Chain} (hc : ValidChain n c) (hLock : lockstepOk n c = true)
+    (hHead : blockAt? c 0 = some G) (hAdm : ∀ B ∈ c, B ≠ G → Adm B)
+    {R : Nat} (hAvail : ∀ B ∈ c, AvailableAt log G B R)
+    {tip : Block} (hTip : c.getLast? = some tip)
+    (hRecent : R ≤ tip.slot + φ)
+    {W : Nat} (hW : 1 ≤ W) (hComp : W * n + n ≤ tip.slot + 1) :
+    ∀ B ∈ c, B.slot / n = W → B.keyIndex = rosterGen W := by
+  have hEarly := lemma_B hn hexec hBudget hLookback hGSlot hc hLock hHead hAdm hAvail hTip
+  have hLate := lemma_C hn hexec hLagLt hBudget hPushback hGSlot
+    hc hLock hHead hAdm hAvail hTip hRecent
+  have hStretchR : ∀ B ∈ c, B.slot / n = W →
+      rentedAt (producerForSlot n B.slot) (firstSigSlot log G B) →
+      W * n ≤ firstSigSlot log G B + ℓ ∧ firstSigSlot log G B < W * n + n + p := by
+    intro B hBc hBdiv _
+    have hWle : W * n ≤ B.slot := by
+      rw [← hBdiv, Nat.mul_comm]
+      exact Nat.mul_div_le B.slot n
+    have hBneG : B ≠ G := by
+      intro hEq
+      have h1 : B.slot = 0 := hEq ▸ hGSlot
+      have h2 : n ≤ W * n := Nat.le_mul_of_pos_left n hW
+      omega
+    have h1 : B.slot ≤ firstSigSlot log G B + ℓ := hEarly B hBc hBneG
+    have h2 : firstSigSlot log G B < (B.slot / n) * n + n + p := hLate B hBc hBneG
+    rw [hBdiv] at h2
+    exact ⟨by omega, h2⟩
+  exact (lemma_A hn hexec hBudget hGSlot hc hLock hAdm hAvail hTip hW hComp hStretchR).2.1
+
 end MoltPetit.Model

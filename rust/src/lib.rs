@@ -2027,3 +2027,579 @@ pub fn select_wire_chain_list<C: CryptoD>(
 
 #[cfg(test)]
 mod internal_tests;
+
+// ===========================================================================
+// Node-level wire selection and box-backed certified block production.
+// ===========================================================================
+
+/// Wire gossip list of candidate certified chains.
+pub enum WireCertifiedChainList {
+    WCCNil,
+    WCCCons(WireCertifiedChain, Box<WireCertifiedChainList>),
+}
+
+/// Fold `select_deployed_wire` over a wire list of received certified chains.
+pub fn select_deployed_wire_list<C: CryptoD>(
+    n: u64,
+    delta: u64,
+    now: u64,
+    mode: &SelectMode,
+    crypto: &C,
+    cur: CertifiedChain,
+    cands: WireCertifiedChainList,
+) -> CertifiedChain {
+    match cands {
+        WireCertifiedChainList::WCCNil => cur,
+        WireCertifiedChainList::WCCCons(cand, rest) => {
+            let next = select_deployed_wire(n, delta, now, mode, crypto, cur, cand);
+            select_deployed_wire_list(n, delta, now, mode, crypto, next, *rest)
+        }
+    }
+}
+
+/// Plain list of expected key versions indexed by grid window `0, 1, ...`
+/// for Mode 3 (`Lock`).
+pub enum RosterList {
+    RNil,
+    RCons(u64, Box<RosterList>),
+}
+
+/// Look up the roster's key version for grid window `idx`, or `None` if absent.
+pub fn roster_lookup(roster: &RosterList, idx: u64) -> Option<u64> {
+    match roster {
+        RosterList::RNil => None,
+        RosterList::RCons(v, tl) => {
+            if idx == 0 {
+                Some(*v)
+            } else {
+                roster_lookup(tl, idx - 1)
+            }
+        }
+    }
+}
+
+/// Mode 3 check on a wire suffix: every block has `slot <= now` and uses the
+/// roster's version for its grid window `slot / n`. Checks `slot > now`
+/// before reading `roster`.
+pub fn suffix_on_roster(
+    n: u64,
+    now: u64,
+    roster: &RosterList,
+    suffix: &WireSignedChain,
+) -> bool {
+    if n == 0 {
+        return false;
+    }
+    match suffix {
+        WireSignedChain::WNil => true,
+        WireSignedChain::WCons(wb, _, tl) => {
+            if wb.slot > now {
+                return false;
+            }
+            let win = wb.slot / n;
+            let ok = match roster_lookup(roster, win) {
+                None => false,
+                Some(rv) => wb.key_index == rv,
+            };
+            ok && suffix_on_roster(n, now, roster, tl)
+        }
+    }
+}
+
+/// Node-level wire selection: identical to `select_deployed_wire` in Plain,
+/// KeyMono and Sched; in Mode 3 (`Lock`), drops any candidate whose suffix has
+/// `slot > now` or a key version different from the roster.
+pub fn select_node_wire<C: CryptoD>(
+    n: u64,
+    delta: u64,
+    now: u64,
+    mode: &SelectMode,
+    roster: &RosterList,
+    crypto: &C,
+    cur: CertifiedChain,
+    cand: WireCertifiedChain,
+) -> CertifiedChain {
+    match mode {
+        SelectMode::Lock => match cand {
+            WireCertifiedChain::WInvalid => cur,
+            WireCertifiedChain::WCC(cert, wsfx) => {
+                if suffix_on_roster(n, now, roster, &wsfx) {
+                    select_deployed_wire(
+                        n,
+                        delta,
+                        now,
+                        mode,
+                        crypto,
+                        cur,
+                        WireCertifiedChain::WCC(cert, wsfx),
+                    )
+                } else {
+                    cur
+                }
+            }
+        },
+        SelectMode::Plain | SelectMode::KeyMono | SelectMode::Sched(_) => {
+            select_deployed_wire(n, delta, now, mode, crypto, cur, cand)
+        }
+    }
+}
+
+/// Fold `select_node_wire` over a wire list of received certified chains.
+pub fn select_node_wire_list<C: CryptoD>(
+    n: u64,
+    delta: u64,
+    now: u64,
+    mode: &SelectMode,
+    roster: &RosterList,
+    crypto: &C,
+    cur: CertifiedChain,
+    cands: WireCertifiedChainList,
+) -> CertifiedChain {
+    match cands {
+        WireCertifiedChainList::WCCNil => cur,
+        WireCertifiedChainList::WCCCons(cand, rest) => {
+            let next = select_node_wire(n, delta, now, mode, roster, crypto, cur, cand);
+            select_node_wire_list(n, delta, now, mode, roster, crypto, next, *rest)
+        }
+    }
+}
+
+/// Read producer `idx`'s floor from a certificate's `FloorsG` state (0 if absent).
+fn floors_state_get(idx: u64, fl: &FloorsG<u64>) -> u64 {
+    match fl {
+        FloorsG::FNil => 0,
+        FloorsG::FCons(f, tl) => {
+            if idx == 0 {
+                *f
+            } else {
+                floors_state_get(idx - 1, tl)
+            }
+        }
+    }
+}
+
+fn max_u64(a: u64, b: u64) -> u64 {
+    if a < b {
+        b
+    } else {
+        a
+    }
+}
+
+fn suffix_key_floor(n: u64, me: u64, acc: u64, suffix: &SignedChain) -> u64 {
+    match suffix {
+        SignedChain::SNil => acc,
+        SignedChain::SCons(b, _, tl) => {
+            let next = if producer_for_slot(n, b.slot) == me {
+                max_u64(acc, b.key_index)
+            } else {
+                acc
+            };
+            suffix_key_floor(n, me, next, tl)
+        }
+    }
+}
+
+/// Smallest key version `me` may use next in Mode 1 (`KeyMono`), combining
+/// the certificate's floor state with `me`'s blocks in `suffix`.
+pub fn key_floor_deployed(
+    n: u64,
+    me: u64,
+    floors: &FloorsG<u64>,
+    suffix: &SignedChain,
+) -> u64 {
+    if n == 0 {
+        return 0;
+    }
+    let cert_floor = floors_state_get(me, floors);
+    suffix_key_floor(n, me, cert_floor, suffix)
+}
+
+/// Step 2 of certified block production: choose the key version for `at_slot`
+/// (`own_ki` is the caller's version in Plain/KeyMono, and the roster version
+/// input in Lock). Returns `None` if `n == 0` or `era == 0`.
+pub fn choose_key_deployed(
+    n: u64,
+    at_slot: u64,
+    mode: &SelectMode,
+    own_ki: u64,
+    floors: &FloorsG<u64>,
+    suffix: &SignedChain,
+) -> Option<u64> {
+    if n == 0 {
+        return None;
+    }
+    match mode {
+        SelectMode::Plain => Some(own_ki),
+        SelectMode::KeyMono => {
+            let me = producer_for_slot(n, at_slot);
+            let fl = key_floor_deployed(n, me, floors, suffix);
+            Some(max_u64(own_ki, fl))
+        }
+        SelectMode::Sched(era) => {
+            if *era == 0 {
+                None
+            } else {
+                Some(at_slot / *era)
+            }
+        }
+        SelectMode::Lock => Some(own_ki),
+    }
+}
+
+/// Mode-specific rule on a stripped suffix against the certificate's state.
+pub(crate) fn mode_deployed_ok<C: CryptoD>(
+    n: u64,
+    mode: &SelectMode,
+    crypto: &C,
+    cert: &Hash,
+    st: &CertStateG<u64>,
+    stripped: &Chain,
+) -> bool {
+    match mode {
+        SelectMode::Plain => true,
+        SelectMode::KeyMono => {
+            let fl = floors_of_state(0, &crypto.cert_floors_state(cert));
+            floors_shape_ok(n, &fl) && key_mono_from(n, &fl, stripped)
+        }
+        SelectMode::Sched(era) => sched_pin_ok(*era, stripped),
+        SelectMode::Lock => {
+            let g = crypto.cert_gen(cert);
+            lockstep_from(n, st.tip_slot, g, stripped)
+        }
+    }
+}
+
+/// Check suffix validity against the certificate's claim and the mode's rule.
+fn suffix_and_mode_ok<C: CryptoD>(
+    n: u64,
+    mode: &SelectMode,
+    crypto: &C,
+    cert: &Hash,
+    st: &CertStateG<u64>,
+    stripped: &Chain,
+) -> bool {
+    let cl = claim_of_state(n, st);
+    validate_suffix(n, &cl, stripped) && mode_deployed_ok(n, mode, crypto, cert, st, stripped)
+}
+
+/// Steps 2 to 4 of a certified production run: pick the key version, build the
+/// candidate block with its recomputed id, and check all non-signature rules
+/// (own slot, slot after tip, claim validity, mode rule). Works with an empty
+/// suffix. No key or signing is used.
+pub fn propose_block_deployed<C: CryptoD>(
+    n: u64,
+    me: u64,
+    at_slot: u64,
+    mode: &SelectMode,
+    own_ki: u64,
+    contents_hash: Hash,
+    crypto: &C,
+    cert: &Hash,
+    suffix: &SignedChain,
+) -> Option<Block> {
+    if n == 0 || n > 0x7fff_ffff_ffff_fffeu64 || at_slot == 0 {
+        return None;
+    }
+    if at_slot == 0xffff_ffff_ffff_ffffu64 || n > 0xffff_ffff_ffff_ffffu64 - 1 - at_slot {
+        return None;
+    }
+    if producer_for_slot(n, at_slot) != me {
+        return None;
+    }
+    let st = crypto.cert_state(cert);
+    let tip_s = signed_tip_slot_from(st.tip_slot, suffix);
+    if at_slot <= tip_s {
+        return None;
+    }
+    let ki = match mode {
+        SelectMode::KeyMono => {
+            let floors_st = crypto.cert_floors_state(cert);
+            match choose_key_deployed(n, at_slot, mode, own_ki, &floors_st, suffix) {
+                Some(k) => k,
+                None => return None,
+            }
+        }
+        SelectMode::Plain | SelectMode::Sched(_) | SelectMode::Lock => {
+            let empty_floors = FloorsG::FNil;
+            match choose_key_deployed(n, at_slot, mode, own_ki, &empty_floors, suffix) {
+                Some(k) => k,
+                None => return None,
+            }
+        }
+    };
+    if st.tip_slot > 0xffff_ffff_ffff_fffdu64 || st.tip_height == 0xffff_ffff_ffff_ffffu64 {
+        return None;
+    }
+    let tip_h = signed_tip_height_from(st.tip_height, suffix);
+    if tip_h == 0xffff_ffff_ffff_ffffu64 {
+        return None;
+    }
+    let st_tip_id = Hash {
+        a: st.tip_id.a,
+        b: st.tip_id.b,
+        c: st.tip_id.c,
+        d: st.tip_id.d,
+    };
+    let tip_i = signed_tip_id_from(st_tip_id, suffix);
+    let prev = Some(tip_i);
+    let parent_sig = signed_tip_sig_from(crypto.cert_tip_sig(cert), suffix);
+    let id = crypto.block_id(at_slot, tip_h + 1, prev, Some(parent_sig), &contents_hash, ki);
+    let nb = Block {
+        slot: at_slot,
+        height: tip_h + 1,
+        prev,
+        id,
+        contents_hash,
+        key_index: ki,
+    };
+    let extended = append_block(strip_sigs(suffix), clone_block(&nb));
+    if suffix_and_mode_ok(n, mode, crypto, cert, &st, &extended) {
+        Some(nb)
+    } else {
+        None
+    }
+}
+
+/// A block paired with its signature, stored in a signing box entry.
+pub struct SignedBlock {
+    pub block: Block,
+    pub sig: Hash,
+}
+
+/// Pure write-once store of sealed blocks kept in lasting storage by a
+/// signing box, one entry per sealed slot.
+pub enum SealStore {
+    Empty,
+    Entry(SignedBlock, Box<SealStore>),
+}
+
+/// Result of a signing-box operation: the updated store and the entry if any.
+pub struct SealResult {
+    pub store: SealStore,
+    pub entry: Option<SignedBlock>,
+}
+
+fn clone_signed_block(sb: &SignedBlock) -> SignedBlock {
+    SignedBlock {
+        block: clone_block(&sb.block),
+        sig: sb.sig,
+    }
+}
+
+/// Look up the entry for `slot` in the signing-box store.
+pub fn seal_lookup(store: &SealStore, slot: u64) -> Option<SignedBlock> {
+    match store {
+        SealStore::Empty => None,
+        SealStore::Entry(sb, rest) => {
+            if sb.block.slot == slot {
+                Some(clone_signed_block(sb))
+            } else {
+                seal_lookup(rest, slot)
+            }
+        }
+    }
+}
+
+/// Write-once step: if an entry for `block.slot` already exists, it wins and
+/// is returned while `sig` is dropped; otherwise `(block, sig)` is stored.
+pub fn seal_with(store: SealStore, block: Block, sig: Hash) -> SealResult {
+    match seal_lookup(&store, block.slot) {
+        Some(existing) => SealResult {
+            store,
+            entry: Some(existing),
+        },
+        None => {
+            let sb = SignedBlock { block, sig };
+            let ret = clone_signed_block(&sb);
+            let next_store = SealStore::Entry(sb, Box::new(store));
+            SealResult {
+                store: next_store,
+                entry: Some(ret),
+            }
+        }
+    }
+}
+
+/// Signing-box `seal_block` operation: looks up `block.slot` first and returns any
+/// existing entry without signing. Only if empty, checks `n != 0`,
+/// `slot >= 1`, own slot, `window_open`, and key present, then signs, verifies
+/// under `key_for(me, block.key_index)`, and commits with `seal_with`.
+pub fn seal_block<C: Crypto>(
+    n: u64,
+    me: u64,
+    window_open: bool,
+    sk: Option<Hash>,
+    crypto: &C,
+    store: SealStore,
+    block: Block,
+) -> SealResult {
+    match seal_lookup(&store, block.slot) {
+        Some(existing) => SealResult {
+            store,
+            entry: Some(existing),
+        },
+        None => {
+            if n == 0
+                || block.slot == 0
+                || producer_for_slot(n, block.slot) != me
+                || !window_open
+            {
+                return SealResult { store, entry: None };
+            }
+            let secret = match sk {
+                Some(k) => k,
+                None => return SealResult { store, entry: None },
+            };
+            let sig = crypto.sign(&secret, &block);
+            let pk = crypto.key_for(producer_for_slot(n, block.slot), block.key_index);
+            if crypto.verify(&pk, &block, &sig) {
+                seal_with(store, block, sig)
+            } else {
+                SealResult { store, entry: None }
+            }
+        }
+    }
+}
+
+/// Step 6 of a certified production run: check that `sealed` extends
+/// `(cert, suffix)` (slot after tip, `prev` = tip id, `height` = tip height + 1,
+/// recomputed `id` from fields and tip signature, verifying signature,
+/// extended suffix valid against the certificate's claim and mode rule), then
+/// append it to `suffix`.
+pub fn attach_sealed_deployed<C: CryptoD>(
+    n: u64,
+    mode: &SelectMode,
+    crypto: &C,
+    cert: Hash,
+    suffix: SignedChain,
+    sealed: SignedBlock,
+) -> Option<CertifiedChain> {
+    if n == 0 || n > 0x7fff_ffff_ffff_fffeu64 {
+        return None;
+    }
+    if sealed.block.slot == 0xffff_ffff_ffff_ffffu64
+        || n > 0xffff_ffff_ffff_ffffu64 - 1 - sealed.block.slot
+    {
+        return None;
+    }
+    let st = crypto.cert_state(&cert);
+    if st.tip_slot > 0xffff_ffff_ffff_fffdu64 || st.tip_height == 0xffff_ffff_ffff_ffffu64 {
+        return None;
+    }
+    let tip_s = signed_tip_slot_from(st.tip_slot, &suffix);
+    if sealed.block.slot <= tip_s {
+        return None;
+    }
+    let tip_h = signed_tip_height_from(st.tip_height, &suffix);
+    if sealed.block.height == 0 || sealed.block.height - 1 != tip_h {
+        return None;
+    }
+    let st_tip_id = Hash {
+        a: st.tip_id.a,
+        b: st.tip_id.b,
+        c: st.tip_id.c,
+        d: st.tip_id.d,
+    };
+    let tip_i = signed_tip_id_from(st_tip_id, &suffix);
+    let prev_ok = match &sealed.block.prev {
+        Some(p) => hash_eq(p, &tip_i),
+        None => false,
+    };
+    if !prev_ok {
+        return None;
+    }
+    let tip_sig = signed_tip_sig_from(crypto.cert_tip_sig(&cert), &suffix);
+    let expected_id = crypto.block_id(
+        sealed.block.slot,
+        sealed.block.height,
+        sealed.block.prev,
+        Some(tip_sig),
+        &sealed.block.contents_hash,
+        sealed.block.key_index,
+    );
+    if !hash_eq(&sealed.block.id, &expected_id) {
+        return None;
+    }
+    let pk = crypto.key_for(producer_for_slot(n, sealed.block.slot), sealed.block.key_index);
+    if !crypto.verify(&pk, &sealed.block, &sealed.sig) {
+        return None;
+    }
+    let extended = append_block(strip_sigs(&suffix), clone_block(&sealed.block));
+    if !suffix_and_mode_ok(n, mode, crypto, &cert, &st, &extended) {
+        return None;
+    }
+    let new_suffix = append_signed(suffix, sealed.block, sealed.sig);
+    Some(CertifiedChain::CC(cert, new_suffix))
+}
+
+/// Outcome of one box-backed certified production run.
+pub enum ProduceOutcome {
+    Rejected,
+    NotSealed,
+    AttachFailed,
+    Done(CertifiedChain),
+}
+
+/// Result of `produce_with_box`: the updated box store and run outcome.
+pub struct ProduceBoxResult {
+    pub store: SealStore,
+    pub outcome: ProduceOutcome,
+}
+
+/// One crash-free certified production run: propose, seal in the signing box,
+/// and attach the sealed block to `(cert, suffix)`.
+pub fn produce_with_box<C: CryptoD>(
+    n: u64,
+    me: u64,
+    at_slot: u64,
+    mode: &SelectMode,
+    own_ki: u64,
+    contents_hash: Hash,
+    window_open: bool,
+    sk: Option<Hash>,
+    crypto: &C,
+    store: SealStore,
+    cert: Hash,
+    suffix: SignedChain,
+) -> ProduceBoxResult {
+    let cand = match propose_block_deployed(
+        n,
+        me,
+        at_slot,
+        mode,
+        own_ki,
+        contents_hash,
+        crypto,
+        &cert,
+        &suffix,
+    ) {
+        Some(b) => b,
+        None => {
+            return ProduceBoxResult {
+                store,
+                outcome: ProduceOutcome::Rejected,
+            };
+        }
+    };
+    let sealed = seal_block(n, me, window_open, sk, crypto, store, cand);
+    let sb = match sealed.entry {
+        Some(entry) => entry,
+        None => {
+            return ProduceBoxResult {
+                store: sealed.store,
+                outcome: ProduceOutcome::NotSealed,
+            };
+        }
+    };
+    match attach_sealed_deployed(n, mode, crypto, cert, suffix, sb) {
+        Some(cc) => ProduceBoxResult {
+            store: sealed.store,
+            outcome: ProduceOutcome::Done(cc),
+        },
+        None => ProduceBoxResult {
+            store: sealed.store,
+            outcome: ProduceOutcome::AttachFailed,
+        },
+    }
+}

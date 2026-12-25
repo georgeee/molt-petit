@@ -2229,4 +2229,741 @@ def select_wire_chain_list
       rest
 partial_fixpoint
 
+/-- [molt_petit::WireCertifiedChainList]
+    Source: 'src/lib.rs', lines 2036:0-2039:1
+    Visibility: public -/
+@[discriminant isize]
+inductive WireCertifiedChainList where
+| WCCNil : WireCertifiedChainList
+| WCCCons :
+  WireCertifiedChain →
+  WireCertifiedChainList →
+  WireCertifiedChainList
+
+/-- [molt_petit::select_deployed_wire_list]:
+    Source: 'src/lib.rs', lines 2042:0-2058:1
+    Visibility: public -/
+def select_deployed_wire_list
+  {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (delta : Std.U64)
+  (now : Std.U64) (mode : SelectMode) (crypto : C) (cur : CertifiedChain)
+  (cands : WireCertifiedChainList) :
+  Result CertifiedChain
+  := do
+  match cands with
+  | WireCertifiedChainList.WCCNil => ok cur
+  | WireCertifiedChainList.WCCCons cand rest =>
+    let next ←
+      select_deployed_wire CryptoDInst n delta now mode crypto cur cand
+    select_deployed_wire_list CryptoDInst n delta now mode crypto next rest
+partial_fixpoint
+
+/-- [molt_petit::RosterList]
+    Source: 'src/lib.rs', lines 2062:0-2065:1
+    Visibility: public -/
+@[discriminant isize]
+inductive RosterList where
+| RNil : RosterList
+| RCons : Std.U64 → RosterList → RosterList
+
+/-- [molt_petit::roster_lookup]:
+    Source: 'src/lib.rs', lines 2068:0-2079:1
+    Visibility: public -/
+def roster_lookup
+  (roster : RosterList) (idx : Std.U64) : Result (Option Std.U64) := do
+  match roster with
+  | RosterList.RNil => ok none
+  | RosterList.RCons v tl =>
+    if idx = 0#u64
+    then ok (some v)
+    else let i ← idx - 1#u64
+         roster_lookup tl i
+partial_fixpoint
+
+/-- [molt_petit::suffix_on_roster]:
+    Source: 'src/lib.rs', lines 2084:0-2107:1
+    Visibility: public -/
+def suffix_on_roster
+  (n : Std.U64) (now : Std.U64) (roster : RosterList)
+  (suffix : WireSignedChain) :
+  Result Bool
+  := do
+  if n = 0#u64
+  then ok false
+  else
+    match suffix with
+    | WireSignedChain.WNil => ok true
+    | WireSignedChain.WCons wb _ tl =>
+      if wb.slot > now
+      then ok false
+      else
+        let win ← wb.slot / n
+        let o ← roster_lookup roster win
+        let ok1 ←
+          match o with
+          | none => ok false
+          | some rv => ok (wb.key_index = rv)
+        if ok1
+        then suffix_on_roster n now roster tl
+        else ok false
+partial_fixpoint
+
+/-- [molt_petit::select_node_wire]:
+    Source: 'src/lib.rs', lines 2112:0-2145:1
+    Visibility: public -/
+def select_node_wire
+  {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (delta : Std.U64)
+  (now : Std.U64) (mode : SelectMode) (roster : RosterList) (crypto : C)
+  (cur : CertifiedChain) (cand : WireCertifiedChain) :
+  Result CertifiedChain
+  := do
+  match mode with
+  | SelectMode.Plain =>
+    select_deployed_wire CryptoDInst n delta now SelectMode.Plain crypto cur
+      cand
+  | SelectMode.KeyMono =>
+    select_deployed_wire CryptoDInst n delta now SelectMode.KeyMono crypto cur
+      cand
+  | SelectMode.Sched _ =>
+    select_deployed_wire CryptoDInst n delta now mode crypto cur cand
+  | SelectMode.Lock =>
+    match cand with
+    | WireCertifiedChain.WInvalid => ok cur
+    | WireCertifiedChain.WCC _ wsfx =>
+      let b ← suffix_on_roster n now roster wsfx
+      if b
+      then
+        select_deployed_wire CryptoDInst n delta now SelectMode.Lock crypto cur
+          cand
+      else ok cur
+
+/-- [molt_petit::select_node_wire_list]:
+    Source: 'src/lib.rs', lines 2148:0-2165:1
+    Visibility: public -/
+def select_node_wire_list
+  {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (delta : Std.U64)
+  (now : Std.U64) (mode : SelectMode) (roster : RosterList) (crypto : C)
+  (cur : CertifiedChain) (cands : WireCertifiedChainList) :
+  Result CertifiedChain
+  := do
+  match cands with
+  | WireCertifiedChainList.WCCNil => ok cur
+  | WireCertifiedChainList.WCCCons cand rest =>
+    let next ←
+      select_node_wire CryptoDInst n delta now mode roster crypto cur cand
+    select_node_wire_list CryptoDInst n delta now mode roster crypto next rest
+partial_fixpoint
+
+/-- [molt_petit::floors_state_get]:
+    Source: 'src/lib.rs', lines 2168:0-2179:1 -/
+def floors_state_get
+  (idx : Std.U64) (fl : FloorsG Std.U64) : Result Std.U64 := do
+  match fl with
+  | FloorsG.FNil => ok 0#u64
+  | FloorsG.FCons f tl =>
+    if idx = 0#u64
+    then ok f
+    else let i ← idx - 1#u64
+         floors_state_get i tl
+partial_fixpoint
+
+/-- [molt_petit::max_u64]:
+    Source: 'src/lib.rs', lines 2181:0-2187:1 -/
+def max_u64 (a : Std.U64) (b : Std.U64) : Result Std.U64 := do
+  if a < b
+  then ok b
+  else ok a
+
+/-- [molt_petit::suffix_key_floor]:
+    Source: 'src/lib.rs', lines 2189:0-2201:1 -/
+def suffix_key_floor
+  (n : Std.U64) (me : Std.U64) (acc : Std.U64) (suffix : SignedChain) :
+  Result Std.U64
+  := do
+  match suffix with
+  | SignedChain.SNil => ok acc
+  | SignedChain.SCons b _ tl =>
+    let i ← producer_for_slot n b.slot
+    let next ← if i = me
+                 then max_u64 acc b.key_index
+                 else ok acc
+    suffix_key_floor n me next tl
+partial_fixpoint
+
+/-- [molt_petit::key_floor_deployed]:
+    Source: 'src/lib.rs', lines 2205:0-2216:1
+    Visibility: public -/
+def key_floor_deployed
+  (n : Std.U64) (me : Std.U64) (floors : FloorsG Std.U64)
+  (suffix : SignedChain) :
+  Result Std.U64
+  := do
+  if n = 0#u64
+  then ok 0#u64
+  else
+    let cert_floor ← floors_state_get me floors
+    suffix_key_floor n me cert_floor suffix
+
+/-- [molt_petit::choose_key_deployed]:
+    Source: 'src/lib.rs', lines 2221:0-2248:1
+    Visibility: public -/
+def choose_key_deployed
+  (n : Std.U64) (at_slot : Std.U64) (mode : SelectMode) (own_ki : Std.U64)
+  (floors : FloorsG Std.U64) (suffix : SignedChain) :
+  Result (Option Std.U64)
+  := do
+  if n = 0#u64
+  then ok none
+  else
+    match mode with
+    | SelectMode.Plain => ok (some own_ki)
+    | SelectMode.KeyMono =>
+      let me ← producer_for_slot n at_slot
+      let fl ← key_floor_deployed n me floors suffix
+      let i ← max_u64 own_ki fl
+      ok (some i)
+    | SelectMode.Sched era =>
+      if era = 0#u64
+      then ok none
+      else let i ← at_slot / era
+           ok (some i)
+    | SelectMode.Lock => ok (some own_ki)
+
+/-- [molt_petit::mode_deployed_ok]:
+    Source: 'src/lib.rs', lines 2251:0-2271:1 -/
+def mode_deployed_ok
+  {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (mode : SelectMode)
+  (crypto : C) (cert : Hash) (st : CertStateG Std.U64) (stripped : Chain) :
+  Result Bool
+  := do
+  match mode with
+  | SelectMode.Plain => ok true
+  | SelectMode.KeyMono =>
+    let fg ← CryptoDInst.cert_floors_state crypto cert
+    let fl ← floors_of_state 0#u64 fg
+    let b ← floors_shape_ok n fl
+    if b
+    then key_mono_from n fl stripped
+    else ok false
+  | SelectMode.Sched era => sched_pin_ok era stripped
+  | SelectMode.Lock =>
+    let g ← CryptoDInst.cert_gen crypto cert
+    lockstep_from n st.tip_slot g stripped
+
+/-- [molt_petit::suffix_and_mode_ok]:
+    Source: 'src/lib.rs', lines 2274:0-2284:1 -/
+def suffix_and_mode_ok
+  {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (mode : SelectMode)
+  (crypto : C) (cert : Hash) (st : CertStateG Std.U64) (stripped : Chain) :
+  Result Bool
+  := do
+  let cl ← claim_of_state n st
+  let b ← validate_suffix n cl stripped
+  if b
+  then mode_deployed_ok CryptoDInst n mode crypto cert st stripped
+  else ok false
+
+/-- [molt_petit::propose_block_deployed]:
+    Source: 'src/lib.rs', lines 2290:0-2362:1
+    Visibility: public -/
+def propose_block_deployed
+  {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (me : Std.U64)
+  (at_slot : Std.U64) (mode : SelectMode) (own_ki : Std.U64)
+  (contents_hash : Hash) (crypto : C) (cert : Hash) (suffix : SignedChain) :
+  Result (Option Block)
+  := do
+  if n = 0#u64
+  then ok none
+  else
+    if n > 9223372036854775806#u64
+    then ok none
+    else
+      if at_slot = 0#u64
+      then ok none
+      else
+        if at_slot = 18446744073709551615#u64
+        then ok none
+        else
+          let i ← 18446744073709551615#u64 - 1#u64
+          let i1 ← i - at_slot
+          if n > i1
+          then ok none
+          else
+            let i2 ← producer_for_slot n at_slot
+            if i2 != me
+            then ok none
+            else
+              let st ← CryptoDInst.cert_state crypto cert
+              let tip_s ← signed_tip_slot_from st.tip_slot suffix
+              if at_slot <= tip_s
+              then ok none
+              else
+                match mode with
+                | SelectMode.Plain =>
+                  let o ←
+                    choose_key_deployed n at_slot SelectMode.Plain own_ki
+                      FloorsG.FNil suffix
+                  match o with
+                  | none => ok none
+                  | some k =>
+                    if st.tip_slot > 18446744073709551613#u64
+                    then ok none
+                    else
+                      if st.tip_height = 18446744073709551615#u64
+                      then ok none
+                      else
+                        let tip_h ←
+                          signed_tip_height_from st.tip_height suffix
+                        if tip_h = 18446744073709551615#u64
+                        then ok none
+                        else
+                          let tip_i ←
+                            signed_tip_id_from
+                              {
+                                a := st.tip_id.a,
+                                b := st.tip_id.b,
+                                c := st.tip_id.c,
+                                d := st.tip_id.d
+                              } suffix
+                          let h ← CryptoDInst.cert_tip_sig crypto cert
+                          let parent_sig ← signed_tip_sig_from h suffix
+                          let i3 ← tip_h + 1#u64
+                          let id ←
+                            CryptoDInst.block_id crypto at_slot i3 (some tip_i)
+                              (some parent_sig) contents_hash k
+                          let c ← strip_sigs suffix
+                          let b ←
+                            clone_block
+                              {
+                                slot := at_slot,
+                                height := i3,
+                                prev := (some tip_i),
+                                id,
+                                contents_hash,
+                                key_index := k
+                              }
+                          let extended ← append_block c b
+                          let b1 ←
+                            suffix_and_mode_ok CryptoDInst n SelectMode.Plain
+                              crypto cert st extended
+                          if b1
+                          then
+                            ok (some
+                              {
+                                slot := at_slot,
+                                height := i3,
+                                prev := (some tip_i),
+                                id,
+                                contents_hash,
+                                key_index := k
+                              })
+                          else ok none
+                | SelectMode.KeyMono =>
+                  let floors_st ← CryptoDInst.cert_floors_state crypto cert
+                  let o ←
+                    choose_key_deployed n at_slot SelectMode.KeyMono own_ki
+                      floors_st suffix
+                  match o with
+                  | none => ok none
+                  | some k =>
+                    if st.tip_slot > 18446744073709551613#u64
+                    then ok none
+                    else
+                      if st.tip_height = 18446744073709551615#u64
+                      then ok none
+                      else
+                        let tip_h ←
+                          signed_tip_height_from st.tip_height suffix
+                        if tip_h = 18446744073709551615#u64
+                        then ok none
+                        else
+                          let tip_i ←
+                            signed_tip_id_from
+                              {
+                                a := st.tip_id.a,
+                                b := st.tip_id.b,
+                                c := st.tip_id.c,
+                                d := st.tip_id.d
+                              } suffix
+                          let h ← CryptoDInst.cert_tip_sig crypto cert
+                          let parent_sig ← signed_tip_sig_from h suffix
+                          let i3 ← tip_h + 1#u64
+                          let id ←
+                            CryptoDInst.block_id crypto at_slot i3 (some tip_i)
+                              (some parent_sig) contents_hash k
+                          let c ← strip_sigs suffix
+                          let b ←
+                            clone_block
+                              {
+                                slot := at_slot,
+                                height := i3,
+                                prev := (some tip_i),
+                                id,
+                                contents_hash,
+                                key_index := k
+                              }
+                          let extended ← append_block c b
+                          let b1 ←
+                            suffix_and_mode_ok CryptoDInst n SelectMode.KeyMono
+                              crypto cert st extended
+                          if b1
+                          then
+                            ok (some
+                              {
+                                slot := at_slot,
+                                height := i3,
+                                prev := (some tip_i),
+                                id,
+                                contents_hash,
+                                key_index := k
+                              })
+                          else ok none
+                | SelectMode.Sched _ =>
+                  let o ←
+                    choose_key_deployed n at_slot mode own_ki FloorsG.FNil
+                      suffix
+                  match o with
+                  | none => ok none
+                  | some k =>
+                    if st.tip_slot > 18446744073709551613#u64
+                    then ok none
+                    else
+                      if st.tip_height = 18446744073709551615#u64
+                      then ok none
+                      else
+                        let tip_h ←
+                          signed_tip_height_from st.tip_height suffix
+                        if tip_h = 18446744073709551615#u64
+                        then ok none
+                        else
+                          let tip_i ←
+                            signed_tip_id_from
+                              {
+                                a := st.tip_id.a,
+                                b := st.tip_id.b,
+                                c := st.tip_id.c,
+                                d := st.tip_id.d
+                              } suffix
+                          let h ← CryptoDInst.cert_tip_sig crypto cert
+                          let parent_sig ← signed_tip_sig_from h suffix
+                          let i3 ← tip_h + 1#u64
+                          let id ←
+                            CryptoDInst.block_id crypto at_slot i3 (some tip_i)
+                              (some parent_sig) contents_hash k
+                          let c ← strip_sigs suffix
+                          let b ←
+                            clone_block
+                              {
+                                slot := at_slot,
+                                height := i3,
+                                prev := (some tip_i),
+                                id,
+                                contents_hash,
+                                key_index := k
+                              }
+                          let extended ← append_block c b
+                          let b1 ←
+                            suffix_and_mode_ok CryptoDInst n mode crypto cert
+                              st extended
+                          if b1
+                          then
+                            ok (some
+                              {
+                                slot := at_slot,
+                                height := i3,
+                                prev := (some tip_i),
+                                id,
+                                contents_hash,
+                                key_index := k
+                              })
+                          else ok none
+                | SelectMode.Lock =>
+                  let o ←
+                    choose_key_deployed n at_slot SelectMode.Lock own_ki
+                      FloorsG.FNil suffix
+                  match o with
+                  | none => ok none
+                  | some k =>
+                    if st.tip_slot > 18446744073709551613#u64
+                    then ok none
+                    else
+                      if st.tip_height = 18446744073709551615#u64
+                      then ok none
+                      else
+                        let tip_h ←
+                          signed_tip_height_from st.tip_height suffix
+                        if tip_h = 18446744073709551615#u64
+                        then ok none
+                        else
+                          let tip_i ←
+                            signed_tip_id_from
+                              {
+                                a := st.tip_id.a,
+                                b := st.tip_id.b,
+                                c := st.tip_id.c,
+                                d := st.tip_id.d
+                              } suffix
+                          let h ← CryptoDInst.cert_tip_sig crypto cert
+                          let parent_sig ← signed_tip_sig_from h suffix
+                          let i3 ← tip_h + 1#u64
+                          let id ←
+                            CryptoDInst.block_id crypto at_slot i3 (some tip_i)
+                              (some parent_sig) contents_hash k
+                          let c ← strip_sigs suffix
+                          let b ←
+                            clone_block
+                              {
+                                slot := at_slot,
+                                height := i3,
+                                prev := (some tip_i),
+                                id,
+                                contents_hash,
+                                key_index := k
+                              }
+                          let extended ← append_block c b
+                          let b1 ←
+                            suffix_and_mode_ok CryptoDInst n SelectMode.Lock
+                              crypto cert st extended
+                          if b1
+                          then
+                            ok (some
+                              {
+                                slot := at_slot,
+                                height := i3,
+                                prev := (some tip_i),
+                                id,
+                                contents_hash,
+                                key_index := k
+                              })
+                          else ok none
+
+/-- [molt_petit::SignedBlock]
+    Source: 'src/lib.rs', lines 2365:0-2368:1
+    Visibility: public -/
+structure SignedBlock where
+  block : Block
+  sig : Hash
+
+/-- [molt_petit::SealStore]
+    Source: 'src/lib.rs', lines 2372:0-2375:1
+    Visibility: public -/
+@[discriminant isize]
+inductive SealStore where
+| Empty : SealStore
+| Entry : SignedBlock → SealStore → SealStore
+
+/-- [molt_petit::SealResult]
+    Source: 'src/lib.rs', lines 2378:0-2381:1
+    Visibility: public -/
+structure SealResult where
+  store : SealStore
+  entry : Option SignedBlock
+
+/-- [molt_petit::clone_signed_block]:
+    Source: 'src/lib.rs', lines 2383:0-2388:1 -/
+def clone_signed_block (sb : SignedBlock) : Result SignedBlock := do
+  let b ← clone_block sb.block
+  ok { sb with block := b }
+
+/-- [molt_petit::seal_lookup]:
+    Source: 'src/lib.rs', lines 2391:0-2402:1
+    Visibility: public -/
+def seal_lookup
+  (store : SealStore) (slot : Std.U64) : Result (Option SignedBlock) := do
+  match store with
+  | SealStore.Empty => ok none
+  | SealStore.Entry sb rest =>
+    if sb.block.slot = slot
+    then let sb1 ← clone_signed_block sb
+         ok (some sb1)
+    else seal_lookup rest slot
+partial_fixpoint
+
+/-- [molt_petit::seal_with]:
+    Source: 'src/lib.rs', lines 2406:0-2422:1
+    Visibility: public -/
+def seal_with
+  (store : SealStore) (block : Block) (sig : Hash) : Result SealResult := do
+  let o ← seal_lookup store block.slot
+  match o with
+  | none =>
+    let ret ← clone_signed_block { block, sig }
+    ok { store := (SealStore.Entry { block, sig } store), entry := (some ret) }
+  | some _ => ok { store, entry := o }
+
+/-- [molt_petit::seal_block]:
+    Source: 'src/lib.rs', lines 2428:0-2463:1
+    Visibility: public -/
+def seal_block
+  {C : Type} (CryptoInst : Crypto C) (n : Std.U64) (me : Std.U64)
+  (window_open : Bool) (sk : Option Hash) (crypto : C) (store : SealStore)
+  (block : Block) :
+  Result SealResult
+  := do
+  let o ← seal_lookup store block.slot
+  match o with
+  | none =>
+    if n = 0#u64
+    then ok { store, entry := none }
+    else
+      if block.slot = 0#u64
+      then ok { store, entry := none }
+      else
+        let i ← producer_for_slot n block.slot
+        if i != me
+        then ok { store, entry := none }
+        else
+          if window_open
+          then
+            match sk with
+            | none => ok { store, entry := none }
+            | some k =>
+              let sig ← CryptoInst.sign crypto k block
+              let pk ← CryptoInst.key_for crypto i block.key_index
+              let b ← CryptoInst.verify crypto pk block sig
+              if b
+              then seal_with store block sig
+              else ok { store, entry := none }
+          else ok { store, entry := none }
+  | some _ => ok { store, entry := o }
+
+/-- [molt_petit::attach_sealed_deployed]:
+    Source: 'src/lib.rs', lines 2470:0-2534:1
+    Visibility: public -/
+def attach_sealed_deployed
+  {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (mode : SelectMode)
+  (crypto : C) (cert : Hash) (suffix : SignedChain) (sealed : SignedBlock) :
+  Result (Option CertifiedChain)
+  := do
+  if n = 0#u64
+  then ok none
+  else
+    if n > 9223372036854775806#u64
+    then ok none
+    else
+      if sealed.block.slot = 18446744073709551615#u64
+      then ok none
+      else
+        let i ← 18446744073709551615#u64 - 1#u64
+        let i1 ← i - sealed.block.slot
+        if n > i1
+        then ok none
+        else
+          let st ← CryptoDInst.cert_state crypto cert
+          if st.tip_slot > 18446744073709551613#u64
+          then ok none
+          else
+            if st.tip_height = 18446744073709551615#u64
+            then ok none
+            else
+              let tip_s ← signed_tip_slot_from st.tip_slot suffix
+              if sealed.block.slot <= tip_s
+              then ok none
+              else
+                let tip_h ← signed_tip_height_from st.tip_height suffix
+                if sealed.block.height = 0#u64
+                then ok none
+                else
+                  let i2 ← sealed.block.height - 1#u64
+                  if i2 != tip_h
+                  then ok none
+                  else
+                    let tip_i ←
+                      signed_tip_id_from
+                        {
+                          a := st.tip_id.a,
+                          b := st.tip_id.b,
+                          c := st.tip_id.c,
+                          d := st.tip_id.d
+                        } suffix
+                    let (o, prev_ok) ←
+                      match sealed.block.prev with
+                      | none => ok (none, false)
+                      | some p =>
+                        do
+                        let prev_ok1 ← hash_eq p tip_i
+                        ok (sealed.block.prev, prev_ok1)
+                    if prev_ok
+                    then
+                      let h ← CryptoDInst.cert_tip_sig crypto cert
+                      let tip_sig ← signed_tip_sig_from h suffix
+                      let expected_id ←
+                        CryptoDInst.block_id crypto sealed.block.slot
+                          sealed.block.height o (some tip_sig)
+                          sealed.block.contents_hash sealed.block.key_index
+                      let b ← hash_eq sealed.block.id expected_id
+                      if b
+                      then
+                        let i3 ← producer_for_slot n sealed.block.slot
+                        let pk ←
+                          CryptoDInst.CryptoInst.key_for crypto i3
+                            sealed.block.key_index
+                        let b1 ←
+                          CryptoDInst.CryptoInst.verify crypto pk
+                            { sealed.block with prev := o } sealed.sig
+                        if b1
+                        then
+                          let c ← strip_sigs suffix
+                          let b2 ←
+                            clone_block { sealed.block with prev := o }
+                          let extended ← append_block c b2
+                          let b3 ←
+                            suffix_and_mode_ok CryptoDInst n mode crypto cert
+                              st extended
+                          if b3
+                          then
+                            let new_suffix ←
+                              append_signed suffix
+                                { sealed.block with prev := o } sealed.sig
+                            ok (some (CertifiedChain.CC cert new_suffix))
+                          else ok none
+                        else ok none
+                      else ok none
+                    else ok none
+
+/-- [molt_petit::ProduceOutcome]
+    Source: 'src/lib.rs', lines 2537:0-2542:1
+    Visibility: public -/
+@[discriminant isize]
+inductive ProduceOutcome where
+| Rejected : ProduceOutcome
+| NotSealed : ProduceOutcome
+| AttachFailed : ProduceOutcome
+| Done : CertifiedChain → ProduceOutcome
+
+/-- [molt_petit::ProduceBoxResult]
+    Source: 'src/lib.rs', lines 2545:0-2548:1
+    Visibility: public -/
+structure ProduceBoxResult where
+  store : SealStore
+  outcome : ProduceOutcome
+
+/-- [molt_petit::produce_with_box]:
+    Source: 'src/lib.rs', lines 2552:0-2605:1
+    Visibility: public -/
+def produce_with_box
+  {C : Type} (CryptoDInst : CryptoD C) (n : Std.U64) (me : Std.U64)
+  (at_slot : Std.U64) (mode : SelectMode) (own_ki : Std.U64)
+  (contents_hash : Hash) (window_open : Bool) (sk : Option Hash) (crypto : C)
+  (store : SealStore) (cert : Hash) (suffix : SignedChain) :
+  Result ProduceBoxResult
+  := do
+  let o ←
+    propose_block_deployed CryptoDInst n me at_slot mode own_ki contents_hash
+      crypto cert suffix
+  match o with
+  | none => ok { store, outcome := ProduceOutcome.Rejected }
+  | some b =>
+    let sealed ←
+      seal_block CryptoDInst.CryptoInst n me window_open sk crypto store b
+    match sealed.entry with
+    | none => ok { store := sealed.store, outcome := ProduceOutcome.NotSealed }
+    | some entry =>
+      let o1 ←
+        attach_sealed_deployed CryptoDInst n mode crypto cert suffix entry
+      match o1 with
+      | none =>
+        ok { store := sealed.store, outcome := ProduceOutcome.AttachFailed }
+      | some cc =>
+        ok { store := sealed.store, outcome := (ProduceOutcome.Done cc) }
+
 end molt_petit
