@@ -100,7 +100,7 @@ Protocol with Recursive Certificates\par}
 \begin{abstract}
 Molt Petit is a consensus protocol for a fixed set of $n$ validators.
 They take turns producing blocks in time slots, without voting.
-A chain is valid only if every complete window of $n$ consecutive slots holds blocks from at least two thirds of them.
+A chain is valid only if every complete window of $n$ consecutive slots holds blocks from at least two thirds of the validators.
 
 A light client keeps only a clock and fixed setup data.
 From any peer, it downloads a certificate of constant size and a few recent signed blocks.
@@ -114,14 +114,14 @@ All three key-rotation modes tolerate lost keys, and two also tolerate stolen ke
 
 The proofs are checked in Lean~4.
 The theorems on light-client safety, finality and liveness cover our Rust code.
-The proof system and its circuits are trusted.
-In our prototype with $n = 7$ and post-quantum signatures, extending the certificate costs about $2.9$\,s per block on a desktop CPU, not counting the time to build the circuit.
+The proof system and its circuits are trusted, not proved.
+To measure the cost, we built a prototype. It is a demonstration and not meant for deployment, but it runs real post-quantum cryptography of a kind that could be used in production.
+With $n = 7$ and SPHINCS+ signatures, it extends the certificate in about $2.9$\,s per block on a desktop CPU, not counting the time to build the circuit.
 \end{abstract}
 
 \section{Overview}
 
 Offline light clients such as wallets, bridges, and embedded devices must verify consensus state without replaying the full history, trusting a service, or tracking committee hand-offs.
-Mina~\cite{mina} showed how a constant-size recursive proof solves this for a stake-based chain with probabilistic settlement.
 Molt Petit gives such clients a fixed rule: check one certificate and a few recent blocks, then trust everything below a fixed depth.
 
 \paragraph{What a client does.}
@@ -138,14 +138,13 @@ If all three pass, it trusts every block at least $n$ blocks below the newest on
 \paragraph{Why it works.}
 The $n$ validators take turns in a public round-robin schedule over time slots.
 Every complete window of $n$ consecutive slots must hold at least $\quorum = \lceil 2n/3 \rceil$ blocks.
-So two valid chains that both complete a window share at least $2\quorum - n$ of its slots.
-This is more than $\fmax = \lfloor (n-1)/3 \rfloor$, the number of \emph{exposed} slots the protocol tolerates per window. A slot is exposed if someone other than an honest validator can sign for it.
-At least one shared slot was therefore signed by an honest validator, who signs only once per slot.
-Both chains hold that same block, and they agree on everything below it.
+The rest is the classical counting argument of Byzantine fault tolerance: if fewer than $n/3$ slots of a window are \emph{exposed}, meaning that someone other than an honest validator can sign for them, then any two valid chains that complete the window both have a block in some slot that is not exposed.
+An honest validator signs only once per slot, so this is the same block, and the chains agree on everything up to it.
 
-For example, with $n = 7$, a window needs $5$ blocks.
-Two chains then share at least $3$ of its $7$ slots.
-At most $2$ slots are exposed, so at least one shared slot was signed honestly.
+\paragraph{Similar systems.}
+Mina~\cite{mina} also gives clients a recursive proof of constant size, for a proof-of-stake chain whose blocks settle with high probability.
+Ouroboros-BFT~\cite{oubft} also takes turns without votes and tolerates fewer than $n/3$ faults, on a synchronous network.
+Section~\ref{sec:related} compares Molt Petit with these and other systems.
 
 \paragraph{Key rotation.}
 Validators can replace their signing keys inside the protocol.
@@ -162,7 +161,8 @@ The proofs assume limited key exposure, unforgeable signatures, honest validator
 All proofs are checked in Lean~4~\cite{lean} and use only its standard axioms.
 We translate our Rust code into Lean with Charon and Aeneas~\cite{aeneas} and prove the theorems on safety, finality and liveness for the translated code (finality and liveness up to any 64-bit last slot).
 Some of the results were also proved for a TypeScript implementation (translated with Thales~\cite{thales}); in our AI-driven development workflow, this helped keep Rust specifics out of most of the Lean model.
-Section~\ref{sec:limitations} lists what is trusted, and Appendix~\ref{app:lean} gives the Lean names.
+The proof system and its circuits are not proved. Our prototype only shows that they work together and what they cost (Section~\ref{sec:impl}).
+Section~\ref{sec:limitations} lists everything that is trusted, and Appendix~\ref{app:lean} gives the Lean names.
 
 \paragraph{The price.}
 The roster is closed, and all validators have equal weight.
@@ -263,8 +263,8 @@ A block's signature carries the signing public key, its delegation, and the sign
 A deployment uses one of three \emph{rotation modes}. Each adds one rule about key versions:
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \emph{Mode~1 (reactive)}: along a chain, each validator's key version never decreases.
-\item \emph{Mode~2 (scheduled)}: a public schedule $\mathit{gen}$, fixed at setup, gives the lowest version allowed at each slot: $\mathit{gen}(\mathit{slot}) \le \mathit{keyIndex}$.
-  An \emph{era} is a run of slots with one scheduled version. In our Rust code $\mathit{gen}(s) = \lfloor s/E \rfloor$ with era length $E \ge 1$.
+\item \emph{Mode~2 (scheduled)}: a public schedule $\mathit{gen}$, fixed at setup and never decreasing, gives the lowest version allowed at each slot: $\mathit{gen}(\mathit{slot}) \le \mathit{keyIndex}$.
+  An \emph{era} is a run of slots with one scheduled version. Our Rust code uses $\mathit{gen}(s) = \lfloor s/E \rfloor$ with era length $E \ge 1$, and so do the theorems about that code. The mode~2 theorems about the protocol model hold for every such schedule $\mathit{gen}$; liveness also needs $\mathit{gen}(0) = 0$.
 \item \emph{Mode~3 (lockstep)}: slots are divided into fixed \emph{grid windows}; grid window $W$ is $[Wn,\, Wn + n - 1]$.
   All blocks in one grid window use the same version, and this version never decreases from one grid window to the next.
 \end{itemize}
@@ -281,9 +281,9 @@ A block is \emph{admissible} if its signature verifies for its producer and its 
 
 \begin{definition}[Certified chain]\label{def:certchain}
 A \emph{certified chain} is a \emph{certificate} followed by a \emph{suffix} of signed blocks.
-The certificate is a recursive proof of constant size. It stands for all blocks below the suffix, the \emph{certified prefix}.
+The certificate stands for all blocks below the suffix, the \emph{certified prefix}.
 The blocks of a certified chain are those of the certified prefix and of the suffix. When the suffix is not empty, its newest block is the chain's tip.
-Its public output, the \emph{claim}, gives
+The certificate's public output, the \emph{claim}, gives
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item the slot, height, id and signature of the newest certified block;
 \item the slots of the certified blocks in the last $n - 1$ slots up to the newest one, which are needed to count windows that reach from the prefix into the suffix; and
@@ -291,9 +291,10 @@ Its public output, the \emph{claim}, gives
 \end{itemize}
 \end{definition}
 
-Each step of the recursion verifies the previous proof and adds one checked block.
-
-We state our main results for certified chains, which are the more general form: a certificate can simply be the list of the signed blocks before the suffix, checked one by one, and then the certified chain is a full chain.
+We have in mind a recursive proof of constant size, where each step verifies the previous proof and adds one checked block.
+But the theorems assume nothing about the size or form of a certificate. They need it to be sound (Assumption~\ref{ass:cert}), and the Rust theorems add conditions on how the code reads and checks it (Appendix~\ref{app:rust}).
+A certificate can also simply be the list of all signed blocks from genesis up to the suffix, checked one by one. Then the certified chain is a full chain.
+So we state our main results for certified chains, and they cover both cases.
 
 \subsection{The rules a node runs}
 \label{sec:rules}
@@ -311,18 +312,6 @@ It accepts a certified chain if:
 \item the suffix follows the mode's rule, starting from the versions in the claim.
 \end{enumerate}
 
-\paragraph{Produce.}
-At the start of its own slot $s \ge 1$, right after Select, a validator saves the chain it holds, once and in lasting storage.
-Then it runs these steps on the saved chain:
-\begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
-\item build a block for slot $s$. In mode~1, its key version is the validator's current one, raised to its floor on the chain if that is higher. In mode~2 it is $\mathit{gen}(s)$, and in mode~3 it is $\mathit{rosterGen}(\lfloor s/n \rfloor)$;
-\item stop if the extended chain would break the validation rule. We say that the run is \emph{rejected};
-\item give the block to the signing box (Definition~\ref{def:honest}), and stop if the box returns nothing; and
-\item extend the saved chain by the signed block that the box returned, check the result against the validation rule, and if it passes, return and send it.
-\end{enumerate}
-The validator can crash at any point and start again, and several runs can work at the same time.
-Every run that finishes sends the same chain, because all runs use the same saved chain and the box returns the same signed block to each.
-
 \paragraph{Select.}
 At slot $\mathit{now}$, a node that holds chain $c$ switches to a received chain $c'$ if and only if:
 \begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
@@ -334,9 +323,24 @@ At slot $\mathit{now}$, a node that holds chain $c$ switches to a received chain
 \end{enumerate}
 Without the mode~3 check in rule~1, a single bad block could tie a whole grid window to a wrong version.
 Light clients do not know $\mathit{rosterGen}$ and do not make this check.
+Rule~2 makes no allowance for fast clocks. The client rule in Section~\ref{sec:verifier-rule} does, because a client never extends a chain.
+Before it produces for slot $s$, a node runs Select with $\mathit{now} = s - 1$ (Section~\ref{sec:liveness}). If it switched to a chain whose tip already has slot $s$ or later, it could not extend that chain in slot $s$, because slots strictly increase.
+A chain that arrives too early must be kept for a later Select; the delivery condition (Definition~\ref{def:runcond}) assumes this.
 Rule~4, the \emph{start-up rule}, excludes chains that have no complete window, because the density rule does not check them.
 Section~\ref{sec:liveness} explains the limit on $\Delta$ and the cost of the tie-break in rule~5.
 Selection matters for finality and liveness only. Light-client safety holds for any two certified chains that clients accept.
+
+\paragraph{Produce.}
+At the start of its own slot $s \ge 1$, a validator first runs Select with $\mathit{now} = s - 1$ and saves the chain it then holds, once and in lasting storage.
+Then it runs these steps on the saved chain:
+\begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item build a block for slot $s$. In mode~1, its key version is the validator's current one, raised to its floor on the chain if that is higher. In mode~2 it is $\mathit{gen}(s)$, and in mode~3 it is $\mathit{rosterGen}(\lfloor s/n \rfloor)$;
+\item stop if the extended chain would break the validation rule. We say that the run is \emph{rejected};
+\item give the block to the signing box (Definition~\ref{def:honest}), and stop if the box returns nothing; and
+\item extend the saved chain by the signed block that the box returned, check the result against the validation rule, and if it passes, return and send it.
+\end{enumerate}
+The validator can crash at any point and start again, and several runs can work at the same time.
+Every run that finishes sends the same chain, because all runs use the same saved chain and the box returns the same signed block to each.
 
 \paragraph{Compact.}
 A node can fold old suffix blocks into the certificate, one at a time.
@@ -920,7 +924,6 @@ The circuit around the step recomputes the block id and verifies the signature a
 
 The formal verification ends at the step function.
 The proof system and the circuits are not verified, so Assumption~\ref{ass:cert} rests on them.
-The prototype shows the algorithm and measures its cost. It is not production grade and has not been audited.
 
 \begin{triage}{T12}{Whole-chain circuit, completeness, and fold lemmas}
 The generic whole-chain validator \code{valid\_chain\_be}, which the benchmark circuits run over plonky2, is proved for native 64-bit integers only: sound for links and density when $n < 2^{63} - 1$ (\code{valid\_chain\_be\_validChain}) and complete for $n \ge 1$ with roster size, slots, and heights below $2^{62}$ (\code{valid\_chain\_be\_complete}).
@@ -929,7 +932,9 @@ The mode-free Rust theorem needs only \code{AttestsCore}, which each mode's fold
 \end{triage}
 
 \paragraph{The prototype.}
-The prototype uses the Goldilocks field and the Poseidon hash~\cite{poseidon}.
+We built the prototype for demonstration: to show a realistic setup and to measure its cost. We do not plan to deploy it, and it has not been audited.
+It is not a mock. It makes and checks real proofs and signatures, with cryptography of a kind that could be used in production, although a real deployment may choose other schemes.
+It uses the Goldilocks field and the Poseidon hash~\cite{poseidon}.
 It signs blocks with SPHINCS+~\cite{sphincsplus} (parameter set 128s) or XMSS~\cite{xmssrfc}, and delegations with SPHINCS+.
 Both schemes run over Poseidon, so they are not the standards FIPS~205~\cite{fips205} and RFC~8391.
 An XMSS key must never use a leaf twice. Losing or rolling back the signer's leaf counter counts as exposure, not as key loss.
@@ -958,7 +963,10 @@ time per signed block, maximum & $3.5$\,s & $2.0$\,s \\
 The fold step is the largest part of this time.
 Without signature checks, a fold step takes $0.69$--$0.73$\,s.
 The certificate with signature checks is $143$\,KiB at any chain length and verifies in about $5$\,ms.
-The consensus rule itself is cheap: checking it for $8$ blocks in a separate circuit takes $0.071$\,s (Appendix~\ref{app:cost}).
+The consensus rule itself is cheap: checking links and windows for $8$ blocks in a separate circuit takes $0.071$\,s, under $2\%$ of the time of the circuits that also check $8$ SPHINCS+ signatures (Appendix~\ref{app:cost}).
+
+The prototype proves consensus only, not state transitions. On a chain that also proves its state transitions, the fold certificate comes on top.
+At the SPHINCS+ median of about $2.9$\,s per block, it adds less than $2\%$ if proving the state transitions of one block takes more than $2.5$ minutes on the same machine, not counting the work to join the two proofs.
 
 A slot of $\tau = 4$\,s is longer than the measured maximum of $3.5$\,s, so a prover that builds the circuit only once keeps up with block production.
 After an outage of such a prover, the backlog is gone after at most seven times the length of the outage.
