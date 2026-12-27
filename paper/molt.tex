@@ -162,7 +162,7 @@ For example, mode~3 has a limit for each key version: fewer than $n/3$ validator
 In this budget, thefts of different versions do not add up (only thefts of the same version do), and the number of rotations has no limit. So for $n \ge 4$, even every validator may have a key stolen over time.
 
 \paragraph{What is proved.}
-\emph{Safety}: certified chains that any two clients accept, at any two times, agree on every block at the trusted depth (Theorem~\ref{thm:lc}; Section~\ref{sec:rotation} for each rotation mode).
+\emph{Safety}: certified chains that any two clients accept, at any two times, agree on every block at the trusted depth (Theorems~\ref{thm:k}, \ref{thm:sched} and~\ref{thm:lock-time}, one for each rotation mode).
 \emph{Finality}: an honest node never reverts a block at depth $n$ (Theorem~\ref{thm:final}).
 \emph{Liveness}: under a budget of about $n/6$ bad slots per window, the chain keeps growing (Theorem~\ref{thm:live-run}), and no larger budget would do (Section~\ref{sec:liveness}).
 The proofs assume limited key exposure, unforgeable signatures, honest validators that sign once per slot, a random-oracle block hash, a sound certificate, and bounded clock error (Section~\ref{sec:assumptions}). Liveness also needs bounded message delay (Definition~\ref{def:runcond}).
@@ -414,7 +414,7 @@ Which versions count depends on the rotation mode (Section~\ref{sec:rotation}).
 In mode~2, a stolen version $j$ counts only for slots $s$ with $\mathit{gen}(s) \le j$. Once the schedule has moved to a newer version, a stolen old one exposes none of the later slots.
 In mode~3, light-client safety under key theft has its own budget instead, which counts stolen keys version by version (Definition~\ref{def:lock-time-budget}).
 In mode~1, every version counts, because a thief can still use a retired key to sign blocks on a fork that does not contain the rotation.
-Every version also counts in Theorem~\ref{thm:lc}, which does not use any rule on key versions.
+Every version also counts in Lemma~\ref{lem:core}, a building block that uses no rule on key versions.
 \end{definition}
 
 \begin{assumption}[Signatures]\label{ass:sig}
@@ -465,34 +465,33 @@ Some Lean premises are still wider than the assumptions above; Appendix~\ref{app
 \toprule
 result & signatures & block ids & certificates & signer clock & client clock & budget \\
 \midrule
-Light-client safety (Thm.~\ref{thm:lc}) & yes & yes & yes & yes & yes & exposure \\
+Building block (Lem.~\ref{lem:core}) & yes & yes & yes & yes & yes & exposure \\
 No early signing (Lem.~\ref{lem:forge}) & yes & yes & yes & yes & no & exposure, $\ell \ge n - 1$ \\
-Key loss (Sec.~\ref{sec:rotation}) & yes & yes & yes & yes & yes & exposure \\
-Mode~2 theft (Thm.~\ref{thm:sched}) & yes & yes & yes & yes & yes & exposure, by version \\
-Mode~3 theft (Thm.~\ref{thm:lock-time}) & yes & yes & yes & yes & yes & mode-3 budget \\
+Mode~1 (Thm.~\ref{thm:k}) & yes & yes & yes & yes & yes & exposure, every version \\
+Mode~2 (Thm.~\ref{thm:sched}) & yes & yes & yes & yes & yes & exposure, by version \\
+Mode~3 (Thm.~\ref{thm:lock-time}) & yes & yes & yes & yes & yes & mode-3 budget \\
 Finality (Thm.~\ref{thm:final}) & yes & yes & yes & \multicolumn{2}{l}{the run's clock bounds} & exposure, $\varphi \ge \Delta + 1$ \\
 Liveness (Thm.~\ref{thm:live-run}) & yes & yes & yes & \multicolumn{2}{l}{the run's clock bounds} & liveness budget \\
 \bottomrule
 \end{tabular}
-\caption{Assumptions used by each result. In mode~3, finality and liveness also need Assumption~\ref{ass:rotation-honest} and the mode-3 budget. The client clock is needed only where a result uses recency. Theorem~\ref{thm:lock-time} also needs Assumption~\ref{ass:rotation-honest}. Only Theorem~\ref{thm:lc}, its forms for key loss, and Theorems~\ref{thm:sched} and~\ref{thm:lock-time} need the bound on late signing (Definition~\ref{def:honest}). Theorem~\ref{thm:final} also needs the safety conditions of Definition~\ref{def:runcond}, and Theorem~\ref{thm:live-run} its liveness conditions. Appendices~\ref{app:lock-gen} and~\ref{app:lock-life} state the premises of their results.}
+\caption{Assumptions used by each result. In mode~3, finality and liveness also need Assumption~\ref{ass:rotation-honest} and the mode-3 budget. The client clock is needed only where a result uses recency. Theorem~\ref{thm:lock-time} also needs Assumption~\ref{ass:rotation-honest}. Only Lemma~\ref{lem:core}, Theorems~\ref{thm:k}, \ref{thm:sched} and~\ref{thm:lock-time}, and lost and rented keys in modes~2 and~3 need the bound on late signing (Definition~\ref{def:honest}). Theorem~\ref{thm:final} also needs the safety conditions of Definition~\ref{def:runcond}, and Theorem~\ref{thm:live-run} its liveness conditions. Appendices~\ref{app:lock-gen} and~\ref{app:lock-life} state the premises of their results.}
 \label{tab:uses}
 \end{table}
 
-\section{Light-client safety}
+\section{The common safety argument}
 \label{sec:results}
 \label{sec:lc}
 
-\begin{theorem}[Light-client safety; Lean \code{timed\_light\_client\_finality}]\label{thm:lc}
-Under Assumptions~\ref{ass:sig}--\ref{ass:budget}, with honest validators as in Definition~\ref{def:honest}, take a certified chain with tip height $H \ge n$ that a client accepts.
-Then every certified chain with tip height at least $H$ that any client accepts, at any time, has the same blocks at heights $0$ to $H - n$.
-\end{theorem}
+This section is a building block. The results for clients are Theorems~\ref{thm:k}, \ref{thm:sched} and~\ref{thm:lock-time} in Section~\ref{sec:rotation}, one for each rotation mode.
+The lemma below holds the argument behind the theorems for modes~1 and~2. It looks at no key versions, so it uses the mode-free rule (Definition~\ref{def:pin}).
 
-The two clients may be different, and the two checks may be any time apart, in either order.
-A client always enforces its mode's rule (Definition~\ref{def:pin}). The theorem does not need that rule: it assumes only the checks that all modes share. So it is proved once and holds in every mode, at depth $n$.
-In mode~3 the trust depth is $2n$ only to cover key theft, for which that mode has its own theorem and budget (Section~\ref{sec:rotation}).
+\begin{lemma}[Building block; Lean \code{timed\_light\_client\_finality}]\label{lem:core}
+Take Assumptions~\ref{ass:sig}--\ref{ass:clock} and honest validators as in Definition~\ref{def:honest}.
+Assume the exposure budget (Assumption~\ref{ass:budget}): in every window of $n$ consecutive slots, at most $\fmax$ slots are exposed at some time in the window's budget stretch. Every stolen key version counts.
 
-The theorem allows stolen keys, but once any version of a validator's key is stolen, that validator counts as exposed from then on, also after it has rotated. So after many rotations, old thefts from different validators can use up the budget.
-Theorem~\ref{thm:sched} for mode~2 and Theorem~\ref{thm:lock-time} for mode~3 use the mode's rule. There, rotation limits the damage of a stolen signing key.
+Take a certified chain with tip height $H \ge n$ that a client accepts under the mode-free rule.
+Then every certified chain with tip height at least $H$ that any client accepts under this rule, at any time, has the same blocks at heights $0$ to $H - n$.
+\end{lemma}
 
 \paragraph{Why it holds.}
 Let $t_1$ be the earlier of the two tip slots, and call the chain with this tip the first chain. If the slots are equal, take either chain.
@@ -548,9 +547,9 @@ All these exposed slots therefore count against this window, and there are at mo
 $G$ is not in the window, because $w \ge 1$. So the window holds at most $\quorum - 1$ blocks, a contradiction.
 (This is the main case, $w \le r + \ell$; Lean also covers the remaining ones.)
 
-The proof of Theorem~\ref{thm:lc} needs this only for chains longer than $n$ blocks, and there the condition $\ell \ge n - 1$ is not needed.
+The proof of Lemma~\ref{lem:core} needs this only for chains longer than $n$ blocks, and there the condition $\ell \ge n - 1$ is not needed.
 
-\section{Key rotation}
+\section{Key rotation and light-client safety}
 \label{sec:rotation}
 
 \paragraph{Lost, stolen and rented.}
@@ -563,11 +562,10 @@ A version counts as stolen as soon as the attacker can sign with it.
 Operators should therefore generate the key of each version independently, so that one theft exposes one version.
 A lost cold root cannot be replaced. A stolen cold root can delegate any version, so its validator counts as exposed from then on.
 
-\paragraph{Lost keys, in every mode.}
-A lost key does not count as exposed. Theorem~\ref{thm:lc} also holds, with the same assumptions and the same depth, for the certified chains that clients accept under the rule of any one of the three modes (Lean \code{rust\_deployed\_k\_finality} for mode~1; Table~\ref{tab:names} lists the others).
-
-In Theorem~\ref{thm:lc}, every version of a slot's key counts for exposure (Definition~\ref{def:exec}), even a retired one.
-For each slot, Theorem~\ref{thm:sched} counts only the versions that the schedule still allows. Theorem~\ref{thm:lock-time} counts every version, but each one separately.
+\paragraph{One theorem for each mode.}
+Theorem~\ref{thm:k} covers mode~1 with lost and rented keys. Theorems~\ref{thm:sched} and~\ref{thm:lock-time} cover modes~2 and~3 with lost, rented and stolen keys.
+In each theorem, the two clients may be different, and the two checks may be any time apart, in either order.
+A lost key does not count in any of the three budgets.
 
 \subsection{Mode 1: reactive rotation}
 
@@ -578,13 +576,24 @@ Validators rotate whenever they choose.
 
 \emph{Operator.} A validator that loses its key delegates a higher version from its cold root and continues.
 
-\emph{What is proved.} Theorem~\ref{thm:lc}, for the certified chains that clients accept under this rule.
+\begin{theorem}[Mode 1, lost and rented keys; Lean \code{rust\_deployed\_k\_finality}]\label{thm:k}
+Take Assumptions~\ref{ass:sig}--\ref{ass:clock} and honest validators as in Definition~\ref{def:honest}.
+Assume this budget: for every window of $n$ consecutive slots, there are at most $\fmax$ validators that, at some time in the window's budget stretch (Assumption~\ref{ass:budget}), are not honest, are rented, or have a stolen key of any version.
+
+Take a certified chain with tip height $H \ge n$ that a client accepts under mode~1's rule.
+Then every certified chain with tip height at least $H$ that any client accepts under this rule, at any time, has the same blocks at heights $0$ to $H - n$.
+\end{theorem}
+
+This is the exposure budget of Assumption~\ref{ass:budget}, because each validator has exactly one slot in the window.
+The theorem follows from Lemma~\ref{lem:core}: a chain that passes mode~1's rule also passes the mode-free rule.
+For the same reason, modes~2 and~3 are safe at depth $n$ under this budget too (Table~\ref{tab:names}).
 
 \emph{Theft.} Mode~1 is \textbf{not safe against theft}.
 The rule stops a retired key only on chains that contain its retirement.
 An attacker who steals the retired keys of a quorum can build a dense, recent fork that branches off before those rotations.
 This fork passes every check.
-Theorem~\ref{thm:lc} excludes it only because so many stolen keys exceed the budget.
+Theorem~\ref{thm:k} excludes it only because so many stolen keys exceed the budget.
+Once any version of a validator's key is stolen, the validator counts from then on, also after it has rotated. So old thefts add up, and rotation does not help against them.
 Deployments that must survive theft use mode~2 or mode~3.
 
 \subsection{Mode 2: scheduled rotation}
@@ -602,17 +611,15 @@ If a validator loses its key, its operator can delegate the next version early a
 An early version that is stolen exposes both eras.
 Whether the operator delegates early or waits, the slots until the next era count as bad slots for liveness (Definition~\ref{def:bad}).
 
-\emph{Exposure.}
-Let $\mathit{Controlled}(i, r)$ mean that validator $i$ is not honest or the attacker runs its signer at real time $r$, and $\mathit{Stolen}(i, j, r)$ that someone else holds version $j$ of $i$'s key at real time $r$.
-In mode~2, slot $s$ of validator $i$ is exposed at $r$ if $\mathit{Controlled}(i, r)$ holds, or $\mathit{Stolen}(i, j, r)$ for some $j \ge \mathit{gen}(s)$.
+\begin{theorem}[Mode 2, lost, rented and stolen keys; Lean \code{sched\_exposure\_certified\_finality}]\label{thm:sched}
+Take Assumptions~\ref{ass:sig}--\ref{ass:clock} and honest validators as in Definition~\ref{def:honest}, where honest signing is required only for blocks that follow the schedule.
+Assume this budget: in every window of $n$ consecutive slots, there are at most $\fmax$ slots $s$ whose validator, at some time in the window's budget stretch (Assumption~\ref{ass:budget}), is not honest, is rented, or has a stolen key of a version $j \ge \mathit{gen}(s)$. Stolen versions below $\mathit{gen}(s)$ do not count.
 
-\begin{theorem}[Mode 2 under key theft; Lean \code{sched\_exposure\_certified\_finality}]\label{thm:sched}
-Take the assumptions of Theorem~\ref{thm:lc}, with exposure as just defined for mode~2 and with honest signing (Definition~\ref{def:honest}) required only for blocks that follow the schedule.
 Take a certified chain with tip height $H \ge n$ that a client accepts under mode~2's rule.
 Then every certified chain with tip height at least $H$ that any client accepts under this rule, at any time, has the same blocks at heights $0$ to $H - n$.
 \end{theorem}
 
-The proof is that of Theorem~\ref{thm:lc}, applied to blocks that follow the schedule.
+The proof is that of Lemma~\ref{lem:core}, applied to blocks that follow the schedule.
 
 \emph{Theft.}
 A stolen version $j$ exposes only slots whose generation is at most $j$.
@@ -654,13 +661,14 @@ The \emph{mode-3 budget} requires:
 \end{itemize}
 \end{definition}
 
-\begin{theorem}[Mode 3 under key theft; Lean \code{lockstep\_theft\_certified\_finality}]\label{thm:lock-time}
+\begin{theorem}[Mode 3, lost, rented and stolen keys; Lean \code{lockstep\_theft\_certified\_finality}]\label{thm:lock-time}
 Let the genesis have slot~$0$ (Definition~\ref{def:block}).
-Under Assumptions~\ref{ass:sig}--\ref{ass:clock} and~\ref{ass:rotation-honest} and the mode-3 budget, with honest validators as in Definition~\ref{def:honest}, take a certified chain with tip height $H \ge 2n$ that a client accepts under mode~3's rule.
+Take Assumptions~\ref{ass:sig}--\ref{ass:clock} and~\ref{ass:rotation-honest} and honest validators as in Definition~\ref{def:honest}.
+Assume the mode-3 budget (Definition~\ref{def:lock-time-budget}): for every grid window, at most $\fmax$ validators are rented in its budget stretch or have a stolen key of its version; and for every version, at most $\fmax$ validators ever have their key of that version stolen.
+
+Take a certified chain with tip height $H \ge 2n$ that a client accepts under mode~3's rule.
 Then every certified chain with tip height at least $H$ that any client accepts under this rule, at any time, has the same blocks at heights $0$ to $H - 2n$.
 \end{theorem}
-
-The two clients may be different, and the two checks may be any time apart, in either order.
 
 \emph{Many rotations.} The theorem holds for any number of rotations.
 The attacker keeps every key that it ever steals and can use it for any slot of that key's validator.
@@ -733,12 +741,12 @@ In every mode, a client can sleep as long as it likes and never has to react to 
 \toprule
 \textbf{Mode} & \textbf{Rule on key versions} & \textbf{Extra client state} & \textbf{Extra operator duty} & \textbf{Safe under theft} \tabularnewline
 \midrule
-1 (reactive) & \raggedright never decreases per validator & \raggedright none & \raggedright none & \raggedright no \tabularnewline
-2 (scheduled) & \raggedright at least $\mathit{gen}(\mathit{slot})$ & \raggedright schedule $\mathit{gen}$ & \raggedright issue each era's key just before the era & \raggedright yes, depth $n$, exposure budget \tabularnewline
-3 (lockstep) & \raggedright one per grid window, never decreases & \raggedright none & \raggedright switch together; erase retired keys & \raggedright yes, depth $2n$, mode-3 budget; depth $n$, lifetime budget (Thm.~\ref{thm:lock}) \tabularnewline
+1 (reactive) & \raggedright never decreases per validator & \raggedright none & \raggedright none & \raggedright no (Thm.~\ref{thm:k} covers lost and rented keys) \tabularnewline
+2 (scheduled) & \raggedright at least $\mathit{gen}(\mathit{slot})$ & \raggedright schedule $\mathit{gen}$ & \raggedright issue each era's key just before the era & \raggedright yes, depth $n$ (Thm.~\ref{thm:sched}) \tabularnewline
+3 (lockstep) & \raggedright one per grid window, never decreases & \raggedright none & \raggedright switch together; erase retired keys & \raggedright yes, depth $2n$ (Thm.~\ref{thm:lock-time}); depth $n$ with a lifetime budget (Thm.~\ref{thm:lock}) \tabularnewline
 \bottomrule
 \end{tabular}
-\caption{The three rotation modes. All are safe under key loss at depth $n$.}
+\caption{The three rotation modes. With lost and rented keys only, all are safe at depth $n$.}
 \label{tab:modes}
 \end{table}
 
@@ -823,7 +831,7 @@ No node needs to be connected.
 Here ``the end of slot $t$'' for node $v$ means after $\mathit{post}(v,t)$, and for $t = 0$ the start of the run.
 
 \paragraph{Why it holds.}
-For two chains, the argument is that of Theorem~\ref{thm:lc}. The run conditions give what Definition~\ref{def:honest} and Assumption~\ref{ass:clock} give there: an honest block is signed by the end of its slot, and a chain's tip is recent when a node switches to it.
+For two chains, the argument is that of Lemma~\ref{lem:core}. The run conditions give what Definition~\ref{def:honest} and Assumption~\ref{ass:clock} give there: an honest block is signed by the end of its slot, and a chain's tip is recent when a node switches to it.
 Select never makes a node's chain shorter, so a block at depth $n$ stays on the node's chain.
 
 \subsection{Liveness}
@@ -864,7 +872,7 @@ A node whose clock leaves the bounds is not covered.
 
 \begin{triage}{T13}{How far each result reaches}
 The two theorems of this section are Lean theorems about our Rust code, for certified chains and up to a 64-bit last slot $H$. They follow from forms of the model theorems with full chains that also stop at $H$ (Table~\ref{tab:names}).
-Every safety theorem (Theorem~\ref{thm:lc}, also under key loss in all three modes, Theorems~\ref{thm:sched}, \ref{thm:lock-time} and~\ref{thm:lock}, the by-slot result of Appendix~\ref{app:lock-gen}, and timed erasure in Triage~T2) and Lemma~\ref{lem:forge} has a Rust-client form covering the reference client from verified certificate to accepted blocks (Section~\ref{sec:impl}). For key loss, Theorem~\ref{thm:lock} and Lemma~\ref{lem:forge}, the text states this form.
+Every safety result (Lemma~\ref{lem:core}, Theorems~\ref{thm:k}, \ref{thm:sched}, \ref{thm:lock-time} and~\ref{thm:lock}, lost and rented keys in modes~2 and~3, the by-slot result of Appendix~\ref{app:lock-gen}, and timed erasure in Triage~T2) and Lemma~\ref{lem:forge} has a Rust-client form covering the reference client from verified certificate to accepted blocks (Section~\ref{sec:impl}). For Theorem~\ref{thm:k}, lost and rented keys in modes~2 and~3, Theorem~\ref{thm:lock} and Lemma~\ref{lem:forge}, the text states this form.
 Only two parts of the by-slot result stay model-only: its genesis-free and sharp-depth forms.
 Certified forms and the Rust client always pin genesis and use the safe uniform depth~$2n$ instead of tip-dependent $n$ to $2n - 1$.
 The limit of the liveness budget is proved for the model only.
@@ -953,7 +961,7 @@ In the prototype, the proof system and the circuits are not verified, so there A
 \begin{triage}{T12}{Whole-chain circuit, completeness, and fold lemmas}
 The generic whole-chain validator \code{valid\_chain\_be}, which the benchmark circuits run over plonky2, is proved for native 64-bit integers only: sound for links and density when $n < 2^{63} - 1$ (\code{valid\_chain\_be\_validChain}) and complete for $n \ge 1$ with roster size, slots, and heights below $2^{62}$ (\code{valid\_chain\_be\_complete}).
 The fold steps also accept every slot-$0$ chain the full-chain rule accepts within the same size bounds (\code{cert\_fold\_k\_complete}, \code{cert\_fold\_sched\_complete}, \code{cert\_fold\_lock\_complete}).
-The Rust form of Theorem~\ref{thm:lc} needs only \code{AttestsCore}, which each mode's fold implies (\code{attestsK\_core}, \code{attestsSched\_core}, \code{attestsLock\_core}).
+The Rust form of Lemma~\ref{lem:core} needs only \code{AttestsCore}, which each mode's fold implies (\code{attestsK\_core}, \code{attestsSched\_core}, \code{attestsLock\_core}).
 \end{triage}
 
 \paragraph{The prototype.}
@@ -1120,10 +1128,10 @@ The symbolic form of a theorem \plaincode{X} is called \plaincode{symbolic\_X} (
 \toprule
 result & model & Rust & symbolic form for \\
 \midrule
-Light-client safety, Thm.~\ref{thm:lc} & \code{timed\_light\_client\_finality} & \code{rust\_deployed\_finality} & both \\
+Building block, Lem.~\ref{lem:core} & \code{timed\_light\_client\_finality} & \code{rust\_deployed\_finality} & both \\
 No early signing, Lem.~\ref{lem:forge} & \code{no\_early\_signing} & \code{rust\_deployed\_no\_early\_signing} & both \\
-Key loss, Sec.~\ref{sec:rotation}, mode~1 & \code{keyrot\_loss\_finality} & \code{rust\_deployed\_k\_finality} & both \\
---- mode~2 & \code{sched\_loss\_finality} & \code{rust\_deployed\_sched\_loss\_finality} & both \\
+Mode~1, Thm.~\ref{thm:k} & \code{keyrot\_loss\_finality} & \code{rust\_deployed\_k\_finality} & both \\
+Lost and rented keys, mode~2 & \code{sched\_loss\_finality} & \code{rust\_deployed\_sched\_loss\_finality} & both \\
 --- mode~3 & \code{lockstep\_loss\_finality} & \code{rust\_deployed\_lock\_loss\_finality} & both \\
 Mode~2 theft, Thm.~\ref{thm:sched} & \code{sched\_exposure\_finality}, \code{sched\_exposure\_certified\_finality} & \code{rust\_deployed\_sched\_finality} & both \\
 Mode~3 theft, Thm.~\ref{thm:lock-time} & \code{lockstep\_theft\_finality}, \code{lockstep\_theft\_certified\_finality} & \code{rust\_deployed\_lock\_theft\_finality} & none \\
@@ -1142,7 +1150,7 @@ Selection equals Select & none & \plaincode{select\_wire\_chain\_equiv} (\code{R
 \label{tab:names}
 \end{table}
 
-For Lemma~\ref{lem:forge}, key loss and Theorem~\ref{thm:lock}, the model forms are about full chains. The text states the Rust forms, which are about certified chains; key loss has one Rust form per mode.
+For Lemma~\ref{lem:forge}, Theorem~\ref{thm:k}, lost and rented keys in modes~2 and~3, and Theorem~\ref{thm:lock}, the model forms are about full chains. The text states the Rust forms, which are about certified chains.
 For $n = 4, 5$, the limit of the liveness budget takes the halt from the proof of \plaincode{liveness\_budget\_tight\_all\_n} in \code{MoltPetit/Model/LivenessTightRun.lean}.
 Lean writes Assumption~\ref{ass:budget} as \code{ExposureBounded}, once-per-slot signing with (C1) and (C2) as \code{SigningExecutionOn}, and the two time bounds of an honest validator (Definition~\ref{def:honest}) as \code{HonestClockOn} (not too early) and \code{HonestLagOn} (not too late).
 For Theorem~\ref{thm:lock-time}, \code{LockstepTheftExecutionOn} bundles (C1), (C2), Definition~\ref{def:honest} and Assumption~\ref{ass:rotation-honest}, and \code{LockstepTheftBudget} is the mode-3 budget.
@@ -1175,7 +1183,7 @@ The 256-bit symbolic theorems for the light client need no horizon.
 None of them requires signing to go on after the check times, so a signing log that ends there can meet their premises.
 The symbolic Rust forms behind Appendices~\ref{app:lock-gen} and~\ref{app:lock-life} have no signing log: \code{Hash256InjOn} covers only the two compared chains.
 
-Two names in \code{Spec/} are aliases and share a companion: \code{timed\_light\_client\_safety} (Theorem~\ref{thm:lc} for two checks at the same time) uses \code{symbolic\_exposure\_certified\_agreement\_on}, and \code{exposure\_no\_early\_signing\_on} uses \code{symbolic\_no\_early\_signing}.
+Two names in \code{Spec/} are aliases and share a companion: \code{timed\_light\_client\_safety} (Lemma~\ref{lem:core} for two checks at the same time) uses \code{symbolic\_exposure\_certified\_agreement\_on}, and \code{exposure\_no\_early\_signing\_on} uses \code{symbolic\_no\_early\_signing}.
 The abstract \code{SlotRecord} helpers (\code{same\_block\_same\_prefix}, \code{window\_shared\_prefix}) use no cryptography, and the limit of the liveness budget rests on constructed counterexamples rather than assuming (C1)--(C3).
 \end{triage}
 
@@ -1205,7 +1213,7 @@ The theorems are about the internal function \code{validate\_deployed} and its v
 The theorems assume $1 \le n < 2^{63} - 1$ and, for mode~2 theft, $E \ge 1$.
 They put no upper limit on the clock reading or $\mathit{lead}$: if a sum of slots or heights overflows, the client panics and does not accept.
 The theorems about two clients allow different clock readings.
-For Theorem~\ref{thm:lc}, its forms for key loss, and Theorems~\ref{thm:sched} and~\ref{thm:lock-time}, they state~(C3) and the clock assumption for each client at its own check time. Lemma~\ref{lem:forge} has one client, states~(C3) at its check time, and needs no assumption on its clock. For the results of Appendices~\ref{app:lock-gen} and~\ref{app:lock-life}, the theorems read the premises at the earlier clock reading.
+For Lemma~\ref{lem:core}, Theorems~\ref{thm:k}, \ref{thm:sched} and~\ref{thm:lock-time}, and lost and rented keys in modes~2 and~3, they state~(C3) and the clock assumption for each client at its own check time. Lemma~\ref{lem:forge} has one client, states~(C3) at its check time, and needs no assumption on its clock. For the results of Appendices~\ref{app:lock-gen} and~\ref{app:lock-life}, the theorems read the premises at the earlier clock reading.
 If both chains have more than $n$ blocks, the mode-1 theorem also shows that key versions never decrease on both full chains, and the mode-2 theft theorem that both full chains follow the schedule.
 
 \paragraph{Full nodes.}
@@ -1222,7 +1230,7 @@ A 256-bit hash cannot be free of collisions on infinitely many inputs, and slot 
 \subsection{Further results}
 
 \paragraph{Two checks at the same time.}
-If both clients check at the same time, Theorem~\ref{thm:lc} does not need the bound on late signing (\code{timed\_light\_client\_safety}).
+If both clients check at the same time, Lemma~\ref{lem:core} does not need the bound on late signing (\code{timed\_light\_client\_safety}).
 
 \paragraph{Cumulative budget.}
 Suppose the budget counts every exposure up to $\varphi$ slots after a window, however early.
