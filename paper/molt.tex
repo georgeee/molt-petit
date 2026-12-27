@@ -114,9 +114,9 @@ All three key-rotation modes tolerate lost keys, and two also tolerate stolen ke
 
 The proofs are checked in Lean~4.
 The theorems on light-client safety, finality and liveness cover our Rust code.
-The proof system and its circuits are trusted, not proved.
 To measure the cost, we built a prototype. It is a demonstration and not meant for deployment, but it runs real post-quantum cryptography of a kind that could be used in production.
 With $n = 7$ and SPHINCS+ signatures, it extends the certificate in about $2.9$\,s per block on a desktop CPU, not counting the time to build the circuit.
+The prototype's certificates are plonky2 proofs. That proof system and our circuits for it are trusted, not proved.
 \end{abstract}
 
 \section{Overview}
@@ -161,7 +161,8 @@ The proofs assume limited key exposure, unforgeable signatures, honest validator
 All proofs are checked in Lean~4~\cite{lean} and use only its standard axioms.
 We translate our Rust code into Lean with Charon and Aeneas~\cite{aeneas} and prove the theorems on safety, finality and liveness for the translated code (finality and liveness up to any 64-bit last slot).
 Some of the results were also proved for a TypeScript implementation (translated with Thales~\cite{thales}); in our AI-driven development workflow, this helped keep Rust specifics out of most of the Lean model.
-The proof system and its circuits are not proved. Our prototype only shows that they work together and what they cost (Section~\ref{sec:impl}).
+The protocol does not depend on a particular proof system, only on a sound certificate.
+Our prototype builds its certificates with plonky2~\cite{plonky2}, to show that the parts work together and what they cost (Section~\ref{sec:impl}). That proof system and our circuits for it are trusted, not proved.
 Section~\ref{sec:limitations} lists everything that is trusted, and Appendix~\ref{app:lean} gives the Lean names.
 
 \paragraph{The price.}
@@ -396,10 +397,14 @@ Its clock meets the bound of Assumption~\ref{ass:clock}.
 Some results do not use all of these time conditions (Table~\ref{tab:uses}). For them, a validator that breaks only an unused condition still counts as honest.
 
 \begin{definition}[Exposed slot]\label{def:exec}
-A slot is \emph{exposed} at real time $r$ if its validator is not honest, or if someone else can sign for it at time $r$ with any version of its key.
+A slot is \emph{exposed} at real time $r$ if its validator is not honest, or if someone else can sign for it at time $r$ with a key version that counts for this slot.
 Exposure can start and stop.
 A lost key that nobody holds exposes nothing.
-Results that count only some key versions say so.
+
+Which versions count depends on the rotation mode (Section~\ref{sec:rotation}).
+In mode~2, a stolen version counts only for slots up to the end of its era. Once the schedule has moved to a newer version, a stolen old one exposes none of the later slots.
+Mode~3 counts the stolen keys of each version separately (Definition~\ref{def:lock-time-budget}).
+In mode~1 and in Theorem~\ref{thm:lc}, every version counts: a thief can still use a retired key to sign blocks on a fork that does not contain the rotation.
 \end{definition}
 
 \begin{assumption}[Signatures]\label{ass:sig}
@@ -547,7 +552,7 @@ A lost cold root cannot be replaced. A stolen cold root can delegate any version
 \paragraph{Lost keys, in every mode.}
 A lost key does not count as exposed. Theorem~\ref{thm:lc} also holds, with the same assumptions and the same depth, for the certified chains that clients accept under the rule of any one of the three modes (Lean \code{rust\_deployed\_k\_finality} for mode~1; Table~\ref{tab:names} lists the others).
 
-Theorem~\ref{thm:lc} counts a slot as exposed if any version of its key is in someone else's hands, even a retired one.
+In Theorem~\ref{thm:lc}, every version of a slot's key counts for exposure (Definition~\ref{def:exec}), even a retired one.
 For each slot, Theorem~\ref{thm:sched} counts only the versions that the schedule still allows. Theorem~\ref{thm:lock-time} counts every version, but each one separately.
 
 \subsection{Mode 1: reactive rotation}
@@ -891,7 +896,7 @@ The client
 \end{enumerate}
 If reading the certificate or hashing a block fails, the client does not accept.
 
-Its setup data are the verifier data of the certificate circuit (with the genesis built in), the $n$ cold-root public keys, $n$, the mode (with $E$ in mode~2), $\Delta$ and $\mathit{lead}$.
+Its setup data are the certificate verifier data (with the genesis built in), the $n$ cold-root public keys, $n$, the mode (with $E$ in mode~2), $\Delta$ and $\mathit{lead}$.
 These are fixed once and never fetched from the network.
 
 \paragraph{Chain selection.}
@@ -917,13 +922,13 @@ In \code{Rust/BoxProducer.lean}, Lean proves that the first agrees with the mode
 \end{triage}
 
 \paragraph{The certificate.}
-The \emph{fold certificate} is a chain of plonky2~\cite{plonky2} proofs (\code{rust-keyrot/src/fold\_circuit.rs}).
+The prototype's \emph{fold certificate} is a chain of plonky2~\cite{plonky2} proofs. Its code is in \code{rust-keyrot/src/fold\_circuit.rs}.
 Each proof verifies the previous one, or starts from the genesis, and runs one step of the Rust code for one block.
 This step checks the link, the mode's rule and the newly completed windows. Lean proves that a sequence of these steps builds a correct claim.
 The circuit around the step recomputes the block id and verifies the signature and the cold-root delegation.
 
 The formal verification ends at the step function.
-The proof system and the circuits are not verified, so Assumption~\ref{ass:cert} rests on them.
+In the prototype, the proof system and the circuits are not verified, so there Assumption~\ref{ass:cert} rests on them.
 
 \begin{triage}{T12}{Whole-chain circuit, completeness, and fold lemmas}
 The generic whole-chain validator \code{valid\_chain\_be}, which the benchmark circuits run over plonky2, is proved for native 64-bit integers only: sound for links and density when $n < 2^{63} - 1$ (\code{valid\_chain\_be\_validChain}) and complete for $n \ge 1$ with roster size, slots, and heights below $2^{62}$ (\code{valid\_chain\_be\_complete}).
@@ -934,7 +939,7 @@ The mode-free Rust theorem needs only \code{AttestsCore}, which each mode's fold
 \paragraph{The prototype.}
 We built the prototype for demonstration: to show a realistic setup and to measure its cost. We do not plan to deploy it, and it has not been audited.
 It is not a mock. It makes and checks real proofs and signatures, with cryptography of a kind that could be used in production, although a real deployment may choose other schemes.
-It uses the Goldilocks field and the Poseidon hash~\cite{poseidon}.
+It uses plonky2, which its developers no longer support, with the Goldilocks field and the Poseidon hash~\cite{poseidon}.
 It signs blocks with SPHINCS+~\cite{sphincsplus} (parameter set 128s) or XMSS~\cite{xmssrfc}, and delegations with SPHINCS+.
 Both schemes run over Poseidon, so they are not the standards FIPS~205~\cite{fips205} and RFC~8391.
 An XMSS key must never use a leaf twice. Losing or rolling back the signer's leaf counter counts as exposure, not as key loss.
@@ -985,7 +990,7 @@ At $h = 10$, $n = 7$, and $\tau = 4$\,s, a key lasts about eight hours.
 \label{sec:related}
 
 \paragraph{Round-robin without votes.}
-Ouroboros-BFT~\cite{oubft} is the closest relative.
+Of the protocols we compare with, Ouroboros-BFT~\cite{oubft} has the consensus rule closest to ours.
 Its $n$ servers take round-robin slots without votes and tolerate $t < n/3$ Byzantine faults on a synchronous network.
 It already uses density: a new client accepts a block once a dense stretch follows it, with at least $2t + 1$ correctly signed blocks in about $3t + 1$ slots. As an alternative validity test, a remark there sketches a similar check, which counts distinct signers, for every block from genesis except the most recent ones.
 Its proof assumes at most $t$ faulty servers and timely delivery; if messages are late it can fork. Without other failures, it converges again once delivery is timely.
@@ -995,19 +1000,22 @@ It limits how many keys are exposed per window, not over the whole run; mode~3 a
 One certificate of constant size, together with a direct check of the last blocks, shows that the whole chain from genesis follows the rules.
 The price of the density rule is that a sparse window halts the chain for good, and that liveness holds only up to about $n/6$ bad slots per window (Section~\ref{sec:liveness}).
 
-Proof-of-authority protocols such as Aura and Clique also rotate permissioned signers without voting on blocks.
-There, a malicious signer that clones its own key can split the network while messages between two groups of signers are delayed~\cite{clones}.
-A node settles a block once a majority of signers has built on it, so empty slots only delay settlement.
+The proof-of-authority protocols Aura and Clique also let known signers produce blocks without voting on them.
+Aura gives each time step to one signer in turn. Clique only prefers the signer whose turn it is, and others can step in.
+In the models of the mainstream Aura and Clique clients in~\cite{clones}, a node treats a block as final once a majority of the signers has signed it or blocks after it.
+While messages between two groups of honest signers are delayed, one malicious signer (two if the number of signers is even) can run one copy in each group. Then both groups reach a majority on conflicting blocks~\cite{clones}.
+Missed turns do not halt either chain for good. Clique waits while fewer than a majority of the signers are active.
 
 \paragraph{Density in proof-of-stake.}
-Ouroboros Genesis~\cite{genesis} and Mina~\cite{mina} use the density of a chain to choose between deep forks; for short forks, the longer chain wins.
-Their agreement holds with high probability, and stake decides who may produce a block.
+In Ouroboros Genesis~\cite{genesis} and Mina~\cite{mina}, the longer chain wins when a fork is short, and density decides when it is deep.
+Genesis counts the blocks in a fixed stretch of slots right after the fork. Roughly, Mina compares the lowest density that each chain had in a sliding window.
+A lottery weighted by stake decides who may produce a block. Agreement on deep enough blocks holds with high probability if message delay is bounded and enough of the active stake is honest and synchronized to make up for this delay.
 In Molt Petit, density decides whether a chain is valid at all, and agreement at the trust depth is deterministic under its assumptions.
 
 \paragraph{BFT with votes.}
-Tendermint~\cite{tendermint} and HotStuff~\cite{hotstuff} also rotate the block proposer among known validators.
-The validators vote, and a block is final after a few message rounds, once more than two thirds of the voting power has signed.
-While the validator set does not change, a client can check one such set of signatures.
+In Tendermint~\cite{tendermint} and HotStuff~\cite{hotstuff}, a leader from a known set of validators proposes a block, and the validators vote in several steps. Tendermint rotates the leader; HotStuff can rotate it or keep it.
+When messages arrive in time and the leaders are honest, a block is final after a few such steps. Each step takes votes from more than two thirds of the validators (in Tendermint, of the voting power).
+In Tendermint, a client that knows the current validators can check that a block is final from the votes of the last step alone.
 In Molt Petit, a block carries only its producer's signature and the delegation of the producer's key.
 The price is a trust depth of $n$ blocks ($2n$ in mode~3), bounded clock error for safety, and a chain that halts for good after one sparse window.
 
@@ -1046,7 +1054,7 @@ We prove a different kind of protocol, with a light client. Our theorems on safe
 \paragraph{What is trusted.}
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item the Lean kernel and the translators Charon and Aeneas, and Thales for the TypeScript results;
-\item the proof system and the circuits;
+\item the proof system behind the certificates and its circuits (in the prototype, plonky2 and our circuits), on which Assumption~\ref{ass:cert} rests;
 \item the Rust compiler and its libraries, with overflow checks switched on;
 \item the unproved code around the verified file, which imports signatures and certificates, decodes the claim, checks delegations, runs the signing loop and its signing window, handles box requests one at a time, and stores the saved chain and the entries of the signing box; and
 \item that the deployed cryptography meets Assumptions~\ref{ass:sig} and~\ref{ass:hash}.
