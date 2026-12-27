@@ -159,7 +159,7 @@ All three stay safe when keys are lost.
 Mode~1 is not safe against theft.
 Modes~2 and~3 stay safe when signing keys are stolen, within a budget.
 For example, mode~3 has a limit for each key version: fewer than $n/3$ validators may ever have their key of that version stolen. A second limit of the same size holds for each window. It counts the stolen keys of that window's version together with the validators whose signer is taken over for a while around that window (Theorem~\ref{thm:lock-time} gives the exact budget).
-In this budget, thefts of different versions do not add up (only thefts of the same version do), and the number of rotations has no limit. So for $n \ge 4$, even every validator may have a key stolen over time.
+In this budget, thefts of different versions do not add up (only thefts of the same version do), and the number of rotations has no limit.
 
 \paragraph{What is proved.}
 \emph{Safety}: certified chains that any two clients accept, at any two times, agree on every block at the trusted depth (Theorems~\ref{thm:k}, \ref{thm:sched} and~\ref{thm:lock-time}, one for each rotation mode).
@@ -656,24 +656,29 @@ An honest validator signs for a slot in grid window $W$ only with version $\math
 The \emph{budget stretch} of a grid window goes from $\ell$ slots before it to $\varphi'$ slots after it. Here $\ell \ge 2n - 1 + \sigma$ and $\varphi' \ge n - 1 + \varphi$, with $\varphi$ as in Assumption~\ref{ass:budget}.
 The \emph{mode-3 budget} requires:
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
-\item for every grid window $W$, at most $\fmax$ validators are rented at some time in the budget stretch of $W$ or have a stolen key of version $\mathit{rosterGen}(W)$; and
+\item for every grid window $W$, at most $\fmax$ validators are rented at some time in the budget stretch of $W$ or ever have their version-$\mathit{rosterGen}(W)$ key stolen; and
 \item for every version $j$, at most $\fmax$ validators ever have their version-$j$ key stolen.
 \end{itemize}
+As above, all keys of a validator that is not honest count as stolen.
 \end{definition}
+
+For a version that the roster ever uses, the first limit already implies the second. So the second limit matters only for versions that the roster never uses. Clients do not know $\mathit{rosterGen}$, so stolen keys of such versions are dangerous too.
 
 \begin{theorem}[Mode 3, lost, rented and stolen keys; Lean \code{lockstep\_theft\_certified\_finality}]\label{thm:lock-time}
 Let the genesis have slot~$0$ (Definition~\ref{def:block}).
 Take Assumptions~\ref{ass:sig}--\ref{ass:clock} and~\ref{ass:rotation-honest} and honest validators as in Definition~\ref{def:honest}.
-Assume the mode-3 budget (Definition~\ref{def:lock-time-budget}): for every grid window, at most $\fmax$ validators are rented in its budget stretch or have a stolen key of its version; and for every version, at most $\fmax$ validators ever have their key of that version stolen.
+Assume the mode-3 budget (Definition~\ref{def:lock-time-budget}): for every grid window, at most $\fmax$ validators are rented at some time in its budget stretch or ever have their key of its version stolen; and for every version, at most $\fmax$ validators ever have their key of that version stolen.
 
 Take a certified chain with tip height $H \ge 2n$ that a client accepts under mode~3's rule.
 Then every certified chain with tip height at least $H$ that any client accepts under this rule, at any time, has the same blocks at heights $0$ to $H - 2n$.
 \end{theorem}
 
 \emph{Many rotations.} The theorem holds for any number of rotations.
-The attacker keeps every key that it ever steals and can use it for any slot of that key's validator.
-Each version has its own limit of $\fmax$ stolen keys, and in each grid window these thefts share the window's limit with the rentals. So if $\fmax \ge 1$, every validator may have had a key stolen after enough rotations, and clients are still safe.
-But a version keeps its limit after it is retired. If more than $\fmax$ validators ever have their key of one version stolen, even years later, the theorem no longer applies. This is why operators erase retired keys.
+In mode~3, a stolen key counts no matter when it is stolen, even long after its version was retired.
+But unlike in mode~1, it counts only against that one version and the grid windows that use it, not in later windows of newer versions. So thefts of different versions do not add up.
+
+A late theft counts against the limit of its version, and against the limit of every past grid window that used this version, together with the rentals around that window.
+This is why operators erase retired keys.
 
 The budget must hold for every grid window, not only for recent ones.
 A rental counts even if the signer signs nothing. A rental of one slot counts in about $4 + (\sigma + \varphi - 2)/n$ grid windows if $\ell$ and $\varphi'$ are as small as allowed.
