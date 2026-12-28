@@ -42,3 +42,6 @@ import Rust.NodeRunDefs
 import Rust.NodeRun
 import Rust.NodeRunExample
 import Rust.AxiomsNodeRun
+import Rust.RentNodeRun
+import Rust.RentNodeRunExample
+import Rust.AxiomsRent

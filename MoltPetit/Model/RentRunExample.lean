@@ -6,8 +6,8 @@ import MoltPetit.Model.RentRun
 The premises of `RentRun.rent_liveness` can hold together. In this run (`n = 4`, 4 ticks per slot)
 all four validators are honest, online and on time. In every round the key of validator 3 is rented
 out during the real slot two slots before its own slot `s`, and the renter signs a rival block
-`rBlk s` for `s`. So each slot `3, 7, 11, …` is bad, and only because of a rental that is over before
-the slot starts. Every other slot gets a block.
+`rBlk s` for `s`. So each slot `3, 7, 11, …` is bad, and only because of a rental that is over
+before the slot starts. Every other slot gets a block.
 -/
 
 namespace MoltPetit.Model.RentExample
@@ -558,9 +558,3 @@ theorem fits_mode3 : Fits (ModeSpec.mode3 4 id)
   key := fun _ => rfl
 
 end MoltPetit.Model.RentExample
-
-#print axioms MoltPetit.Model.RentExample.run_live
-#print axioms MoltPetit.Model.RentExample.fits_plain
-#print axioms MoltPetit.Model.RentExample.fits_mode1
-#print axioms MoltPetit.Model.RentExample.fits_mode2
-#print axioms MoltPetit.Model.RentExample.fits_mode3
