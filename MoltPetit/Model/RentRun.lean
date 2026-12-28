@@ -683,7 +683,7 @@ lemma tip_not_early (r : RentRun n spec Δ) (hn : 4 ≤ n) {ℓ φ : Nat}
     obtain ⟨τ', hle, hτ'⟩ := hav.resolve_left hAG
     have hexp : r.notHonest A.slot ∨ r.canSign A.slot τ' := by
       by_contra hne
-      push_neg at hne
+      push Not at hne
       have h1 := (r.made_of_signed hc hA hAG hτ' hne.1 hne.2).2
       have h2 := Nat.mul_le_mul_right r.K (show u + 1 ≤ A.slot by omega)
       have h3 : (u + 1) * r.K = u * r.K + r.K := by ring
@@ -826,7 +826,7 @@ theorem rentFacts (r : RentRun n spec Δ) (hn : 4 ≤ n) {ℓ φ : Nat} (hφ : �
         refine Finset.mem_filter.mpr ⟨Finset.mem_Ico.mpr ⟨by omega, by omega⟩, ρ, by omega,
           by omega, ?_⟩
         exact hexp.imp id fun h => ⟨τ, hτρ, h⟩
-      · push_neg at hexp
+      · push Not at hexp
         right
         by_cases hbz : r.bad Z.slot
         · exact Or.inl hbz
