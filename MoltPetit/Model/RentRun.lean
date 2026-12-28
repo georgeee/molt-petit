@@ -1,6 +1,7 @@
 import MoltPetit.Model.RentCore
 import MoltPetit.Model.LivenessSyncRun
 import MoltPetit.Model.Liveness
+import Spec.SymbolicCrypto256H
 
 /-!
 # MoltPetit — liveness with rentals, for a timed run
@@ -882,43 +883,125 @@ lemma budget_arith {n : Nat} (hn : 4 ≤ n) :
   unfold livenessBudget maxByzantine quorum
   omega
 
+/-- The counting facts up to slot `H` only look at bad slots up to `H`. -/
+lemma facts_congr {q f H : Nat} {bad bad' : ByzantineSlots} {S Hn : Nat → Finset Nat}
+    (F : Rent.RentFacts n q f H bad S Hn) (h : ∀ z ≤ H, (bad z ↔ bad' z)) :
+    Rent.RentFacts n q f H bad' S Hn where
+  zero_mem := fun x h1 h2 hb => F.zero_mem x h1 h2 (mt (h x h2).mp hb)
+  lt_self := fun x h1 h2 hb => F.lt_self x h1 h2 (mt (h x h2).mp hb)
+  dense := fun x h1 h2 hb => F.dense x h1 h2 (mt (h x h2).mp hb)
+  hon_mem := fun x h1 h2 hb z hz => by
+    have hb' := mt (h x h2).mp hb
+    obtain ⟨h3, h4, h5⟩ := F.hon_mem x h1 h2 hb' z hz
+    have := F.lt_self x h1 h2 hb' z h3
+    exact ⟨h3, h4, mt (h z (by omega)).mpr h5⟩
+  hon_slots := fun x h1 h2 hb => F.hon_slots x h1 h2 (mt (h x h2).mp hb)
+  hon_hon := fun x h1 h2 hb => F.hon_hon x h1 h2 (mt (h x h2).mp hb)
+  grow := fun x h1 h2 hb g hg hgx hbg hz => F.grow x h1 h2 (mt (h x h2).mp hb) g hg hgx
+    (mt (h g (by omega)).mp hbg) fun z h3 h4 => (h z (by omega)).mpr (hz z h3 h4)
+  budget := fun x h1 h2 hb s hs hmax hns => by
+    have hb' := mt (h x h2).mp hb
+    obtain ⟨E, hE, hall⟩ := F.budget x h1 h2 hb' s hs hmax hns
+    refine ⟨E, hE, fun z hz hzn => ?_⟩
+    have := F.lt_self x h1 h2 hb' z hz
+    exact (hall z hz hzn).imp id (Or.imp (h z (by omega)).mp id)
+  tie := fun x h1 h2 hb g hg hgx hbg hz => F.tie x h1 h2 (mt (h x h2).mp hb) g hg hgx
+    (mt (h g (by omega)).mp hbg) fun z h3 h4 => (h z (by omega)).mpr (hz z h3 h4)
+
 /-- Extending the chain at a good slot always keeps complete windows dense. -/
-theorem ok_of_good (r : RentRun n spec Δ) (hn : 4 ≤ n) {ℓ φ : Nat} (hφ : Δ + 1 ≤ φ)
+theorem ok_of_good (r : RentRun n spec Δ) (hn : 4 ≤ n) {ℓ φ H : Nat} (hφ : Δ + 1 ≤ φ)
     (hE : ExposureBounded n ℓ φ r.exposed)
     (hL' : n + maxByzantine n + (r.σ_t + r.K - 1) / r.K + 1 ≤ quorum n + ℓ)
-    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad) {t : Nat} (ht : 1 ≤ t)
-    (hb : ¬ r.bad t) : Rent.Ok n (quorum n) r.S t := by
+    (hBudget : ByzantineBoundedG (livenessBudget n) n (badUpTo r.bad H)) {t : Nat} (ht : 1 ≤ t)
+    (htH : t ≤ H) (hb : ¬ r.bad t) : Rent.Ok n (quorum n) r.S t := by
   obtain ⟨h1, h2, h3⟩ := budget_arith hn
-  refine Rent.rent_core (r.rentFacts hn hφ hE hL' t) h1 h2 h3 (fun u _ => ?_) t ht le_rfl hb
+  have F := facts_congr (bad' := badUpTo r.bad H) (r.rentFacts hn hφ hE hL' t)
+    fun z hz => ⟨fun h => ⟨by omega, h⟩, fun h => h.2⟩
+  refine Rent.rent_core F h1 h2 h3 (fun u _ => ?_) t ht le_rfl fun h => hb h.2
   have := hBudget u
   unfold badSlotsIn at this
   unfold Rent.bd
   convert this
 
-/-- The producer of a good slot holds one block for genesis and at least one per good slot before. -/
-lemma growth (r : RentRun n spec Δ) (hn : 4 ≤ n) {ℓ φ : Nat} (hφ : Δ + 1 ≤ φ)
+/-- The producer of a good slot holds one block for genesis and at least one per good slot
+before. -/
+lemma growth (r : RentRun n spec Δ) (hn : 4 ≤ n) {ℓ φ H : Nat} (hφ : Δ + 1 ≤ φ)
     (hE : ExposureBounded n ℓ φ r.exposed)
     (hL' : n + maxByzantine n + (r.σ_t + r.K - 1) / r.K + 1 ≤ quorum n + ℓ)
-    (hBudget : ByzantineBoundedG (livenessBudget n) n r.bad) :
-    ∀ x, 1 ≤ x → ¬ r.bad x → 1 + Rent.gd r.bad 1 x ≤ (r.S x).card := by
+    (hBudget : ByzantineBoundedG (livenessBudget n) n (badUpTo r.bad H)) :
+    ∀ x, 1 ≤ x → x ≤ H → ¬ r.bad x → 1 + Rent.gd r.bad 1 x ≤ (r.S x).card := by
   intro x
   induction x using Nat.strong_induction_on with
   | _ x ih =>
-    intro hx hb
+    intro hx hxH hb
     have F := r.rentFacts hn hφ hE hL' x
     rcases Nat.eq_zero_or_pos (Rent.gd r.bad 1 x) with h0 | hpos
     · rw [h0]
       exact Finset.card_pos.mpr ⟨0, F.zero_mem x hx le_rfl hb⟩
     · obtain ⟨g, hg, hgx, hbg, hz⟩ := Rent.exists_last_good r.bad hpos
-      have h1 := ih g hgx hg hbg
+      have h1 := ih g hgx hg (by omega) hbg
       have h2 := Rent.gd_split r.bad hg (Nat.le_of_lt hgx)
       have h3 := Rent.gd_split r.bad (Nat.le_succ g) hgx
       have h4 := Rent.gd_one r.bad hbg
       have h5 : Rent.gd r.bad (g + 1) x = 0 := Rent.gd_zero r.bad fun z h h' => hz z h h'
       have h6 := F.grow x hx le_rfl hb g hg hgx hbg hz
-        (r.ok_of_good hn hφ hE hL' hBudget hg hbg)
+        (r.ok_of_good hn hφ hE hL' hBudget hg (by omega) hbg)
       simp only [Nat.succ_eq_add_one] at h3
       rcases h6 with h6 | ⟨h6, _⟩ <;> omega
+
+/-- `rent_liveness` for a run with a last slot `H`: only bad slots up to `H` count. -/
+theorem rent_liveness_upTo (r : RentRun n spec Δ) (hn : 4 ≤ n) {ℓ φ H : Nat} (hφ : Δ + 1 ≤ φ)
+    (hE : ExposureBounded n ℓ φ r.exposed)
+    (hL' : n + maxByzantine n + (r.σ_t + r.K - 1) / r.K + 1 ≤ quorum n + ℓ)
+    (hBudget : ByzantineBoundedG (livenessBudget n) n (badUpTo r.bad H)) :
+    ∀ t ≤ H,
+      (1 ≤ t → ¬ r.bad t →
+        ∃ (p : r.Owner) (b : Block),
+          r.ownerOf (producerForSlot n t) = some p ∧ r.inNet p t ∧ r.produced p t = some b ∧
+          validChain n (r.preChain p t ++ [b]) = true ∧
+          spec.chainCheck (r.preChain p t ++ [b]) = true) ∧
+      ∀ v : r.Owner,
+        validChain n (r.postChain v t) = true ∧
+        spec.chainCheck (r.postChain v t) = true ∧
+        ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
+          (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t) := by
+  intro t htH
+  refine ⟨fun ht hb => ?_, fun v => ?_⟩
+  · obtain ⟨p, b, h1, h2, h3⟩ :=
+      r.made_of_ok hn ht hb (r.ok_of_good hn hφ hE hL' hBudget ht htH hb)
+    have h4 := r.cand_checks hn h3
+    exact ⟨p, b, h1, h2, h3, h4.1, h4.2.1⟩
+  · have hpost := r.post_good hn v t
+    refine ⟨hpost.1, hpost.2.1, fun hin => ?_⟩
+    have hgd : honestSlotsIn r.bad 1 t = Rent.gd r.bad 1 (t + 1) := by
+      unfold honestSlotsIn Rent.gd
+      rw [Nat.add_comm 1 t]
+    rw [hgd]
+    have hle := lastHonest_le r.bad t
+    have hafter := bad_after_lastHonest r.bad t
+    have hnb := lastHonest_not_bad r.bad t
+    generalize lastHonest r.bad t = g at hin hle hafter hnb
+    rcases Nat.eq_zero_or_pos g with rfl | hg
+    · rw [Rent.gd_zero r.bad fun z h1 h2 => hafter z (by omega) (by omega)]
+      exact List.length_pos_of_mem hpost.G_mem
+    · have hbg := hnb hg
+      obtain ⟨p, b, hp, _, hprod⟩ :=
+        r.made_of_ok hn hg hbg (r.ok_of_good hn hφ hE hL' hBudget hg (by omega) hbg)
+      have hd := r.delivered hn (fun h => hbg (Or.inr (Or.inr (Or.inl h)))) hprod (hin hg)
+      have hmono : (r.postChain v g).length ≤ (r.postChain v t).length :=
+        safetyRun_postChain_length_mono r.toSafetyRun v hle
+      have hgr := r.growth hn hφ hE hL' hBudget g hg (by omega) hbg
+      have hS : (r.S g).card = (r.preChain p g).length := by
+        unfold S
+        rw [r.held_eq hp]
+        exact slots_card (r.pre_good hn p hg).valid.2.1
+      have h2 := Rent.gd_split r.bad (a := 1) hg (show g ≤ t + 1 by omega)
+      have h3 := Rent.gd_split r.bad (Nat.le_succ g) (show g.succ ≤ t + 1 by omega)
+      have h4 := Rent.gd_one r.bad hbg
+      have h5 : Rent.gd r.bad (g + 1) (t + 1) = 0 :=
+        Rent.gd_zero r.bad fun z h h' => hafter z h (by omega)
+      simp only [Nat.succ_eq_add_one] at h3
+      rcases hd with hd | ⟨hd, _⟩ <;> omega
 
 /-- **Liveness with rentals.** Let `n ≥ 4`. Assume that every window of `n` slots has at most
 `livenessBudget n` bad slots (`RentRunCore.bad`), and that the exposure budget of the safety theorem
@@ -941,44 +1024,12 @@ theorem rent_liveness (r : RentRun n spec Δ) (hn : 4 ≤ n) {ℓ φ : Nat} (hφ
         validChain n (r.postChain v t) = true ∧
         spec.chainCheck (r.postChain v t) = true ∧
         ((1 ≤ lastHonest r.bad t → r.inNet v (lastHonest r.bad t)) →
-          (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t) := by
-  intro t
-  refine ⟨fun ht hb => ?_, fun v => ?_⟩
-  · obtain ⟨p, b, h1, h2, h3⟩ :=
-      r.made_of_ok hn ht hb (r.ok_of_good hn hφ hE hL' hBudget ht hb)
-    have h4 := r.cand_checks hn h3
-    exact ⟨p, b, h1, h2, h3, h4.1, h4.2.1⟩
-  · have hpost := r.post_good hn v t
-    refine ⟨hpost.1, hpost.2.1, fun hin => ?_⟩
-    have hgd : honestSlotsIn r.bad 1 t = Rent.gd r.bad 1 (t + 1) := by
-      unfold honestSlotsIn Rent.gd
-      rw [Nat.add_comm 1 t]
-    rw [hgd]
-    have hle := lastHonest_le r.bad t
-    have hafter := bad_after_lastHonest r.bad t
-    have hnb := lastHonest_not_bad r.bad t
-    generalize lastHonest r.bad t = g at hin hle hafter hnb
-    rcases Nat.eq_zero_or_pos g with rfl | hg
-    · rw [Rent.gd_zero r.bad fun z h1 h2 => hafter z (by omega) (by omega)]
-      exact List.length_pos_of_mem hpost.G_mem
-    · have hbg := hnb hg
-      obtain ⟨p, b, hp, _, hprod⟩ :=
-        r.made_of_ok hn hg hbg (r.ok_of_good hn hφ hE hL' hBudget hg hbg)
-      have hd := r.delivered hn (fun h => hbg (Or.inr (Or.inr (Or.inl h)))) hprod (hin hg)
-      have hmono : (r.postChain v g).length ≤ (r.postChain v t).length :=
-        safetyRun_postChain_length_mono r.toSafetyRun v hle
-      have hgr := r.growth hn hφ hE hL' hBudget g hg hbg
-      have hS : (r.S g).card = (r.preChain p g).length := by
-        unfold S
-        rw [r.held_eq hp]
-        exact slots_card (r.pre_good hn p hg).valid.2.1
-      have h2 := Rent.gd_split r.bad (a := 1) hg (show g ≤ t + 1 by omega)
-      have h3 := Rent.gd_split r.bad (Nat.le_succ g) (show g.succ ≤ t + 1 by omega)
-      have h4 := Rent.gd_one r.bad hbg
-      have h5 : Rent.gd r.bad (g + 1) (t + 1) = 0 :=
-        Rent.gd_zero r.bad fun z h h' => hafter z h (by omega)
-      simp only [Nat.succ_eq_add_one] at h3
-      rcases hd with hd | ⟨hd, _⟩ <;> omega
+          (r.postChain v t).length ≥ 1 + honestSlotsIn r.bad 1 t) := fun t =>
+  r.rent_liveness_upTo hn (H := t) hφ hE hL' (fun u => le_trans (Finset.card_le_card (by
+    intro s hs
+    unfold badSlotsIn at hs ⊢
+    rw [Finset.mem_filter] at hs ⊢
+    exact ⟨hs.1, hs.2.2⟩)) (hBudget u)) t le_rfl
 
 end RentRun
 
