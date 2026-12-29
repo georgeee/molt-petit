@@ -45,3 +45,15 @@ import Rust.AxiomsNodeRun
 import Rust.RentNodeRun
 import Rust.RentNodeRunExample
 import Rust.AxiomsRent
+import Rust.SymbolicLock256
+import Rust.SymbolicLockWitness256
+import Rust.SymbolicLockWitnessN4
+import Rust.AxiomsSymbolicLock256
+import Rust.SymbolicNodeRunDefs256
+import Rust.SymbolicNodeRun256
+import Rust.SymbolicNodeRunExample256
+import Rust.AxiomsSymbolicNodeRun256
+import Rust.SymNodeRunDefs
+import Rust.SymRentNodeRun
+import Rust.SymRentNodeRunExample
+import Rust.AxiomsSymRent

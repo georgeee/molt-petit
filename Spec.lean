@@ -6,4 +6,8 @@ import Spec.Rust
 import Spec.RustBridge
 import Spec.SymbolicCrypto256H
 import Spec.SymbolicWire256H
+import Spec.SymbolicLock256
+import Spec.SymbolicNodeRun256
+import Spec.SymbolicRentNodeRun256
 import Spec.Statements
+import Spec.StatementsLock256
