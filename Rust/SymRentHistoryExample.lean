@@ -6,7 +6,7 @@ import Rust.SymRentNodeRunExample
 `histRun` extends `symExRun` so that at slot `5` every node receives the pair
 `(exCert1, [exB4])` in `recvPreWire`. The certificate `exCert1` attests the non-empty history
 `[exB1, exB3]`, and `symbolic_history_joint_example` verifies all joint liveness and finality
-premises together with receipt of this accepted pair.
+premises together with receipt of this pair, which passes `InRecvList`.
 -/
 
 open Aeneas Std Result
@@ -197,8 +197,9 @@ private lemma mem_filter_of {α : Type} {p : α → Prop} (inst : DecidablePred 
 
 /-- In every mode (with `era = 2` in mode 2) a concrete symbolic run with a rented slot meets
 every premise of `symbolic_certified_rent_liveness_of_N7` and of the three finality theorems. At
-slot `5` every node receives an accepted pair `(exCert1, [exB4])` whose certificate attests the
-non-empty history `[exB1, exB3]`. The pair does not change any node's selected chain. -/
+slot `5` every node receives the pair `(exCert1, [exB4])`, which passes `InRecvList` and whose
+certificate attests the non-empty history `[exB1, exB3]`. In this run the pair is valid but not
+better than the node's own, so no node switches to it. -/
 theorem symbolic_history_joint_example (mode : SelectMode)
     (hEra : ∀ era, mode = .Sched era → era = 2#u64) :
     ∃ (ctx : HandleCrypto) (q : U64)

@@ -114,12 +114,12 @@ In this budget, thefts of different versions do not add up (only thefts of the s
 \emph{Safety}: certified chains that any two clients accept, at any two times, agree on every block at the trusted depth (Theorems~\ref{thm:k}, \ref{thm:sched} and~\ref{thm:lock-time}, one for each rotation mode).
 \emph{Finality}: an honest node never reverts a block at depth $n$ (Theorem~\ref{thm:final}).
 \emph{Liveness}: if, in addition, at most about $n/6$ slots per window are bad, the chain keeps growing (Theorem~\ref{thm:live-run}). For most $n$, no larger limit would do (Section~\ref{sec:liveness}).
-The proofs assume limited key exposure, unforgeable signatures, honest validators that sign once per slot, a random-oracle block hash, a sound certificate, and bounded clock error (Section~\ref{sec:assumptions}). Liveness also needs bounded message delay (Definition~\ref{def:bad}).
+The proofs assume limited key exposure, unforgeable signatures, honest validators that sign once per slot, a random-oracle block hash, knowledge-sound certificates, and bounded clock error (Section~\ref{sec:assumptions}). Liveness also needs bounded message delay (Definition~\ref{def:bad}).
 
 All proofs are checked in Lean~4~\cite{lean} and use only its standard axioms.
 We translate our Rust code into Lean with Charon and Aeneas~\cite{aeneas} and prove the theorems on safety, finality and liveness for the translated code (finality and liveness up to any 64-bit last slot).
 Some of the results were also proved for a TypeScript implementation (translated with Thales~\cite{thales}); in our AI-driven development workflow, this helped keep Rust specifics out of most of the Lean model.
-The protocol does not depend on a particular proof system, only on a sound certificate.
+The protocol does not depend on a particular proof system, only on knowledge-sound certificates.
 Our prototype builds its certificates with plonky2~\cite{plonky2}, to show that the parts work together and what they cost (Section~\ref{sec:impl}). That proof system and our circuits for it are trusted, not proved.
 Section~\ref{sec:limitations} lists everything that is trusted, and the end of Section~\ref{sec:impl} says where to find the Lean names that we cite.
 
@@ -250,7 +250,7 @@ The certificate's public output, the \emph{claim}, gives
 \end{definition}
 
 We have in mind a recursive proof of constant size, where each step verifies the previous proof and adds one checked block.
-But the theorems assume nothing about the size or form of a certificate. They need it to be sound (Assumption~\ref{ass:cert}), and the Rust theorems add conditions on how the code reads and checks it (Section~\ref{sec:impl}).
+But the theorems assume nothing about the size or form of a certificate. They need it to be knowledge-sound (Assumption~\ref{ass:cert}), and the Rust theorems add conditions on how the code reads and checks it (Section~\ref{sec:impl}).
 A certificate can also simply be the list of all signed blocks from genesis up to the suffix, checked one by one. Then the certified chain is a full chain.
 So we state our main results for certified chains, and they cover both cases.
 
@@ -375,8 +375,10 @@ In particular, no two different blocks in the execution get the same id, and nob
 \end{assumption}
 
 \begin{assumption}[Certificates]\label{ass:cert}
-If a certificate verifies, then there is a valid chain of admissible blocks, all signed by the time of the check, that starts at $G$, follows the mode's rule, and matches the certificate's claim.
+Certificates are knowledge-sound: if a certificate verifies, then its prover knew a valid chain of admissible blocks that starts at $G$, follows the mode's rule, and matches the certificate's claim.
 \end{assumption}
+
+This is an assumption about the proof system. We do not use it to say when the blocks were signed. That follows from fact~(C3) below.
 
 \begin{assumption}[Clocks]\label{ass:clock}
 An honest validator's clock is at most $\sigma$ slots ahead of real time.
@@ -399,13 +401,13 @@ Assumptions~\ref{ass:sig} and~\ref{ass:hash} enter the proofs through three fact
 \begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item[(C1)] Two different blocks never share an id.
 \item[(C2)] A block is signed after its parent, because its id hashes the parent's signature.
-\item[(C3)] A block that a client or full node accepts was signed by the time of the check, by its validator or by someone who had the key. For blocks behind a certificate, this is part of Assumption~\ref{ass:cert}.
+\item[(C3)] A block that a client or full node accepts was signed by the time of the check, by its validator or by someone who had the key. For blocks behind a certificate, this follows from the suffix, which has at least one block and is checked directly: its first block was signed by the time of the check, and by~(C2) so was every earlier block after $G$.
 \end{enumerate}
 Table~\ref{tab:uses} lists which theorem uses which assumption.
 
-In Lean, (C1)--(C3) are hypotheses of the theorems. Most theorems \plaincode{X} also have a symbolic form, usually called \plaincode{symbolic\_X}. It derives the facts that its theorem needs in a Dolev--Yao model (for the Rust code, (C1) is still assumed): anyone can combine and hash published data, but nobody can forge a signature, or sign a hash whose input they could not compute.
+In Lean, each theorem takes the facts among (C1)--(C3) that it needs as hypotheses, also for the blocks behind a certificate. Most theorems \plaincode{X} also have a symbolic form, usually called \plaincode{symbolic\_X}. It derives the facts that its theorem needs in a Dolev--Yao model (for the Rust code, (C1) is still assumed): anyone can combine and hash published data, but nobody can forge a signature, or sign a hash whose input they could not compute.
 The model also takes one signature string as valid for at most one key and one message, even if the signer is dishonest. All symbolic forms that derive (C3) use this. It is an idealisation: we have not proved it for the real signature scheme, and Assumption~\ref{ass:sig} does not imply it.
-For blocks behind a certificate, (C3) is still assumed.
+For blocks behind a certificate, most symbolic forms derive (C3) as above, from Assumption~\ref{ass:cert} and~(C2). Section~\ref{sec:limitations} lists the three that do not.
 
 \begin{table}[t]
 \centering
@@ -960,7 +962,7 @@ In every mode, repairing a chain after the budget breaks takes a new genesis.
 \paragraph{Gaps in the symbolic forms.}
 The symbolic forms of our theorems hold only in the idealised model of Section~\ref{sec:assumptions}, and they give no probability bounds.
 Theorem~\ref{thm:lock-time} has no symbolic form.
-The symbolic forms do not derive Assumption~\ref{ass:cert}. They assume it, including that the blocks behind a certificate were signed by the time of the check.
+The symbolic forms assume Assumption~\ref{ass:cert}. Most of them derive from it, as in Section~\ref{sec:assumptions}, that the blocks behind a certificate were signed by the time of the check. Three do not. That of Theorem~\ref{thm:sched} for the Lean model assumes it; the one for the Rust client derives it. Those of Lemmas~\ref{lem:lock-slot} and~\ref{lem:lock-life} have no time of check. They assume that the signatures behind a certificate were published during the run.
 The symbolic form of Lemma~\ref{lem:lock-slot} also assumes that $G$ uses version $\mathit{rosterGen}(0)$, as in Lemma~\ref{lem:lock-life}.
 We expect that a symbolic form of Theorem~\ref{thm:lock-time} can be proved in the same way as the others, and we see this as a technicality.
 
