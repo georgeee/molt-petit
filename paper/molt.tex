@@ -164,7 +164,7 @@ $d$ & trust depth: $n$ blocks, or $2n$ in mode~3 & Def.~\ref{def:verifier} \\
 $r$ & real time, in slots & Sec.~\ref{sec:assumptions} \\
 $\sigma$, $\delta$ & how far honest signers' clocks run ahead; how far client clocks run behind & Asm.~\ref{ass:clock} \\
 $\ell$, $\varphi$, $\varphi'$ & how far before and after a window a budget looks & Asm.~\ref{ass:budget}, Def.~\ref{def:lock-time-budget} \\
-$K$, $\sigma_t$, $\delta_t$, $d_{\mathrm{net}}$ & ticks per slot; clock lead, clock lag, and bound on signing in ticks & Def.~\ref{def:run}, \ref{def:runcond} \\
+$K$, $\sigma_t$, $\delta_t$, $d_{\mathrm{net}}$ & ticks per slot; clock lead, clock lag, and bound on signing and delivery in ticks & Def.~\ref{def:run}, \ref{def:runcond}, \ref{def:bad} \\
 $\beta$ & liveness budget: bad slots tolerated per window & Def.~\ref{def:livebudget} \\
 \bottomrule
 \end{tabular}
@@ -697,7 +697,7 @@ In each slot, an honest node is \emph{connected} or not.
 A slot $s$ is \emph{bad} if its producer is not honest, offline or late, or if someone else can sign for $s$ at any time from the start of slot $s - n + 1$ to the end of slot $s$, as shown by a clock that is $\delta_t$ ticks behind. All other slots are \emph{good}.
 \begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \emph{Offline}: the producer signs no block for $s$. For example, it is down, or it has lost its key.
-\item \emph{Late}: the producer signs a block for $s$, but no run of Produce finishes, or an honest node that is connected in $s$ or in a later slot does not have the extended chain by the end of that slot.
+\item \emph{Late}: the producer signs a block for $s$, but no run of Produce finishes, or a connected honest node ends a slot without the extended chain, at least $d_{\mathrm{net}}$ ticks after the producer's first Select of $s$.
 \end{itemize}
 \end{definition}
 
