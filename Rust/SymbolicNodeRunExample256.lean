@@ -1,7 +1,12 @@
 import Rust.SymbolicNodeRun256
 
 /-!
-# Theorem 4 with symbolic signatures and hashes: a run that meets all premises
+# Theorem 4 with symbolic signatures and hashes: an extra example with `n = 1`
+
+This is an extra. The main example for Theorem 4 is `symbolic_tick_finality_joint_example`, with
+`n = 4` and a rental inside a counted window. Here the theft is outside the slots that the budget
+counts. What this example adds is a used certificate with a non-empty history, and chains deeper
+than `n`.
 
 `n = q = Δ = 1`, `H = 3`, `K = 10` ticks per slot, `era = 4` in mode 2. The cryptography is a table:
 four hash inputs (genesis, `B1`, `B2`, and a competing block `BF`), four signatures, two
@@ -1546,9 +1551,10 @@ private lemma snMode3 (mode : SelectMode) (hEra : ∀ era, mode = .Sched era →
     rw [hL] at ht
     exact absurd ht (by decide)
 
-/-- **Witness.** In every mode all premises of the symbolic Theorem 4 hold together, with two
-nodes, a used certificate, and (except in mode 3) a stolen key whose thief signs a second block for
-the same slot. -/
+/-- **Witness (extra, `n = 1`).** In every mode (with `era = 4` in mode 2) all premises
+of the symbolic Theorem 4 hold together, with two nodes, a used
+certificate, and (except in mode 3) a stolen key whose thief signs a second block for the same
+slot. -/
 theorem symbolic_node_run_joint_example : thm_symbolic_node_run_joint_example := by
   intro mode hEra
   refine ⟨Unit, snI, (), snRun mode hEra, fun _ _ => False, fun _ _ => False, false, true,

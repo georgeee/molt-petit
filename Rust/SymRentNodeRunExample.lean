@@ -1126,8 +1126,9 @@ private lemma symEx_N7 (hm : mode = .Lock) :
 
 end Run
 
-/-- In every mode a concrete symbolic run in which a renter signs a rival block meets every premise
-of `symbolic_certified_rent_liveness_of_N7`. -/
+/-- In every mode (with `era = 2` in mode 2) a concrete symbolic run in which a renter signs a rival
+block meets every premise of `symbolic_certified_rent_liveness_of_N7`. Only the genesis certificate
+verifies in this run, and no key is stolen. -/
 theorem symbolic_rent_joint_example (mode : SelectMode)
     (hEra : ∀ era, mode = .Sched era → era = 2#u64) :
     ∃ (ctx : HandleCrypto) (q : U64)
@@ -1160,10 +1161,13 @@ theorem symbolic_rent_joint_example (mode : SelectMode)
         ∃ B ∈ R.tickLog 11, B.slot = 2 ∧
           EventSignsBlock256 R.h256 R.S (symKeyOf (4#u64).val) ev B) ∧
       -- The honest producers' blocks are in the derived log too
-      (∀ s, s = 1 ∨ s = 3 ∨ s = 4 ∨ s = 5 → (R.tickLog (10 * s)).Nonempty) := by
+      (∀ s, s = 1 ∨ s = 3 ∨ s = 4 ∨ s = 5 → (R.tickLog (10 * s)).Nonempty) ∧
+      -- Slot 2 is the only bad slot, and every node is always reachable
+      (∀ s ≤ 5, R.toTickLog.badSlots s → s = 2) ∧
+      (∀ (v : R.toRun.Owner) (s : Nat), R.toRun.inNet v s) := by
   refine ⟨exCtxL8 mode, 3#u64, symExRun mode hEra, fun v r => v = 2 ∧ r = 1, fun _ _ => False,
     0, 7, 5, 2, symEx_N7 mode hEra, exN4 mode hEra, by decide, ?_, ?_, by decide, ?_, ?_, ?_, ?_,
-    ?_, ?_⟩
+    ?_, ?_, fun s hs h => symEx_bad mode hEra ⟨hs, h⟩, fun _ _ => True.intro⟩
   · intro s _ _ _
     have hlt : s % 4 < 4 := Nat.mod_lt s (by decide)
     have hown : exOwnerOf (MoltPetit.Model.producerForSlot (4#u64).val s) =

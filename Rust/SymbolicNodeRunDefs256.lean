@@ -377,10 +377,12 @@ def thm_symbolic_node_chain_exists_unique : Prop :=
     (v : y.Owner) {t : Nat} (_ : t ≤ H),
     ∃! c : MoltPetit.Model.Chain, y.NodeChain v t c
 
-/-- **Witness statement.** In every mode (with `era = 4` in mode 2) there is a symbolic run that
-meets every premise of the three theorems above, in which two different nodes have chains deeper
-than `n`, and in which a received certificate with a non-empty history verifies. Except in mode 3, a
-key is also stolen in this run and the thief signs a block that competes with an honest one. -/
+/-- **Witness statement (extra, `n = 1`).** In every mode (with `era = 4` in mode 2) there is
+a symbolic run that meets every premise of the three theorems above, in which two different nodes
+have chains deeper than `n`, and in which a received certificate with a non-empty history verifies. Except in mode 3, a
+key is also stolen in this run and the thief signs a block that competes with an honest one. The
+theft is outside the slots that the budget counts. The main example for Theorem 4 is
+`symbolic_tick_finality_joint_example`. -/
 def thm_symbolic_node_run_joint_example : Prop :=
   ∀ (mode : SelectMode), (∀ era, mode = .Sched era → era = 4#u64) →
     ∃ (C : Type) (I : CryptoD C) (crypto : C)

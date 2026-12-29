@@ -31,7 +31,8 @@ open MoltPetit.Model (SymTerm SymEvent Derivable SymEventValid genesisPreimage b
 /-! ## The run -/
 
 /-- A timed run whose signatures are Dolev-Yao signing events, one list per clock tick. The log, the
-exposure, the signing order and the signing times are not fields. -/
+exposure and the signing order are not fields. For the history behind a certificate, the signing
+time is still assumed (`hCertPre`, `hCertPost`). -/
 structure SymTickRun {C : Type} (I : CryptoD C) (crypto : C)
     (n q delta : U64) (mode : SelectMode) (rosterGen : Nat → Nat) (H : Nat)
     extends NodeRunFrame I crypto n q delta mode rosterGen H where
@@ -43,7 +44,9 @@ structure SymTickRun {C : Type} (I : CryptoD C) (crypto : C)
   h256 : SymTerm → Hash
   /-- The signature term behind a 256-bit string, if there is one. -/
   sigOfHash : Hash → Option SymTerm
-  /-- Hash inputs that occurred without being an event message. -/
+  /-- Hash inputs that occurred without being an event message. The set is free, but it must contain
+  the inputs that `hNetPre`, `hNetPost`, `hCertPre` and `hCertPost` name. `hInj`, `hPre` and
+  `hVerify` speak about these inputs too, so a larger set makes those three stronger. -/
   extra : Set SymTerm
   /-- The signing events of each tick, in order. -/
   events : Nat → List SymEvent
@@ -56,7 +59,9 @@ structure SymTickRun {C : Type} (I : CryptoD C) (crypto : C)
     (symKeyOf n.val (toModelBlock G)).2 (.hash (genesisPreimage gidSeed (toModelBlock G))) gRand)
   /-- `block_id` hashes the block's fields and the parent signature. -/
   hBlockId : RustBlockId256 I crypto h256 sigOfHash
-  /-- A signature that verifies on a hashed block is a signature term on its id. -/
+  /-- A signature that verifies on a hashed block is a signature term on its id. So one signature
+  string is valid for at most one key and one message, also when the signer is dishonest. This is
+  stronger than unforgeability. -/
   hVerify : RustVerify256On I.CryptoInst crypto n h256 sigOfHash
     (tickOcc H K events gidSeed G extra)
   /-- No collision among the hash inputs that occur. -/
@@ -67,12 +72,14 @@ structure SymTickRun {C : Type} (I : CryptoD C) (crypto : C)
   /-- Every signed message was derivable from what was published before. -/
   hValidEv : ∀ τ ≤ tickHorizon H K + 1, ∀ k : Fin (events τ).length,
     SymEventValid events (symKeyOf n.val) gidSeed gRand (toModelBlock G) τ k
-  /-- Suffixes received before slot `s` consist of signatures published by tick `pre p s`. -/
+  /-- Every signature in a suffix received before slot `s` that decodes to a signature term was
+  derivable by tick `pre p s`, and the ids that the node computes for the suffix are hashes of
+  occurring inputs. Other bytes are free. -/
   hNetPre : ∀ (p : Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain), 1 ≤ s → s ≤ H →
     .WCC cert wsfx ∈ wireCertListToList (recvPreWire p s) →
     SuffixSym I crypto sigOfHash (tickOcc H K events gidSeed G extra)
       (publishedBy events (symKeyOf n.val) gidSeed gRand (toModelBlock G) (pre p s)) cert wsfx
-  /-- Suffixes received during slot `s` consist of signatures published by tick `post p s`. -/
+  /-- The same for suffixes received during slot `s`, with tick `post p s`. -/
   hNetPost : ∀ (p : Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain), 1 ≤ s → s ≤ H →
     .WCC cert wsfx ∈ wireCertListToList (recvPostWire p s) →
     SuffixSym I crypto sigOfHash (tickOcc H K events gidSeed G extra)
@@ -357,8 +364,8 @@ end SymTickRun
 /-! ## The theorem -/
 
 /-- **Liveness with rentals, symbolic form**: `certified_rent_liveness_of_N7` for a run given by its
-signing events per tick. The remaining premises are those of that theorem, about the derived log and
-exposure. -/
+signing events per tick. The remaining premises are those of that theorem, read with the derived
+log and exposure. -/
 def thm_symbolic_certified_rent_liveness_of_N7 : Prop :=
   ∀ (C : Type) (I : CryptoD C) (crypto : C) (n q delta : U64)
     (mode : SelectMode) (rosterGen : Nat → Nat) (H : Nat)

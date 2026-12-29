@@ -101,10 +101,18 @@ theorem certKnow_of_only_genCert {C : Type} {I : CryptoD C} {crypto : C} {n q : 
     rw [hOnly cert hVer]
     exact ⟨[], hAttG, fun p hp => absurd hp List.not_mem_nil, fun t ht => False.elim ht⟩
 
-/-- In every mode one symbolic run with `n = 4` producers meets every premise of the three theorems
-above, and a renter signs a rival block for slot `2` in it. Slot `2` is one of the slots that
-`ExposureBounded` counts, in the window that starts at slot `2`, and the budget of that window is
-one slot. -/
+private lemma mem_filter_of {α : Type} {p : α → Prop} (inst : DecidablePred p) {s : Finset α}
+    {a : α} (h : a ∈ s ∧ p a) : a ∈ @Finset.filter α p inst s :=
+  Finset.mem_filter.mpr h
+
+/-- In every mode (with `era = 2` in mode 2) one symbolic run with `n = 4` producers meets every
+premise of the three theorems above. A renter signs a rival
+block for slot `2` in it. Slot `2` is one of the slots that `ExposureBounded` counts, in the window
+that starts at slot `2`, and the budget of that window is one slot.
+
+Every node has a chain at slot `5` with `0 + n < c.length`. The example does not show more depth: only
+the genesis certificate verifies in it, so only the genesis block is known to be that deep.
+`symbolic_node_run_joint_example` has deeper chains, but only with `n = 1`. -/
 theorem symbolic_tick_finality_joint_example (mode : SelectMode)
     (hEra : ∀ era, mode = .Sched era → era = 2#u64) :
     ∃ (ctx : HandleCrypto) (q : U64)
@@ -124,10 +132,28 @@ theorem symbolic_tick_finality_joint_example (mode : SelectMode)
         MoltPetit.Model.exposureUpTo R.toRun.exposed 5 2 r) ∧
       (∃ ev ∈ R.events 11, ev.honest = false ∧
         ∃ B ∈ R.tickLog 11, B.slot = 2 ∧
-          EventSignsBlock256 R.h256 R.S (symKeyOf (4#u64).val) ev B) := by
-  obtain ⟨ctx, q, R, rentedAt, Stolen, σ, ℓ₇, p₇, φ₇, hN7, _, _, _, _, hφ, hBudget, hL, _, hSign,
-    hEv, _⟩ := symbolic_rent_joint_example mode hEra
-  refine ⟨ctx, q, R, rentedAt, Stolen, σ, ℓ₇, p₇, φ₇, hN7, hφ, hBudget, hL, by decide, ?_, hEv⟩
+          EventSignsBlock256 R.h256 R.S (symKeyOf (4#u64).val) ev B) ∧
+      (∀ v : R.toRun.Owner, ∃ c : MoltPetit.Model.Chain,
+        R.toRun.NodeChain v 5 c ∧ 0 + (4#u64).val < c.length) := by
+  obtain ⟨ctx, q, R, rentedAt, Stolen, σ, ℓ₇, p₇, φ₇, hN7, hN4, hn4, hMap, hPost, hφ, hBudget, hL,
+    hLive, hSign, hEv, _, hBad, hNet⟩ := symbolic_rent_joint_example mode hEra
+  refine ⟨ctx, q, R, rentedAt, Stolen, σ, ℓ₇, p₇, φ₇, hN7, hφ, hBudget, hL, by decide, ?_, hEv,
+    fun v => ?_⟩
+  swap
+  · obtain ⟨c, hc, _, _, _, hLen⟩ := (symbolic_certified_rent_liveness_of_N7 _ _ _ _ _ _ _ _ _ R
+      7 2 rentedAt Stolen σ ℓ₇ p₇ φ₇ hN7 hN4 hn4 hMap hPost hφ hBudget hL hLive 5 le_rfl).2 v
+    refine ⟨c, hc, ?_⟩
+    have h1 := hLen fun _ => hNet v _
+    have h2 : 4 ≤ MoltPetit.Model.honestSlotsIn R.toTickLog.badSlots 1 5 := by
+      unfold MoltPetit.Model.honestSlotsIn
+      refine Nat.le_trans (by decide : 4 ≤ ({1, 3, 4, 5} : Finset Nat).card)
+        (Finset.card_le_card fun s hs => ?_)
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hs
+      refine mem_filter_of _ ⟨Finset.mem_Ico.mpr (by omega), fun hb => ?_⟩
+      have := hBad s (by omega) hb
+      omega
+    have h4 : (4#u64 : U64).val = 4 := rfl
+    omega
   obtain ⟨τ, hCan, _, hτ⟩ := hSign
   have hT := R.hT
   have hτ' : τ < (2 + 1) * R.K + R.δ_t := hτ
