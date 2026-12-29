@@ -606,15 +606,26 @@ This is why operators erase retired keys.
 The budget must hold for every grid window, not only for recent ones.
 A rental counts even if the signer signs nothing. A rental of $k$ consecutive slots counts in every grid window whose first slot lies in a certain range of $4n - 3 + \sigma + \varphi + k$ slots, if $\ell$ and $\varphi'$ are as small as allowed. For one slot, that is about $4 + (\sigma + \varphi - 2)/n$ grid windows.
 
-\emph{Rentals counted by slot.} Lean has a second result for mode~3 at the same depth $2n$ (\code{rust\_deployed\_lock\_agreement}). It keeps both limits of Definition~\ref{def:lock-time-budget}, but it counts a rental in the grid windows of the slots that the rented signer signs for, whenever it signs.
-This might suit a signing device that computes the block id itself and signs only if the block's slot is the current slot of its own clock. If the attacker cannot change this clock and it runs at normal speed, a short rental can sign for only a few slots.
-With this budget, clients are safe even if clocks break the bounds of Assumption~\ref{ass:clock}, or if honest validators sign too early or too late (Definition~\ref{def:honest}).
-Honest validators must still sign at most once per slot and with the roster's version.
+\emph{Rentals counted by slot.} In mode~3, rentals can also be counted by the slots that they sign for.
+
+\begin{lemma}[Rentals counted by slot; Lean \code{rust\_deployed\_lock\_agreement}]\label{lem:lock-slot}
+Take Assumptions~\ref{ass:sig}--\ref{ass:cert} and~\ref{ass:rotation-honest}, and honest validators that sign at most one block per slot.
+Assume both limits of Definition~\ref{def:lock-time-budget}, but count a rental in the grid windows of the slots that the rented signer signs for, whenever it signs.
+Then any two certified chains that clients accept under mode~3's rule, at any time, have the same blocks at all heights that are at least $2n$ below both tips.
+\end{lemma}
+
+This way of counting might suit a signing device that computes the block id itself and signs only if the block's slot is the current slot of its own clock. If the attacker cannot change this clock and it runs at normal speed, a short rental can sign for only a few slots.
+Lemma~\ref{lem:lock-slot} holds even if clocks break the bounds of Assumption~\ref{ass:clock}, or if honest validators sign too early or too late (Definition~\ref{def:honest}).
 The first limit is needed only for grid windows $W$ with $(W + 2)n + \Delta \ge \mathit{now} + 2$, where $\mathit{now}$ is the earlier of the two clients' clock readings. So a slow client clock brings more past grid windows into the budget.
 
-\emph{Lifetime budget.} Mode~3 is also safe at depth $n$, under a budget for the whole life of the chain (Lean \code{rust\_deployed\_lock\_lifetime\_agreement}).
-The number of validators that ever have a stolen key, plus the largest number of slots in any $n$ consecutive slots that rentals sign for, is at most $\fmax$.
-Rentals are again counted by slot, and $G$ must use version $\mathit{rosterGen}(0)$.
+\emph{Lifetime budget.} Mode~3 is also safe at depth $n$, under a budget for the whole life of the chain.
+
+\begin{lemma}[Lifetime budget; Lean \code{rust\_deployed\_lock\_lifetime\_agreement}]\label{lem:lock-life}
+Take the assumptions of Lemma~\ref{lem:lock-slot}, but with this budget: the number of validators that ever have a stolen key, plus the largest number of slots in any $n$ consecutive slots that rentals sign for, is at most $\fmax$.
+Let $G$ use version $\mathit{rosterGen}(0)$.
+Then any two certified chains that clients accept under mode~3's rule, at any time, have the same blocks at all heights that are at least $n$ below both tips.
+\end{lemma}
+
 Rotation does not reset this budget. It fits a deployment that detects a theft, rotates the stolen keys immediately (the whole roster switches together), runs on for a while, and then starts again with a new genesis and new keys.
 
 \subsection{Choosing a mode}
@@ -633,7 +644,7 @@ In every mode, a client can sleep as long as it likes and never has to react to 
 \midrule
 1 (reactive) & \raggedright never decreases per validator & \raggedright none & \raggedright none & \raggedright no, every theft keeps counting; depth $n$ (Thm.~\ref{thm:k}) \tabularnewline
 2 (scheduled) & \raggedright at least $\mathit{gen}(\mathit{slot})$ & \raggedright schedule $\mathit{gen}$ & \raggedright issue each era's key just before the era & \raggedright yes, depth $n$ (Thm.~\ref{thm:sched}) \tabularnewline
-3 (lockstep) & \raggedright one per grid window, never decreases & \raggedright none & \raggedright switch together; erase retired keys & \raggedright yes, depth $2n$ (Thm.~\ref{thm:lock-time}); no with the lifetime budget, depth $n$ (Sec.~\ref{sec:lock}) \tabularnewline
+3 (lockstep) & \raggedright one per grid window, never decreases & \raggedright none & \raggedright switch together; erase retired keys & \raggedright yes, depth $2n$ (Thm.~\ref{thm:lock-time}); no with the lifetime budget, depth $n$ (Lem.~\ref{lem:lock-life}) \tabularnewline
 \bottomrule
 \end{tabular}
 \caption{The three rotation modes. All are safe under theft within their budgets, at the depth shown. With lost and rented keys only, all are safe at depth $n$ (Lean \code{rust\_deployed\_sched\_loss\_finality} for mode~2, \code{rust\_deployed\_lock\_loss\_finality} for mode~3).}
@@ -787,7 +798,7 @@ For full chains without a certificate, the file also has \code{select\_wire\_cha
 \paragraph{Conditions of the Rust theorems.}
 The theorems assume $1 \le n < 2^{63} - 1$, and $E \ge 1$ in mode~2. If a sum of slots or heights overflows, the client panics and does not accept.
 Theorems~\ref{thm:final} and~\ref{thm:live-run} also assume that the genesis signature and the genesis certificate verify, and that reading and checking a certificate, looking up a key, checking a signature and hashing a block always return a result.
-Theorems~\ref{thm:final} and~\ref{thm:live-run}, and \code{rust\_deployed\_lock\_agreement} and \code{rust\_deployed\_lock\_lifetime\_agreement} from Section~\ref{sec:lock}, use one verifier state, which stands for all signatures and certificates that the nodes or clients have received.
+Theorems~\ref{thm:final} and~\ref{thm:live-run} and Lemmas~\ref{lem:lock-slot} and~\ref{lem:lock-life} use one verifier state, which stands for all signatures and certificates that the nodes or clients have received.
 In mode~3, the node gives Select a table, which must hold the values of $\mathit{rosterGen}$ for all grid windows up to slot $H$. For liveness, every run of Produce must also get the right version.
 
 \paragraph{The certificate.}
@@ -939,7 +950,7 @@ In every mode, repairing a chain after the budget breaks takes a new genesis.
 \paragraph{Gaps in the symbolic forms.}
 The symbolic forms of our theorems (Section~\ref{sec:assumptions}) give no probability bounds, and they do not cover everything.
 Theorems~\ref{thm:lock-time} and~\ref{thm:live-run} have no symbolic form. Theorem~\ref{thm:final} has one only for full chains, not for certified chains, and for the Rust code even that covers only a part of the theorem.
-For \code{rust\_deployed\_lock\_agreement} and \code{rust\_deployed\_lock\_lifetime\_agreement} (Section~\ref{sec:lock}), the symbolic forms take it as given that signatures cannot be forged, instead of deriving it.
+For Lemmas~\ref{lem:lock-slot} and~\ref{lem:lock-life}, the symbolic forms take it as given that signatures cannot be forged, instead of deriving it.
 We expect that the missing parts can be proved in the same way as the others, and we see them as a technicality.
 
 
