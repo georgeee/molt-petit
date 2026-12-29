@@ -274,7 +274,9 @@ private lemma witDyRent_attack :
   · rw [witDy_B1]
 
 /-- Joint witness for `thm_symbolic_rust_deployed_lock_agreement_dy`, with a dishonest
-signature on a chain block under a rented slot (`n = 2`, length 6, `h = 1`). -/
+signature on a chain block under a rented slot (`n = 2`, length 6, `h = 1`). This is an extra: both
+clients hold the same chain, the budget is zero, and the rented slot lies outside the windows that
+the budget counts. The main example, with two chains and `n = 4`, is in `SymbolicLockWitnessN4`. -/
 theorem thm_symbolic_rust_deployed_lock_agreement_dy_witness :
     let n : U64 := 2#u64
     let q : U64 := 2#u64
@@ -381,8 +383,9 @@ private lemma witDyLife_held :
     ⟨wit256Ev5, List.Mem.head _, rfl⟩
 
 /-- Joint witness for `thm_symbolic_rust_deployed_lock_lifetime_agreement_dy`
-(`n = 2`, length 6, `h = 1`). No attack is present: with `n = 2` the premises force
-`R = T = 0`. -/
+(`n = 2`, length 6, `h = 1`). This is an extra: both clients hold the same chain, and no attack is
+present, because with `n = 2` the premises force `R = T = 0`. The main example, with two chains and
+`n = 4`, is in `SymbolicLockWitnessN4`. -/
 theorem thm_symbolic_rust_deployed_lock_lifetime_agreement_dy_witness :
     let n : U64 := 2#u64
     let q : U64 := 2#u64

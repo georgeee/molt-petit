@@ -44,9 +44,10 @@ structure SymTickRun {C : Type} (I : CryptoD C) (crypto : C)
   h256 : SymTerm → Hash
   /-- The signature term behind a 256-bit string, if there is one. -/
   sigOfHash : Hash → Option SymTerm
-  /-- Hash inputs that occurred without being an event message. The set is free, but it must contain
-  the inputs that `hNetPre`, `hNetPost`, `hCertPre` and `hCertPost` name. `hInj`, `hPre` and
-  `hVerify` speak about these inputs too, so a larger set makes those three stronger. -/
+  /-- Hash inputs that occurred without being an event message. The set is free. Together
+  with the genesis preimage and the event messages (`tickOcc`) it must cover the inputs that
+  `hNetPre`, `hNetPost`, `hCertPre` and `hCertPost` name. `hInj`, `hPre`, `hVerify` and `hCustody`
+  also speak about the inputs in it. -/
   extra : Set SymTerm
   /-- The signing events of each tick, in order. -/
   events : Nat → List SymEvent
@@ -60,8 +61,8 @@ structure SymTickRun {C : Type} (I : CryptoD C) (crypto : C)
   /-- `block_id` hashes the block's fields and the parent signature. -/
   hBlockId : RustBlockId256 I crypto h256 sigOfHash
   /-- A signature that verifies on a hashed block is a signature term on its id. So one signature
-  string is valid for at most one key and one message, also when the signer is dishonest. This is
-  stronger than unforgeability. -/
+  string is valid for at most one key and one message, also when the signer is dishonest.
+  Unforgeability alone does not say this. -/
   hVerify : RustVerify256On I.CryptoInst crypto n h256 sigOfHash
     (tickOcc H K events gidSeed G extra)
   /-- No collision among the hash inputs that occur. -/

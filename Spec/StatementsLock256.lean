@@ -20,7 +20,7 @@ namespace MoltPaper
 section
 open Aeneas Std Result Rust molt_petit
 
-/-- Paper: `thm:lock-gen` for the deployed Rust client with signatures as symbolic
+/-- Paper: `lem:lock-slot` for the deployed Rust client with signatures as symbolic
 terms. Unforgeability is derived from derivability, not assumed. -/
 def thm_symbolic_rust_deployed_lock_agreement_dy : Prop :=
   ∀ {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
@@ -65,7 +65,7 @@ def thm_symbolic_rust_deployed_lock_agreement_dy : Prop :=
     (hDeep' : h + 2 * n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: `thm:lock` for the deployed Rust client with signatures as symbolic
+/-- Paper: `lem:lock-life` for the deployed Rust client with signatures as symbolic
 terms. Unforgeability is derived from derivability, not assumed. -/
 def thm_symbolic_rust_deployed_lock_lifetime_agreement_dy : Prop :=
   ∀ {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)

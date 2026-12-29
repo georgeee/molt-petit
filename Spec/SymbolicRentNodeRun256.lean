@@ -78,12 +78,14 @@ noncomputable def slotLog (K : Nat) (tickLog : TimedLog) : TimedLog :=
   fun ρ => ((Finset.range ((ρ + 1) * K)).filter fun τ => τ / K = ρ).biUnion tickLog
 
 /-- The network rule for the suffix of a received pair `(cert, wsfx)`. With `pub` the terms published
-up to some tick, it says that nobody can send a signature that does not exist yet. -/
+up to some tick, it says that a suffix holds no signature term that could not be derived yet. Bytes
+that do not decode to a signature term are free. -/
 structure SuffixSym {C : Type} (I : CryptoD C) (crypto : C)
     (sigOfHash : Hash → Option SymTerm) (S pub : Set SymTerm)
     (cert : Hash) (wsfx : WireSignedChain) : Prop where
-  /-- The suffix signatures were published, and the ids the node computes for the suffix are hashes
-  of inputs that occur. -/
+  /-- If the node can build the suffix and read the tip signature of the certificate, then every
+  signature term in the suffix is derivable from `pub`, and the ids that the node computes for the
+  suffix are hashes of inputs that occur. -/
   hSuffix : ∀ (sc : SignedChain) (ts : Hash),
     build_deployed_suffix I crypto cert wsfx = ok sc → I.cert_tip_sig crypto cert = ok ts →
     SuffixHeld sigOfHash pub sc ∧ suffixPreimages256 sigOfHash ts sc ⊆ S

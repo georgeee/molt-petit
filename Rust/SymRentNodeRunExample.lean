@@ -1127,8 +1127,8 @@ private lemma symEx_N7 (hm : mode = .Lock) :
 end Run
 
 /-- In every mode (with `era = 2` in mode 2) a concrete symbolic run in which a renter signs a rival
-block meets every premise of `symbolic_certified_rent_liveness_of_N7`. Only the genesis certificate
-verifies in this run, and no key is stolen. -/
+block meets every premise of `symbolic_certified_rent_liveness_of_N7`. Every certificate
+that a node receives in this run is the genesis certificate, and no key is stolen. -/
 theorem symbolic_rent_joint_example (mode : SelectMode)
     (hEra : ∀ era, mode = .Sched era → era = 2#u64) :
     ∃ (ctx : HandleCrypto) (q : U64)

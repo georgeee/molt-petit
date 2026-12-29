@@ -110,9 +110,9 @@ premise of the three theorems above. A renter signs a rival
 block for slot `2` in it. Slot `2` is one of the slots that `ExposureBounded` counts, in the window
 that starts at slot `2`, and the budget of that window is one slot.
 
-Every node has a chain at slot `5` with `0 + n < c.length`. The example does not show more depth: only
-the genesis certificate verifies in it, so only the genesis block is known to be that deep.
-`symbolic_node_run_joint_example` has deeper chains, but only with `n = 1`. -/
+Every node has a chain at slot `5` with `0 + n < c.length`. The example does not show more depth:
+that chain has length `5`, so only the genesis block is that deep. `symbolic_node_run_joint_example` has
+deeper chains, but with `n = 1` and for the other run structure `SymCertNodeRun`. -/
 theorem symbolic_tick_finality_joint_example (mode : SelectMode)
     (hEra : ∀ era, mode = .Sched era → era = 2#u64) :
     ∃ (ctx : HandleCrypto) (q : U64)
