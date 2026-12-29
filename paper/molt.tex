@@ -403,7 +403,9 @@ Assumptions~\ref{ass:sig} and~\ref{ass:hash} enter the proofs through three fact
 \end{enumerate}
 Table~\ref{tab:uses} lists which theorem uses which assumption.
 
-In Lean, (C1)--(C3) are hypotheses of the theorems. Most theorems \plaincode{X} also have a symbolic form \plaincode{symbolic\_X}, which derives these facts in a Dolev--Yao model (for the Rust code, only (C2) and (C3)): anyone can combine and hash published data, but nobody can forge a signature, or sign a hash whose input they could not compute.
+In Lean, (C1)--(C3) are hypotheses of the theorems. Most theorems \plaincode{X} also have a symbolic form, usually called \plaincode{symbolic\_X}. It derives the facts that its theorem needs in a Dolev--Yao model (for the Rust code, (C1) is still assumed): anyone can combine and hash published data, but nobody can forge a signature, or sign a hash whose input they could not compute.
+The model also takes one signature string as valid for at most one key and one message, even if the signer is dishonest. All symbolic forms that derive (C3) use this. It is an idealisation: we have not proved it for the real signature scheme, and Assumption~\ref{ass:sig} does not imply it.
+For blocks behind a certificate, (C3) is still assumed.
 
 \begin{table}[t]
 \centering
@@ -617,6 +619,7 @@ Then any two certified chains that clients accept under mode~3's rule, at any ti
 This way of counting might suit a signing device that computes the block id itself and signs only if the block's slot is the current slot of its own clock. If the attacker cannot change this clock and it runs at normal speed, a short rental can sign for only a few slots.
 Lemma~\ref{lem:lock-slot} holds even if clocks break the bounds of Assumption~\ref{ass:clock}, or if honest validators sign too early or too late (Definition~\ref{def:honest}).
 The first limit is needed only for grid windows $W$ with $(W + 2)n + \Delta \ge \mathit{now} + 2$, where $\mathit{now}$ is the earlier of the two clients' clock readings. So a slow client clock brings more past grid windows into the budget.
+The symbolic form of Lemma~\ref{lem:lock-slot} also assumes that $G$ uses version $\mathit{rosterGen}(0)$ (Section~\ref{sec:limitations}).
 
 \emph{Lifetime budget.} Mode~3 is also safe at depth $n$, under a budget for the whole life of the chain.
 
@@ -665,6 +668,7 @@ Every honest node starts with the genesis certificate. By its own clock, it acts
 \item At the start of $s$, it runs Select on the chains it has received, with $\mathit{now} = s - 1$. If slot $s$ is its own, it then runs Produce. If the node crashes and restarts during the slot, it can run Produce again, so a slot can have several runs of Produce, and some of them may not finish.
 \item At the end of $s$, it runs Select again, with $\mathit{now} = s$.
 \end{itemize}
+Before each Select, it may replace its certified chain by another valid one for the same chain of blocks, for example with Compact.
 A run has a last slot $H$. The code uses 64-bit numbers, so $H + 1 + n \le 2^{64} - 1$.
 \end{definition}
 
@@ -861,6 +865,12 @@ It also tests \code{rust-keyrot/}, though not proofs.
 Unless we name another file, a cited theorem \code{xxx} is proved as \code{MoltPaper.xxx} in \code{Paper/Proofs.lean}, and its statement is \code{thm\_xxx} in \code{Spec/Statements.lean}.
 The Rust theorem on finality is in \code{Rust/NodeRun.lean}, and the one on liveness is in \code{Rust/RentNodeRun.lean}.
 Theorems~\ref{thm:sched} and~\ref{thm:lock-time} cite the names for the Lean model. For the Rust client they are \code{rust\_deployed\_sched\_finality} and \code{rust\_deployed\_lock\_theft\_finality}.
+These symbolic forms have other names or files:
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item Lemmas~\ref{lem:lock-slot} and~\ref{lem:lock-life}: in \code{Rust/SymbolicLock256.lean}, \plaincode{symbolic\_X\_dy}. The theorems \plaincode{symbolic\_X} without \plaincode{\_dy} are older. They assume that signatures cannot be forged, instead of deriving it.
+\item Theorem~\ref{thm:final}: in \code{Rust/SymTickFinality.lean}, \plaincode{symbolic\_tick\_finality} (one node) and \plaincode{symbolic\_tick\_finality\_cross} (two nodes).
+\item Theorem~\ref{thm:live-run}: in \code{Rust/SymRentNodeRun.lean}, \plaincode{symbolic\_X}.
+\end{itemize}
 
 \section{Related work}
 \label{sec:related}
@@ -948,10 +958,11 @@ In mode~2, such a fork cannot extend past the last era whose keys were stolen, s
 In every mode, repairing a chain after the budget breaks takes a new genesis.
 
 \paragraph{Gaps in the symbolic forms.}
-The symbolic forms of our theorems (Section~\ref{sec:assumptions}) give no probability bounds, and they do not cover everything.
-Theorems~\ref{thm:lock-time} and~\ref{thm:live-run} have no symbolic form. Theorem~\ref{thm:final} has one only for full chains, not for certified chains, and for the Rust code even that covers only a part of the theorem.
-For Lemmas~\ref{lem:lock-slot} and~\ref{lem:lock-life}, the symbolic forms take it as given that signatures cannot be forged, instead of deriving it.
-We expect that the missing parts can be proved in the same way as the others, and we see them as a technicality.
+The symbolic forms of our theorems hold only in the idealised model of Section~\ref{sec:assumptions}, and they give no probability bounds.
+Theorem~\ref{thm:lock-time} has no symbolic form.
+The symbolic forms do not derive Assumption~\ref{ass:cert}. They assume it, including that the blocks behind a certificate were signed by the time of the check.
+The symbolic form of Lemma~\ref{lem:lock-slot} also assumes that $G$ uses version $\mathit{rosterGen}(0)$, as in Lemma~\ref{lem:lock-life}.
+We expect that a symbolic form of Theorem~\ref{thm:lock-time} can be proved in the same way as the others, and we see this as a technicality.
 
 
 {\small
