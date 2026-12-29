@@ -67,11 +67,12 @@ structure CertifiedNodeRun.TickLog
     MoltPetit.Model.AvailableAt r.log (toModelBlock r.G) C (H + 1) →
     (C = toModelBlock r.G ∨ (DSigned I crypto n r.G C ∧ C.slot ≤ H)) →
     B.prev = some C.id → MoltPetit.Model.AvailableAt tickLog (toModelBlock r.G) C τ
-  /-- Nobody receives a block before it is signed: blocks of a chain received before the start of
-  slot `s`, known to be signed by that real slot, are signed by that tick. -/
+  /-- Nobody receives a block before it is signed: blocks of an accepted chain received before the
+  start of slot `s`, known to be signed by that real slot, are signed by that tick. -/
   hRecvPre : ∀ (p : r.Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain) (sc : SignedChain)
     (c : MoltPetit.Model.Chain), 1 ≤ s → s ≤ H →
     .WCC cert wsfx ∈ wireCertListToList (r.recvPreWire p s) →
+    InRecvList I crypto n q mode rosterGen r.G r.sG (.WCC cert wsfx) →
     build_deployed_suffix I crypto cert wsfx = ok sc →
     StandsFor I crypto n q mode r.G r.sG (.CC cert sc) c →
     (∀ B ∈ c, MoltPetit.Model.AvailableAt r.log (toModelBlock r.G) B (r.pre p s / r.K)) →
@@ -80,6 +81,7 @@ structure CertifiedNodeRun.TickLog
   hRecvPost : ∀ (p : r.Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain) (sc : SignedChain)
     (c : MoltPetit.Model.Chain), 1 ≤ s → s ≤ H →
     .WCC cert wsfx ∈ wireCertListToList (r.recvPostWire p s) →
+    InRecvList I crypto n q mode rosterGen r.G r.sG (.WCC cert wsfx) →
     build_deployed_suffix I crypto cert wsfx = ok sc →
     StandsFor I crypto n q mode r.G r.sG (.CC cert sc) c →
     (∀ B ∈ c, MoltPetit.Model.AvailableAt r.log (toModelBlock r.G) B (r.post p s / r.K)) →
@@ -218,6 +220,7 @@ lemma recv_spec {G : Block} {sG : Hash} {log : MoltPetit.Model.TimedLog} {R : Na
     {cands : WireCertifiedChainList} {c : MoltPetit.Model.Chain}
     (hc : c ∈ wireListToModelRecv I crypto n q mode rosterGen G sG log H R true cands) :
     ∃ cert wsfx sc, .WCC cert wsfx ∈ wireCertListToList cands ∧
+      InRecvList I crypto n q mode rosterGen G sG (.WCC cert wsfx) ∧
       build_deployed_suffix I crypto cert wsfx = ok sc ∧
       StandsFor I crypto n q mode G sG (.CC cert sc) c ∧
       ∀ B ∈ c, MoltPetit.Model.AvailableAt log (toModelBlock G) B R := by
@@ -227,10 +230,10 @@ lemma recv_spec {G : Block} {sG : Hash} {log : MoltPetit.Model.TimedLog} {R : Na
   split_ifs at hSome with h
   injection hSome with hEq
   subst hEq
-  obtain ⟨_, cert, wsfx, sc, bs, tl, _, hW, _, _, hBuild, hStrip, hWF, hFull, _, hAvail⟩ :=
+  obtain ⟨hIn, cert, wsfx, sc, bs, tl, _, hW, _, _, hBuild, hStrip, hWF, hFull, _, hAvail⟩ :=
     Classical.choose_spec h
-  rw [hW] at hcand
-  exact ⟨cert, wsfx, sc, hcand, hBuild, ⟨cert, sc, bs, tl, rfl, hStrip, hWF, hFull⟩, hAvail rfl⟩
+  rw [hW] at hcand hIn
+  exact ⟨cert, wsfx, sc, hcand, hIn, hBuild, ⟨cert, sc, bs, tl, rfl, hStrip, hWF, hFull⟩, hAvail rfl⟩
 
 /-- Coverage holds for free when every slot is marked rented. -/
 lemma allRented {P : Nat → Prop} {Q : Nat → Prop} : ∀ s, 1 ≤ s → s ≤ H →
@@ -346,9 +349,9 @@ noncomputable def toRentRun (T : r.TickLog) (hPrefix : r.Mode3PrefixDuty) (hN4 :
       · have hc' : c ∈ wireListToModelRecv I crypto n q mode rosterGen r.G r.sG r.log H
             (r.pre p s / r.K) true (r.recvPreWire p s) := by
           simpa [toRentCore, CertifiedNodeRun.coreRecvPre, hs, hsH] using hc
-        obtain ⟨cert, wsfx, sc, h1, h2, h3, h4⟩ := recv_spec hc'
+        obtain ⟨cert, wsfx, sc, h1, hIn, h2, h3, h4⟩ := recv_spec hc'
         have h5 := T.avail_tick (by have := pre_div_K_le r (p := p) hs hsH; omega)
-          (T.hRecvPre p s cert wsfx sc c hs hsH h1 h2 h3 h4 B hB)
+          (T.hRecvPre p s cert wsfx sc c hs hsH h1 hIn h2 h3 h4 B hB)
         simpa [toRentCore, hs, hsH] using h5
       · simp [toRentCore, CertifiedNodeRun.coreRecvPre, hsH] at hc
     hRecvPostAvail := fun p s c hs hc B hB => by
@@ -356,9 +359,9 @@ noncomputable def toRentRun (T : r.TickLog) (hPrefix : r.Mode3PrefixDuty) (hN4 :
       · have hc' : c ∈ wireListToModelRecv I crypto n q mode rosterGen r.G r.sG r.log H
             (r.post p s / r.K) true (r.recvPostWire p s) := by
           simpa [toRentCore, CertifiedNodeRun.coreRecvPost, hs, hsH] using hc
-        obtain ⟨cert, wsfx, sc, h1, h2, h3, h4⟩ := recv_spec hc'
+        obtain ⟨cert, wsfx, sc, h1, hIn, h2, h3, h4⟩ := recv_spec hc'
         have h5 := T.avail_tick (by have := post_div_K_le r (p := p) hs hsH; omega)
-          (T.hRecvPost p s cert wsfx sc c hs hsH h1 h2 h3 h4 B hB)
+          (T.hRecvPost p s cert wsfx sc c hs hsH h1 hIn h2 h3 h4 B hB)
         simpa [toRentCore, hs, hsH] using h5
       · simp [toRentCore, CertifiedNodeRun.coreRecvPost, hsH, show s ≠ 0 by omega] at hc
     hHonAdm := fun p s b hb => by

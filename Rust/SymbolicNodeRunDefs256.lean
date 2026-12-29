@@ -7,7 +7,7 @@ import Spec.SymbolicNodeRun256
 
 * `nodeRunPreimages`: the hash inputs that occur in a run (`S`). Only inputs that the events, or the
   receivers of verifying pairs, really hash are in it.
-* `CertHistoryKnownInTime`: the one assumption about certificates, as its own named structure.
+* `CertHistoryKnown`: the one assumption about certificates, as its own named structure.
 * `SymCertNodeRun`: a run of honest nodes with certified chains, without a log. It does not assume
   that ids are injective, that a parent is signed before its child, or that a held block was signed.
 * `thm_…`: the statements. The proofs are in `Rust/SymbolicNodeRun256.lean`, the witness is in
@@ -57,39 +57,27 @@ def nodeRunPreimages {C : Type} (I : CryptoD C) (crypto : C) (n q : U64) (mode :
 
 /-! ## The certificate assumption -/
 
-/-- **Certificate assumption: the history behind a certificate exists and was known in time.**
+/-- **Certificate assumption: knowledge soundness.**
 
 For every pair that a node receives in slots `1, …, H` and whose certificate verifies:
 
 * `attested`: there is a signed block history `hist cert` behind the certificate, that is, the
-  certificate folds from the genesis over exactly this history (knowledge soundness of the proof
-  system, over the whole recursion);
-* `known_in_time`: **this assumption includes the signing time.** Every signature of that history
-  could be derived, by the Dolev-Yao rules, from what had been published by the clock tick
-  `clock p s` at which the node looks at the pair. So a verifying certificate never vouches for a
-  signature that is published only later.
+  certificate folds from the genesis over this history. Its hash inputs belong to the set of
+  inputs that occur (`nodeRunPreimages`). This says nothing about when anything was signed.
 
 This is an assumption about the proof system and not about signatures or the hash. It cannot be
-derived in this model, since the node sees only the certificate and not the history. It does not say
-that the blocks are in a log: that they were signed by an event no later than that tick is derived
-from it (`SymCertNodeRun.history_available`). If only the genesis certificate verifies (full
-chains), it holds with nothing assumed (`certHistoryKnownInTime_of_only_genCert`). -/
-structure CertHistoryKnownInTime {C : Type} (I : CryptoD C) (crypto : C) (n q : U64)
-    (mode : SelectMode) (G : Block) (sG : Hash) (sigOfHash : Hash → Option SymTerm)
-    (gidSeed gRand : Nat) (events : Nat → List SymEvent) (hist : Hash → List (Block × Hash))
-    (H : Nat) {Owner : Type} (clock : Owner → Nat → Nat)
-    (recv : Owner → Nat → WireCertifiedChainList) : Prop where
+derived in this model, since the node sees only the certificate and not the history. For accepted
+pairs, that the blocks of `hist cert` were signed by the time of the check follows from the suffix
+and the hash (`SymCertNodeRun.history_available`). If only the genesis certificate verifies (full
+chains), it holds with nothing assumed (`certHistoryKnown_of_only_genCert`). -/
+structure CertHistoryKnown {C : Type} (I : CryptoD C) (crypto : C) (n q : U64)
+    (mode : SelectMode) (G : Block) (sG : Hash) (hist : Hash → List (Block × Hash))
+    (H : Nat) {Owner : Type} (recv : Owner → Nat → WireCertifiedChainList) : Prop where
   /-- The certificate attests the signed history `hist cert`. -/
   attested : ∀ (p : Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain),
     1 ≤ s → s ≤ H → .WCC cert wsfx ∈ wireCertListToList (recv p s) →
     I.CryptoInst.cert_verify crypto cert = ok true →
     AttestsMode I crypto n q mode G sG cert (hist cert)
-  /-- The signatures of `hist cert` could be derived at the tick of receipt. -/
-  known_in_time : ∀ (p : Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain),
-    1 ≤ s → s ≤ H → .WCC cert wsfx ∈ wireCertListToList (recv p s) →
-    I.CryptoInst.cert_verify crypto cert = ok true →
-    SymHeldRustChainAt sigOfHash n.val events gidSeed gRand (toModelBlock G) (clock p s)
-      (hist cert) .SNil
 
 /-! ## The symbolic node run -/
 
@@ -255,12 +243,10 @@ structure SymCertNodeRun {C : Type} (I : CryptoD C) (crypto : C)
     build_deployed_suffix I crypto cert wsfx = ok sc →
     SymHeldRustSuffixAt sigOfHash n.val events gidSeed gRand (toModelBlock G) (post p s) sc
   -- Certificates: an extra assumption, on the proof system (rule `N0`)
-  /-- Certificate assumption, INCLUDING THE SIGNING TIME, for pairs received before slot `s`. -/
-  hCertPre : CertHistoryKnownInTime I crypto n q mode G sG sigOfHash gidSeed gRand events hist H
-    pre recvPreWire
-  /-- Certificate assumption, INCLUDING THE SIGNING TIME, for pairs received during slot `s`. -/
-  hCertPost : CertHistoryKnownInTime I crypto n q mode G sG sigOfHash gidSeed gRand events hist H
-    post recvPostWire
+  /-- Certificate assumption (knowledge soundness, no timing) for pairs received before slot `s`. -/
+  hCertPre : CertHistoryKnown I crypto n q mode G sG hist H recvPreWire
+  /-- Certificate assumption (knowledge soundness, no timing) for pairs received during slot `s`. -/
+  hCertPost : CertHistoryKnown I crypto n q mode G sG hist H recvPostWire
   -- Custody (assumed, as in `hN3`; it is not a fact about signatures)
   /-- A signing event that is not honest, for a block the mode admits, exposes the block's slot. -/
   hForgedExposed : ∀ (τ : Nat) (ev : SymEvent) (B : MoltPetit.Model.Block),

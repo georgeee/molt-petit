@@ -20,9 +20,9 @@ beyond `[propext, Classical.choice, Quot.sound]`.
 #guard_msgs in
 #print axioms Rust.symbolic_node_chain_exists_unique
 
-/-- info: 'Rust.certHistoryKnownInTime_of_only_genCert' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Rust.certHistoryKnown_of_only_genCert' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Rust.certHistoryKnownInTime_of_only_genCert
+#print axioms Rust.certHistoryKnown_of_only_genCert
 
 /-- info: 'Rust.symbolic_node_run_joint_example' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

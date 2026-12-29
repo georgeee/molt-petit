@@ -451,8 +451,9 @@ private lemma standsFor_select_step
     (hN0 : ∀ cert wsfx, .WCC cert wsfx ∈ wireCertListToList cands →
       I.CryptoInst.cert_verify crypto cert = ok true →
       ∃ bs, AttestsMode I crypto n q mode r.G r.sG cert bs ∧
-        ∀ B ∈ (r.G :: bs.map Prod.fst).map toModelBlock,
-          MoltPetit.Model.AvailableAt r.log (toModelBlock r.G) B r_slot)
+        (InRecvList I crypto n q mode rosterGen r.G r.sG (.WCC cert wsfx) →
+          ∀ B ∈ (r.G :: bs.map Prod.fst).map toModelBlock,
+            MoltPetit.Model.AvailableAt r.log (toModelBlock r.G) B r_slot))
     (hSufAvail : ∀ cand ∈ wireCertListToList cands,
       InRecvList I crypto n q mode rosterGen r.G r.sG cand →
       ∀ cert wsfx sc tl, cand = .WCC cert wsfx →
@@ -489,8 +490,9 @@ private lemma standsFor_select_step
       (∀ cert wsfx, .WCC cert wsfx ∈ cs →
         I.CryptoInst.cert_verify crypto cert = ok true →
         ∃ bs, AttestsMode I crypto n q mode r.G r.sG cert bs ∧
-          ∀ B ∈ (r.G :: bs.map Prod.fst).map toModelBlock,
-            MoltPetit.Model.AvailableAt r.log (toModelBlock r.G) B r_slot) →
+          (InRecvList I crypto n q mode rosterGen r.G r.sG (.WCC cert wsfx) →
+            ∀ B ∈ (r.G :: bs.map Prod.fst).map toModelBlock,
+              MoltPetit.Model.AvailableAt r.log (toModelBlock r.G) B r_slot)) →
       (∀ cand ∈ cs, InRecvList I crypto n q mode rosterGen r.G r.sG cand →
         ∀ cert wsfx sc tl, cand = .WCC cert wsfx →
           build_deployed_suffix I crypto cert wsfx = ok sc →
@@ -542,8 +544,9 @@ private lemma standsFor_select_step
       have hN0Rest : ∀ cert wsfx, .WCC cert wsfx ∈ rest →
           I.CryptoInst.cert_verify crypto cert = ok true →
           ∃ bs, AttestsMode I crypto n q mode r.G r.sG cert bs ∧
-            ∀ B ∈ (r.G :: bs.map Prod.fst).map toModelBlock,
-              MoltPetit.Model.AvailableAt r.log (toModelBlock r.G) B r_slot :=
+            (InRecvList I crypto n q mode rosterGen r.G r.sG (.WCC cert wsfx) →
+              ∀ B ∈ (r.G :: bs.map Prod.fst).map toModelBlock,
+                MoltPetit.Model.AvailableAt r.log (toModelBlock r.G) B r_slot) :=
         fun cert wsfx hc => hN0C cert wsfx (List.mem_cons_of_mem _ hc)
       have hSufRest : ∀ cand' ∈ rest, InRecvList I crypto n q mode rosterGen r.G r.sG cand' →
           ∀ cert wsfx sc tl, cand' = .WCC cert wsfx →
@@ -603,6 +606,7 @@ private lemma standsFor_select_step
               rcases hInFilt with hNe | hPR
               · exact absurd rfl hNe
               · exact fun wb hwb => (hPR wb hwb).2
+          have hPrefAvail := hPrefAvail hInRecv
           let c := fullChain r.G bs tl
           have hSufAv := hSufC (.WCC cert wsfx) List.mem_cons_self hInRecv cert wsfx sc tl rfl
             hBuild hStrip
@@ -3093,6 +3097,7 @@ theorem CertifiedNodeRun.core_hNet
         injection hcc' with hce _; subst cert'; exact hVer
       obtain ⟨bs_av, hAtt_av, hPref_av⟩ := r.hN0RecvPost v s' cert_r wsfx_r hs'Pos hs'H
         (hCandEq ▸ hMemCand) hVerR
+      replace hPref_av := hPref_av (hCandEq ▸ hInRecv)
       have hWF_av := wellFormedWith_of_wellFormed_attests r.hn r.hq r.hEra r.hN1Genesis.1
         r.hN1Genesis.2.2.1 ⟨bs_r, hWFR⟩ hAtt_av
       have hSuf_av := r.hRecvPostSuffixAvail v s' cand hs'Pos hs'H hMemCand hInRecv
@@ -4202,10 +4207,10 @@ def FullChainNodeRun.toCertifiedNodeRun
   { fr.toCertifiedNodeRunBase with
     hN0RecvPre := fun p s cert _ _ _ _ hVer =>
       let h := L7b_n0_of_only_genCert fr.hN1Genesis fr.hOnlyGenCert cert hVer (fr.pre p s / fr.K)
-      ⟨[], h.2.1, h.2.2⟩
+      ⟨[], h.2.1, fun _ => h.2.2⟩
     hN0RecvPost := fun p s cert _ _ _ _ hVer =>
       let h := L7b_n0_of_only_genCert fr.hN1Genesis fr.hOnlyGenCert cert hVer (fr.post p s / fr.K)
-      ⟨[], h.2.1, h.2.2⟩ }
+      ⟨[], h.2.1, fun _ => h.2.2⟩ }
 
 /-- **Full chains (`Mode3PrefixDuty` without `N7`)**: on a `FullChainNodeRun`, `Mode3PrefixDuty`
     holds unconditionally without `N7`. -/

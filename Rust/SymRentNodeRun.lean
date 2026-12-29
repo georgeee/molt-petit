@@ -11,8 +11,9 @@ for follow from it (`SymTickRun.toRun`, `SymTickRun.toTickLog`):
 * equal block ids mean equal blocks: from "no collision among the hash inputs that occur" (`hInj`);
 * a parent is signed before its child: derived;
 * a received suffix was signed before it was received: derived from the network rule `SuffixSym`;
-* the history behind a certificate was signed before the certificate was received: this still comes
-  from the certificate assumption `CertKnow`.
+* the history behind an accepted pair's certificate was signed before the pair was received:
+  derived from the first suffix block by `SuffixSym`, knowledge soundness (`CertKnow`) and the
+  signing order.
 
 `symbolic_certified_rent_liveness_of_N7` is the conclusion of `certified_rent_liveness_of_N7` for
 such a run.
@@ -31,8 +32,7 @@ open MoltPetit.Model (SymTerm SymEvent Derivable SymEventValid genesisPreimage b
 /-! ## The run -/
 
 /-- A timed run whose signatures are Dolev-Yao signing events, one list per clock tick. The log, the
-exposure and the signing order are not fields. For the history behind a certificate, the signing
-time is still assumed (`hCertPre`, `hCertPost`). -/
+exposure, the signing order and the signing time of the history behind accepted pairs are derived. -/
 structure SymTickRun {C : Type} (I : CryptoD C) (crypto : C)
     (n q delta : U64) (mode : SelectMode) (rosterGen : Nat → Nat) (H : Nat)
     extends NodeRunFrame I crypto n q delta mode rosterGen H where
@@ -85,17 +85,15 @@ structure SymTickRun {C : Type} (I : CryptoD C) (crypto : C)
     .WCC cert wsfx ∈ wireCertListToList (recvPostWire p s) →
     SuffixSym I crypto sigOfHash (tickOcc H K events gidSeed G extra)
       (publishedBy events (symKeyOf n.val) gidSeed gRand (toModelBlock G) (post p s)) cert wsfx
-  /-- Certificate assumption for certificates received before slot `s`. It contains the signing time
-  of the history: up to tick `pre p s`. -/
+  /-- Certificate assumption (knowledge soundness) for certificates received before slot `s`: the
+  prover knew an attested history whose hash inputs occur in the run. -/
   hCertPre : ∀ (p : Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain), 1 ≤ s → s ≤ H →
     .WCC cert wsfx ∈ wireCertListToList (recvPreWire p s) →
-    CertKnow I crypto n q mode G sG sigOfHash (tickOcc H K events gidSeed G extra)
-      (publishedBy events (symKeyOf n.val) gidSeed gRand (toModelBlock G) (pre p s)) cert
-  /-- Certificate assumption for certificates received during slot `s`, with tick `post p s`. -/
+    CertKnow I crypto n q mode G sG sigOfHash (tickOcc H K events gidSeed G extra) cert
+  /-- Certificate assumption (knowledge soundness) for certificates received during slot `s`. -/
   hCertPost : ∀ (p : Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain), 1 ≤ s → s ≤ H →
     .WCC cert wsfx ∈ wireCertListToList (recvPostWire p s) →
-    CertKnow I crypto n q mode G sG sigOfHash (tickOcc H K events gidSeed G extra)
-      (publishedBy events (symKeyOf n.val) gidSeed gRand (toModelBlock G) (post p s)) cert
+    CertKnow I crypto n q mode G sG sigOfHash (tickOcc H K events gidSeed G extra) cert
   /-- Custody per event: an event that is not honest needs a producer that is not honest or a key
   that others can use at that tick, and an honest event is the producer's box entry sealed at that
   tick. -/
@@ -243,12 +241,32 @@ private lemma slot_custody {ρ : Nat} {B : MoltPetit.Model.Block} (hρ : ρ ≤ 
       (fun h => hNot (Or.inr ⟨τ, hτρ, h⟩))
   exact ⟨h1, p, sb, τ, h2, h3, h4, sc, h5, h6, h7, h8, h9, hτρ⟩
 
+private lemma pre_le_horizon {p : R.Owner} {s : Nat} (h1 : 1 ≤ s) (h2 : s ≤ H) :
+    R.pre p s ≤ tickHorizon H R.K + 1 := by
+  have hPre := R.hPreHi p s h1 h2
+  have hT := R.hT
+  have hsK : s * R.K ≤ H * R.K := Nat.mul_le_mul_right R.K h2
+  have hH1 : (H + 1) * R.K = H * R.K + R.K := Nat.succ_mul H R.K
+  have hH2 : (H + 2) * R.K = (H + 1) * R.K + R.K := Nat.succ_mul (H + 1) R.K
+  unfold tickHorizon
+  omega
+
+private lemma post_le_horizon {p : R.Owner} {s : Nat} (h1 : 1 ≤ s) (h2 : s ≤ H) :
+    R.post p s ≤ tickHorizon H R.K + 1 := by
+  have hPost := R.hPostHi p s h1 h2
+  have hT := R.hT
+  have hsK : (s + 1) * R.K ≤ (H + 1) * R.K := Nat.mul_le_mul_right R.K (Nat.succ_le_succ h2)
+  have hH1 : (H + 1) * R.K = H * R.K + R.K := Nat.succ_mul H R.K
+  have hH2 : (H + 2) * R.K = (H + 1) * R.K + R.K := Nat.succ_mul (H + 1) R.K
+  unfold tickHorizon
+  omega
+
 private lemma suffix_avail {T : Nat} {cand : WireCertifiedChain} {cert : Hash}
     {wsfx : WireSignedChain} {sc : SignedChain} {tl : Chain}
+    (hT : T ≤ tickHorizon H R.K + 1)
     (hSfx : SuffixSym I crypto R.sigOfHash R.S
       (publishedBy R.events (symKeyOf n.val) R.gidSeed R.gRand (toModelBlock R.G) T) cert wsfx)
-    (hCk : CertKnow I crypto n q mode R.G R.sG R.sigOfHash R.S
-      (publishedBy R.events (symKeyOf n.val) R.gidSeed R.gRand (toModelBlock R.G) T) cert)
+    (hCk : CertKnow I crypto n q mode R.G R.sG R.sigOfHash R.S cert)
     (hIn : InRecvList I crypto n q mode rosterGen R.G R.sG cand)
     (hcand : cand = .WCC cert wsfx)
     (hb : build_deployed_suffix I crypto cert wsfx = ok sc)
@@ -256,43 +274,57 @@ private lemma suffix_avail {T : Nat} {cand : WireCertifiedChain} {cert : Hash}
     ∀ B ∈ toModelChain tl,
       AvailableAt (slotLog R.K R.tickLog) (toModelBlock R.G) B (T / R.K) := by
   subst hcand
-  obtain ⟨⟨cert', wsfx', sc', hc, _, hb', hWF⟩, _⟩ := hIn
+  obtain ⟨⟨cert', wsfx', sc', hc, hNeNil, hb', hWF⟩, _⟩ := hIn
   injection hc with hc1 hc2
   subst cert' wsfx'
   rw [hb] at hb'
   injection hb' with hsc
   subst hsc
-  obtain ⟨bs, tl', hs', _, hAv⟩ := recv_good_chain (S := R.S) R.hn R.hq R.hEra R.hN1Genesis.1
-    R.hN1Genesis.2.2.1 R.hInj R.hGS R.hG256 R.hBlockId R.hVerify R.hGen hSfx hCk hb hWF
+  obtain ⟨bs, tl', hs', _, hAv⟩ := recv_good_chain (S := R.S) (L := tickHorizon H R.K)
+    R.hn R.hq R.hEra R.hN1Genesis.1 R.hN1Genesis.2.2.1 R.hInj R.hOcc R.hGS R.hG256
+    R.hValidEv R.hPre R.hBlockId R.hVerify R.hGen hT hNeNil hSfx hCk hb hWF
   rw [hs] at hs'
   injection hs' with htl
   subst htl
   intro B hB
   exact R.slot_of_tick (hAv B (by unfold fullChain; exact List.mem_append_right _ hB))
 
-private lemma cert_avail {T : Nat} {cert : Hash}
-    (hCk : CertKnow I crypto n q mode R.G R.sG R.sigOfHash R.S
-      (publishedBy R.events (symKeyOf n.val) R.gidSeed R.gRand (toModelBlock R.G) T) cert)
+private lemma cert_avail {T : Nat} {cert : Hash} {wsfx : WireSignedChain}
+    (hT : T ≤ tickHorizon H R.K + 1)
+    (hSfx : SuffixSym I crypto R.sigOfHash R.S
+      (publishedBy R.events (symKeyOf n.val) R.gidSeed R.gRand (toModelBlock R.G) T) cert wsfx)
+    (hCk : CertKnow I crypto n q mode R.G R.sG R.sigOfHash R.S cert)
     (hver : I.CryptoInst.cert_verify crypto cert = ok true) :
     ∃ bs, AttestsMode I crypto n q mode R.G R.sG cert bs ∧
-      ∀ B ∈ (R.G :: bs.map Prod.fst).map toModelBlock,
-        AvailableAt (slotLog R.K R.tickLog) (toModelBlock R.G) B (T / R.K) := by
-  obtain ⟨bs, hAtt, hAv⟩ := cert_prefix_available (S := R.S) R.hInj R.hGS R.hG256 R.hBlockId
-    R.hVerify R.hGen hCk hver
-  exact ⟨bs, hAtt, fun B hB => R.slot_of_tick (hAv B hB)⟩
+      (InRecvList I crypto n q mode rosterGen R.G R.sG (.WCC cert wsfx) →
+        ∀ B ∈ (R.G :: bs.map Prod.fst).map toModelBlock,
+          AvailableAt (slotLog R.K R.tickLog) (toModelBlock R.G) B (T / R.K)) := by
+  obtain ⟨bs, hAtt, hAv⟩ := cert_prefix_available (S := R.S) (L := tickHorizon H R.K)
+    R.hn R.hq R.hEra R.hN1Genesis.1 R.hN1Genesis.2.2.1 R.hInj R.hOcc R.hGS R.hG256
+    R.hValidEv R.hPre R.hBlockId R.hVerify R.hGen hT hSfx hCk hver
+  refine ⟨bs, hAtt, fun hIn B hB => ?_⟩
+  obtain ⟨⟨cert', wsfx', sc, hc, hNeNil, hBuild, hWF⟩, _⟩ := hIn
+  injection hc with hc1 hc2
+  subst cert' wsfx'
+  exact R.slot_of_tick (hAv hNeNil sc hBuild hWF B hB)
 
 private lemma chain_avail {T ρ₀ : Nat} {cert : Hash} {wsfx : WireSignedChain} {sc : SignedChain}
     {c : MoltPetit.Model.Chain}
+    (hT : T ≤ tickHorizon H R.K + 1)
+    (hIn : InRecvList I crypto n q mode rosterGen R.G R.sG (.WCC cert wsfx))
     (hSfx : SuffixSym I crypto R.sigOfHash R.S
       (publishedBy R.events (symKeyOf n.val) R.gidSeed R.gRand (toModelBlock R.G) T) cert wsfx)
-    (hCk : CertKnow I crypto n q mode R.G R.sG R.sigOfHash R.S
-      (publishedBy R.events (symKeyOf n.val) R.gidSeed R.gRand (toModelBlock R.G) T) cert)
+    (hCk : CertKnow I crypto n q mode R.G R.sG R.sigOfHash R.S cert)
     (hb : build_deployed_suffix I crypto cert wsfx = ok sc)
     (hSF : StandsFor I crypto n q mode R.G R.sG (.CC cert sc) c)
     (hAv : ∀ B ∈ c, AvailableAt (slotLog R.K R.tickLog) (toModelBlock R.G) B ρ₀) :
-    ∀ B ∈ c, AvailableAt R.tickLog (toModelBlock R.G) B T :=
-  recv_chain_available (S := R.S) R.hn R.hq R.hEra R.hN1Genesis.1 R.hN1Genesis.2.2.1 R.hInj R.hGS
-    R.hG256 R.hBlockId R.hVerify R.hGen hSfx hCk hb hSF
+    ∀ B ∈ c, AvailableAt R.tickLog (toModelBlock R.G) B T := by
+  obtain ⟨⟨cert', wsfx', _, hc, hNeNil, _⟩, _⟩ := hIn
+  injection hc with hc1 hc2
+  subst cert' wsfx'
+  exact recv_chain_available (S := R.S) (L := tickHorizon H R.K)
+    R.hn R.hq R.hEra R.hN1Genesis.1 R.hN1Genesis.2.2.1 R.hInj R.hOcc R.hGS R.hG256
+    R.hValidEv R.hPre R.hBlockId R.hVerify R.hGen hT hNeNil hSfx hCk hb hSF
     fun B hB => R.tick_of_slot_any (hAv B hB)
 
 /-! ## The certified run and its tick data -/
@@ -313,23 +345,25 @@ noncomputable def cryptoPart : NodeRunCrypto R.toNodeRunFrame where
     intro p s cand h1 h2 hm hIn cert wsfx sc tl hcand hb hs
     have hm' : .WCC cert wsfx ∈ wireCertListToList (R.recvPreWire p s) := by
       rw [← hcand]; exact hm
-    exact R.suffix_avail (R.hNetPre p s cert wsfx h1 h2 hm') (R.hCertPre p s cert wsfx h1 h2 hm')
-      hIn hcand hb hs
+    exact R.suffix_avail (R.pre_le_horizon h1 h2) (R.hNetPre p s cert wsfx h1 h2 hm')
+      (R.hCertPre p s cert wsfx h1 h2 hm') hIn hcand hb hs
   hRecvPostSuffixAvail := by
     intro p s cand h1 h2 hm hIn cert wsfx sc tl hcand hb hs
     have hm' : .WCC cert wsfx ∈ wireCertListToList (R.recvPostWire p s) := by
       rw [← hcand]; exact hm
-    exact R.suffix_avail (R.hNetPost p s cert wsfx h1 h2 hm')
+    exact R.suffix_avail (R.post_le_horizon h1 h2) (R.hNetPost p s cert wsfx h1 h2 hm')
       (R.hCertPost p s cert wsfx h1 h2 hm') hIn hcand hb hs
   hN3 := by
     intro ρ B hρ hBs hne hB hAdm hFil hNot
     exact R.slot_custody hρ hBs hne hB hAdm hFil hNot
   hN0RecvPre := by
     intro p s cert wsfx h1 h2 hm hver
-    exact R.cert_avail (R.hCertPre p s cert wsfx h1 h2 hm) hver
+    exact R.cert_avail (R.pre_le_horizon h1 h2) (R.hNetPre p s cert wsfx h1 h2 hm)
+      (R.hCertPre p s cert wsfx h1 h2 hm) hver
   hN0RecvPost := by
     intro p s cert wsfx h1 h2 hm hver
-    exact R.cert_avail (R.hCertPost p s cert wsfx h1 h2 hm) hver
+    exact R.cert_avail (R.post_le_horizon h1 h2) (R.hNetPost p s cert wsfx h1 h2 hm)
+      (R.hCertPost p s cert wsfx h1 h2 hm) hver
 
 /-- The certified run of `Rust/NodeRunDefs.lean`, with the derived log and exposure. -/
 noncomputable def toRun : CertifiedNodeRun I crypto n q delta mode rosterGen H :=
@@ -352,13 +386,13 @@ noncomputable def toTickLog : R.toRun.TickLog where
     intro τ B D hτ hB _ _ hD _ hPrev
     exact R.order hτ hB hD hPrev
   hRecvPre := by
-    intro p s cert wsfx sc c h1 h2 hm hb hSF hAv
-    exact R.chain_avail (R.hNetPre p s cert wsfx h1 h2 hm) (R.hCertPre p s cert wsfx h1 h2 hm)
-      hb hSF hAv
+    intro p s cert wsfx sc c h1 h2 hm hIn hb hSF hAv
+    exact R.chain_avail (R.pre_le_horizon h1 h2) hIn (R.hNetPre p s cert wsfx h1 h2 hm)
+      (R.hCertPre p s cert wsfx h1 h2 hm) hb hSF hAv
   hRecvPost := by
-    intro p s cert wsfx sc c h1 h2 hm hb hSF hAv
-    exact R.chain_avail (R.hNetPost p s cert wsfx h1 h2 hm) (R.hCertPost p s cert wsfx h1 h2 hm)
-      hb hSF hAv
+    intro p s cert wsfx sc c h1 h2 hm hIn hb hSF hAv
+    exact R.chain_avail (R.post_le_horizon h1 h2) hIn (R.hNetPost p s cert wsfx h1 h2 hm)
+      (R.hCertPost p s cert wsfx h1 h2 hm) hb hSF hAv
 
 end SymTickRun
 

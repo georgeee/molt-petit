@@ -27,17 +27,27 @@ open MoltPetit.Model (SymTerm SymEvent Derivable SymEventValid genesisPreimage b
 
 /-! ## 1. Certificates -/
 
-/-- The certificate assumption (paper, Assumption `ass:cert`) in symbolic form: behind a certificate
-that verifies there is an attested history whose signatures are derivable from `pub`. With `pub` the
-terms published up to tick `R`, this CONTAINS that the history was signed by tick `R`; that part is
-assumed here, as in `CertifiedNodeRun.hN0RecvPre`, and not derived. -/
+/-- Knowledge soundness: behind a verifying certificate there is an attested history whose hash
+inputs occur in `S`. It says nothing about when anything was signed. -/
 structure CertKnow {C : Type} (I : CryptoD C) (crypto : C) (n q : U64) (mode : SelectMode)
-    (G : Block) (sG : Hash) (sigOfHash : Hash → Option SymTerm) (S pub : Set SymTerm)
+    (G : Block) (sG : Hash) (sigOfHash : Hash → Option SymTerm) (S : Set SymTerm)
     (cert : Hash) : Prop where
-  /-- The attested history, its published signatures, and its hash inputs, which occur. -/
+  /-- The attested history and its hash inputs, which occur in `S`. -/
   hCert : I.CryptoInst.cert_verify crypto cert = ok true →
     ∃ bs, AttestsMode I crypto n q mode G sG cert bs ∧
-      (∀ p ∈ bs, HeldIfDecoded sigOfHash pub p.2) ∧ histPreimages256 sigOfHash sG bs ⊆ S
+      histPreimages256 sigOfHash sG bs ⊆ S
+
+/-- A certificate history known with published signatures gives `CertKnow`. -/
+theorem certKnow_of_known_in_time {C : Type} {I : CryptoD C} {crypto : C} {n q : U64}
+    {mode : SelectMode} {G : Block} {sG : Hash} {sigOfHash : Hash → Option SymTerm}
+    {S pub : Set SymTerm} {cert : Hash}
+    (h : I.CryptoInst.cert_verify crypto cert = ok true →
+      ∃ bs, AttestsMode I crypto n q mode G sG cert bs ∧
+        (∀ p ∈ bs, HeldIfDecoded sigOfHash pub p.2) ∧ histPreimages256 sigOfHash sG bs ⊆ S) :
+    CertKnow I crypto n q mode G sG sigOfHash S cert where
+  hCert := fun hv =>
+    let ⟨bs, hAtt, _, hSub⟩ := h hv
+    ⟨bs, hAtt, hSub⟩
 
 /-- The existing verify rule implies the restricted one. -/
 theorem RustVerify256.on {C : Type} {I : Crypto C} {crypto : C} {n : U64}
@@ -299,6 +309,34 @@ theorem formedLog_id_inj
   obtain ⟨idT', hF'⟩ := formed_of_available hGS hG256 hB'
   exact (MoltPetit.Model.symFormedTerm256_id_inj hInj hF hF' hId).1
 
+/-- A formed parent of a logged block was signed no later than the block. -/
+theorem formedLog_order_formed {L : Nat}
+    (hInj : Hash256InjOn h256 S)
+    (hOcc : ∀ r ≤ L + 1, ∀ ev ∈ events r, ∀ t, ev.msg = .hash t → t ∈ S)
+    (hGS : genesisPreimage gidSeed (toModelBlock G) ∈ S)
+    (hG256 : G.prev = none ∧ G.id = h256 (genesisPreimage gidSeed (toModelBlock G)))
+    (hValidEv : ∀ r ≤ L + 1, ∀ k : Fin (events r).length,
+      SymEventValid events (symKeyOf n.val) gidSeed gRand (toModelBlock G) r k)
+    (hPre : Hash256PreimageKnowledgeH h256 S events L (symKeyOf n.val) gidSeed gRand
+      (toModelBlock G))
+    {τ : Nat} {B D : MoltPetit.Model.Block} (hτ : τ ≤ L + 1)
+    (hB : B ∈ formedTraceLog256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) events τ)
+    (hDF : SymFormed256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) D)
+    (hPrev : B.prev = some D.id) :
+    AvailableAt (formedTraceLog256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) events)
+      (toModelBlock G) D τ := by
+  have hprevG : (toModelBlock G).prev = none := by simp [toModelBlock, hG256.1]
+  obtain ⟨hB1, hB2⟩ := mem_formedTraceLog256.mp hB
+  have h : AvailableAt (traceLog256 h256 S (symKeyOf n.val) events) (toModelBlock G) D τ :=
+    MoltPetit.Model.sym256_parent_signedH hInj
+      (Adm := SymFormed256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G))
+      (gRand := gRand) (H := L)
+      hOcc hGS ⟨hprevG, congrArg hashToNat hG256.2⟩ (by intro B h; exact h) hValidEv hPre
+      hτ hB1 hB2 (Or.inr hDF) hPrev
+  rcases h with h | ⟨r, hr, hm⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨r, hr, mem_formedTraceLog256.mpr ⟨hm, hDF⟩⟩
+
 /-- A logged parent of a logged block was signed no later than the block. -/
 theorem formedLog_order {L : Nat}
     (hInj : Hash256InjOn h256 S)
@@ -315,24 +353,9 @@ theorem formedLog_order {L : Nat}
       (toModelBlock G) D (L + 1))
     (hPrev : B.prev = some D.id) :
     AvailableAt (formedTraceLog256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) events)
-      (toModelBlock G) D τ := by
-  have hprevG : (toModelBlock G).prev = none := by simp [toModelBlock, hG256.1]
-  have hDF := formed_of_available hGS hG256 hD
-  obtain ⟨hB1, hB2⟩ := mem_formedTraceLog256.mp hB
-  have hD' : AvailableAt (traceLog256 h256 S (symKeyOf n.val) events) (toModelBlock G) D
-      (L + 1) := by
-    rcases hD with h | ⟨r, hr, hm⟩
-    · exact Or.inl h
-    · exact Or.inr ⟨r, hr, (mem_formedTraceLog256.mp hm).1⟩
-  have h : AvailableAt (traceLog256 h256 S (symKeyOf n.val) events) (toModelBlock G) D τ :=
-    MoltPetit.Model.sym256_chainOrderOnH hInj
-      (Adm := SymFormed256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G))
-      (gRand := gRand) (H := L)
-      hOcc hGS ⟨hprevG, congrArg hashToNat hG256.2⟩ (by intro B h; exact h) hValidEv hPre
-      hτ hB1 hB2 hD' (Or.inr hDF) hPrev
-  rcases h with h | ⟨r, hr, hm⟩
-  · exact Or.inl h
-  · exact Or.inr ⟨r, hr, mem_formedTraceLog256.mpr ⟨hm, hDF⟩⟩
+      (toModelBlock G) D τ :=
+  formedLog_order_formed hInj hOcc hGS hG256 hValidEv hPre hτ hB
+    (formed_of_available hGS hG256 hD) hPrev
 
 /-- A block is in the log of a real slot iff it was signed at one of its ticks. -/
 theorem mem_slotLog {K : Nat} (hK : 0 < K) {tickLog : TimedLog} {ρ : Nat}
@@ -432,65 +455,234 @@ private lemma symWellFormedWith_of_attests
     exact ⟨cert, sc, stO₀, ts₀, none, some gO₀, rfl, hver, hst₀, hts₀,
       ⟨gO₀, rfl, rfl, hgO₀, hA⟩, hSufTransport hv₀ hv⟩
 
-private lemma prefix_available
-    (hInj : Hash256InjOn h256 S)
-    (hGS : genesisPreimage gidSeed (toModelBlock G) ∈ S)
-    (hG : G.id = h256 (genesisPreimage gidSeed (toModelBlock G)))
-    {R : Nat} {bs : List (Block × Hash)}
-    (hAll : ∀ p ∈ bs, SymSigned256 n h256 sigOfHash S gidSeed G p.1 p.2)
-    (hHeld : ∀ p ∈ bs, HeldIfDecoded sigOfHash
-      (publishedBy events (symKeyOf n.val) gidSeed gRand (toModelBlock G) R) p.2) :
-    ∀ B ∈ (G :: bs.map Prod.fst).map toModelBlock,
-      AvailableAt (formedTraceLog256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) events)
-        (toModelBlock G) B R := by
-  intro B hB
-  rw [List.map_cons] at hB
-  rcases List.mem_cons.mp hB with h | hB
+private lemma availableAt_mono_tick {L : TimedLog} {G B : MoltPetit.Model.Block} {r₁ r₂ : Nat}
+    (hle : r₁ ≤ r₂) (h : AvailableAt L G B r₁) : AvailableAt L G B r₂ := by
+  rcases h with h | ⟨r, hr, hm⟩
   · exact Or.inl h
-  · obtain ⟨b, hb, hbB⟩ := List.mem_map.mp hB
-    obtain ⟨p, hp, hpb⟩ := List.mem_map.mp hb
-    subst hbB
-    subst hpb
-    exact symSigned_available hInj hGS hG (hAll p hp) (hHeld p hp)
+  · exact Or.inr ⟨r, Nat.le_trans hr hle, hm⟩
 
-/-- The blocks behind a certificate that verifies are in the log by tick `R`. That their signatures
-exist by `R` is the assumption `CertKnow`; that they are blocks of this log is derived. -/
-theorem cert_prefix_available
+private lemma sigHist_available {L : Nat}
     (hInj : Hash256InjOn h256 S)
+    (hOcc : ∀ r ≤ L + 1, ∀ ev ∈ events r, ∀ t, ev.msg = .hash t → t ∈ S)
     (hGS : genesisPreimage gidSeed (toModelBlock G) ∈ S)
     (hG256 : G.prev = none ∧ G.id = h256 (genesisPreimage gidSeed (toModelBlock G)))
+    (hValidEv : ∀ r ≤ L + 1, ∀ k : Fin (events r).length,
+      SymEventValid events (symKeyOf n.val) gidSeed gRand (toModelBlock G) r k)
+    (hPre : Hash256PreimageKnowledgeH h256 S events L (symKeyOf n.val) gidSeed gRand
+      (toModelBlock G))
+    (hBlockId : RustBlockId256 I crypto h256 sigOfHash)
+    (hVerify : RustVerify256On I.CryptoInst crypto n h256 sigOfHash S)
+    {R : Nat} (hRL : R ≤ L + 1) :
+    ∀ (bs : List (Block × Hash)) (T : Block) (sT : Hash) (st stO : CertStateG U64) (ts : Hash),
+      SymSigned256 n h256 sigOfHash S gidSeed G T sT →
+      st.tip_id = toHashG T.id →
+      SigHist I crypto n sT bs ts →
+      FoldCoreLoose n q st (bs.map Prod.fst) stO →
+      histPreimages256 sigOfHash sT bs ⊆ S →
+      ∃ T' : Block, SymSigned256 n h256 sigOfHash S gidSeed G T' ts ∧
+        stO.tip_id = toHashG T'.id ∧
+        (AvailableAt (formedTraceLog256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) events)
+          (toModelBlock G) (toModelBlock T') R →
+          ∀ B ∈ (T :: bs.map Prod.fst).map toModelBlock,
+            AvailableAt (formedTraceLog256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) events)
+              (toModelBlock G) B R) := by
+  intro bs
+  induction bs with
+  | nil =>
+    intro T sT st stO ts hT hst hSig hFold _
+    dsimp [SigHist] at hSig
+    subst hSig
+    dsimp [FoldCoreLoose] at hFold
+    subst hFold
+    refine ⟨T, hT, hst, fun hAvT B hB => ?_⟩
+    simp only [List.map_nil, List.map_cons, List.mem_singleton] at hB
+    subst hB
+    exact hAvT
+  | cons bsHd rest ih =>
+    obtain ⟨b, s⟩ := bsHd
+    intro T sT st stO ts hT hst hSig hFold hSub
+    dsimp [List.map, FoldCoreLoose] at hFold
+    obtain ⟨hstep, t', hrest⟩ := hFold
+    dsimp [SigHist] at hSig
+    obtain ⟨hSig_b, hid, hSigRest⟩ := hSig
+    have hprev := cert_step_core_be_prev hst hstep
+    have hb : SymSigned256 n h256 sigOfHash S gidSeed G b s :=
+      symSigned_step hBlockId hVerify hT hprev hid hSig_b fun p hp => hSub (symHist_head hp)
+    obtain ⟨T', hT', hTid, hAvRest⟩ := ih b s (stepState b t') stO ts hb rfl hSigRest hrest
+      fun x hx => hSub (symHist_tail hx)
+    refine ⟨T', hT', hTid, fun hAvT' B hB => ?_⟩
+    have hAll := hAvRest hAvT'
+    have hAvb : AvailableAt
+        (formedTraceLog256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) events)
+        (toModelBlock G) (toModelBlock b) R :=
+      hAll (toModelBlock b) (by simp)
+    have hAvT : AvailableAt
+        (formedTraceLog256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) events)
+        (toModelBlock G) (toModelBlock T) R := by
+      have hprevM : (toModelBlock b).prev = some (toModelBlock T).id := by
+        simp [toModelBlock, hprev]
+      rcases hAvb with hG_eq | ⟨τ, hτR, hτb⟩
+      · have hG_prev : (toModelBlock G).prev = none := by simp [toModelBlock, hG256.1]
+        rw [hG_eq, hG_prev] at hprevM
+        cases hprevM
+      · exact availableAt_mono_tick hτR
+          (formedLog_order_formed hInj hOcc hGS hG256 hValidEv hPre (Nat.le_trans hτR hRL)
+            hτb hT.1 hprevM)
+    rw [List.map_cons, List.mem_cons] at hB
+    rcases hB with rfl | hB'
+    · exact hAvT
+    · exact hAll B hB'
+
+private lemma attests_prefix_available {L : Nat}
+    (hInj : Hash256InjOn h256 S)
+    (hOcc : ∀ r ≤ L + 1, ∀ ev ∈ events r, ∀ t, ev.msg = .hash t → t ∈ S)
+    (hGS : genesisPreimage gidSeed (toModelBlock G) ∈ S)
+    (hG256 : G.prev = none ∧ G.id = h256 (genesisPreimage gidSeed (toModelBlock G)))
+    (hValidEv : ∀ r ≤ L + 1, ∀ k : Fin (events r).length,
+      SymEventValid events (symKeyOf n.val) gidSeed gRand (toModelBlock G) r k)
+    (hPre : Hash256PreimageKnowledgeH h256 S events L (symKeyOf n.val) gidSeed gRand
+      (toModelBlock G))
     (hBlockId : RustBlockId256 I crypto h256 sigOfHash)
     (hVerify : RustVerify256On I.CryptoInst crypto n h256 sigOfHash S)
     (hGen : SymSigned256 n h256 sigOfHash S gidSeed G G sG)
-    {R : Nat} {cert : Hash}
-    (hCk : CertKnow I crypto n q mode G sG sigOfHash S
-      (publishedBy events (symKeyOf n.val) gidSeed gRand (toModelBlock G) R) cert)
-    (hver : I.CryptoInst.cert_verify crypto cert = ok true) :
-    ∃ bs, AttestsMode I crypto n q mode G sG cert bs ∧
-      ∀ B ∈ (G :: bs.map Prod.fst).map toModelBlock,
-        AvailableAt (formedTraceLog256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) events)
-          (toModelBlock G) B R := by
-  obtain ⟨bs, hAtt, hHeld, hSub⟩ := hCk.hCert hver
-  exact ⟨bs, hAtt, prefix_available hInj hGS hG256.2
-    (attests_symSigned hBlockId hVerify hGen hAtt hSub).1 hHeld⟩
+    {R : Nat} (hRL : R ≤ L + 1) {cert : Hash} {wsfx : WireSignedChain} {sc : SignedChain}
+    {bs : List (Block × Hash)}
+    (hSfx : SuffixSym I crypto sigOfHash S
+      (publishedBy events (symKeyOf n.val) gidSeed gRand (toModelBlock G) R) cert wsfx)
+    (hBuild : build_deployed_suffix I crypto cert wsfx = ok sc)
+    (hAtt : AttestsMode I crypto n q mode G sG cert bs)
+    (hSubBs : histPreimages256 sigOfHash sG bs ⊆ S)
+    (hW : WellFormedWith I crypto n q mode G sG bs (.CC cert sc))
+    (hNeNil : wsfx ≠ .WNil) :
+    ∀ B ∈ (G :: bs.map Prod.fst).map toModelBlock,
+      AvailableAt (formedTraceLog256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) events)
+        (toModelBlock G) B R := by
+  obtain ⟨stO, ts, hst, hts, hBody⟩ := hAtt
+  have key : SigHist I crypto n sG bs ts ∧
+      FoldCoreLoose n q (genesisState n.val G) (bs.map Prod.fst) stO := by
+    cases mode with
+    | Plain => exact ⟨hBody.1, foldCoreOut_to_loose hBody.2⟩
+    | KeyMono =>
+      obtain ⟨out, _, hA⟩ := hBody
+      exact ⟨hA.1, foldKOut_to_core hA.2⟩
+    | Sched era => exact ⟨hBody.1, foldSchedOut_to_core hBody.2⟩
+    | Lock =>
+      obtain ⟨gO, _, hA⟩ := hBody
+      exact ⟨hA.1, foldLockOut_to_core hA.2⟩
+  obtain ⟨T', hT', hTid, hAvOfTip⟩ := sigHist_available hInj hOcc hGS hG256 hValidEv hPre
+    hBlockId hVerify hRL bs G sG (genesisState n.val G) stO ts hGen rfl key.1 key.2 hSubBs
+  obtain ⟨cert₁, sc₁, stO₁, ts₁, outOpt, gOpt, hcc₁, _, hst₁, hts₁, _, hSuf⟩ := hW
+  injection hcc₁ with hc₁ hs₁
+  subst cert₁ sc₁
+  rw [hst] at hst₁
+  injection hst₁ with hstEq
+  subst hstEq
+  rw [hts] at hts₁
+  injection hts₁ with htsEq
+  subst htsEq
+  obtain ⟨tl, hstrip, hsig, hids, hnil, _⟩ := hSuf
+  have hTlNeNil : tl ≠ .Nil := by
+    cases wsfx with
+    | WNil => exact absurd rfl hNeNil
+    | WCons wb sig rest =>
+      rw [build_deployed_suffix] at hBuild
+      obtain ⟨_, _, hBuild1⟩ := bind_inv hBuild
+      obtain ⟨_, _, hBuild2⟩ := bind_inv hBuild1
+      rw [build_signed_chain_from] at hBuild2
+      obtain ⟨_, _, hBuild3⟩ := bind_inv hBuild2
+      obtain ⟨_, _, hsc⟩ := bind_inv hBuild3
+      injection hsc with hsc'
+      rw [← hsc', strip_sigs] at hstrip
+      obtain ⟨_, _, htl⟩ := bind_inv hstrip
+      injection htl with htl'
+      rw [← htl']
+      intro h
+      cases h
+  rcases hnil with h | ⟨s1, tl', sTip, h, _, _, _, hPrev, hLk, _⟩
+  · exact absurd h hTlNeNil
+  · subst h
+    rw [hTid, hashGToNat_toHashG] at hPrev
+    obtain ⟨hHeld, hSub⟩ := hSfx.hSuffix sc ts hBuild hts
+    have hLinks : ChainLinks T'.id (.Cons s1 tl') :=
+      chainLinks_of_toModel_linksOk tl' hPrev hLk
+    obtain ⟨b, s, hbB, hb, hs⟩ :=
+      suffix_symSigned hBlockId hVerify sc T' ts (.Cons s1 tl') hT' hstrip hsig hids hLinks hSub
+        hHeld (toModelBlock s1) (by rw [toModelChain_cons]; exact List.mem_cons_self)
+    have hAvS1 : AvailableAt
+        (formedTraceLog256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) events)
+        (toModelBlock G) (toModelBlock s1) R := by
+      rw [← hbB]
+      exact symSigned_available hInj hGS hG256.2 hb hs
+    have hAvT' : AvailableAt
+        (formedTraceLog256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) events)
+        (toModelBlock G) (toModelBlock T') R := by
+      have hPrevM : (toModelBlock s1).prev = some (toModelBlock T').id := hPrev
+      rcases hAvS1 with hG_eq | ⟨τ, hτR, hτS1⟩
+      · have hG_prev : (toModelBlock G).prev = none := by simp [toModelBlock, hG256.1]
+        rw [hG_eq, hG_prev] at hPrevM
+        cases hPrevM
+      · exact availableAt_mono_tick hτR
+          (formedLog_order_formed hInj hOcc hGS hG256 hValidEv hPre (Nat.le_trans hτR hRL)
+            hτS1 hT'.1 hPrevM)
+    exact hAvOfTip hAvT'
 
-/-- A received pair that stands for some chain also stands for one whose blocks were all signed by
-the tick of receipt. -/
-theorem recv_good_chain
+/-- The blocks behind the certificate of an accepted pair are in the log by tick `R`: the first
+suffix block is logged by `R`, and the signing order steps down through the attested history. -/
+theorem cert_prefix_available {L : Nat}
     (hn : 1 ≤ n.val) (hq : quorum n = ok q) (hEra : ∀ era, mode = .Sched era → 0 < era.val)
     (hGok : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     (hSigG : SigOn I.CryptoInst crypto n G sG)
     (hInj : Hash256InjOn h256 S)
+    (hOcc : ∀ r ≤ L + 1, ∀ ev ∈ events r, ∀ t, ev.msg = .hash t → t ∈ S)
     (hGS : genesisPreimage gidSeed (toModelBlock G) ∈ S)
     (hG256 : G.prev = none ∧ G.id = h256 (genesisPreimage gidSeed (toModelBlock G)))
+    (hValidEv : ∀ r ≤ L + 1, ∀ k : Fin (events r).length,
+      SymEventValid events (symKeyOf n.val) gidSeed gRand (toModelBlock G) r k)
+    (hPre : Hash256PreimageKnowledgeH h256 S events L (symKeyOf n.val) gidSeed gRand
+      (toModelBlock G))
     (hBlockId : RustBlockId256 I crypto h256 sigOfHash)
     (hVerify : RustVerify256On I.CryptoInst crypto n h256 sigOfHash S)
     (hGen : SymSigned256 n h256 sigOfHash S gidSeed G G sG)
-    {R : Nat} {cert : Hash} {wsfx : WireSignedChain} {sc : SignedChain}
+    {R : Nat} (hRL : R ≤ L + 1) {cert : Hash} {wsfx : WireSignedChain}
     (hSfx : SuffixSym I crypto sigOfHash S
       (publishedBy events (symKeyOf n.val) gidSeed gRand (toModelBlock G) R) cert wsfx)
-    (hCk : CertKnow I crypto n q mode G sG sigOfHash S
-      (publishedBy events (symKeyOf n.val) gidSeed gRand (toModelBlock G) R) cert)
+    (hCk : CertKnow I crypto n q mode G sG sigOfHash S cert)
+    (hver : I.CryptoInst.cert_verify crypto cert = ok true) :
+    ∃ bs, AttestsMode I crypto n q mode G sG cert bs ∧
+      (wsfx ≠ .WNil → ∀ sc,
+        build_deployed_suffix I crypto cert wsfx = ok sc →
+        WellFormed I crypto n q mode G sG (.CC cert sc) →
+        ∀ B ∈ (G :: bs.map Prod.fst).map toModelBlock,
+          AvailableAt (formedTraceLog256 h256 S (symKeyOf n.val) gidSeed (toModelBlock G) events)
+            (toModelBlock G) B R) := by
+  obtain ⟨bs, hAtt, hSub⟩ := hCk.hCert hver
+  refine ⟨bs, hAtt, fun hNeNil sc hBuild hWF => ?_⟩
+  have hW := symWellFormedWith_of_attests hn hq hEra hGok hSigG hWF hAtt
+  exact attests_prefix_available hInj hOcc hGS hG256 hValidEv hPre hBlockId hVerify hGen hRL
+    hSfx hBuild hAtt hSub hW hNeNil
+
+/-- A received pair with a non-empty suffix that stands for some chain also stands for one whose
+blocks were all signed by the tick of receipt. -/
+theorem recv_good_chain {L : Nat}
+    (hn : 1 ≤ n.val) (hq : quorum n = ok q) (hEra : ∀ era, mode = .Sched era → 0 < era.val)
+    (hGok : cert_genesis_ok_be UB () (toBlockG G) = ok true)
+    (hSigG : SigOn I.CryptoInst crypto n G sG)
+    (hInj : Hash256InjOn h256 S)
+    (hOcc : ∀ r ≤ L + 1, ∀ ev ∈ events r, ∀ t, ev.msg = .hash t → t ∈ S)
+    (hGS : genesisPreimage gidSeed (toModelBlock G) ∈ S)
+    (hG256 : G.prev = none ∧ G.id = h256 (genesisPreimage gidSeed (toModelBlock G)))
+    (hValidEv : ∀ r ≤ L + 1, ∀ k : Fin (events r).length,
+      SymEventValid events (symKeyOf n.val) gidSeed gRand (toModelBlock G) r k)
+    (hPre : Hash256PreimageKnowledgeH h256 S events L (symKeyOf n.val) gidSeed gRand
+      (toModelBlock G))
+    (hBlockId : RustBlockId256 I crypto h256 sigOfHash)
+    (hVerify : RustVerify256On I.CryptoInst crypto n h256 sigOfHash S)
+    (hGen : SymSigned256 n h256 sigOfHash S gidSeed G G sG)
+    {R : Nat} (hRL : R ≤ L + 1) {cert : Hash} {wsfx : WireSignedChain} {sc : SignedChain}
+    (hNeNil : wsfx ≠ .WNil)
+    (hSfx : SuffixSym I crypto sigOfHash S
+      (publishedBy events (symKeyOf n.val) gidSeed gRand (toModelBlock G) R) cert wsfx)
+    (hCk : CertKnow I crypto n q mode G sG sigOfHash S cert)
     (hBuild : build_deployed_suffix I crypto cert wsfx = ok sc)
     (hWF : WellFormed I crypto n q mode G sG (.CC cert sc)) :
     ∃ (bs : List (Block × Hash)) (tl : Chain),
@@ -504,10 +696,12 @@ theorem recv_good_chain
     injection hcc with hc hs
     rw [hc]
     exact hver
-  obtain ⟨bs, hAtt, hHeldBs, hSubBs⟩ := hCk.hCert hver
-  obtain ⟨hAll, stO, ts, T, hst, hts, hT, hTid⟩ :=
+  obtain ⟨bs, hAtt, hSubBs⟩ := hCk.hCert hver
+  obtain ⟨_, stO, ts, T, hst, hts, hT, hTid⟩ :=
     attests_symSigned hBlockId hVerify hGen hAtt hSubBs
   have hW := symWellFormedWith_of_attests hn hq hEra hGok hSigG hWF hAtt
+  have hPref := attests_prefix_available hInj hOcc hGS hG256 hValidEv hPre hBlockId hVerify hGen
+    hRL hSfx hBuild hAtt hSubBs hW hNeNil
   have hW' := hW
   obtain ⟨cert₁, sc₁, stO₁, ts₁, outOpt, gOpt, hcc₁, _, hst₁, hts₁, _, hSuf⟩ := hW'
   injection hcc₁ with hc₁ hs₁
@@ -530,30 +724,35 @@ theorem recv_good_chain
   refine ⟨bs, tl, hstrip, hW, fun B hB => ?_⟩
   unfold fullChain at hB
   rcases List.mem_append.mp hB with hB | hB
-  · exact prefix_available hInj hGS hG256.2 hAll hHeldBs B hB
+  · exact hPref B hB
   · obtain ⟨b, s, hbB, hb, hs⟩ :=
       suffix_symSigned hBlockId hVerify sc T ts tl hT hstrip hsig hids hLinks hSub hHeld B hB
     subst hbB
     exact symSigned_available hInj hGS hG256.2 hb hs
 
-/-- **The main step**: any logged chain that a received pair stands for was completely signed by the
-tick of receipt. -/
-theorem recv_chain_available
+/-- **The main step**: any logged chain that an accepted pair stands for was completely signed by
+the tick of receipt. -/
+theorem recv_chain_available {L : Nat}
     (hn : 1 ≤ n.val) (hq : quorum n = ok q) (hEra : ∀ era, mode = .Sched era → 0 < era.val)
     (hGok : cert_genesis_ok_be UB () (toBlockG G) = ok true)
     (hSigG : SigOn I.CryptoInst crypto n G sG)
     (hInj : Hash256InjOn h256 S)
+    (hOcc : ∀ r ≤ L + 1, ∀ ev ∈ events r, ∀ t, ev.msg = .hash t → t ∈ S)
     (hGS : genesisPreimage gidSeed (toModelBlock G) ∈ S)
     (hG256 : G.prev = none ∧ G.id = h256 (genesisPreimage gidSeed (toModelBlock G)))
+    (hValidEv : ∀ r ≤ L + 1, ∀ k : Fin (events r).length,
+      SymEventValid events (symKeyOf n.val) gidSeed gRand (toModelBlock G) r k)
+    (hPre : Hash256PreimageKnowledgeH h256 S events L (symKeyOf n.val) gidSeed gRand
+      (toModelBlock G))
     (hBlockId : RustBlockId256 I crypto h256 sigOfHash)
     (hVerify : RustVerify256On I.CryptoInst crypto n h256 sigOfHash S)
     (hGen : SymSigned256 n h256 sigOfHash S gidSeed G G sG)
-    {R : Nat} {cert : Hash} {wsfx : WireSignedChain} {sc : SignedChain}
+    {R : Nat} (hRL : R ≤ L + 1) {cert : Hash} {wsfx : WireSignedChain} {sc : SignedChain}
     {c : MoltPetit.Model.Chain}
+    (hNeNil : wsfx ≠ .WNil)
     (hSfx : SuffixSym I crypto sigOfHash S
       (publishedBy events (symKeyOf n.val) gidSeed gRand (toModelBlock G) R) cert wsfx)
-    (hCk : CertKnow I crypto n q mode G sG sigOfHash S
-      (publishedBy events (symKeyOf n.val) gidSeed gRand (toModelBlock G) R) cert)
+    (hCk : CertKnow I crypto n q mode G sG sigOfHash S cert)
     (hBuild : build_deployed_suffix I crypto cert wsfx = ok sc)
     (hSF : StandsFor I crypto n q mode G sG (.CC cert sc) c)
     (hLogged : ∀ B ∈ c, ∃ R',
@@ -566,8 +765,8 @@ theorem recv_chain_available
     obtain ⟨cert', sc', bs', _, hcc, _, hW', _⟩ := hSF
     rw [hcc]
     exact ⟨bs', hW'⟩
-  obtain ⟨bs, tl, hstrip, hW, hAv⟩ := recv_good_chain hn hq hEra hGok hSigG hInj hGS hG256
-    hBlockId hVerify hGen hSfx hCk hBuild hWF
+  obtain ⟨bs, tl, hstrip, hW, hAv⟩ := recv_good_chain hn hq hEra hGok hSigG hInj hOcc hGS hG256
+    hValidEv hPre hBlockId hVerify hGen hRL hNeNil hSfx hCk hBuild hWF
   have hSF₂ : StandsFor I crypto n q mode G sG (.CC cert sc) (fullChain G bs tl) :=
     ⟨cert, sc, bs, tl, rfl, hstrip, hW, rfl⟩
   have key : ∀ D, (D ∈ c ∨ D ∈ fullChain G bs tl) → ∃ R₀,
@@ -761,14 +960,16 @@ structure NodeRunCrypto {C : Type} {I : CryptoD C} {crypto : C}
     1 ≤ s → s ≤ H → .WCC cert wsfx ∈ wireCertListToList (F.recvPreWire p s) →
     I.CryptoInst.cert_verify crypto cert = ok true →
     ∃ bs, AttestsMode I crypto n q mode F.G F.sG cert bs ∧
-      ∀ B ∈ (F.G :: bs.map Prod.fst).map toModelBlock,
-        MoltPetit.Model.AvailableAt log (toModelBlock F.G) B (F.pre p s / F.K)
+      (InRecvList I crypto n q mode rosterGen F.G F.sG (.WCC cert wsfx) →
+        ∀ B ∈ (F.G :: bs.map Prod.fst).map toModelBlock,
+          MoltPetit.Model.AvailableAt log (toModelBlock F.G) B (F.pre p s / F.K))
   hN0RecvPost : ∀ (p : F.Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain),
     1 ≤ s → s ≤ H → .WCC cert wsfx ∈ wireCertListToList (F.recvPostWire p s) →
     I.CryptoInst.cert_verify crypto cert = ok true →
     ∃ bs, AttestsMode I crypto n q mode F.G F.sG cert bs ∧
-      ∀ B ∈ (F.G :: bs.map Prod.fst).map toModelBlock,
-        MoltPetit.Model.AvailableAt log (toModelBlock F.G) B (F.post p s / F.K)
+      (InRecvList I crypto n q mode rosterGen F.G F.sG (.WCC cert wsfx) →
+        ∀ B ∈ (F.G :: bs.map Prod.fst).map toModelBlock,
+          MoltPetit.Model.AvailableAt log (toModelBlock F.G) B (F.post p s / F.K))
 
 section Frames
 

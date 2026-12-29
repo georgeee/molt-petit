@@ -135,8 +135,8 @@ private noncomputable def exTicks (mode : SelectMode) (hEra : ∀ era, mode = .S
   hOrder := fun τ B C hτ hB hD hs hC hCA hprev =>
     exTick_of_slot ((exCertRunL8 mode hEra).hChainOrder (r := τ / 10) hτ (mem_exTickLog.mp hB).2
       hD hs hC hCA hprev)
-  hRecvPre := fun _ _ _ _ _ _ _ _ _ _ _ h B hB => exTick_of_slot (h B hB)
-  hRecvPost := fun _ _ _ _ _ _ _ _ _ _ _ h B hB => exTick_of_slot (h B hB)
+  hRecvPre := fun _ _ _ _ _ _ _ _ _ _ _ _ h B hB => exTick_of_slot (h B hB)
+  hRecvPost := fun _ _ _ _ _ _ _ _ _ _ _ _ h B hB => exTick_of_slot (h B hB)
 
 private lemma exDuty (mode : SelectMode) (hEra : ∀ era, mode = .Sched era → era = 2#u64) :
     (exCertRunL8 mode hEra).Mode3PrefixDuty := by

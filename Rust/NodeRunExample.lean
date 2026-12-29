@@ -3666,7 +3666,7 @@ private def exCertRunL8 (mode : SelectMode)
           rcases hmem with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
       subst hcert
       exact ⟨[], exAttestsMode_genCert (exCtxL8 mode) 3#u64 mode rfl rfl rfl rfl,
-        fun B hB => by simp at hB; subst hB; exact Or.inl rfl⟩ }
+        fun _ B hB => by simp at hB; subst hB; exact Or.inl rfl⟩ }
 
 private lemma exDeliveredInTime_of_base
     {ctx : HandleCrypto} {mode : SelectMode} {isL8 : Bool}

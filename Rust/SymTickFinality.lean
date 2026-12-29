@@ -92,14 +92,14 @@ theorem symbolic_tick_chain_exists_unique : thm_symbolic_tick_chain_exists_uniqu
 holds, with the empty history. -/
 theorem certKnow_of_only_genCert {C : Type} {I : CryptoD C} {crypto : C} {n q : U64}
     {mode : SelectMode} {G : Block} {sG genCert : Hash} {sigOfHash : Hash → Option SymTerm}
-    {S pub : Set SymTerm}
+    {S : Set SymTerm}
     (hAttG : AttestsMode I crypto n q mode G sG genCert [])
     (hOnly : ∀ cert : Hash, I.CryptoInst.cert_verify crypto cert = ok true → cert = genCert)
-    (cert : Hash) : CertKnow I crypto n q mode G sG sigOfHash S pub cert where
+    (cert : Hash) : CertKnow I crypto n q mode G sG sigOfHash S cert where
   hCert := by
     intro hVer
     rw [hOnly cert hVer]
-    exact ⟨[], hAttG, fun p hp => absurd hp List.not_mem_nil, fun t ht => False.elim ht⟩
+    exact ⟨[], hAttG, fun t ht => False.elim ht⟩
 
 private lemma mem_filter_of {α : Type} {p : α → Prop} (inst : DecidablePred p) {s : Finset α}
     {a : α} (h : a ∈ s ∧ p a) : a ∈ @Finset.filter α p inst s :=

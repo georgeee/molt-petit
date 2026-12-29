@@ -352,20 +352,22 @@ structure CertifiedNodeRun {C : Type} (I : CryptoD C) (crypto : C)
     extends CertifiedNodeRunBase I crypto n q delta mode rosterGen H where
   /-- `N0` (Certificate soundness for `recvPreWire`): for each certificate that an honest node
       receives in `recvPreWire p s` AND THAT VERIFIES, `AttestsMode` holds for the getter values,
-      and all blocks behind it are signed by `pre p s / K`. -/
+      and when the pair passes `InRecvList`, all blocks behind it are signed by `pre p s / K`. -/
   hN0RecvPre : ∀ (p : Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain),
     1 ≤ s → s ≤ H → .WCC cert wsfx ∈ wireCertListToList (recvPreWire p s) →
     I.CryptoInst.cert_verify crypto cert = ok true →
     ∃ bs, AttestsMode I crypto n q mode G sG cert bs ∧
-      ∀ B ∈ (G :: bs.map Prod.fst).map toModelBlock,
-        MoltPetit.Model.AvailableAt log (toModelBlock G) B (pre p s / K)
+      (InRecvList I crypto n q mode rosterGen G sG (.WCC cert wsfx) →
+        ∀ B ∈ (G :: bs.map Prod.fst).map toModelBlock,
+          MoltPetit.Model.AvailableAt log (toModelBlock G) B (pre p s / K))
   /-- `N0` (Certificate soundness for `recvPostWire`). -/
   hN0RecvPost : ∀ (p : Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain),
     1 ≤ s → s ≤ H → .WCC cert wsfx ∈ wireCertListToList (recvPostWire p s) →
     I.CryptoInst.cert_verify crypto cert = ok true →
     ∃ bs, AttestsMode I crypto n q mode G sG cert bs ∧
-      ∀ B ∈ (G :: bs.map Prod.fst).map toModelBlock,
-        MoltPetit.Model.AvailableAt log (toModelBlock G) B (post p s / K)
+      (InRecvList I crypto n q mode rosterGen G sG (.WCC cert wsfx) →
+        ∀ B ∈ (G :: bs.map Prod.fst).map toModelBlock,
+          MoltPetit.Model.AvailableAt log (toModelBlock G) B (post p s / K))
 
 /-! ## Slot classification: `SEALED`, `REJECTED`, `OFFLINE`, `LATE` -/
 

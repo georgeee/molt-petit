@@ -11,8 +11,8 @@ key of seat 2 is rented during real slot 1, and at tick 11 the renter really sig
 slot 2 on top of block 1 (an event with `honest := false`).
 
 Every certificate received in this run is the genesis certificate, whose history is empty.
-`symExCert1_premises` shows that the two premises on received pairs also hold at tick 50 for a
-certificate with a real history, blocks 1 and 3.
+`symExCert1_premises` shows that both premises on received pairs hold for a certificate with a
+real history, blocks 1 and 3 (`SuffixSym` at tick 50 and `CertKnow`).
 -/
 
 open Aeneas Std Result
@@ -342,7 +342,7 @@ private lemma symEx_mem_events {mode : SelectMode} {τ : Nat} {ev : SymEvent} :
   · rintro ⟨i, h, h'⟩
     exact ⟨i, ⟨hAll i, h⟩, h'.symm⟩
 
-private lemma symEx_event_mem (mode : SelectMode) (i : SymExIx) :
+lemma symEx_event_mem (mode : SelectMode) (i : SymExIx) :
     symExEvent mode i ∈ symExEvents mode (symExTick i) :=
   symEx_mem_events.mpr ⟨i, rfl, rfl⟩
 
@@ -432,7 +432,7 @@ private lemma symEx_seat_G :
   UScalar.eq_of_val_eq (by first | rfl | decide)
 
 /-- Membership in a filtered set, whatever the decision instance is. -/
-private lemma symEx_mem_filter {α : Type*} {p : α → Prop} (inst : DecidablePred p)
+lemma symEx_mem_filter {α : Type*} {p : α → Prop} (inst : DecidablePred p)
     {s : Finset α} {a : α} (h : a ∈ @Finset.filter α p inst s) : a ∈ s ∧ p a :=
   Finset.mem_filter.mp h
 
@@ -625,7 +625,7 @@ private lemma symEx_held {mode : SelectMode} {i : SymExIx} {R : Nat} (h : symExT
   exact Derivable.pub (Or.inr
     ⟨symExTick i, h, symExEvent mode i, symEx_event_mem mode i, rfl⟩)
 
-private lemma symEx_signs (mode : SelectMode) (i : SymExIx) :
+lemma symEx_signs (mode : SelectMode) (i : SymExIx) :
     EventSignsBlock256 symExH256 (symExS mode) (symKeyOf (4#u64).val) (symExEvent mode i)
       (toModelBlock (symExBlk mode i)) :=
   ⟨rfl, symExPar mode i, symEx_pre_mem_S mode i, congrArg hashToNat (symEx_id mode i),
@@ -843,11 +843,11 @@ private lemma symEx_netPost {mode : SelectMode} {p : Fin 4} {s : Nat} {cert : Ha
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
     rcases hi with hi | hi | hi | hi <;> rw [hi] <;> omega
 
-private lemma symEx_certPost {mode : SelectMode} {p : Fin 4} {s R : Nat} {cert : Hash}
+private lemma symEx_certPost {mode : SelectMode} {p : Fin 4} {s : Nat} {cert : Hash}
     {wsfx : WireSignedChain} (h1 : 1 ≤ s) (h2 : s ≤ 5)
     (hm : .WCC cert wsfx ∈ wireCertListToList (exRecvPostWire mode p s)) :
     CertKnow handleCryptoD (exCtxL8 mode) 4#u64 3#u64 mode exG exSG (symExSigOfHash mode)
-      (symExS mode) (symExPub mode R) cert := by
+      (symExS mode) cert := by
   have hc : cert = exGenCert := by
     rcases symEx_recv_cases h1 h2 hm with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩
     · have h' : WireCertifiedChain.WCC cert wsfx = .WCC exGenCert (exWsfx1 mode) := h
@@ -860,11 +860,11 @@ private lemma symEx_certPost {mode : SelectMode} {p : Fin 4} {s R : Nat} {cert :
       exact (WireCertifiedChain.WCC.inj h').1
   rw [hc]
   refine ⟨fun _ => ⟨[], exAttestsMode_genCert (exCtxL8 mode) 3#u64 mode rfl rfl rfl rfl,
-    fun p hp => by simp at hp, fun x hx => by simp [histPreimages256] at hx⟩⟩
+    fun x hx => by simp [histPreimages256] at hx⟩⟩
 
-/-- **A certificate with a real history.** At tick `50` both premises on received pairs hold for the
-certificate `exCert1`, which verifies and attests blocks 1 and 3, together with the suffix made of
-block 4. -/
+/-- **A certificate with a real history.** At tick `50` `SuffixSym` holds, and `CertKnow` holds for
+the certificate `exCert1`, which verifies and attests blocks 1 and 3, together with the suffix made
+of block 4. -/
 theorem symExCert1_premises (mode : SelectMode) (hEra : ∀ era, mode = .Sched era → era = 2#u64) :
     handleCryptoD.CryptoInst.cert_verify (exCtxL8 mode) exCert1 = ok true ∧
     build_deployed_suffix handleCryptoD (exCtxL8 mode) exCert1
@@ -873,7 +873,7 @@ theorem symExCert1_premises (mode : SelectMode) (hEra : ∀ era, mode = .Sched e
     SuffixSym handleCryptoD (exCtxL8 mode) (symExSigOfHash mode) (symExS mode) (symExPub mode 50)
       exCert1 (.WCons (toWireBlock (exB4 mode)) (exSig4 mode) .WNil) ∧
     CertKnow handleCryptoD (exCtxL8 mode) 4#u64 3#u64 mode exG exSG (symExSigOfHash mode)
-      (symExS mode) (symExPub mode 50) exCert1 := by
+      (symExS mode) exCert1 := by
   have hTip : handleCertTipSig (exCtxL8 mode) exCert1 = exSig3 mode := by
     simp [handleCertTipSig, exCtxL8, exCert1]
   have hBuild : build_deployed_suffix handleCryptoD (exCtxL8 mode) exCert1
@@ -891,24 +891,17 @@ theorem symExCert1_premises (mode : SelectMode) (hEra : ∀ era, mode = .Sched e
     rw [hi]
     decide
   · refine ⟨fun _ => ⟨[(exB1 mode, exSig1 mode), (exB3 mode, exSig3 mode)],
-      exAttestsMode_cert1 mode hEra, ?_, ?_⟩⟩
-    · intro p hp
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-      rcases hp with hp | hp
-      · rw [hp]
-        exact symEx_held (i := .a1) (by decide)
-      · rw [hp]
-        exact symEx_held (i := .a3) (by decide)
-    · intro x hx
-      simp only [histPreimages256] at hx
-      rcases hx with ⟨pSig, hdec, hx⟩ | ⟨pSig, hdec, hx⟩ | hx
-      · have hdec' := Option.some.inj ((symEx_dec_ps mode .a1).symm.trans hdec)
-        rw [hx, ← hdec']
-        exact symEx_pre_mem_S mode .a1
-      · have hdec' := Option.some.inj ((symEx_dec_ps mode .a3).symm.trans hdec)
-        rw [hx, ← hdec']
-        exact symEx_pre_mem_S mode .a3
-      · exact False.elim hx
+      exAttestsMode_cert1 mode hEra, ?_⟩⟩
+    intro x hx
+    simp only [histPreimages256] at hx
+    rcases hx with ⟨pSig, hdec, hx⟩ | ⟨pSig, hdec, hx⟩ | hx
+    · have hdec' := Option.some.inj ((symEx_dec_ps mode .a1).symm.trans hdec)
+      rw [hx, ← hdec']
+      exact symEx_pre_mem_S mode .a1
+    · have hdec' := Option.some.inj ((symEx_dec_ps mode .a3).symm.trans hdec)
+      rw [hx, ← hdec']
+      exact symEx_pre_mem_S mode .a3
+    · exact False.elim hx
 
 /-! ## 6. Custody -/
 
@@ -1033,7 +1026,7 @@ noncomputable def symExRun (mode : SelectMode) (hEra : ∀ era, mode = .Sched er
     simp at hm'
   hCertPost := by
     intro p s cert wsfx h1 h2 hm
-    exact symEx_certPost (p := p) (R := 10 * s + 9) h1 h2 hm
+    exact symEx_certPost (p := p) h1 h2 hm
   hCustody := by
     intro τ k B hτ hBs hne hE _ hAdm hFil
     exact symEx_custody mode hEra τ k B hτ hBs hne hE hAdm hFil
@@ -1042,7 +1035,7 @@ section Run
 
 variable (mode : SelectMode) (hEra : ∀ era, mode = .Sched era → era = 2#u64)
 
-private lemma symEx_tickLog_mem (i : SymExIx) :
+lemma symEx_tickLog_mem (i : SymExIx) :
     toModelBlock (symExBlk mode i) ∈ (symExRun mode hEra).tickLog (symExTick i) :=
   symEx_logged mode i
 
@@ -1080,7 +1073,7 @@ private lemma symEx_outOfT {s : Nat} (h : (symExRun mode hEra).toRun.outOfTSlot 
   (exCertRunL8 mode hEra).frame.run_outOfT_of_larger (c := (exCertRunL8 mode hEra).cryptoPart)
     (c' := (symExRun mode hEra).cryptoPart) (symEx_log_sub mode hEra) h
 
-private lemma symEx_bad {s : Nat}
+lemma symEx_bad {s : Nat}
     (hs : MoltPetit.Model.badUpTo (symExRun mode hEra).toTickLog.badSlots 5 s) : s = 2 := by
   have key := exBadUpTo_subset_two hEra (Or.inr ⟨rfl, rfl⟩) (exCertRunL8 mode hEra) rfl
     (fun hs1 hsH hown hs => exDeliveredInTime_of_base hEra (Or.inr ⟨rfl, rfl⟩)
@@ -1092,7 +1085,7 @@ private lemma symEx_bad {s : Nat}
   · exact h.1
 
 /-- The mode-3 premise, with seat `2` rented during real slot `1` and no stolen key. -/
-private lemma symEx_N7 (hm : mode = .Lock) :
+lemma symEx_N7 (hm : mode = .Lock) :
     Mode3N7 handleCryptoD (exCtxL8 mode) 4#u64 1#u64 (symExRun mode hEra).toRun.G (fun w => w)
       (symExRun mode hEra).toRun.exposed (symExRun mode hEra).toRun.log
       (symExRun mode hEra).toRun.K (symExRun mode hEra).toRun.σ_t 5

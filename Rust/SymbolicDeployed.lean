@@ -182,6 +182,51 @@ theorem symbolic_rust_timed_certified_agreement :
     hTipS hTipS' hLink hLinks hDense hLink' hLinks' hDense'
     hSigned hSigned' hRecent hRecent' hc0 hc0' hDeep hDeep'
 
+private lemma hist_symSigned_of_suffix_head
+    {C : Type} {I : CryptoD C} {crypto : C}
+    {n : U64} {G : molt_petit.Block} (cfg : RustDeploySym256 I crypto n G)
+    {S_hist : MoltPetit.Model.Block → Prop} {cl : MoltPetit.Model.CertClaim}
+    {bs : List (molt_petit.Block × Hash)}
+    (hhist : GroundedHistory n.val S_hist (toModelBlock G) cl
+      ((G :: bs.map Prod.fst).map toModelBlock))
+    {s₁ : MoltPetit.Model.Block} {srest : MoltPetit.Model.Chain} {sTip : MoltPetit.Model.Block}
+    (hTipS : (s₁ :: srest).getLast? = some sTip)
+    (hLink : s₁.height = cl.tipHeight + 1 ∧ cl.tipSlot < s₁.slot ∧ s₁.prev = some cl.tipId)
+    (hLinks : MoltPetit.Model.linksOk (s₁ :: srest) = true)
+    (hDense : ∀ u : Nat, (cl.tipSlot : Int) + 2 - n.val ≤ (u : Int) → u + n.val ≤ sTip.slot + 1 →
+      MoltPetit.Model.quorum n.val ≤ windowCount (cl.tail ++ s₁ :: srest) u n.val)
+    (hAdm : ∀ B ∈ ((G :: bs.map Prod.fst).map toModelBlock) ++ (s₁ :: srest),
+      B ≠ toModelBlock G → cfg.Adm B)
+    {R : Nat}
+    (hSig1 : SymSignedAtNonGen256 cfg.h256
+      (OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+      (symKeyOf n.val) cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R s₁) :
+    ∀ B ∈ (bs.map Prod.fst).map toModelBlock, B ≠ toModelBlock G →
+      SymSignedAtNonGen256 cfg.h256
+        (OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
+        (symKeyOf n.val) cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R B := by
+  have hc_valid : ValidChain n.val (((G :: bs.map Prod.fst).map toModelBlock) ++ (s₁ :: srest)) :=
+    validChain_sound (grounded_suffix_history_of hhist hTipS hLink hLinks hDense)
+  let c := (G :: bs.map Prod.fst).map toModelBlock
+  let full := c ++ (s₁ :: srest)
+  have hj : blockAt? full c.length = some s₁ := by
+    unfold blockAt?
+    dsimp only [full]
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
+    rfl
+  intro B hB hBG
+  have hBc : B ∈ c := List.mem_cons_of_mem _ hB
+  obtain ⟨i, hi_lt, hi_eq⟩ := List.mem_iff_getElem.mp hBc
+  have hi : blockAt? full i = some B := by
+    unfold blockAt?
+    dsimp only [full]
+    rw [List.getElem?_append_left hi_lt, List.getElem?_eq_getElem hi_lt, hi_eq]
+  exact (sym256_chain_signedAt_before cfg.h256InjOn
+    (fun r ev hev t' ht' => Or.inr (Or.inl ⟨r, ev, hev, ht'⟩))
+    (Or.inl rfl) cfg.toSymbolicExecution256.hGFormed cfg.hValidEv cfg.h256PreKnow
+    hc_valid.2.2.1 (fun X hX hXG => cfg.hAdmFormed (hAdm X hX hXG))
+    hi hj (Nat.le_of_lt hi_lt) hSig1).resolve_left hBG
+
 private theorem symbolic_rust_deployed_agreement_one_time :
   ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : molt_petit.quorum n = ok q)
     {C} (I : CryptoD C) (crypto crypto' : C)
@@ -208,8 +253,8 @@ private theorem symbolic_rust_deployed_agreement_one_time :
     (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
     (hA  : AttestsCore I crypto  n q G sG bs  stO  ts)
     (hA' : AttestsCore I crypto' n q G sG bs' stO' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs' suffix')
+    (hHeld  : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix)
+    (hHeld' : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     {h : Nat}
@@ -249,19 +294,19 @@ private theorem symbolic_rust_deployed_agreement_one_time :
   obtain ⟨hLink', hLinks', hDense'⟩ := validate_suffix_sound_view hTipS' hsuf' hcv'
   have hNeG := mem_suffix_ne_G hhist hLink hLinks
   have hNeG' := mem_suffix_ne_G hhist' hLink' hLinks'
-  have hHistSig := symSignedAtNonGen256_of_sigHist_held cfg.hVerify256 bs sG ts hA.1
-    (fun B hB hBG => cfg.hAdmFormed (hAdm B (by rw [fullChain]; exact List.mem_append.mpr (Or.inl (by simp only [List.map_cons, List.mem_cons]; exact Or.inr hB))) hBG))
-    hHeld.1
-  have hHistSig' := symSignedAtNonGen256_of_sigHist_held hVerify256' bs' sG ts' hA'.1
-    (fun B hB hBG => cfg.hAdmFormed (hAdm' B (by rw [fullChain]; exact List.mem_append.mpr (Or.inl (by simp only [List.map_cons, List.mem_cons]; exact Or.inr hB))) hBG))
-    hHeld'.1
   have hSfxSig := symSignedAtNonGen256_of_sigs_ok_held cfg.hVerify256 suffix hsig hstr
     (fun B hB hBG => cfg.hAdmFormed (hAdm B (by rw [fullChain]; exact List.mem_append.mpr (Or.inr hB)) hBG))
-    hHeld.2
+    hHeld
   have hSfxSig' := symSignedAtNonGen256_of_sigs_ok_held hVerify256' suffix' hsig' hstr'
     (fun B hB hBG => cfg.hAdmFormed (hAdm' B (by rw [fullChain]; exact List.mem_append.mpr (Or.inr hB)) hBG))
-    hHeld'.2
+    hHeld'
   rw [toModelChain_cons] at hSfxSig hSfxSig'
+  have hHistSig := hist_symSigned_of_suffix_head cfg hhist hTipS hLink hLinks hDense
+    (fun B hB hBG => hAdm B (by rw [fullChain, toModelChain_cons]; exact hB) hBG)
+    (hSfxSig (toModelBlock s1) (by simp) (hNeG _ (by simp)))
+  have hHistSig' := hist_symSigned_of_suffix_head cfg hhist' hTipS' hLink' hLinks' hDense'
+    (fun B hB hBG => hAdm' B (by rw [fullChain, toModelChain_cons]; exact hB) hBG)
+    (hSfxSig' (toModelBlock s1') (by simp) (hNeG' _ (by simp)))
   let hexec := cfg.toSymbolicExecution256
   have hhist_sym : GroundedHistory n.val
       (fun B => SymSignedAtNonGen256 hexec.h256
@@ -324,8 +369,8 @@ theorem symbolic_rust_deployed_agreement : MoltPaper.thm_symbolic_rust_deployed_
   exact symbolic_rust_deployed_agreement_one_time hn hq I crypto crypto' hG hSigG hSigG'
     cfg hVerify256' hClock hBudget hL'
     hClk hClk' hval hval' hstr hstr' hts hts' hst hst' hA hA'
-    (symHeldRustChainAt_mono (le_max_left R R') hHeld)
-    (symHeldRustChainAt_mono (le_max_right R R') hHeld')
+    (symHeldRustSuffixAt_mono (le_max_left R R') hHeld)
+    (symHeldRustSuffixAt_mono (le_max_right R R') hHeld')
     hAdm hAdm' hDeep hDeep'
 
 /-- 256-bit symbolic corollary of `rust_deployed_finality` (`thm:lc`, cross-time finality by tip height). -/
@@ -364,19 +409,19 @@ theorem symbolic_rust_deployed_finality : MoltPaper.thm_symbolic_rust_deployed_f
   obtain ⟨hLink', hLinks', hDense'⟩ := validate_suffix_sound_view hTipS' hsuf' hcv'
   have hNeG := mem_suffix_ne_G hhist hLink hLinks
   have hNeG' := mem_suffix_ne_G hhist' hLink' hLinks'
-  have hHistSig := symSignedAtNonGen256_of_sigHist_held cfg.hVerify256 bs sG ts hA.1
-    (fun B hB hBG => cfg.hAdmFormed (hAdm B (by rw [fullChain]; exact List.mem_append.mpr (Or.inl (by simp only [List.map_cons, List.mem_cons]; exact Or.inr hB))) hBG))
-    hHeld.1
-  have hHistSig' := symSignedAtNonGen256_of_sigHist_held hVerify256' bs' sG ts' hA'.1
-    (fun B hB hBG => cfg.hAdmFormed (hAdm' B (by rw [fullChain]; exact List.mem_append.mpr (Or.inl (by simp only [List.map_cons, List.mem_cons]; exact Or.inr hB))) hBG))
-    hHeld'.1
   have hSfxSig := symSignedAtNonGen256_of_sigs_ok_held cfg.hVerify256 suffix hsig hstr
     (fun B hB hBG => cfg.hAdmFormed (hAdm B (by rw [fullChain]; exact List.mem_append.mpr (Or.inr hB)) hBG))
-    hHeld.2
+    hHeld
   have hSfxSig' := symSignedAtNonGen256_of_sigs_ok_held hVerify256' suffix' hsig' hstr'
     (fun B hB hBG => cfg.hAdmFormed (hAdm' B (by rw [fullChain]; exact List.mem_append.mpr (Or.inr hB)) hBG))
-    hHeld'.2
+    hHeld'
   rw [toModelChain_cons] at hSfxSig hSfxSig'
+  have hHistSig := hist_symSigned_of_suffix_head cfg hhist hTipS hLink hLinks hDense
+    (fun B hB hBG => hAdm B (by rw [fullChain, toModelChain_cons]; exact hB) hBG)
+    (hSfxSig (toModelBlock s1) (by simp) (hNeG _ (by simp)))
+  have hHistSig' := hist_symSigned_of_suffix_head cfg hhist' hTipS' hLink' hLinks' hDense'
+    (fun B hB hBG => hAdm' B (by rw [fullChain, toModelChain_cons]; exact hB) hBG)
+    (hSfxSig' (toModelBlock s1') (by simp) (hNeG' _ (by simp)))
   let hexec := cfg.toSymbolicExecution256
   have hhist_sym : GroundedHistory n.val
       (fun B => SymSignedAtNonGen256 hexec.h256
@@ -637,19 +682,20 @@ theorem symbolic_rust_deployed_no_early_signing :
   have hcv : claimView (modelClaimOf n.val (toModelBlock G) ((bs.map Prod.fst).map toModelBlock)) =
       claimView (toModelClaim cl) := by rw [← hview, claim_of_state_sound hcl]
   obtain ⟨hLink, hLinks, hDense⟩ := validate_suffix_sound_view hTipS hsuf hcv
+  have hNeG := mem_suffix_ne_G hhist hLink hLinks
   have hc_valid : ValidChain n.val (fullChain G bs (.Cons s1 tl_sub)) :=
     validChain_sound (grounded_suffix_history_of hhist hTipS hLink hLinks hDense)
   have hHead : blockAt? (fullChain G bs (.Cons s1 tl_sub)) 0 = some (toModelBlock G) := by
     unfold fullChain blockAt?
     rw [List.getElem?_append_left (by simp)]
     exact hhist.head
-  have hHistSig := symSignedAtNonGen256_of_sigHist_held cfg.hVerify256 bs sG ts hA.1
-    (fun B hB hBG => cfg.hAdmFormed (hAdm B (by rw [fullChain]; exact List.mem_append.mpr (Or.inl (by simp only [List.map_cons, List.mem_cons]; exact Or.inr hB))) hBG))
-    hHeld.1
   have hSfxSig := symSignedAtNonGen256_of_sigs_ok_held cfg.hVerify256 suffix hsig hstr
     (fun B hB hBG => cfg.hAdmFormed (hAdm B (by rw [fullChain]; exact List.mem_append.mpr (Or.inr hB)) hBG))
-    hHeld.2
+    hHeld
   rw [toModelChain_cons] at hSfxSig
+  have hHistSig := hist_symSigned_of_suffix_head cfg hhist hTipS hLink hLinks hDense
+    (fun B hB hBG => hAdm B (by rw [fullChain, toModelChain_cons]; exact hB) hBG)
+    (hSfxSig (toModelBlock s1) (by simp) (hNeG _ (by simp)))
   have hSigned : ∀ X ∈ fullChain G bs (.Cons s1 tl_sub), X ≠ toModelBlock G →
       SymSignedAtNonGen256 cfg.h256
         (OccPreimages256 cfg.events cfg.gidSeed (toModelBlock G) cfg.extra)
@@ -671,7 +717,7 @@ theorem symbolic_ts_deployed_state_agreement :
   intro σ ℓ φ n q hn hq C I crypto G R R' hG sG hSigG cfg hClock hBudget hL'
     Δ now now' lead hClk hClk' certOps certOps' stateOf stateOf' h h' sc sc'
     hval hval' bs bs' stO stO' ts ts' hA hA' hAttest hAttest'
-    hHeldBs hHeldBs' hHeldSc hHeldSc' hAdm hAdm' k hDeep hDeep'
+    hHeldSc hHeldSc' hAdm hAdm' k hDeep hDeep'
   let sigOps := tsSymSigOps256 cfg.h256 cfg.sigOfHash
   let decCertOps : MoltPetit.CertOps :=
     { certOps with claim := fun c => MoltPetit.claimOfState (n.val : Int) (stateOf c) }
@@ -739,22 +785,16 @@ theorem symbolic_ts_deployed_state_agreement :
   obtain ⟨hLink', hLinks', hDense'⟩ := ts_validateSuffix_sound_view hTipS' hsfx'_cl hcv'.symm
   have hNeG := mem_suffix_ne_G hhist hLink hLinks
   have hNeG' := mem_suffix_ne_G hhist' hLink' hLinks'
-  have hHeldBs_max : ∀ p ∈ bs, toModelBlock p.1 ≠ toModelBlock G →
-      ∃ sT, cfg.sigOfHash p.2 = Option.some sT ∧
-        Derivable (publishedBy cfg.events (symKeyOf n.val) cfg.gidSeed cfg.gRand (toModelBlock G) (max R R')) sT :=
-    fun p hp hNe => let ⟨sT, h1, h2⟩ := hHeldBs p hp hNe;
-      ⟨sT, h1, derivable_mono (publishedBy_mono (le_max_left R R')) h2⟩
-  have hHeldBs'_max : ∀ p ∈ bs', toModelBlock p.1 ≠ toModelBlock G →
-      ∃ sT, cfg.sigOfHash p.2 = Option.some sT ∧
-        Derivable (publishedBy cfg.events (symKeyOf n.val) cfg.gidSeed cfg.gRand (toModelBlock G) (max R R')) sT :=
-    fun p hp hNe => let ⟨sT, h1, h2⟩ := hHeldBs' p hp hNe;
-      ⟨sT, h1, derivable_mono (publishedBy_mono (le_max_right R R')) h2⟩
-  have hHistSig := symSignedAtNonGen256_of_sigHist_held cfg.hVerify256 bs sG ts hA.1
-    (fun B hB hBG => cfg.hAdmFormed (hAdm B (List.mem_append.mpr (Or.inl (by simp only [List.map_cons, List.mem_cons]; exact Or.inr hB))) hBG))
-    hHeldBs_max
-  have hHistSig' := symSignedAtNonGen256_of_sigHist_held cfg.hVerify256 bs' sG ts' hA'.1
-    (fun B hB hBG => cfg.hAdmFormed (hAdm' B (List.mem_append.mpr (Or.inl (by simp only [List.map_cons, List.mem_cons]; exact Or.inr hB))) hBG))
-    hHeldBs'_max
+  have hSfxSig := symSignedAtNonGen256_of_ts_sigsOk_held
+    hsig (symHeldTSChainAt256_mono (le_max_left R R') hHeldSc)
+    (fun B hB hBG => cfg.hAdmFormed (hAdm B (List.mem_append.mpr (Or.inr hB)) hBG))
+  have hSfxSig' := symSignedAtNonGen256_of_ts_sigsOk_held
+    hsig' (symHeldTSChainAt256_mono (le_max_right R R') hHeldSc')
+    (fun B hB hBG => cfg.hAdmFormed (hAdm' B (List.mem_append.mpr (Or.inr hB)) hBG))
+  have hHistSig := hist_symSigned_of_suffix_head cfg hhist hTipS hLink hLinks hDense hAdm
+    (hSfxSig s₁ (by change s₁ ∈ s₁ :: srest; simp) (hNeG s₁ (by simp)))
+  have hHistSig' := hist_symSigned_of_suffix_head cfg hhist' hTipS' hLink' hLinks' hDense' hAdm'
+    (hSfxSig' s₁' (by change s₁' ∈ s₁' :: srest'; simp) (hNeG' s₁' (by simp)))
   let hexec := cfg.toSymbolicExecution256
   have hhist_sym : GroundedHistory n.val
       (fun B => SymSignedAtNonGen256 hexec.h256
@@ -780,12 +820,6 @@ theorem symbolic_ts_deployed_state_agreement :
     rcases hB with rfl | hB_bs
     · exact absurd rfl hBG
     · exact ⟨hHistSig' B hB_bs hBG, hAdmB⟩
-  have hSfxSig := symSignedAtNonGen256_of_ts_sigsOk_held
-    hsig (symHeldTSChainAt256_mono (le_max_left R R') hHeldSc)
-    (fun B hB hBG => cfg.hAdmFormed (hAdm B (List.mem_append.mpr (Or.inr hB)) hBG))
-  have hSfxSig' := symSignedAtNonGen256_of_ts_sigsOk_held
-    hsig' (symHeldTSChainAt256_mono (le_max_right R R') hHeldSc')
-    (fun B hB hBG => cfg.hAdmFormed (hAdm' B (List.mem_append.mpr (Or.inr hB)) hBG))
   have hSigned : ∀ B ∈ s₁ :: srest,
       SymSignedAtNonGen256 hexec.h256
         (OccPreimages256 hexec.events hexec.gidSeed (toModelBlock G) hexec.extra)

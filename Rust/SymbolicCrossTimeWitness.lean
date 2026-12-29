@@ -1158,8 +1158,7 @@ private lemma ct256_validate_deployed_lock2 :
   simp only [ct256_strip2, hvd, hLock, ↓reduceIte, bind_tc_ok]
 
 private lemma ct256_held1 :
-    SymHeldRustChainAt ct256SigOfHash 2 ct256Events 0 0 ct256G_M 4 [] ct256Suffix1 := by
-  refine ⟨fun _ hp => False.elim (List.not_mem_nil hp), ?_⟩
+    SymHeldRustSuffixAt ct256SigOfHash 2 ct256Events 0 0 ct256G_M 4 ct256Suffix1 := by
   refine ⟨fun _ => ⟨ct256Sig1_T, rfl, Derivable.pub (Or.inr ⟨1, by decide, ct256Ev1, by simp [ct256Events], rfl⟩)⟩,
     fun _ => ⟨ct256Sig2_T, rfl, Derivable.pub (Or.inr ⟨2, by decide, ct256Ev2, by simp [ct256Events], rfl⟩)⟩,
     fun _ => ⟨ct256Sig3_T, rfl, Derivable.pub (Or.inr ⟨3, by decide, ct256Ev3, by simp [ct256Events], rfl⟩)⟩,
@@ -1167,8 +1166,7 @@ private lemma ct256_held1 :
     trivial⟩
 
 private lemma ct256_held2 :
-    SymHeldRustChainAt ct256SigOfHash 2 ct256Events 0 0 ct256G_M 6 [] ct256Suffix2 := by
-  refine ⟨fun _ hp => False.elim (List.not_mem_nil hp), ?_⟩
+    SymHeldRustSuffixAt ct256SigOfHash 2 ct256Events 0 0 ct256G_M 6 ct256Suffix2 := by
   refine ⟨fun _ => ⟨ct256Sig1_T, rfl, Derivable.pub (Or.inr ⟨1, by decide, ct256Ev1, by simp [ct256Events], rfl⟩)⟩,
     fun _ => ⟨ct256Sig2_T, rfl, Derivable.pub (Or.inr ⟨2, by decide, ct256Ev2, by simp [ct256Events], rfl⟩)⟩,
     fun _ => ⟨ct256Sig3_T, rfl, Derivable.pub (Or.inr ⟨3, by decide, ct256Ev3, by simp [ct256Events], rfl⟩)⟩,
@@ -1274,8 +1272,8 @@ theorem thm_symbolic_rust_deployed_finality_witness :
     (ct256CryptoD.cert_state crypto' cert' = ok stO) ∧
     AttestsCore ct256CryptoD crypto n q G sG bs stO ts ∧
     AttestsCore ct256CryptoD crypto' n q G sG bs stO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs suffix' ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix' ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (∀ B ∈ fullChain G bs tl', B ≠ toModelBlock G → cfg.Adm B) ∧
     (tipHeightD (fullChain G bs tl) ≤ tipHeightD (fullChain G bs tl')) ∧
@@ -1367,8 +1365,8 @@ theorem thm_symbolic_rust_deployed_k_finality_witness :
     (ct256CryptoD.cert_floors_state crypto' cert' = ok out) ∧
     AttestsK ct256CryptoD crypto n q G sG bs stO out ts ∧
     AttestsK ct256CryptoD crypto' n q G sG bs stO out ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs suffix' ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix' ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (∀ B ∈ fullChain G bs tl', B ≠ toModelBlock G → cfg.Adm B) ∧
     (tipHeightD (fullChain G bs tl) ≤ tipHeightD (fullChain G bs tl')) ∧
@@ -1464,8 +1462,8 @@ theorem thm_symbolic_rust_deployed_sched_finality_witness :
     (ct256CryptoD.cert_state crypto' cert' = ok stO) ∧
     AttestsSched ct256CryptoD crypto n q era G sG bs stO ts ∧
     AttestsSched ct256CryptoD crypto' n q era G sG bs stO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs suffix' ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix' ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (∀ B ∈ fullChain G bs tl', B ≠ toModelBlock G → cfg.Adm B) ∧
     (tipHeightD (fullChain G bs tl) ≤ tipHeightD (fullChain G bs tl')) ∧
@@ -1561,8 +1559,8 @@ theorem thm_symbolic_rust_deployed_sched_loss_finality_witness :
     (ct256CryptoD.cert_state crypto' cert' = ok stO) ∧
     AttestsSched ct256CryptoD crypto n q era G sG bs stO ts ∧
     AttestsSched ct256CryptoD crypto' n q era G sG bs stO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs suffix' ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix' ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (∀ B ∈ fullChain G bs tl', B ≠ toModelBlock G → cfg.Adm B) ∧
     (tipHeightD (fullChain G bs tl) ≤ tipHeightD (fullChain G bs tl')) ∧
@@ -1654,8 +1652,8 @@ theorem thm_symbolic_rust_deployed_lock_loss_finality_witness :
     (ct256CryptoD.cert_gen crypto' cert' = ok gO) ∧
     AttestsLock ct256CryptoD crypto n q G sG bs stO gO ts ∧
     AttestsLock ct256CryptoD crypto' n q G sG bs stO gO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs suffix' ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix' ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (∀ B ∈ fullChain G bs tl', B ≠ toModelBlock G → cfg.Adm B) ∧
     (tipHeightD (fullChain G bs tl) ≤ tipHeightD (fullChain G bs tl')) ∧

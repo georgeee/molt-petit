@@ -10,11 +10,12 @@ From a `SymCertNodeRun` (no log, no assumption on ids, on signing order or on he
 
 * C1 `SymCertNodeRun.id_inj`: two available blocks with the same id are equal;
 * C2 `SymCertNodeRun.chain_order`: a parent was signed no later than its child;
-* C3 `SymCertNodeRun.history_available`, `SymCertNodeRun.suffix_available_slot`: a held block was
-  signed no later than the real slot in which it is received.
+* C3 `SymCertNodeRun.suffix_available_slot`, `SymCertNodeRun.history_available`: for an accepted
+  pair whose suffix is held, the blocks of its suffix and certificate history are available by the
+  real slot of the check.
 
 Results: `symbolic_certified_finality`, `symbolic_certified_finality_cross`,
-`symbolic_node_chain_exists_unique`, `certHistoryKnownInTime_of_only_genCert`.
+`symbolic_node_chain_exists_unique`, `certHistoryKnown_of_only_genCert`.
 -/
 
 open Aeneas Std Result
@@ -329,26 +330,29 @@ theorem log_of_tick (y : SymCertNodeRun I crypto n q delta mode rosterGen H)
     MoltPetit.Model.AvailableAt y.log (toModelBlock y.G) B (T / y.K) :=
   availableAt_slot_of_tick y.K_pos h
 
-/-- L9 (C2 per tick). The tick log contains a parent before its child. -/
-theorem tick_chainOrder (y : SymCertNodeRun I crypto n q delta mode rosterGen H) :
-    MoltPetit.Model.ChainOrderOn (OccBlock I crypto n y.G y.sG y.sigOfHash y.S)
-      y.tickLog (toModelBlock y.G) := by
-  intro τ B D hB hAdmB hSE hAdmD hPrev
+/-- L9a (C2 per tick, without `SignedEver`). If an occurring block is in the tick log at `τ` and
+its parent occurs or is the genesis, the parent is available in the tick log at `τ`. -/
+theorem tick_parent_signed (y : SymCertNodeRun I crypto n q delta mode rosterGen H)
+    {τ : Nat} {B D : MoltPetit.Model.Block}
+    (hB : B ∈ y.tickLog τ)
+    (hAdmB : OccBlock I crypto n y.G y.sG y.sigOfHash y.S B)
+    (hAdmD : D = toModelBlock y.G ∨ OccBlock I crypto n y.G y.sG y.sigOfHash y.S D)
+    (hPrev : B.prev = some D.id) :
+    MoltPetit.Model.AvailableAt y.tickLog (toModelBlock y.G) D τ := by
   have hC := y.crypto_S
-  have hOrd : MoltPetit.Model.ChainOrderOn (OccBlock I crypto n y.G y.sG y.sigOfHash y.S)
-      (traceLog256 y.h256 y.S (symKeyOf n.val) y.events) (toModelBlock y.G) :=
-    MoltPetit.Model.sym256_chainOrderOn hC.h256Inj y.event_mem_S hC.hGS
-      ⟨hC.genesis_prev, hC.genesis_id⟩ (OccBlock.symFormed hC) y.hValidEv y.h256Pre
-  have hSE' : MoltPetit.Model.SignedEver
-      (traceLog256 y.h256 y.S (symKeyOf n.val) y.events) (toModelBlock y.G) D := by
-    rcases hSE with h | ⟨r, h⟩
-    · exact Or.inl h
-    · exact Or.inr ⟨r, (y.mem_tickLog.mp h).1⟩
-  rcases hOrd (y.mem_tickLog.mp hB).1 hAdmB hSE' hAdmD hPrev with h | ⟨r, hr, h⟩
+  have hOrd := MoltPetit.Model.sym256_parent_signed hC.h256Inj y.event_mem_S hC.hGS
+    ⟨hC.genesis_prev, hC.genesis_id⟩ (OccBlock.symFormed hC) y.hValidEv y.h256Pre
+  rcases hOrd (y.mem_tickLog.mp hB).1 hAdmB hAdmD hPrev with h | ⟨r, hr, h⟩
   · exact Or.inl h
   · rcases hAdmD with hD | hD
     · exact Or.inl hD
     · exact Or.inr ⟨r, hr, y.mem_tickLog.mpr ⟨h, hD⟩⟩
+
+/-- L9 (C2 per tick). The tick log contains a parent before its child. -/
+theorem tick_chainOrder (y : SymCertNodeRun I crypto n q delta mode rosterGen H) :
+    MoltPetit.Model.ChainOrderOn (OccBlock I crypto n y.G y.sG y.sigOfHash y.S)
+      y.tickLog (toModelBlock y.G) :=
+  fun _ _ _ hB hAdmB _ hAdmD hPrev => y.tick_parent_signed hB hAdmB hAdmD hPrev
 
 /-- L10. A block available in the slot log is the genesis or occurs. -/
 theorem occ_of_available (y : SymCertNodeRun I crypto n q delta mode rosterGen H)
@@ -395,28 +399,6 @@ theorem chain_order (y : SymCertNodeRun I crypto n q delta mode rosterGen H)
   have h2 := y.log_of_tick h
   rw [hτ] at h2
   exact h2
-
-/-- L13 (C3 behind a certificate, fields `hN0RecvPre` and `hN0RecvPost`). If the history behind a
-certificate is attested, its hash inputs occur and its signatures are held at tick `T`, then its
-blocks are available at the real slot of `T`. -/
-theorem history_available (y : SymCertNodeRun I crypto n q delta mode rosterGen H)
-    {cert : Hash} {T : Nat}
-    (hAtt : AttestsMode I crypto n q mode y.G y.sG cert (y.hist cert))
-    (hSub : histPreimages256 y.sigOfHash y.sG (y.hist cert) ⊆ y.S)
-    (hHeld : SymHeldRustChainAt y.sigOfHash n.val y.events y.gidSeed y.gRand (toModelBlock y.G) T
-      (y.hist cert) .SNil) :
-    ∀ B ∈ (y.G :: (y.hist cert).map Prod.fst).map toModelBlock,
-      MoltPetit.Model.AvailableAt y.log (toModelBlock y.G) B (T / y.K) := by
-  intro B hB
-  obtain ⟨stO, ts, _, _, hSig, hFold⟩ := hAtt.core
-  have hAll := (occLink_history y.crypto_S (y.hist cert) y.G y.sG (genesisState n.val y.G) stO ts
-    OccLink.genesis rfl hSig hFold hSub).1
-  rw [List.map_cons] at hB
-  rcases List.mem_cons.mp hB with hB | hB
-  · exact Or.inl hB
-  · obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hB
-    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hb
-    exact y.log_of_tick ((hAll e he).available_of_held y.crypto_S (hHeld.1 e he))
 
 /-- L14 (C3 in a suffix, fields `hRecvPreSuffixAvail` and `hRecvPostSuffixAvail`). The blocks of a
 kept suffix whose signatures are held at tick `T` are available at the real slot of `T`. -/
@@ -470,6 +452,144 @@ theorem suffix_available_slot (y : SymCertNodeRun I crypto n q delta mode roster
   exact y.log_of_tick
     (suffix_available y.crypto_S sc T' ts tl hT' hStrip hsigs hids hLinks (hSubS ts hts) hHeld
       B hB)
+
+/-- If a block is available at real slot `R`, its parent occurs or is the genesis, and the block
+points to that parent, then the parent is available at real slot `R`. -/
+theorem parent_available_slot (y : SymCertNodeRun I crypto n q delta mode rosterGen H)
+    {R : Nat} {B D : MoltPetit.Model.Block}
+    (hB : MoltPetit.Model.AvailableAt y.log (toModelBlock y.G) B R)
+    (hAdmD : D = toModelBlock y.G ∨ OccBlock I crypto n y.G y.sG y.sigOfHash y.S D)
+    (hPrev : B.prev = some D.id) :
+    MoltPetit.Model.AvailableAt y.log (toModelBlock y.G) D R := by
+  rcases hB with rfl | ⟨ρ, hρ, hBρ⟩
+  · have hG : (toModelBlock y.G).prev = none := y.crypto_S.genesis_prev
+    rw [hG] at hPrev
+    cases hPrev
+  · obtain ⟨τ, hτ, hBτ⟩ := y.mem_log.mp hBρ
+    have hDτ := y.tick_parent_signed hBτ (y.mem_tickLog.mp hBτ).2 hAdmD hPrev
+    have hDρ := y.log_of_tick hDτ
+    rw [hτ] at hDρ
+    rcases hDρ with hG | ⟨ρ', hρ', hD'⟩
+    · exact Or.inl hG
+    · exact Or.inr ⟨ρ', Nat.le_trans hρ' hρ, hD'⟩
+
+/-- The tip block of a history starting from `T`. -/
+private def histTip (T : Block) : List (Block × Hash) → Block
+  | [] => T
+  | (b, _) :: rest => histTip b rest
+
+private theorem history_available_aux (y : SymCertNodeRun I crypto n q delta mode rosterGen H)
+    {R : Nat} :
+    ∀ (bs : List (Block × Hash)) (T : Block) (sT : Hash) (st stO : CertStateG U64) (ts : Hash),
+      OccLink I crypto n y.G y.sG y.sigOfHash y.S T sT →
+      st.tip_id = toHashG T.id →
+      SigHist I crypto n sT bs ts →
+      FoldCoreLoose n q st (bs.map Prod.fst) stO →
+      histPreimages256 y.sigOfHash sT bs ⊆ y.S →
+      stO.tip_id = toHashG (histTip T bs).id ∧
+      OccLink I crypto n y.G y.sG y.sigOfHash y.S (histTip T bs) ts ∧
+      (MoltPetit.Model.AvailableAt y.log (toModelBlock y.G) (toModelBlock (histTip T bs)) R →
+        MoltPetit.Model.AvailableAt y.log (toModelBlock y.G) (toModelBlock T) R ∧
+        ∀ e ∈ bs, MoltPetit.Model.AvailableAt y.log (toModelBlock y.G) (toModelBlock e.1) R) := by
+  intro bs
+  induction bs with
+  | nil =>
+    intro T sT st stO ts hT hst hSig hFold _
+    dsimp [SigHist] at hSig
+    dsimp [FoldCoreLoose] at hFold
+    refine ⟨?_, ?_, fun h => ⟨h, fun _ he => absurd he List.not_mem_nil⟩⟩
+    · rw [hFold]; exact hst
+    · rw [hSig]; exact hT
+  | cons e0 rest ih =>
+    obtain ⟨b, s⟩ := e0
+    intro T sT st stO ts hT hst hSig hFold hSub
+    dsimp [List.map, FoldCoreLoose] at hFold
+    obtain ⟨hstep, t', hrest⟩ := hFold
+    dsimp [SigHist] at hSig
+    obtain ⟨hSigb, hid, hSigRest⟩ := hSig
+    obtain ⟨_, msg, ρ, _, _, hDec⟩ := hT.decoded y.crypto_S
+    have hprevB : b.prev = some T.id := cert_step_core_be_prev hst hstep
+    have hb : OccLink I crypto n y.G y.sG y.sigOfHash y.S b s :=
+      OccLink.step hT hDec (hSub (histPreimages256_head hDec)) hprevB hid hSigb
+    obtain ⟨hTipId, hTipOcc, hBack⟩ := ih b s (stepState b t') stO ts hb rfl hSigRest
+      hrest (fun x hx => hSub (histPreimages256_tail hx))
+    refine ⟨hTipId, hTipOcc, fun hTipAvail => ?_⟩
+    obtain ⟨hbAvail, hrestAvail⟩ := hBack hTipAvail
+    have hPrevM : (toModelBlock b).prev = some (toModelBlock T).id := by
+      simp [toModelBlock, hprevB]
+    have hTAvail : MoltPetit.Model.AvailableAt y.log (toModelBlock y.G) (toModelBlock T) R :=
+      y.parent_available_slot hbAvail (Or.inr ⟨T, sT, rfl, hT⟩) hPrevM
+    refine ⟨hTAvail, fun e he => ?_⟩
+    rcases List.mem_cons.mp he with rfl | he
+    · exact hbAvail
+    · exact hrestAvail e he
+
+/-- L13 (C3 behind a certificate, fields `hN0RecvPre` and `hN0RecvPost`). For an accepted pair
+whose suffix signatures are held at tick `T`, every block behind the certificate is available at
+the real slot of `T`. -/
+theorem history_available (y : SymCertNodeRun I crypto n q delta mode rosterGen H)
+    {cert : Hash} {wsfx : WireSignedChain} {sc : SignedChain} {T : Nat}
+    (hIn : InRecvList I crypto n q mode rosterGen y.G y.sG (.WCC cert wsfx))
+    (hBuild : build_deployed_suffix I crypto cert wsfx = ok sc)
+    (hAtt : AttestsMode I crypto n q mode y.G y.sG cert (y.hist cert))
+    (hSubH : histPreimages256 y.sigOfHash y.sG (y.hist cert) ⊆ y.S)
+    (hSubS : ∀ ts, I.cert_tip_sig crypto cert = ok ts →
+      suffixPreimages256 y.sigOfHash ts sc ⊆ y.S)
+    (hHeld : SymHeldRustSuffixAt y.sigOfHash n.val y.events y.gidSeed y.gRand (toModelBlock y.G) T
+      sc) :
+    ∀ B ∈ (y.G :: (y.hist cert).map Prod.fst).map toModelBlock,
+      MoltPetit.Model.AvailableAt y.log (toModelBlock y.G) B (T / y.K) := by
+  obtain ⟨stO, ts, hst, hts, hSig, hFold⟩ := hAtt.core
+  obtain ⟨hTipId, hTipOcc, hBack⟩ := y.history_available_aux (y.hist cert) y.G y.sG
+    (genesisState n.val y.G) stO ts OccLink.genesis rfl hSig hFold hSubH
+  obtain ⟨cert', wsfx', sc', hEq, hNeNil, hBuild', hWF⟩ := hIn.1
+  cases hEq
+  have e1 : sc' = sc := Result.ok.inj (hBuild'.symm.trans hBuild)
+  rw [e1] at hWF
+  obtain ⟨bs, cert'', suffix'', stO', ts', outOpt, gOpt, hcc, _, hst', hts', _, hSuf⟩ := hWF
+  cases hcc
+  have e3 : stO' = stO := Result.ok.inj (hst'.symm.trans hst)
+  rw [e3] at hSuf
+  obtain ⟨tl, hStrip, _, _, hlink, _⟩ := hSuf
+  have hSfxAvail := y.suffix_available_slot hIn hBuild hStrip hAtt hSubH hSubS hHeld
+  have htl_ne : tl ≠ .Nil := by
+    rcases hws : wsfx with _ | ⟨wb, sig, rest⟩
+    · exact absurd hws hNeNil
+    · have hBuild'' := hBuild
+      rw [hws, build_deployed_suffix] at hBuild''
+      obtain ⟨st1, _, hBuild1⟩ := molt_petit.bind_inv hBuild''
+      obtain ⟨ts1, _, hBuild2⟩ := molt_petit.bind_inv hBuild1
+      rw [build_signed_chain_from] at hBuild2
+      obtain ⟨id1, _, hBuild3⟩ := molt_petit.bind_inv hBuild2
+      obtain ⟨sc1, _, hBuild4⟩ := molt_petit.bind_inv hBuild3
+      injection hBuild4 with hsc
+      have hStrip'' := hStrip
+      rw [← hsc, molt_petit.strip_sigs] at hStrip''
+      obtain ⟨tl1, _, htl⟩ := molt_petit.bind_inv hStrip''
+      injection htl with htl
+      rw [← htl]
+      intro h
+      cases h
+  rcases hlink with h | ⟨s1, tl', _, htl, _, _, _, hprev, _, _⟩
+  · exact absurd h htl_ne
+  · have hS1Avail : MoltPetit.Model.AvailableAt y.log (toModelBlock y.G) (toModelBlock s1)
+        (T / y.K) := by
+      apply hSfxAvail
+      rw [htl, toModelChain_cons]
+      exact List.mem_cons_self
+    rw [hTipId, hashGToNat_toHashG] at hprev
+    have hTipAvail : MoltPetit.Model.AvailableAt y.log (toModelBlock y.G)
+        (toModelBlock (histTip y.G (y.hist cert))) (T / y.K) :=
+      y.parent_available_slot hS1Avail
+        (Or.inr ⟨histTip y.G (y.hist cert), ts, rfl, hTipOcc⟩) hprev
+    have hAllAvail := (hBack hTipAvail).2
+    intro B hB
+    rw [List.map_cons] at hB
+    rcases List.mem_cons.mp hB with rfl | hB
+    · exact Or.inl rfl
+    · obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hB
+      obtain ⟨e, he, rfl⟩ := List.mem_map.mp hb
+      exact hAllAvail e he
 
 /-- L15 (custody, field `hN3`). A logged block whose slot is not exposed was sealed by its
 producer's box at a tick of that real slot. That the sealed block is the logged one follows from
@@ -629,12 +749,22 @@ noncomputable def toCertifiedNodeRun (y : SymCertNodeRun I crypto n q delta mode
   hX5 := y.hX5
   hN0RecvPre := fun p s cert wsfx hs1 hsH hMem hVer =>
     have hAtt := y.hCertPre.attested p s cert wsfx hs1 hsH hMem hVer
-    ⟨y.hist cert, hAtt, y.history_available hAtt (y.hist_subset hs1 hsH (Or.inl hMem) hVer)
-      (y.hCertPre.known_in_time p s cert wsfx hs1 hsH hMem hVer)⟩
+    ⟨y.hist cert, hAtt, fun hIn => by
+      obtain ⟨cert', wsfx', sc, hEq, _, hBuild, _⟩ := hIn.1
+      cases hEq
+      exact y.history_available hIn hBuild hAtt
+        (y.hist_subset hs1 hsH (Or.inl hMem) hVer)
+        (y.suffix_subset hs1 hsH (Or.inl hMem) hIn hBuild)
+        (y.hHeldPre p s cert wsfx sc hs1 hsH hMem hIn hBuild)⟩
   hN0RecvPost := fun p s cert wsfx hs1 hsH hMem hVer =>
     have hAtt := y.hCertPost.attested p s cert wsfx hs1 hsH hMem hVer
-    ⟨y.hist cert, hAtt, y.history_available hAtt (y.hist_subset hs1 hsH (Or.inr hMem) hVer)
-      (y.hCertPost.known_in_time p s cert wsfx hs1 hsH hMem hVer)⟩
+    ⟨y.hist cert, hAtt, fun hIn => by
+      obtain ⟨cert', wsfx', sc, hEq, _, hBuild, _⟩ := hIn.1
+      cases hEq
+      exact y.history_available hIn hBuild hAtt
+        (y.hist_subset hs1 hsH (Or.inr hMem) hVer)
+        (y.suffix_subset hs1 hsH (Or.inr hMem) hIn hBuild)
+        (y.hHeldPost p s cert wsfx sc hs1 hsH hMem hIn hBuild)⟩
 
 /-- The node chains of the symbolic run are those of the derived `CertifiedNodeRun`. -/
 theorem nodeChain_iff (y : SymCertNodeRun I crypto n q delta mode rosterGen H) (v : y.Owner)
@@ -669,21 +799,34 @@ theorem symbolic_node_chain_exists_unique : thm_symbolic_node_chain_exists_uniqu
 
 /-- L19. If only the genesis certificate verifies, the certificate assumption holds with the empty
 history. So for full chains nothing is assumed about the proof system. -/
-theorem certHistoryKnownInTime_of_only_genCert {C : Type} {I : CryptoD C} {crypto : C} {n q : U64}
-    {mode : SelectMode} {G : Block} {sG genCert : Hash} {sigOfHash : Hash → Option SymTerm}
-    {gidSeed gRand : Nat} {events : Nat → List SymEvent}
+theorem certHistoryKnown_of_only_genCert {C : Type} {I : CryptoD C} {crypto : C} {n q : U64}
+    {mode : SelectMode} {G : Block} {sG genCert : Hash}
     (hAttG : AttestsMode I crypto n q mode G sG genCert [])
     (hOnly : ∀ cert : Hash, I.CryptoInst.cert_verify crypto cert = ok true → cert = genCert)
-    (H : Nat) {Owner : Type} (clock : Owner → Nat → Nat)
-    (recv : Owner → Nat → WireCertifiedChainList) :
-    CertHistoryKnownInTime I crypto n q mode G sG sigOfHash gidSeed gRand events (fun _ => []) H
-      clock recv where
+    (H : Nat) {Owner : Type} (recv : Owner → Nat → WireCertifiedChainList) :
+    CertHistoryKnown I crypto n q mode G sG (fun _ => []) H recv where
   attested := by
     intro p s cert wsfx _ _ _ hVer
     rw [hOnly cert hVer]
     exact hAttG
-  known_in_time := by
-    intro p s cert wsfx _ _ _ _
-    exact ⟨fun e he => absurd he List.not_mem_nil, trivial⟩
+
+/-- Attestation together with timing implies `CertHistoryKnown`. -/
+theorem certHistoryKnown_of_attested_and_known_in_time {C : Type} {I : CryptoD C} {crypto : C}
+    {n q : U64} {mode : SelectMode} {G : Block} {sG : Hash}
+    {sigOfHash : Hash → Option SymTerm} {gidSeed gRand : Nat} {events : Nat → List SymEvent}
+    {hist : Hash → List (Block × Hash)} {H : Nat} {Owner : Type} {clock : Owner → Nat → Nat}
+    {recv : Owner → Nat → WireCertifiedChainList}
+    (h :
+      (∀ (p : Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain),
+        1 ≤ s → s ≤ H → .WCC cert wsfx ∈ wireCertListToList (recv p s) →
+        I.CryptoInst.cert_verify crypto cert = ok true →
+        AttestsMode I crypto n q mode G sG cert (hist cert)) ∧
+      (∀ (p : Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain),
+        1 ≤ s → s ≤ H → .WCC cert wsfx ∈ wireCertListToList (recv p s) →
+        I.CryptoInst.cert_verify crypto cert = ok true →
+        SymHeldRustChainAt sigOfHash n.val events gidSeed gRand (toModelBlock G) (clock p s)
+          (hist cert) .SNil)) :
+    CertHistoryKnown I crypto n q mode G sG hist H recv where
+  attested := h.1
 
 end Rust

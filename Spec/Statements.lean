@@ -5927,7 +5927,7 @@ def thm_symbolic_rust_timed_certified_agreement : Prop :=
     MoltPetit.Model.blockAt? (c ++ toModelBlock sr1 :: toModelChain srtl) h =
     MoltPetit.Model.blockAt? (c' ++ toModelBlock sr1' :: toModelChain srtl') h
 
-/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_agreement` (`thm:lc`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time signature holding. -/
+/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_agreement` (`thm:lc`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time suffix signature holding. -/
 def thm_symbolic_rust_deployed_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto crypto' : C)
@@ -5956,8 +5956,8 @@ def thm_symbolic_rust_deployed_agreement : Prop :=
     (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
     (hA  : AttestsCore I crypto  n q G sG bs  stO  ts)
     (hA' : AttestsCore I crypto' n q G sG bs' stO' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  suffix)
+    (hHeld' : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     {h : Nat}
@@ -5965,7 +5965,7 @@ def thm_symbolic_rust_deployed_agreement : Prop :=
     (hDeep' : h + n.val < (fullChain G bs' tl').length),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_finality` (`thm:lc`, cross-time finality by tip height); takes two verifier states `(crypto, crypto')`, derives `(C2)/(C3)` from `RustDeploySym256`, `hVerify256'`, and check-time signature holding, assuming `HonestLagOn` on `traceLog256` and `δ_s < φ`. -/
+/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_finality` (`thm:lc`, cross-time finality by tip height); takes two verifier states `(crypto, crypto')`, derives `(C2)/(C3)` from `RustDeploySym256`, `hVerify256'`, and check-time suffix signature holding, assuming `HonestLagOn` on `traceLog256` and `δ_s < φ`. -/
 def thm_symbolic_rust_deployed_finality : Prop :=
   ∀ {σ δ_s ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto crypto' : C)
@@ -6001,8 +6001,8 @@ def thm_symbolic_rust_deployed_finality : Prop :=
     (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
     (hA  : AttestsCore I crypto  n q G sG bs  stO  ts)
     (hA' : AttestsCore I crypto' n q G sG bs' stO' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  suffix)
+    (hHeld' : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
@@ -6011,7 +6011,7 @@ def thm_symbolic_rust_deployed_finality : Prop :=
     (hDeep : h + n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_k_agreement` (`thm:keyloss`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time signature holding. -/
+/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_k_agreement` (`thm:keyloss`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time suffix signature holding. -/
 def thm_symbolic_rust_deployed_k_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto crypto' : C)
@@ -6042,8 +6042,8 @@ def thm_symbolic_rust_deployed_k_agreement : Prop :=
     (hfl' : I.cert_floors_state crypto' cert' = ok out')
     (hA  : AttestsK I crypto  n q G sG bs  stO  out  ts)
     (hA' : AttestsK I crypto' n q G sG bs' stO' out' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  suffix)
+    (hHeld' : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     {h : Nat}
@@ -6091,8 +6091,8 @@ def thm_symbolic_rust_deployed_k_finality : Prop :=
     (hfl' : I.cert_floors_state crypto' cert' = ok out')
     (hA  : AttestsK I crypto  n q G sG bs  stO  out  ts)
     (hA' : AttestsK I crypto' n q G sG bs' stO' out' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  suffix)
+    (hHeld' : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
@@ -6103,7 +6103,7 @@ def thm_symbolic_rust_deployed_k_finality : Prop :=
     MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs tl) ∧
     MoltPetit.Model.KeyIndexMonotone n.val (fullChain G bs' tl')
 
-/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_sched_agreement` (`thm:sched`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time signature holding. -/
+/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_sched_agreement` (`thm:sched`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time suffix signature holding. -/
 def thm_symbolic_rust_deployed_sched_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     (hera : 0 < era.val)
@@ -6135,8 +6135,8 @@ def thm_symbolic_rust_deployed_sched_agreement : Prop :=
     (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
     (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
     (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  suffix)
+    (hHeld' : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     {h : Nat}
@@ -6185,8 +6185,8 @@ def thm_symbolic_rust_deployed_sched_finality : Prop :=
     (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
     (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
     (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  suffix)
+    (hHeld' : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
@@ -6197,7 +6197,7 @@ def thm_symbolic_rust_deployed_sched_finality : Prop :=
     (∀ B ∈ fullChain G bs tl, B.slot / era.val ≤ B.keyIndex) ∧
     (∀ B ∈ fullChain G bs' tl', B.slot / era.val ≤ B.keyIndex)
 
-/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_sched_loss_agreement` (`sec:rotation`, `sec:impl`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time signature holding. -/
+/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_sched_loss_agreement` (`sec:rotation`, `sec:impl`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time suffix signature holding. -/
 def thm_symbolic_rust_deployed_sched_loss_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q era Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto crypto' : C)
@@ -6226,8 +6226,8 @@ def thm_symbolic_rust_deployed_sched_loss_agreement : Prop :=
     (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
     (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
     (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  suffix)
+    (hHeld' : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     {h : Nat}
@@ -6271,8 +6271,8 @@ def thm_symbolic_rust_deployed_sched_loss_finality : Prop :=
     (hst  : I.cert_state crypto  cert  = ok stO) (hst' : I.cert_state crypto' cert' = ok stO')
     (hA  : AttestsSched I crypto  n q era G sG bs  stO  ts)
     (hA' : AttestsSched I crypto' n q era G sG bs' stO' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  suffix)
+    (hHeld' : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
@@ -6281,7 +6281,7 @@ def thm_symbolic_rust_deployed_sched_loss_finality : Prop :=
     (hDeep : h + n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_lock_loss_agreement` (`sec:rotation`, `sec:impl`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time signature holding. -/
+/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_lock_loss_agreement` (`sec:rotation`, `sec:impl`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time suffix signature holding. -/
 def thm_symbolic_rust_deployed_lock_loss_agreement : Prop :=
   ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto crypto' : C)
@@ -6311,8 +6311,8 @@ def thm_symbolic_rust_deployed_lock_loss_agreement : Prop :=
     (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto' cert' = ok gO')
     (hA  : AttestsLock I crypto  n q G sG bs  stO  gO  ts)
     (hA' : AttestsLock I crypto' n q G sG bs' stO' gO' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  suffix)
+    (hHeld' : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     {h : Nat}
@@ -6357,8 +6357,8 @@ def thm_symbolic_rust_deployed_lock_loss_finality : Prop :=
     (hgen : I.cert_gen crypto cert = ok gO) (hgen' : I.cert_gen crypto' cert' = ok gO')
     (hA  : AttestsLock I crypto  n q G sG bs  stO  gO  ts)
     (hA' : AttestsLock I crypto' n q G sG bs' stO' gO' ts')
-    (hHeld  : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  bs  suffix)
-    (hHeld' : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' bs' suffix')
+    (hHeld  : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R  suffix)
+    (hHeld' : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' suffix')
     (hAdm  : ∀ B ∈ fullChain G bs  tl,  B ≠ toModelBlock G → cfg.Adm B)
     (hAdm' : ∀ B ∈ fullChain G bs' tl', B ≠ toModelBlock G → cfg.Adm B)
     (hHeightLe : MoltPetit.Model.tipHeightD (fullChain G bs tl) ≤
@@ -6367,7 +6367,7 @@ def thm_symbolic_rust_deployed_lock_loss_finality : Prop :=
     (hDeep : h + n.val ≤ MoltPetit.Model.tipHeightD (fullChain G bs tl)),
     MoltPetit.Model.blockAt? (fullChain G bs tl) h = MoltPetit.Model.blockAt? (fullChain G bs' tl') h
 
-/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_no_early_signing` (`lem:forge`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time signature holding. -/
+/-- Paper: symbolic-crypto corollary of `thm_rust_deployed_no_early_signing` (`lem:forge`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time suffix signature holding. -/
 def thm_symbolic_rust_deployed_no_early_signing : Prop :=
   ∀ {σ ℓ φ : Nat} {n q Δ lead : U64} (hn : 1 ≤ n.val) (hq : quorum n = ok q)
     {C} (I : CryptoD C) (crypto : C)
@@ -6390,7 +6390,7 @@ def thm_symbolic_rust_deployed_no_early_signing : Prop :=
     {stO : CertStateG U64}
     (hst : I.cert_state crypto cert = ok stO)
     (hA : AttestsCore I crypto n q G sG bs stO ts)
-    (hHeld : SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix)
+    (hHeld : SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix)
     (hAdm : ∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B)
     {B : MoltPetit.Model.Block} (hB : B ∈ fullChain G bs tl) (hBG : B ≠ toModelBlock G)
     {r : Nat} (hr : B ∈ MoltPetit.Model.traceLog256 cfg.h256
@@ -6416,7 +6416,7 @@ def thm_symbolic_rust_select_chain_timed_safety_finality : Prop :=
     MoltPetit.Model.blockAt? (toModelChain (exec.rustPost v t)) k =
       MoltPetit.Model.blockAt? (toModelChain (exec.rustPost v t')) k
 
-/-- Paper: symbolic-crypto corollary of `thm_ts_deployed_state_agreement` (`sec:impl`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time signature holding decoded via `sigOfHash`. -/
+/-- Paper: symbolic-crypto corollary of `thm_ts_deployed_state_agreement` (`sec:impl`); (C1) assumed via `ass:hash` (`Hash256InjOn`); (C2)/(C3) derived from `RustDeploySym256` and check-time suffix signature holding decoded via `sigOfHash`. -/
 def thm_symbolic_ts_deployed_state_agreement : Prop :=
   ∀ {σ ℓ φ : Nat}
     {n q : Aeneas.Std.U64} (hn : 1 ≤ n.val)
@@ -6456,16 +6456,6 @@ def thm_symbolic_ts_deployed_state_agreement : Prop :=
     (hAttest' :
       0 ≤ (stateOf' h').tipId ∧ 0 ≤ (stateOf' h').tipSlot ∧ 0 ≤ (stateOf' h').tipHeight ∧
       MoltPetit.Model.tsStateView n.val (stateOf' h') = Rust.stateView n.val stO')
-    (hHeldBs : ∀ p ∈ bs, toModelBlock p.1 ≠ toModelBlock G →
-      ∃ sT : MoltPetit.Model.SymTerm, cfg.sigOfHash p.2 = Option.some sT ∧
-        MoltPetit.Model.Derivable
-          (MoltPetit.Model.publishedBy cfg.events (MoltPetit.Model.symKeyOf n.val)
-            cfg.gidSeed cfg.gRand (toModelBlock G) R) sT)
-    (hHeldBs' : ∀ p ∈ bs', toModelBlock p.1 ≠ toModelBlock G →
-      ∃ sT : MoltPetit.Model.SymTerm, cfg.sigOfHash p.2 = Option.some sT ∧
-        MoltPetit.Model.Derivable
-          (MoltPetit.Model.publishedBy cfg.events (MoltPetit.Model.symKeyOf n.val)
-            cfg.gidSeed cfg.gRand (toModelBlock G) R') sT)
     (hHeldSc : SymHeldTSChainAt256 cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R sc)
     (hHeldSc' : SymHeldTSChainAt256 cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R' sc')
     (hAdm : ∀ B ∈ (G :: bs.map Prod.fst).map Rust.toModelBlock ++ MoltPetit.Model.stripSigs sc,

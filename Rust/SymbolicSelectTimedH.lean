@@ -164,8 +164,8 @@ theorem sym256_id_injH {h256 : SymTerm → molt_petit.Hash} {S : Set SymTerm}
   exact (symFormedTerm256_id_inj hInj hF hF' hId).1
 
 open Classical in
-/-- `(C2)` Horizon-`H` derived `ChainOrderOn` (for `r ≤ H + 1`) under 256-bit `h256`. -/
-theorem sym256_chainOrderOnH {h256 : SymTerm → molt_petit.Hash} {S : Set SymTerm}
+/-- `(C2)` Horizon-`H` derived parent signing (for `r ≤ H + 1`) under 256-bit `h256`. -/
+theorem sym256_parent_signedH {h256 : SymTerm → molt_petit.Hash} {S : Set SymTerm}
     (hInj : Hash256InjOn h256 S)
     {Adm : Block → Prop} {keyOf : Block → Nat × Nat}
     {gidSeed gRand H : Nat} {G : Block} {events : Nat → List SymEvent}
@@ -178,10 +178,9 @@ theorem sym256_chainOrderOnH {h256 : SymTerm → molt_petit.Hash} {S : Set SymTe
     (h256Pre : Hash256PreimageKnowledgeH h256 S events H keyOf gidSeed gRand G) :
     ∀ ⦃r : Nat⦄ ⦃B C : Block⦄, r ≤ H + 1 →
       B ∈ traceLog256 h256 S keyOf events r → Adm B →
-      AvailableAt (traceLog256 h256 S keyOf events) G C (H + 1) →
       (C = G ∨ Adm C) →
       B.prev = some C.id → AvailableAt (traceLog256 h256 S keyOf events) G C r := by
-  intro r B C hrH hrB hAdmB _hSC hC hPrev
+  intro r B C hrH hrB hAdmB hC hPrev
   by_cases hCG : C = G
   · subst hCG; exact Or.inl rfl
   have hAdmC : Adm C := hC.resolve_left hCG
@@ -267,6 +266,27 @@ theorem sym256_chainOrderOnH {h256 : SymTerm → molt_petit.Hash} {S : Set SymTe
     have hSignsP : EventSignsBlock256 h256 S keyOf (events r_P)[j_P] P :=
       ⟨hKeyEv, pSigP, hpSigS, hpSigP, by rw [← hpMsgEv]; exact hpMsgDig⟩
     exact Or.inr ⟨r_P, hr_P_le, (mem_traceLog256_iffH hInj).mpr ⟨⟨j_P, hj_P⟩, hSignsP⟩⟩
+
+open Classical in
+/-- `(C2)` Horizon-`H` derived `ChainOrderOn` (for `r ≤ H + 1`) under 256-bit `h256`. -/
+theorem sym256_chainOrderOnH {h256 : SymTerm → molt_petit.Hash} {S : Set SymTerm}
+    (hInj : Hash256InjOn h256 S)
+    {Adm : Block → Prop} {keyOf : Block → Nat × Nat}
+    {gidSeed gRand H : Nat} {G : Block} {events : Nat → List SymEvent}
+    (hOcc : ∀ r ≤ H + 1, ∀ ev ∈ events r, ∀ t', ev.msg = .hash t' → t' ∈ S)
+    (hGS : genesisPreimage gidSeed G ∈ S)
+    (hG : G.prev = Option.none ∧ G.id = Rust.hashToNat (h256 (genesisPreimage gidSeed G)))
+    (hAdm : ∀ ⦃B : Block⦄, Adm B → SymFormed256 h256 S keyOf gidSeed G B)
+    (hValidEv : ∀ r ≤ H + 1, ∀ (k : Fin (events r).length),
+      SymEventValid events keyOf gidSeed gRand G r k)
+    (h256Pre : Hash256PreimageKnowledgeH h256 S events H keyOf gidSeed gRand G) :
+    ∀ ⦃r : Nat⦄ ⦃B C : Block⦄, r ≤ H + 1 →
+      B ∈ traceLog256 h256 S keyOf events r → Adm B →
+      AvailableAt (traceLog256 h256 S keyOf events) G C (H + 1) →
+      (C = G ∨ Adm C) →
+      B.prev = some C.id → AvailableAt (traceLog256 h256 S keyOf events) G C r := by
+  intro r B C hrH hrB hAdmB _ hC hPrev
+  exact sym256_parent_signedH hInj hOcc hGS hG hAdm hValidEv h256Pre hrH hrB hAdmB hC hPrev
 
 /-- `(C3)` Horizon-`H` derived `hbridge` (non-genesis). -/
 theorem sym256_hbridge_nonGenH {h256 : SymTerm → molt_petit.Hash} {S : Set SymTerm}

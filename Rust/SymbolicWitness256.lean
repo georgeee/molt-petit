@@ -1595,18 +1595,6 @@ private lemma wit_attestsLock :
   exact ⟨hStep1, .TCons 1#u64 1#u64 .TNil, wit_cert_next_tail_step 1#u64 0#u64 1#u64,
     hStep2, .TCons 1#u64 2#u64 .TNil, wit_cert_next_tail_step 1#u64 1#u64 2#u64, rfl, rfl⟩
 
-private lemma wit_held_bs :
-    ∀ p ∈ wit256Bs, toModelBlock p.1 ≠ wit256G_M →
-      ∃ sT : SymTerm, witDeploySym256.sigOfHash p.2 = Option.some sT ∧
-        Derivable (publishedBy witDeploySym256.events (symKeyOf 2) witDeploySym256.gidSeed witDeploySym256.gRand wit256G_M 5) sT := by
-  intro p hp _
-  simp only [wit256Bs, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl
-  · exact ⟨wit256Sig1_term, wit256SigOfHash_1,
-      Derivable.pub (Or.inr ⟨1, by decide, wit256Ev1, List.Mem.head _, rfl⟩)⟩
-  · exact ⟨wit256Sig2_term, wit256SigOfHash_2,
-      Derivable.pub (Or.inr ⟨2, by decide, wit256Ev2, List.Mem.head _, rfl⟩)⟩
-
 private lemma wit_held_suffix :
     SymHeldRustSuffixAt witDeploySym256.sigOfHash 2 witDeploySym256.events witDeploySym256.gidSeed
       witDeploySym256.gRand wit256G_M 5 wit256Suffix := by
@@ -1617,11 +1605,6 @@ private lemma wit_held_suffix :
     fun _ => ⟨wit256Sig5_term, wit256SigOfHash_5,
       Derivable.pub (Or.inr ⟨5, by decide, wit256Ev5, List.Mem.head _, rfl⟩)⟩,
     trivial⟩
-
-private lemma wit_held_chain :
-    SymHeldRustChainAt witDeploySym256.sigOfHash 2 witDeploySym256.events witDeploySym256.gidSeed
-      witDeploySym256.gRand wit256G_M 5 wit256Bs wit256Suffix :=
-  ⟨wit_held_bs, wit_held_suffix⟩
 
 private lemma wit_fullChain_eq :
     fullChain wit256G wit256Bs wit256Tl =
@@ -1887,7 +1870,7 @@ theorem thm_symbolic_rust_deployed_agreement_witness :
     (witDeployCryptoD.cert_tip_sig () cert = ok ts) ∧
     (witDeployCryptoD.cert_state () cert = ok stO) ∧
     AttestsCore witDeployCryptoD () n q G sG bs stO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (h + n.val < (fullChain G bs tl).length) ∧
     (blockAt? (fullChain G bs tl) h = blockAt? (fullChain G bs tl) h) := by
@@ -1901,13 +1884,13 @@ theorem thm_symbolic_rust_deployed_agreement_witness :
   have hDeep : 1 + (2#u64 : U64).val < (fullChain wit256G wit256Bs wit256Tl).length := by
     rw [wit_fullChain_eq]; decide
   exact ⟨hn, hq, hG, wit_sigOn_G, wit256_hClock, hBudget, hL', hClk,
-    wit_validate_deployed, wit_strip_sigs, rfl, rfl, wit_attestsCore, wit_held_chain,
+    wit_validate_deployed, wit_strip_sigs, rfl, rfl, wit_attestsCore, wit_held_suffix,
     wit_adm_fullChain, hDeep,
     symbolic_rust_deployed_agreement hn hq witDeployCryptoD () () hG wit_sigOn_G wit_sigOn_G
       witDeploySym256 witDeploySym256.hVerify256
       wit256_hClock hBudget hL' hClk hClk wit_validate_deployed wit_validate_deployed
       wit_strip_sigs wit_strip_sigs rfl rfl rfl rfl wit_attestsCore wit_attestsCore
-      wit_held_chain wit_held_chain wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
+      wit_held_suffix wit_held_suffix wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
 
 /-- Joint non-vacuity witness for #3 `thm_symbolic_rust_deployed_k_agreement`. -/
 theorem thm_symbolic_rust_deployed_k_agreement_witness :
@@ -1948,7 +1931,7 @@ theorem thm_symbolic_rust_deployed_k_agreement_witness :
     (witDeployCryptoD.cert_state () cert = ok stO) ∧
     (witDeployCryptoD.cert_floors_state () cert = ok out) ∧
     AttestsK witDeployCryptoD () n q G sG bs stO out ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (h + n.val < (fullChain G bs tl).length) ∧
     (blockAt? (fullChain G bs tl) h = blockAt? (fullChain G bs tl) h ∧
@@ -1964,13 +1947,13 @@ theorem thm_symbolic_rust_deployed_k_agreement_witness :
   have hDeep : 1 + (2#u64 : U64).val < (fullChain wit256G wit256Bs wit256Tl).length := by
     rw [wit_fullChain_eq]; decide
   exact ⟨hn, hq, hG, wit_sigOn_G, wit256_hClock, hBudget, hL', hClk,
-    wit_validate_deployed_k, wit_strip_sigs, rfl, rfl, rfl, wit_attestsK, wit_held_chain,
+    wit_validate_deployed_k, wit_strip_sigs, rfl, rfl, rfl, wit_attestsK, wit_held_suffix,
     wit_adm_fullChain, hDeep,
     symbolic_rust_deployed_k_agreement hn hq witDeployCryptoD () () hG wit_sigOn_G wit_sigOn_G
       witDeploySym256 witDeploySym256.hVerify256
       wit256_hClock hBudget hL' hClk hClk wit_validate_deployed_k wit_validate_deployed_k
       wit_strip_sigs wit_strip_sigs rfl rfl rfl rfl rfl rfl wit_attestsK wit_attestsK
-      wit_held_chain wit_held_chain wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
+      wit_held_suffix wit_held_suffix wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
 
 /-- Joint non-vacuity witness for #4 `thm_symbolic_rust_deployed_sched_agreement`. -/
 theorem thm_symbolic_rust_deployed_sched_agreement_witness :
@@ -2014,7 +1997,7 @@ theorem thm_symbolic_rust_deployed_sched_agreement_witness :
     (witDeployCryptoD.cert_tip_sig () cert = ok ts) ∧
     (witDeployCryptoD.cert_state () cert = ok stO) ∧
     AttestsSched witDeployCryptoD () n q era G sG bs stO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (h + n.val < (fullChain G bs tl).length) ∧
     (blockAt? (fullChain G bs tl) h = blockAt? (fullChain G bs tl) h ∧
@@ -2034,13 +2017,13 @@ theorem thm_symbolic_rust_deployed_sched_agreement_witness :
   have hDeep : 1 + (2#u64 : U64).val < (fullChain wit256G wit256Bs wit256Tl).length := by
     rw [wit_fullChain_eq]; decide
   exact ⟨hn, hq, hera, hG, wit_sigOn_G, hExp, wit256_hClock, hBudget, hL', hClk,
-    wit_validate_deployed_sched, wit_strip_sigs, rfl, rfl, wit_attestsSched, wit_held_chain,
+    wit_validate_deployed_sched, wit_strip_sigs, rfl, rfl, wit_attestsSched, wit_held_suffix,
     wit_adm_fullChain, hDeep,
     symbolic_rust_deployed_sched_agreement hn hq hera witDeployCryptoD () () hG wit_sigOn_G wit_sigOn_G
       witDeploySym256 witDeploySym256.hVerify256
       hExp wit256_hClock hBudget hL' hClk hClk wit_validate_deployed_sched wit_validate_deployed_sched
       wit_strip_sigs wit_strip_sigs rfl rfl rfl rfl wit_attestsSched wit_attestsSched
-      wit_held_chain wit_held_chain wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
+      wit_held_suffix wit_held_suffix wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
 
 /-- Joint non-vacuity witness for #5 `thm_symbolic_rust_deployed_sched_loss_agreement`. -/
 theorem thm_symbolic_rust_deployed_sched_loss_agreement_witness :
@@ -2080,7 +2063,7 @@ theorem thm_symbolic_rust_deployed_sched_loss_agreement_witness :
     (witDeployCryptoD.cert_tip_sig () cert = ok ts) ∧
     (witDeployCryptoD.cert_state () cert = ok stO) ∧
     AttestsSched witDeployCryptoD () n q era G sG bs stO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (h + n.val < (fullChain G bs tl).length) ∧
     (blockAt? (fullChain G bs tl) h = blockAt? (fullChain G bs tl) h) := by
@@ -2094,13 +2077,13 @@ theorem thm_symbolic_rust_deployed_sched_loss_agreement_witness :
   have hDeep : 1 + (2#u64 : U64).val < (fullChain wit256G wit256Bs wit256Tl).length := by
     rw [wit_fullChain_eq]; decide
   exact ⟨hn, hq, hG, wit_sigOn_G, wit256_hClock, hBudget, hL', hClk,
-    wit_validate_deployed_sched, wit_strip_sigs, rfl, rfl, wit_attestsSched, wit_held_chain,
+    wit_validate_deployed_sched, wit_strip_sigs, rfl, rfl, wit_attestsSched, wit_held_suffix,
     wit_adm_fullChain, hDeep,
     symbolic_rust_deployed_sched_loss_agreement hn hq witDeployCryptoD () () hG wit_sigOn_G wit_sigOn_G
       witDeploySym256 witDeploySym256.hVerify256
       wit256_hClock hBudget hL' hClk hClk wit_validate_deployed_sched wit_validate_deployed_sched
       wit_strip_sigs wit_strip_sigs rfl rfl rfl rfl wit_attestsSched wit_attestsSched
-      wit_held_chain wit_held_chain wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
+      wit_held_suffix wit_held_suffix wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
 
 /-- Joint non-vacuity witness for #6 `thm_symbolic_rust_deployed_lock_loss_agreement`. -/
 theorem thm_symbolic_rust_deployed_lock_loss_agreement_witness :
@@ -2141,7 +2124,7 @@ theorem thm_symbolic_rust_deployed_lock_loss_agreement_witness :
     (witDeployCryptoD.cert_state () cert = ok stO) ∧
     (witDeployCryptoD.cert_gen () cert = ok gO) ∧
     AttestsLock witDeployCryptoD () n q G sG bs stO gO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix ∧
     (∀ B ∈ fullChain G bs tl, B ≠ toModelBlock G → cfg.Adm B) ∧
     (h + n.val < (fullChain G bs tl).length) ∧
     (blockAt? (fullChain G bs tl) h = blockAt? (fullChain G bs tl) h) := by
@@ -2155,13 +2138,13 @@ theorem thm_symbolic_rust_deployed_lock_loss_agreement_witness :
   have hDeep : 1 + (2#u64 : U64).val < (fullChain wit256G wit256Bs wit256Tl).length := by
     rw [wit_fullChain_eq]; decide
   exact ⟨hn, hq, hG, wit_sigOn_G, wit256_hClock, hBudget, hL', hClk,
-    wit_validate_deployed_lock, wit_strip_sigs, rfl, rfl, rfl, wit_attestsLock, wit_held_chain,
+    wit_validate_deployed_lock, wit_strip_sigs, rfl, rfl, rfl, wit_attestsLock, wit_held_suffix,
     wit_adm_fullChain, hDeep,
     symbolic_rust_deployed_lock_loss_agreement hn hq witDeployCryptoD () () hG wit_sigOn_G wit_sigOn_G
       witDeploySym256 witDeploySym256.hVerify256
       wit256_hClock hBudget hL' hClk hClk wit_validate_deployed_lock wit_validate_deployed_lock
       wit_strip_sigs wit_strip_sigs rfl rfl rfl rfl rfl rfl wit_attestsLock wit_attestsLock
-      wit_held_chain wit_held_chain wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
+      wit_held_suffix wit_held_suffix wit_adm_fullChain wit_adm_fullChain hDeep hDeep⟩
 
 /-- Joint non-vacuity witness for #7 `thm_symbolic_rust_deployed_no_early_signing`. -/
 theorem thm_symbolic_rust_deployed_no_early_signing_witness :
@@ -2200,7 +2183,7 @@ theorem thm_symbolic_rust_deployed_no_early_signing_witness :
     (witDeployCryptoD.cert_tip_sig () cert = ok ts) ∧
     (witDeployCryptoD.cert_state () cert = ok stO) ∧
     AttestsCore witDeployCryptoD () n q G sG bs stO ts ∧
-    SymHeldRustChainAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R bs suffix ∧
+    SymHeldRustSuffixAt cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R suffix ∧
     (∀ B0 ∈ fullChain G bs tl, B0 ≠ toModelBlock G → cfg.Adm B0) ∧
     (B ∈ fullChain G bs tl) ∧
     (B ≠ toModelBlock G) ∧
@@ -2258,11 +2241,11 @@ theorem thm_symbolic_rust_deployed_no_early_signing_witness :
       show (2#u64 : U64).val = 2 from rfl, hEv1]
     simp
   exact ⟨hn, hq, hG, wit_sigOn_G, wit256_hClock, hBudget, hL, hL',
-    wit_validate_deployed, wit_strip_sigs, rfl, rfl, wit_attestsCore, wit_held_chain,
+    wit_validate_deployed, wit_strip_sigs, rfl, rfl, wit_attestsCore, wit_held_suffix,
     wit_adm_fullChain, hB, hBG, hr,
     symbolic_rust_deployed_no_early_signing hn hq witDeployCryptoD () hG wit_sigOn_G witDeploySym256
       wit256_hClock hBudget hL hL' wit_validate_deployed wit_strip_sigs rfl rfl
-      wit_attestsCore wit_held_chain wit_adm_fullChain hB hBG hr⟩
+      wit_attestsCore wit_held_suffix wit_adm_fullChain hB hBG hr⟩
 
 /-! ## Witness 8: `thm_symbolic_rust_select_chain_timed_safety_finality` (`n = 2`, `t = 4 < t' = 5`, lengths `5` and `6`, `k = 1`) -/
 
@@ -2993,9 +2976,6 @@ theorem thm_symbolic_ts_deployed_state_agreement_witness :
     AttestsCore witDeployCryptoD () n q G sG bs stO ts ∧
     (0 ≤ (stateOf h).tipId ∧ 0 ≤ (stateOf h).tipSlot ∧ 0 ≤ (stateOf h).tipHeight ∧
       tsStateView n.val (stateOf h) = stateView n.val stO) ∧
-    (∀ p ∈ bs, toModelBlock p.1 ≠ toModelBlock G →
-      ∃ sT : SymTerm, cfg.sigOfHash p.2 = Option.some sT ∧
-        Derivable (publishedBy cfg.events (symKeyOf n.val) cfg.gidSeed cfg.gRand (toModelBlock G) R) sT) ∧
     SymHeldTSChainAt256 cfg.sigOfHash n.val cfg.events cfg.gidSeed cfg.gRand (toModelBlock G) R sc ∧
     (∀ B ∈ (G :: bs.map Prod.fst).map toModelBlock ++ stripSigs sc, B ≠ toModelBlock G → cfg.Adm B) ∧
     (k + n.val < ((G :: bs.map Prod.fst).map toModelBlock ++ stripSigs sc).length) ∧
@@ -3025,10 +3005,10 @@ theorem thm_symbolic_ts_deployed_state_agreement_witness :
       ((wit256G :: wit256Bs.map Prod.fst).map toModelBlock ++ stripSigs witTSSC).length := by
     rw [hChainEq]; decide
   exact ⟨hn, hq, hG, wit_sigOn_G, wit256_hClock, hBudget, hL', hClk,
-    wit_ts_validateDeployedState, wit_attestsCore, hAttest, wit_held_bs, wit_held_sc, hAdm, hDeep,
+    wit_ts_validateDeployedState, wit_attestsCore, hAttest, wit_held_sc, hAdm, hDeep,
     symbolic_ts_deployed_state_agreement hn hq witDeployCryptoD () hG wit_sigOn_G witDeploySym256
       wit256_hClock hBudget hL' hClk hClk wit_ts_validateDeployedState wit_ts_validateDeployedState
-      wit_attestsCore wit_attestsCore hAttest hAttest wit_held_bs wit_held_bs wit_held_sc wit_held_sc
+      wit_attestsCore wit_attestsCore hAttest hAttest wit_held_sc wit_held_sc
       hAdm hAdm hDeep hDeep⟩
 
 /-! ## Witnesses 10–12: Mode-3 Lock Theorems (`n = 2`, `Δ = 1`, `now = 5`, `length = 6`, `h = 1`) -/

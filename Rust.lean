@@ -58,4 +58,5 @@ import Rust.SymRentNodeRun
 import Rust.SymRentNodeRunExample
 import Rust.AxiomsSymRent
 import Rust.SymTickFinality
+import Rust.SymRentHistoryExample
 import Rust.AxiomsSymTickFinality

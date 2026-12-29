@@ -1293,31 +1293,18 @@ private lemma snSealMatch (p : Bool) :
       · exact absurd hs (by decide)
       · exact hk
 
-/-- The certificates that are received attest their histories, known by the tick of receipt. -/
+/-- The certificates that are received attest their histories. -/
 private lemma snCertPost (mode : SelectMode) (hEra : ∀ era, mode = .Sched era → era = 4#u64) :
-    CertHistoryKnownInTime snI () 1#u64 1#u64 mode snG snSig0 snDec 0 0 (snEvents mode) snHist 3
-      (fun (_ : Bool) s => s * 10 + 9) snRecvPost where
+    CertHistoryKnown snI () 1#u64 1#u64 mode snG snSig0 snHist 3 snRecvPost where
   attested := by
     intro p s cert wsfx _ _ hm _
     rcases snPost_mem hm with ⟨_, rfl, rfl⟩ | ⟨_, rfl, rfl⟩
     · rw [snHist0]; exact snAtt0 mode
     · rw [snHist1]; exact snAtt1 mode hEra
-  known_in_time := by
-    intro p s cert wsfx _ _ hm _
-    rcases snPost_mem hm with ⟨_, rfl, rfl⟩ | ⟨hs, rfl, rfl⟩
-    · rw [snHist0]
-      exact ⟨fun e he => absurd he List.not_mem_nil, trivial⟩
-    · rw [snHist1]
-      refine ⟨fun e he _ => ?_, trivial⟩
-      have h1 : e = (snB1, snSig1) := List.mem_singleton.mp he
-      subst h1
-      exact ⟨snT1, snDec1, snPub1 (by show 10 ≤ s * 10 + 9; omega)⟩
 
 private lemma snCertPre (mode : SelectMode) :
-    CertHistoryKnownInTime snI () 1#u64 1#u64 mode snG snSig0 snDec 0 0 (snEvents mode) snHist 3
-      (fun (_ : Bool) s => s * 10) snRecvPre where
+    CertHistoryKnown snI () 1#u64 1#u64 mode snG snSig0 snHist 3 snRecvPre where
   attested := fun _ _ _ _ _ _ hm _ => (snPre_mem hm).elim
-  known_in_time := fun _ _ _ _ _ _ hm _ => (snPre_mem hm).elim
 
 private lemma snHeldPost (mode : SelectMode) {p : Bool} {s : Nat} {cert : Hash}
     {wsfx : WireSignedChain} {sc : SignedChain}

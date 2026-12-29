@@ -238,8 +238,9 @@ private lemma sym256_signed_digest_derivable
   | sig _ _ _ _ => rw [hm] at hDig; cases hDig
 
 open Classical in
-/-- `(C2)` Derived `ChainOrderOn Adm (traceLog256 h256 S keyOf events) G` under 256-bit `h256`. -/
-theorem sym256_chainOrderOn {h256 : SymTerm → molt_petit.Hash} {S : Set SymTerm}
+/-- If formed block `B` is logged at `r` and points to formed parent `C` (or `G`),
+then `C` is available in `traceLog256` by `r`. -/
+theorem sym256_parent_signed {h256 : SymTerm → molt_petit.Hash} {S : Set SymTerm}
     (hInj : Hash256InjOn h256 S)
     {Adm : Block → Prop} {keyOf : Block → Nat × Nat}
     {gidSeed gRand : Nat} {G : Block} {events : Nat → List SymEvent}
@@ -249,9 +250,13 @@ theorem sym256_chainOrderOn {h256 : SymTerm → molt_petit.Hash} {S : Set SymTer
     (hAdm : ∀ ⦃B : Block⦄, Adm B → SymFormed256 h256 S keyOf gidSeed G B)
     (hValidEv : ∀ (r : Nat) (k : Fin (events r).length),
       SymEventValid events keyOf gidSeed gRand G r k)
-    (h256Pre : Hash256PreimageKnowledge h256 S events keyOf gidSeed gRand G) :
-    ChainOrderOn Adm (traceLog256 h256 S keyOf events) G := by
-  intro r B C hrB hAdmB _hSC hC hPrev
+    (h256Pre : Hash256PreimageKnowledge h256 S events keyOf gidSeed gRand G)
+    ⦃r : Nat⦄ ⦃B C : Block⦄
+    (hrB : B ∈ traceLog256 h256 S keyOf events r)
+    (hAdmB : Adm B)
+    (hC : C = G ∨ Adm C)
+    (hPrev : B.prev = some C.id) :
+    AvailableAt (traceLog256 h256 S keyOf events) G C r := by
   by_cases hCG : C = G
   · subst hCG; exact Or.inl rfl
   have hAdmC : Adm C := hC.resolve_left hCG
@@ -338,6 +343,22 @@ theorem sym256_chainOrderOn {h256 : SymTerm → molt_petit.Hash} {S : Set SymTer
       ⟨hKeyEv, pSigP, hpSigS, hpSigP, by rw [← hpMsgEv]; exact hpMsgDig⟩
     exact Or.inr ⟨r_P, hr_P_le, (mem_traceLog256_iff hInj).mpr ⟨⟨j_P, hj_P⟩, hSignsP⟩⟩
 
+/-- `(C2)` Derived `ChainOrderOn Adm (traceLog256 h256 S keyOf events) G` under 256-bit `h256`. -/
+theorem sym256_chainOrderOn {h256 : SymTerm → molt_petit.Hash} {S : Set SymTerm}
+    (hInj : Hash256InjOn h256 S)
+    {Adm : Block → Prop} {keyOf : Block → Nat × Nat}
+    {gidSeed gRand : Nat} {G : Block} {events : Nat → List SymEvent}
+    (hOcc : ∀ r, ∀ ev ∈ events r, ∀ t', ev.msg = .hash t' → t' ∈ S)
+    (hGS : genesisPreimage gidSeed G ∈ S)
+    (hG : G.prev = Option.none ∧ G.id = Rust.hashToNat (h256 (genesisPreimage gidSeed G)))
+    (hAdm : ∀ ⦃B : Block⦄, Adm B → SymFormed256 h256 S keyOf gidSeed G B)
+    (hValidEv : ∀ (r : Nat) (k : Fin (events r).length),
+      SymEventValid events keyOf gidSeed gRand G r k)
+    (h256Pre : Hash256PreimageKnowledge h256 S events keyOf gidSeed gRand G) :
+    ChainOrderOn Adm (traceLog256 h256 S keyOf events) G :=
+  fun _ _ _ hrB hAdmB _ hC hPrev =>
+    sym256_parent_signed hInj hOcc hGS hG hAdm hValidEv h256Pre hrB hAdmB hC hPrev
+
 /-- `(C3)` Derived `hbridge` (non-genesis) under 256-bit `h256`:
 a verifying signature derivable at `R` was logged by `R`. -/
 theorem sym256_hbridge_nonGen {h256 : SymTerm → molt_petit.Hash} {S : Set SymTerm}
@@ -388,6 +409,125 @@ theorem sym256_availableAt_of_signedAt {h256 : SymTerm → molt_petit.Hash} {S :
   rcases h with rfl | hSym
   · exact Or.inl rfl
   · exact Or.inr (sym256_hbridge_nonGen hInj hGS hG hSym)
+
+private lemma symSignedAtNonGen256_of_mem_traceLog256
+    {h256 : SymTerm → molt_petit.Hash} {S : Set SymTerm}
+    (hInj : Hash256InjOn h256 S)
+    {keyOf : Block → Nat × Nat} {events : Nat → List SymEvent}
+    {gidSeed gRand : Nat} {G : Block} {R r : Nat}
+    (hrR : r ≤ R) {X : Block} (hNeG : X ≠ G)
+    (hrX : X ∈ traceLog256 h256 S keyOf events r) :
+    SymSignedAtNonGen256 h256 S keyOf events gidSeed gRand G R X := by
+  obtain ⟨k, hKey, pSig, hPreS, hXId, hDig⟩ := (mem_traceLog256_iff hInj).mp hrX
+  have hPub : SymEvent.sigTerm (events r)[k] ∈
+      publishedBy events keyOf gidSeed gRand G R :=
+    Or.inr ⟨r, hrR, (events r)[k], List.getElem_mem k.isLt, rfl⟩
+  dsimp only [SymEvent.sigTerm] at hPub
+  rw [hKey] at hPub
+  exact ⟨hNeG, pSig, (events r)[k].msg, (events r)[k].rand, hPreS, hXId, hDig, Derivable.pub hPub⟩
+
+open Classical in
+private lemma sym256_availableAt_of_link_step
+    {h256 : SymTerm → molt_petit.Hash} {S : Set SymTerm}
+    (hInj : Hash256InjOn h256 S)
+    {keyOf : Block → Nat × Nat}
+    {gidSeed gRand : Nat} {G : Block} {events : Nat → List SymEvent}
+    (hOcc : ∀ r, ∀ ev ∈ events r, ∀ t', ev.msg = .hash t' → t' ∈ S)
+    (hGS : genesisPreimage gidSeed G ∈ S)
+    (hG : G.prev = Option.none ∧ G.id = Rust.hashToNat (h256 (genesisPreimage gidSeed G)))
+    (hValidEv : ∀ (r : Nat) (k : Fin (events r).length),
+      SymEventValid events keyOf gidSeed gRand G r k)
+    (h256Pre : Hash256PreimageKnowledge h256 S events keyOf gidSeed gRand G)
+    {c : Chain}
+    (hAdj : ∀ ⦃k : Nat⦄ ⦃P B : Block⦄,
+      blockAt? c k = some P → blockAt? c (k + 1) = some B → B.prev = some P.id)
+    (hForm : ∀ X ∈ c, X ≠ G → SymFormed256 h256 S keyOf gidSeed G X)
+    {R : Nat} :
+    ∀ (d i : Nat) {B X : Block},
+      blockAt? c i = some X →
+      blockAt? c (i + d) = some B →
+      AvailableAt (traceLog256 h256 S keyOf events) G B R →
+      AvailableAt (traceLog256 h256 S keyOf events) G X R
+  | 0, i, B, X, hX, hB, hAvail => by
+    rw [Nat.add_zero] at hB
+    rw [hX] at hB
+    cases hB
+    exact hAvail
+  | d + 1, i, B, X, hX, hB, hAvail => by
+    obtain ⟨Y, hY⟩ := exists_blockAt_of_le (show i + 1 ≤ i + (d + 1) by omega) hB
+    have hB' : blockAt? c ((i + 1) + d) = some B := by
+      rw [show i + (d + 1) = (i + 1) + d by omega] at hB
+      exact hB
+    have hAvailY := sym256_availableAt_of_link_step hInj hOcc hGS hG hValidEv h256Pre
+      hAdj hForm d (i + 1) hY hB' hAvail
+    have hPrev : Y.prev = some X.id := hAdj hX hY
+    have hYNeG : Y ≠ G := by
+      intro hEq
+      rw [hEq, hG.1] at hPrev
+      cases hPrev
+    rcases hAvailY with rfl | ⟨r, hrR, hrY⟩
+    · exact absurd rfl hYNeG
+    · have hYMem : Y ∈ c := by
+        have hY' := hY
+        unfold blockAt? at hY'
+        exact List.mem_of_getElem? hY'
+      have hXMem : X ∈ c := by
+        have hX' := hX
+        unfold blockAt? at hX'
+        exact List.mem_of_getElem? hX'
+      have hAdmY : SymFormed256 h256 S keyOf gidSeed G Y :=
+        hForm Y hYMem hYNeG
+      have hAdmX : X = G ∨ SymFormed256 h256 S keyOf gidSeed G X :=
+        if hXG : X = G then Or.inl hXG else Or.inr (hForm X hXMem hXG)
+      have hAvailXr := sym256_parent_signed hInj hOcc hGS hG
+        (fun _ h => h) hValidEv h256Pre hrY hAdmY hAdmX hPrev
+      rcases hAvailXr with rfl | ⟨r', hr'r, hr'X⟩
+      · exact Or.inl rfl
+      · exact Or.inr ⟨r', le_trans hr'r hrR, hr'X⟩
+
+open Classical in
+/-- Along a parent-linked chain of formed blocks, if block `B` at index `j` satisfies
+`SymSignedAtNonGen256` at `R`, then every block `X` at index `i ≤ j` is `G` or
+satisfies `SymSignedAtNonGen256` at `R`. -/
+theorem sym256_chain_signedAt_before
+    {h256 : SymTerm → molt_petit.Hash} {S : Set SymTerm}
+    (hInj : Hash256InjOn h256 S)
+    {keyOf : Block → Nat × Nat}
+    {gidSeed gRand : Nat} {G : Block} {events : Nat → List SymEvent}
+    (hOcc : ∀ r, ∀ ev ∈ events r, ∀ t', ev.msg = .hash t' → t' ∈ S)
+    (hGS : genesisPreimage gidSeed G ∈ S)
+    (hG : G.prev = Option.none ∧ G.id = Rust.hashToNat (h256 (genesisPreimage gidSeed G)))
+    (hValidEv : ∀ (r : Nat) (k : Fin (events r).length),
+      SymEventValid events keyOf gidSeed gRand G r k)
+    (h256Pre : Hash256PreimageKnowledge h256 S events keyOf gidSeed gRand G)
+    {c : Chain}
+    (hPL : ParentLinked c)
+    (hForm : ∀ X ∈ c, X ≠ G → SymFormed256 h256 S keyOf gidSeed G X)
+    {R i j : Nat} {B X : Block}
+    (hi : blockAt? c i = some X)
+    (hj : blockAt? c j = some B)
+    (hij : i ≤ j)
+    (hSigB : SymSignedAtNonGen256 h256 S keyOf events gidSeed gRand G R B) :
+    X = G ∨ SymSignedAtNonGen256 h256 S keyOf events gidSeed gRand G R X := by
+  have hAdj : ∀ ⦃k : Nat⦄ ⦃P C : Block⦄,
+      blockAt? c k = some P → blockAt? c (k + 1) = some C → C.prev = some P.id := by
+    intro k P C hP hC
+    obtain ⟨P', hP', hPrev⟩ := hPL hC
+    rw [hP] at hP'
+    cases hP'
+    exact hPrev
+  have hj' : blockAt? c (i + (j - i)) = some B := by
+    rw [Nat.add_sub_cancel' hij]
+    exact hj
+  have hAvailB : AvailableAt (traceLog256 h256 S keyOf events) G B R :=
+    Or.inr (sym256_hbridge_nonGen hInj hGS hG.2 hSigB)
+  have hAvailX := sym256_availableAt_of_link_step hInj hOcc hGS hG hValidEv h256Pre
+    hAdj hForm (j - i) i hi hj' hAvailB
+  rcases hAvailX with rfl | ⟨r, hrR, hrX⟩
+  · exact Or.inl rfl
+  · by_cases hXG : X = G
+    · exact Or.inl hXG
+    · exact Or.inr (symSignedAtNonGen256_of_mem_traceLog256 hInj hrR hXG hrX)
 
 /-- Derive `ChainOrderOn` from a `SymbolicExecution256`. -/
 def SymbolicExecution256.toChainOrder {Adm : Block → Prop} {exposed : Exposure} {G : Block}
