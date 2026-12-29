@@ -787,7 +787,7 @@ For full chains without a certificate, the file also has \code{select\_wire\_cha
 \paragraph{Conditions of the Rust theorems.}
 The theorems assume $1 \le n < 2^{63} - 1$, and $E \ge 1$ in mode~2. If a sum of slots or heights overflows, the client panics and does not accept.
 Theorems~\ref{thm:final} and~\ref{thm:live-run} also assume that the genesis signature and the genesis certificate verify, and that reading and checking a certificate, looking up a key, checking a signature and hashing a block always return a result.
-These two theorems, and the last two results of Section~\ref{sec:lock}, use one verifier state, which stands for all signatures and certificates that the nodes or clients have received.
+Theorems~\ref{thm:final} and~\ref{thm:live-run}, and \code{rust\_deployed\_lock\_agreement} and \code{rust\_deployed\_lock\_lifetime\_agreement} from Section~\ref{sec:lock}, use one verifier state, which stands for all signatures and certificates that the nodes or clients have received.
 In mode~3, the node gives Select a table, which must hold the values of $\mathit{rosterGen}$ for all grid windows up to slot $H$. For liveness, every run of Produce must also get the right version.
 
 \paragraph{The certificate.}
@@ -939,7 +939,7 @@ In every mode, repairing a chain after the budget breaks takes a new genesis.
 \paragraph{Gaps in the symbolic forms.}
 The symbolic forms of our theorems (Section~\ref{sec:assumptions}) give no probability bounds, and they do not cover everything.
 Theorems~\ref{thm:lock-time} and~\ref{thm:live-run} have no symbolic form. Theorem~\ref{thm:final} has one only for full chains, not for certified chains, and for the Rust code even that covers only a part of the theorem.
-For the last two results of Section~\ref{sec:lock} (rentals counted by slot, and the lifetime budget), the symbolic forms take it as given that signatures cannot be forged, instead of deriving it.
+For \code{rust\_deployed\_lock\_agreement} and \code{rust\_deployed\_lock\_lifetime\_agreement} (Section~\ref{sec:lock}), the symbolic forms take it as given that signatures cannot be forged, instead of deriving it.
 We expect that the missing parts can be proved in the same way as the others, and we see them as a technicality.
 
 
