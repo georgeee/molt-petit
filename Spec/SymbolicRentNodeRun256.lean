@@ -84,8 +84,8 @@ structure SuffixSym {C : Type} (I : CryptoD C) (crypto : C)
     (sigOfHash : Hash → Option SymTerm) (S pub : Set SymTerm)
     (cert : Hash) (wsfx : WireSignedChain) : Prop where
   /-- If the node can build the suffix and read the tip signature of the certificate, then every
-  signature term in the suffix is derivable from `pub`, and the ids that the node computes for the
-  suffix are hashes of inputs that occur. -/
+  signature term in the suffix is derivable from `pub`. Also, the hash input of every suffix block
+  whose parent signature decodes to a signature term is one of the inputs that occur. -/
   hSuffix : ∀ (sc : SignedChain) (ts : Hash),
     build_deployed_suffix I crypto cert wsfx = ok sc → I.cert_tip_sig crypto cert = ok ts →
     SuffixHeld sigOfHash pub sc ∧ suffixPreimages256 sigOfHash ts sc ⊆ S

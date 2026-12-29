@@ -74,8 +74,8 @@ structure SymTickRun {C : Type} (I : CryptoD C) (crypto : C)
   hValidEv : ∀ τ ≤ tickHorizon H K + 1, ∀ k : Fin (events τ).length,
     SymEventValid events (symKeyOf n.val) gidSeed gRand (toModelBlock G) τ k
   /-- Every signature in a suffix received before slot `s` that decodes to a signature term was
-  derivable by tick `pre p s`, and the ids that the node computes for the suffix are hashes of
-  occurring inputs. Other bytes are free. -/
+  derivable by tick `pre p s`, and the hash input of every suffix block whose parent signature
+  decodes is one of the inputs that occur. Other bytes are free. -/
   hNetPre : ∀ (p : Owner) (s : Nat) (cert : Hash) (wsfx : WireSignedChain), 1 ≤ s → s ≤ H →
     .WCC cert wsfx ∈ wireCertListToList (recvPreWire p s) →
     SuffixSym I crypto sigOfHash (tickOcc H K events gidSeed G extra)
